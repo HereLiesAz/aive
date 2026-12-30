@@ -41,7 +41,7 @@ The signatures are in the source files; this is what each is for.
 
 | Export | What it does |
 |---|---|
-| `NativeBank` | The one connection to a bank's file, with its commits and keyed reads. `commit` answers `false` on a stale revision; a broken rule is `MemoryInvalid`, an unreadable record `MemoryCorrupt`. The file is bank schema 5 ([`RUST-DE-JAVA.md`](RUST-DE-JAVA.md), "Rust-native bank layout"). |
+| `NativeBank` | The one connection to a bank's file, with its commits and keyed reads. `commit` answers `false` on a stale revision; a broken rule is `MemoryInvalid`, an unreadable record `MemoryCorrupt`. The file is bank schema 6 ([`RUST-DE-JAVA.md`](RUST-DE-JAVA.md), "Rust-native bank layout"). |
 | `bank_read` | A whole bank in one transaction, for exports. |
 | `recall_lineage`, `recall_lineage_tags`, `expand_lineage_node`, `lineage_term_frequency` | Recall over the banks of a lineage, own bank first, on read-only connections. An index is kept for each lineage and its options, sixteen at most. |
 | `load_word_net`, `load_pos_tagger`, `embed_built_in` | The language resources, handed over once, and the built-in embedder. |

@@ -24,10 +24,7 @@ Done, by the owner's word on 2026-12-30: the support address, the screenshots an
 ## 2. Memory
 Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 
-- **Open.** Make a bank smaller on disk. One 172 KB chat takes 4.8 MB; the design says a first session must not double or triple in size ([graph of tags](architecture/GRAPH_OF_TAGS.md)).
-- **Open.** Measure stored and resident bytes per 1,000 chat bytes at 1, 10 and 100 sessions, and recall time on a large bank. Only one chat has been measured.
-- **Open.** Keep the graph of vectors between runs. It is rebuilt on the first recall of each lineage (`rust/crates/aive-memory/src/consolidate/context.rs`).
-- **Partly.** Add tests that a text is stored once and that no memory is left out of recall. `MemoryNeverDeletesTest` covers deletion.
+- **Partly.** Bank size and recall time are measured at 1, 10 and 100 sessions of made-up chat (`cargo bench -p aive-memory --bench bank_size`; [numbers](architecture/GRAPH_OF_TAGS.md)). A bank holds about 10 bytes per byte of chat at 100 sessions and 29 at one, where about 135 KB is empty tables. The real 172 KB chat has not been measured again, nor recall over several banks.
 - **Partly.** Encrypted memory banks as git commits, for the LLM plugins only ([design](architecture/MEMORY_GIT_BANKS.md)). Built for Claude Code, and not yet used in a live session. Codex, Gemini and Antigravity are not wired: their hooks and transcripts have to be checked first. The delay each prompt adds is not measured.
 - **Owner.** Consolidating those banks on GitHub needs the command line published as an archive (`:cliApp:distTar`), with its address and SHA-256 as repository variables, and the seed as a secret. One seed serves every project, so whoever can change a workflow in one of those repositories can open the memory of all of them; accept that or ask for a seed each.
 - **Open, later.** Sync across devices through a private repository in the keeper's own GitHub, encrypted on the device. `MemoryBackupCrypto` and `MemoryBackupDestination` exist, with a local file as the only destination. The questions to settle first are in section 11.

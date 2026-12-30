@@ -189,5 +189,7 @@ internal actual fun newTemporaryBankPath(): String {
     // SQLite creates the database and its journal files beside it; they are removed with the directory's contents at exit.
     java.io.File(directory, "bank.db-wal").deleteOnExit()
     java.io.File(directory, "bank.db-shm").deleteOnExit()
+    // Recall keeps its graph of vectors there (rust/crates/aive-memory/src/recall/kept.rs).
+    java.io.File(directory, "bank.db.graph").deleteOnExit()
     return file.absolutePath
 }

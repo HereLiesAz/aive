@@ -11,7 +11,7 @@ On `main`:
 
 One branch each, reviewed and merged to `main` as it finishes; the tests run there:
 
-- [ ] Memory in Rust: bank size, the vector graph, measurements
+- [x] Memory in Rust: bank size, the vector graph, measurements
 - [x] Memory in Kotlin: passive memory in direct chats and the rest of section 2
 - [x] World controls, part one (section 3)
 - [x] World controls, part two (section 3)

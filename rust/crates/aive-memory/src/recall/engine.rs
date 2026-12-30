@@ -1,11 +1,12 @@
 //! [`GraphRecall`]: recall by question, recall by tags, expanding a memory and counting a term, over a lineage of banks.
 //!
 //! Every question is answered from the banks' files ([`super::index`]). Between questions a recall holds the contexts of the lineage, one bit a
-//! number, and the vectors of memories it could not save; nothing else of a bank is in RAM.
+//! number (and keeps them in a file for the next run, [`super::kept`]), and the vectors of memories it could not save; nothing else of a bank is in RAM.
 
 use super::assoc::{fan_damping, weighted_traversal_score};
 use super::bm25::{self, Bm25Scoring, Fields, Lengths};
 use super::index::{keyword_forms, Key, Lineage};
+use super::kept::{vectors_of, Graph};
 use super::vectors::{dot, TextEmbedder};
 use crate::bank::codec::{normalized, text_hash};
 use crate::bank::model::*;
@@ -186,13 +187,6 @@ pub struct MemoryRecallBundle {
     pub hits: Vec<MemoryRecallHit>,
 }
 
-/// The contexts of the lineage, and how many vectors they were made from.
-#[derive(Default)]
-struct ContextState {
-    contexts: Arc<Contexts>,
-    vectors: usize,
-}
-
 /// A vector a bank could not be given, of a memory it holds.
 struct Unsaved {
     id: String,
@@ -214,7 +208,7 @@ pub struct GraphRecall {
     word_net: Option<Arc<dyn WordNetLexicon + Send + Sync>>,
     /// The space whose saved vectors contexts are made from; none without a vector model.
     context_space: Option<String>,
-    contexts: Mutex<ContextState>,
+    graph: Mutex<Graph>,
     /// How long the lineage's memories are together, and the banks' revisions when that was worked out.
     lengths: Mutex<Option<(Vec<i64>, Lengths)>>,
     unsaved: Mutex<UnsavedState>,
@@ -338,7 +332,7 @@ impl GraphRecall {
             second_embedder: None,
             word_net: None,
             context_space: None,
-            contexts: Mutex::default(),
+            graph: Mutex::default(),
             lengths: Mutex::default(),
             unsaved: Mutex::default(),
         }
@@ -374,9 +368,9 @@ impl GraphRecall {
 
     /// The bytes this recall holds between questions.
     pub fn held_bytes(&self) -> usize {
-        let contexts = self.contexts.lock().unwrap_or_else(|p| p.into_inner());
+        let graph = self.graph.lock().unwrap_or_else(|p| p.into_inner());
         let unsaved = self.unsaved.lock().unwrap_or_else(|p| p.into_inner());
-        contexts.contexts.bytes()
+        graph.contexts.bytes()
             + unsaved
                 .vectors
                 .iter()
@@ -540,26 +534,34 @@ impl GraphRecall {
 
     // ---- what is near without a link ----------------------------------------------------------------------------
 
-    /// The contexts of the lineage's memories, made again once a tenth more (or fewer) vectors are saved: a memory newer than that is
-    /// recalled in every other way until then.
+    /// The contexts of the lineage's memories: those held, or those an earlier run kept beside the own bank, for as long as they are of these
+    /// banks ([`Graph::is_of`]), and otherwise made now and kept.
     fn contexts(&self, lineage: &Lineage<'_, '_>) -> Result<Arc<Contexts>> {
         let Some(space) = &self.context_space else {
             return Ok(Arc::default());
         };
-        let mut vectors = 0;
-        for bank in lineage.banks {
-            vectors += bank.vector_count(space)?;
+        if vectors_of(lineage.banks, space)? == 0 {
+            return Ok(Arc::default());
         }
-        let mut state = self.contexts.lock().unwrap_or_else(|p| p.into_inner());
-        if vectors.abs_diff(state.vectors) * 10 <= state.vectors {
-            return Ok(state.contexts.clone());
+        let mut graph = self.graph.lock().unwrap_or_else(|p| p.into_inner());
+        if !graph.is_of(lineage, space)? {
+            let file = self.banks[0].beside(".graph");
+            let kept = match &file {
+                Some(file) => Graph::kept(file, lineage, space)?,
+                None => None,
+            };
+            *graph = match kept {
+                Some(kept) => kept,
+                None => {
+                    let made = Graph::made(lineage, space, || contexts_of(lineage, space))?;
+                    if let (Some(file), Some(bank)) = (&file, self.banks[0].path()) {
+                        made.keep(file, bank);
+                    }
+                    made
+                }
+            };
         }
-        let contexts = Arc::new(contexts_of(lineage, space)?);
-        *state = ContextState {
-            contexts: contexts.clone(),
-            vectors,
-        };
-        Ok(contexts)
+        Ok(graph.contexts.clone())
     }
 
     /// `bundle` with the few memories nearest to its best one in context that nothing links to it, after everything recall ranked: they take

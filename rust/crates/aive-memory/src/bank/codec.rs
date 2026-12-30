@@ -9,9 +9,14 @@ pub fn stable_hash(text: &str) -> String {
     format!("{:x}", text_key(text))
 }
 
-/// The hash a saved vector keeps of the text it was made from (`memory_vector.text_hash`): [`stable_hash`]'s 64 bits folded into 32.
+/// The hash a bank finds a text by, and that a saved vector keeps of the text it was made from (`memory_vector.text_hash`): [`stable_hash`]'s 64
+/// bits folded into 32.
 pub fn text_hash(text: &str) -> i32 {
-    let key = text_key(text);
+    fold(text_key(text))
+}
+
+/// 64 bits of hash in 32.
+pub(super) fn fold(key: i64) -> i32 {
     (key ^ (key >> 32)) as i32
 }
 

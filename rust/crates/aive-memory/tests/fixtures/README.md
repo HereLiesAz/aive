@@ -17,7 +17,10 @@ fixtures are only read directly as JSON rows, never opened as banks), and the ot
 bank, by `shared/src/desktopTest/.../RustBankFixtureTest.kt` over `rust-bank/memory.db`, which only Gradle CI can run.
 Regenerate this fixture from the current source when a Gradle run is available.
 
-`rust-bank/memory.db` is written by this crate (`AIVE_WRITE_FIXTURE=1 cargo test -p aive-memory --test rust_fixture`).
+`rust-bank/memory.db` is written by this crate, in the current schema, from `generator/rust_bank.rs`. After a change of schema, write it
+again and put it in the place of the old one:
+
+    cargo run --locked -p aive-memory --example write_rust_fixture -- /tmp/memory.db
 
 `recall-oracle/` is the recall oracle. `generator/GenerateRecallOracle.java` builds a deterministic 94-memory corpus (contexts,
 noun and verb tags with aliases and keywords, phrases, categories, summaries that supersede contexts, similar and associated links

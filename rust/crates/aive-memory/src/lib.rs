@@ -3,6 +3,7 @@
 //! Modules are owned by separate slices; each fills only its own file.
 
 #![forbid(unsafe_code)]
+
 pub mod bank;
 pub mod bridge;
 pub mod consolidate;

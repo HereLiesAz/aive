@@ -17,6 +17,7 @@ use super::alike::normalized;
 use super::model::NodeKind;
 use crate::bank::model::Result;
 use crate::bank::text::text_key;
+use serde::{Deserialize, Serialize};
 
 /// Reads every saved vector of one space, as (memory, vector), one at a time.
 pub type Load<'a> = dyn FnMut(&mut dyn FnMut(i64, &[f32]) -> Result<()>) -> Result<()> + 'a;
@@ -51,7 +52,7 @@ pub struct Near {
     pub closeness: f32,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Contexts {
     /// Every id and the number it goes by, by id. A member of a merged memory goes by that memory's number.
     numbers: Vec<(i64, u32)>,
@@ -60,12 +61,29 @@ pub struct Contexts {
     /// Where in `numbers` the id each number stands for is.
     named: Vec<u32>,
     /// `width` words for each number.
+    #[serde(with = "words")]
     bits: Vec<u64>,
     width: usize,
     size: usize,
     /// The sections each came from, and the pairs the graph links: what is already connected is no discovery.
     sections: Vec<Box<[u32]>>,
     linked: Vec<(u32, u32)>,
+}
+
+/// Words as the bytes they are: half of them are too large for a shorter form.
+mod words {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(words: &[u64], to: S) -> Result<S::Ok, S::Error> {
+        let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        to.serialize_bytes(&bytes)
+    }
+
+    pub(super) fn deserialize<'d, D: Deserializer<'d>>(from: D) -> Result<Vec<u64>, D::Error> {
+        let bytes = <&[u8]>::deserialize(from)?;
+        let (words, _) = bytes.as_chunks::<8>();
+        Ok(words.iter().map(|w| u64::from_le_bytes(*w)).collect())
+    }
 }
 
 /// A memory and the things it speaks of, by number.
@@ -495,6 +513,13 @@ mod tests {
         let made = contexts(TOLD, &[]);
         assert!(!made.is_empty());
         assert_eq!(made.vector_bytes(), made.len() * 8);
+    }
+
+    #[test]
+    fn contexts_read_back_as_they_were_written() {
+        let made = contexts(TOLD, &[link("slow", "refund", false)]);
+        let bytes = postcard::to_stdvec(&made).unwrap();
+        assert_eq!(postcard::from_bytes::<Contexts>(&bytes).unwrap(), made);
     }
 
     #[test]

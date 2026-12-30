@@ -4,7 +4,7 @@ On-device similarity search for the memory layer and the workflow agents.
 
 ## Memory's vectors
 
-The vectors made for memories and tags are saved in the bank (table `memory_vector`: memory id, embedding space, a hash of the text, and the vector at one byte a number). Rust reads them:
+The vectors made for memories and tags are saved in the bank (table `memory_vector`: memory id, embedding space, a hash of the text, and the number of the vector; table `memory_vector_bytes`: each vector once, at one byte a number, whoever is at it). Rust reads them:
 
 - **Recall** (`aive_memory::recall`) reads them from disk for each question, adds every memory near it in meaning to the seeds, and fuses their ranking with relevance, keywords, scope, salience, confidence and recency.
 - **Consolidation** (`aive_memory::consolidate::alike`) pairs memories by a one-bit shortlist (`BinaryIndex`), re-scored from the saved vectors.

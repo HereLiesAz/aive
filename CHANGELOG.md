@@ -4,6 +4,13 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Smaller memory banks (2026-12-30)
+
+- **Changed** a memory bank takes about half the space at 100 sessions. Each vector is stored once and lists are packed.
+- **Changed** banks made by earlier versions are not read. Each is moved whole to `<name>.schema<N>` beside a new, empty one, so nothing is deleted but old memories are not recalled.
+- **Changed** the graph of vectors is kept between runs, so the first recall of a run on a large bank takes about half as long.
+- **Added** a repeatable measurement of bank size and recall time: `cargo bench -p aive-memory --bench bank_size`.
+
 ## Memory that reads every language (2026-12-30)
 
 - **Fixed** thinking in any script triggers recall, including languages written without spaces.

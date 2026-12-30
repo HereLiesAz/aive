@@ -3,6 +3,7 @@
 //! * [`assoc`]: association strength, hop attenuation and fan damping.
 //! * [`bm25`]: BM25F, and the statistics a lineage's banks share.
 //! * [`index`]: a question's view of several banks as one (BM25 totals, tags, links, valid time).
+//! * `kept`: the graph of vectors, kept in a file between runs.
 //! * [`vectors`]: similarity over vectors a caller holds, and the embedder recall asks for a question's.
 //! * [`engine`]: [`engine::GraphRecall`], `grip`, tag grip, `expand` and the fusion.
 //!
@@ -15,6 +16,7 @@ pub mod bm25;
 pub mod embedder;
 pub mod engine;
 pub mod index;
+mod kept;
 pub mod minilm;
 #[cfg(feature = "minilm")]
 pub mod minilm_ort;

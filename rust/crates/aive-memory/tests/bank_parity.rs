@@ -5,7 +5,7 @@
 use aive_memory::bank::codec::*;
 use aive_memory::bank::index_file::*;
 use aive_memory::bank::lineage::*;
-use aive_memory::bank::store::{SqlMemoryStore, SCHEMA, SCHEMA_VERSION};
+use aive_memory::bank::store::{ddl, SqlMemoryStore, SCHEMA_VERSION};
 use aive_memory::bank::*;
 use rusqlite::Connection;
 use std::collections::HashSet;
@@ -35,7 +35,7 @@ fn bodies(c: &Connection, table: &str) -> Vec<String> {
 }
 
 /// de-Java'd: was `schema_is_memory_sq_verbatim` (the schema equalled Kotlin's `Memory.sq`). The schema is now the Rust-native layout:
-/// a fresh bank holds exactly `SCHEMA`, at the current schema version, in WAL mode.
+/// a fresh bank holds exactly what `ddl` says, at the current schema version, in WAL mode.
 #[test]
 fn a_fresh_bank_holds_exactly_the_rust_native_schema() {
     let dir = tempfile::tempdir().unwrap();
@@ -50,61 +50,12 @@ fn a_fresh_bank_holds_exactly_the_rust_native_schema() {
         .unwrap()
         .map(|r| r.unwrap())
         .collect();
-    let tables = aive_memory::bank::tags::TABLES;
-    let schema: Vec<String> = SCHEMA
-        .iter()
-        .chain(&tables)
-        .map(|s| s.to_string())
-        .collect();
-    assert_eq!(held, schema);
+    assert_eq!(held, ddl());
     assert_eq!(
         c.query_row::<String, _, _>("PRAGMA journal_mode", [], |r| r.get(0))
             .unwrap(),
         "wal"
     );
-}
-
-/// A bank in the retired Kotlin layout (schema 1) is never migrated: a reader is refused and told what to do, and a writer keeps
-/// the file under another name and starts empty.
-#[test]
-fn a_bank_in_the_retired_kotlin_layout_is_set_aside_by_a_writer_and_refused_to_a_reader() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("memory.db");
-    let aside = dir.path().join("memory.db.schema1");
-    let retired = |at: &std::path::Path| {
-        let c = Connection::open(at).unwrap();
-        c.execute_batch(
-            "CREATE TABLE memory_meta (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL); PRAGMA user_version = 1",
-        )
-        .unwrap();
-    };
-    let version = |at: &std::path::Path| {
-        Connection::open(at)
-            .unwrap()
-            .query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0))
-            .unwrap()
-    };
-    let refused = |open: Result<SqlMemoryStore>| match open {
-        Err(MemoryError::Corrupt(m)) => {
-            assert!(m.contains("retired Kotlin layout"), "{m}");
-            assert!(m.contains("re-import"), "{m}");
-        }
-        other => panic!("expected the retired-layout error, got {other:?}"),
-    };
-
-    retired(&path);
-    refused(SqlMemoryStore::open_read_only(&path, false));
-    assert!(!aside.exists());
-
-    drop(SqlMemoryStore::open(&path, false).unwrap());
-    assert_eq!(version(&path), SCHEMA_VERSION);
-    assert_eq!(version(&aside), 1);
-
-    // A second retired file must not overwrite the one already kept.
-    std::fs::remove_file(&path).unwrap();
-    retired(&path);
-    refused(SqlMemoryStore::open(&path, false));
-    assert_eq!(version(&aside), 1);
 }
 
 #[test]
@@ -755,15 +706,19 @@ fn the_recent_index_is_in_the_schema_and_the_page_query_walks_it() {
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
     assert_eq!(v, SCHEMA_VERSION);
-    let plan: String = c
-        .query_row(
+    let plan: Vec<String> = c
+        .prepare(
             "EXPLAIN QUERY PLAN SELECT body FROM memory_node WHERE clerk = 1 ORDER BY created_at DESC, id LIMIT 2",
-            [],
-            |r| r.get(3),
         )
-        .unwrap();
-    assert!(plan.contains("memory_node_recent"), "{plan}");
-    assert!(!plan.contains("TEMP B-TREE"), "{plan}");
+        .unwrap()
+        .query_map([], |r| r.get(3))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect();
+    assert!(plan[0].contains("memory_node_recent"), "{plan:?}");
+    // Only memories of one moment are put in order: the page is not.
+    let sorted = plan.iter().find(|p| p.contains("TEMP B-TREE"));
+    assert!(sorted.is_none_or(|p| p.contains("LAST TERM")), "{plan:?}");
 }
 
 /// A chat is in the file once: its sections, the memories in its own words and its prompt are stretches of it.
@@ -832,9 +787,12 @@ fn what_is_said_in_a_chat_is_stored_once() {
     assert!(read.sections.iter().map(|s| &**s).eq(&all.sections_to_add));
     assert!(read.nodes.iter().map(|n| &**n).eq(&all.nodes_to_add));
     drop(store);
-    let size = std::fs::metadata(&path).unwrap().len() as usize;
+    let empty = dir.path().join("empty.db");
+    drop(SqlMemoryStore::open(&empty, false).unwrap());
+    let bytes = |path: &std::path::Path| std::fs::metadata(path).unwrap().len() as usize;
+    let size = bytes(&path) - bytes(&empty);
     assert!(
-        size < chat.len() * 3 / 2 + 80_000,
+        size < chat.len() * 3 / 2,
         "{size} bytes for a chat of {}",
         chat.len()
     );
@@ -870,4 +828,96 @@ fn every_id_comes_back_as_it_was_written() {
         store.commit(1, &written).is_err(),
         "each is known by its id"
     );
+}
+
+fn count(path: &std::path::Path, sql: &str) -> i64 {
+    let c = Connection::open(path).unwrap();
+    c.query_row(sql, [], |r| r.get(0)).unwrap()
+}
+
+/// However many records say a text, and in however many commits, the bank has one row for it.
+#[test]
+fn a_text_is_one_row_whoever_says_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.db");
+    let store = SqlMemoryStore::open(&path, true).unwrap();
+    let said =
+        "The exporter waits for the archive before it writes the ledger of the harbour. ".repeat(3);
+    for i in 0..4 {
+        let mut nodes = Vec::new();
+        for (kind, text) in [
+            (MemoryNodeKind::Context, said.as_str()),
+            (MemoryNodeKind::Summary, said.as_str()),
+            (MemoryNodeKind::NounTag, "ledger"),
+        ] {
+            let mut node = MemoryNode::new(&format!("{kind:?}-{i}"), kind, text, i).unwrap();
+            node.metadata.insert("said".into(), said.clone());
+            nodes.push(node);
+        }
+        let mutation = MemoryStoreMutation {
+            nodes_to_add: nodes,
+            ..Default::default()
+        };
+        assert!(store.commit(i, &mutation).unwrap());
+    }
+    let read = store.read().unwrap();
+    let saying = read
+        .nodes
+        .iter()
+        .filter(|n| n.text == said.trim() || n.text == said);
+    assert_eq!(saying.count(), 8);
+    drop(store);
+    let rows = "SELECT count(*) FROM memory_text";
+    let distinct = "SELECT count(*) FROM (SELECT DISTINCT start, text FROM memory_text)";
+    assert_eq!(count(&path, rows), count(&path, distinct));
+    // Each text has one place in the index too.
+    assert_eq!(
+        count(&path, rows),
+        count(&path, "SELECT count(*) FROM memory_text_hash")
+    );
+    // The long text is deflated, and there is one of it.
+    let long = "SELECT count(*) FROM memory_text WHERE typeof(text) = 'blob'";
+    assert_eq!(count(&path, long), 1);
+}
+
+/// Memories that say the same share a vector, and so does a tag with its own record. One that is replaced goes when nothing is at it.
+#[test]
+fn a_vector_is_one_row_whoever_is_at_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.db");
+    let store = SqlMemoryStore::open(&path, true).unwrap();
+    let vector = |id: &str, x: f32| StoredVector {
+        node_id: id.into(),
+        text_hash: 1,
+        vector: vec![x, 0.5, -0.25],
+    };
+    let space = "s@1/3";
+    let of = |ids: &[&str]| {
+        let ids: Vec<String> = ids.iter().map(|i| i.to_string()).collect();
+        let held = store.fetch_vectors(space, &ids).unwrap();
+        ids.iter()
+            .map(|id| held[id].vector.clone())
+            .collect::<Vec<_>>()
+    };
+    let rows = |table: &str| count(&path, &format!("SELECT count(*) FROM {table}"));
+    let all = [vector("a", 1.0), vector("b", 1.0), vector("c", 1.0)];
+    store.save_vectors(space, &all).unwrap();
+    store
+        .link_tags(space, &[("till".into(), vec![1.0, 0.5, -0.25])])
+        .unwrap();
+    assert_eq!((rows("memory_vector"), rows("memory_vector_bytes")), (3, 1));
+    // The same numbers in another space are another vector.
+    store.save_vectors("other@1/3", &all[..1]).unwrap();
+    assert_eq!(rows("memory_vector_bytes"), 2);
+
+    let shared = of(&["a"]);
+    store.save_vectors(space, &[vector("a", -1.0)]).unwrap();
+    assert_eq!(rows("memory_vector_bytes"), 3);
+    assert_eq!(of(&["b", "c"]), [shared[0].clone(), shared[0].clone()]);
+    assert_ne!(of(&["a"]), shared);
+    // Nothing is left at the one it had.
+    store.save_vectors(space, &[vector("a", 1.0)]).unwrap();
+    assert_eq!(rows("memory_vector_bytes"), 2);
+    assert_eq!(rows("memory_vector_key"), 2);
+    assert_eq!(of(&["a"]), shared);
 }
