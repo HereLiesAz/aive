@@ -233,8 +233,18 @@ struct Case {
     hive_spatial: WebGraph,
 }
 
+/// The fixture with the relations named as they are now. Kotlin's answers say `CondensedFrom`, which is `ConsolidatedFrom` since. There is no
+/// `Supersedes` any more: the web draws every relation alike, so those links stand here as `AssociatedWith`, in what is asked and in the answers.
+fn fixture() -> String {
+    let hex = |s: &str| s.bytes().map(|b| format!("{b:02x}")).collect::<String>();
+    include_str!("data/jvm_memory_web_fixture.txt")
+        .replace(&hex("CondensedFrom"), &hex("ConsolidatedFrom"))
+        .replace(&hex("Supersedes"), &hex("AssociatedWith"))
+        .replace("Supersedes", "AssociatedWith")
+}
+
 fn web_cases() -> Vec<Case> {
-    let text = include_str!("data/jvm_memory_web_fixture.txt");
+    let text = fixture();
     let lines: Vec<&str> = text.lines().collect();
     lines
         .chunks(2)
