@@ -627,6 +627,7 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.CompositionLocalProvider(
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
                         com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost provides androidx.compose.runtime.remember(linux) { linux.roleKits(azphaltHost.service.textAssetStore) },
+                        com.hereliesaz.geministrator.providers.cli.LocalPluginSourceHost provides linux.plugins,
                         // Only the Play build has the Report link on AI output (Play's AI-generated content policy); see AiOutputReporting.
                         com.hereliesaz.geministrator.LocalAiOutputReport provides AiOutputReporting.handler(this@MainActivity),
                         com.hereliesaz.geministrator.LocalShareText provides { text: String -> this@MainActivity.shareText(text, getString(R.string.share_text_title)) },

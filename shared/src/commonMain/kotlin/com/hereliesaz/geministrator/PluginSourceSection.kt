@@ -22,6 +22,7 @@ import com.hereliesaz.geministrator.providers.cli.PluginSourceInstalled
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.plugin_address
 import com.hereliesaz.geministrator.resources.plugin_approve
+import com.hereliesaz.geministrator.resources.plugin_approve_phone
 import com.hereliesaz.geministrator.resources.plugin_cancel
 import com.hereliesaz.geministrator.resources.plugin_commit
 import com.hereliesaz.geministrator.resources.plugin_detail
@@ -108,7 +109,7 @@ internal fun PluginSourceSection() {
         }
         look?.let { found ->
             found.lines.forEach { Text(it, style = deviceDim) }
-            if (found.choices.isNotEmpty()) Text(stringResource(Res.string.plugin_approve), style = deviceDim)
+            if (found.choices.isNotEmpty()) Text(stringResource(if (host.inRuntime) Res.string.plugin_approve_phone else Res.string.plugin_approve), style = deviceDim)
             found.choices.forEach { choice ->
                 DeviceSwitch(choice.line, choice.id in approved, "plugin-approve-${choice.id}") { on ->
                     val now = if (on) approved + choice.id else approved - choice.id
