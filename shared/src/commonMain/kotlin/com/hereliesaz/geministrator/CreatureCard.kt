@@ -26,6 +26,13 @@ import androidx.compose.ui.semantics.semantics
 import com.hereliesaz.geministrator.resources.card_focus
 import com.hereliesaz.geministrator.resources.card_capabilities
 import com.hereliesaz.geministrator.resources.card_rerun
+import com.hereliesaz.geministrator.resources.card_fork
+import com.hereliesaz.geministrator.resources.card_reshape
+import com.hereliesaz.geministrator.resources.card_reshape_lead
+import com.hereliesaz.geministrator.resources.card_connect
+import com.hereliesaz.geministrator.resources.card_bud
+import com.hereliesaz.geministrator.resources.card_release
+import com.hereliesaz.geministrator.resources.hive_edit_open
 import com.hereliesaz.geministrator.resources.card_needs_you
 import com.hereliesaz.geministrator.resources.card_assign
 import com.hereliesaz.geministrator.resources.card_send
@@ -253,6 +260,11 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
                 Spacer(Modifier.height(12.dp))
                 HudAction(stringResource(Res.string.card_rerun), { c.rerun.invoke() }, glyph = HudGlyph.Play, tag = "card-rerun")
             }
+            if (card.canFork && c.fork != null) {
+                Spacer(Modifier.height(12.dp))
+                HudAction(stringResource(Res.string.card_fork), { c.fork.invoke() }, glyph = HudGlyph.Tree, tag = "card-fork")
+            }
+            if (card.verbs.isNotEmpty() && c.reshape != null) PlaceInHive(card.verbs, c.reshape)
             if (card.canMessage && c.message != null) AssignWork(assign, c.message)
         }
         CardTab.Steps -> card.facts.stepLines.forEach { fact -> CardLine(stringResource(fact.label)) { Text(fact.valueRes?.let { stringResource(it, fact.value) } ?: fact.value, style = cardSerif) } }
@@ -275,6 +287,26 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
         Spacer(Modifier.height(8.dp))
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { card.actions.forEach { ActionButton(it, c) } }
     }
+}
+
+/** The verbs of a creature's place in its hive. A hive that runs is not reshaped, so each works on a copy, and the words say so. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun PlaceInHive(verbs: List<HiveVerb>, reshape: (HiveVerb) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        Text(stringResource(Res.string.card_reshape), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
+        Text(stringResource(Res.string.card_reshape_lead), style = deviceDim, modifier = Modifier.padding(bottom = 6.dp))
+        androidx.compose.foundation.layout.FlowRow {
+            for (verb in verbs) HudAction(stringResource(verb.label()), { reshape(verb) }, tag = "card-hive-${verb.name.lowercase()}")
+        }
+    }
+}
+
+private fun HiveVerb.label(): org.jetbrains.compose.resources.StringResource = when (this) {
+    HiveVerb.Connect -> Res.string.card_connect
+    HiveVerb.Bud -> Res.string.card_bud
+    HiveVerb.Release -> Res.string.card_release
+    HiveVerb.Open -> Res.string.hive_edit_open
 }
 
 /** What is being typed for one creature, and whether it was sent. */

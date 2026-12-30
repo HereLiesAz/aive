@@ -67,7 +67,19 @@ internal class SpatialCreatureActions(
     val rerunFrom: ((taskId: String) -> Unit)? = null,
     /** Sends the keeper's words to the live session behind this step ([ApplicationRuntime.messageTask]). Null where there is no way to. */
     val message: ((taskId: String, text: String) -> Unit)? = null,
+    /** Opens the fork form at the moment before this step started. Null where there is no way to. */
+    val fork: ((taskId: String) -> Unit)? = null,
+    /** Whether there is such a moment for this step yet. */
+    val canFork: (taskId: String) -> Boolean = { false },
+    /** Opens a copy of the shown hive with what was asked of this step done in it ([HiveEditorStart]). Null where hives are not edited. */
+    val reshape: ((taskId: String, verb: HiveVerb) -> Unit)? = null,
 )
+
+/** What a creature's card offers of its place in the hive: nothing for one that is not a step of it, and Open only for a hive that runs as one step. */
+internal fun hiveVerbs(run: com.hereliesaz.geministrator.domain.WorkflowRun, taskId: String): List<HiveVerb> {
+    val step = run.definitionSnapshot?.tasks?.firstOrNull { it.id.value == taskId } ?: return emptyList()
+    return listOfNotNull(HiveVerb.Open.takeIf { step.nestedHive() != null }, HiveVerb.Connect, HiveVerb.Bud, HiveVerb.Release)
+}
 
 /** A step's session can be spoken to while the run is going and the step has a session: it is running, planning, verifying or retrying. */
 internal fun canMessageTask(task: TaskRun?, runFinished: Boolean): Boolean =

@@ -136,7 +136,20 @@ object WorkflowComposer {
         require(original.executor is TaskExecutor.RoleAgent || original.roleId != null) {
             "Task ${taskId.value} is not a role task and cannot be expanded as a role"
         }
+        return replaceTask(definition, taskId, replacement, namespace, roleOverrides)
+    }
 
+    /** Replace any one task with [replacement]'s own tasks, on the terms [expandRoleTask] describes: a nested workflow opened up in place. */
+    fun replaceTask(
+        definition: WorkflowDefinition,
+        taskId: TaskDefinitionId,
+        replacement: WorkflowDefinition,
+        namespace: String = taskId.value,
+        roleOverrides: Map<RoleDefinitionId, RoleDefinitionId> = emptyMap(),
+    ): WorkflowDefinition {
+        val original = requireNotNull(definition.tasks.firstOrNull { it.id == taskId }) {
+            "Task ${taskId.value} is not defined"
+        }
         val cleanNamespace = requireNamespace(namespace)
         val replacementEntries = entryPoints(replacement)
         val replacementExits = exitPoints(replacement)

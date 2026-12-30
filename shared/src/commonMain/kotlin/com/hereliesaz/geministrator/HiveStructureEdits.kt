@@ -115,7 +115,8 @@ internal object HiveStructureEdits {
         return finish(base, base.copy(tasks = rest), roles)
     }
 
-    private fun finish(base: WorkflowDefinition, candidate: WorkflowDefinition, roles: Collection<RoleDefinition>): HiveEdit =
+    /** The gate every structural edit of a copy goes through, [HiveCompositions] included. */
+    internal fun finish(base: WorkflowDefinition, candidate: WorkflowDefinition, roles: Collection<RoleDefinition>): HiveEdit =
         when (val verdict = WorkflowRevisionGate.check(base, WorkflowRevisionProposal(WorkflowRevisionGate.hashOf(base), candidate, "hive copy edit", "keeper"), roles)) {
             is WorkflowRevisionVerdict.Reject -> HiveEdit.Refused(Res.string.hive_edit_gate_refused, listOf(verdict.reasons.joinToString(" ")))
             // The keeper is the one editing a copy, so a step that can do more than another is theirs to allow.

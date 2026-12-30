@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.Project
@@ -23,6 +24,7 @@ import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.card_fact_attempt
 import com.hereliesaz.geministrator.workflow.schedule.InMemoryWorkflowScheduleStore
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /** A destination is side tabs; a menu inside one is rows, and what they lead to is on a screen of its own. */
 @OptIn(ExperimentalTestApi::class)
@@ -84,7 +86,7 @@ class MenuRowsTest {
         }
         listOf("hive-edit-steps", "hive-edit-add-step", "hive-edit-keep").forEach { onNodeWithTag(it).assertExists() }
         onNodeWithTag("hive-edit-save").assertDoesNotExist()
-        onNodeWithTag("hive-edit-keep").performClick()
+        onNodeWithTag("hive-edit-keep").performScrollTo().performClick()
         onNodeWithTag("hive-edit-save").assertExists()
         onNodeWithTag("hive-edit-back").performClick()
         onNodeWithTag("hive-edit-steps").performClick()
@@ -92,6 +94,87 @@ class MenuRowsTest {
         onNodeWithTag("hive-edit-rename").assertExists()
         onNodeWithTag("hive-edit-back").performClick()
         onNodeWithTag("hive-edit-selected").assertExists()
+    }
+
+    @Test
+    fun aCopyFoldsTwoStepsOpensTheHiveInsideAndSavesItWithTheCopy() = runComposeUiTest {
+        fun step(id: String, vararg deps: String) = definition.tasks.single().copy(id = TaskDefinitionId(id), name = id, dependsOn = deps.map(::TaskDefinitionId).toSet())
+        val three = definition.copy(tasks = listOf(step("a"), step("b", "a"), step("c", "b")))
+        var kept: List<WorkflowDefinition> = emptyList()
+        val library = HiveLibrary(components = { emptyList() }, find = { null }, save = { _, _, inside -> kept = inside })
+        setContent {
+            LoadAzphaltFonts()
+            HiveDependencyEditor(HiveEditorSeed(three, listOf(role)), HiveEditorActions({ null }, { _, _ -> }, library), onCancel = {}, onSaved = {}, world = false)
+        }
+        onNodeWithTag("hive-edit-several").performClick()
+        onNodeWithTag("hive-edit-fold").assertDoesNotExist()
+        onNodeWithTag("hive-edit-several-a").performClick()
+        onNodeWithTag("hive-edit-several-b").performClick()
+        onNodeWithTag("hive-edit-fold").performScrollTo().performClick()
+        onNodeWithTag("hive-edit-several-a").assertDoesNotExist()
+        onNodeWithTag("hive-edit-back").performClick()
+        onNodeWithTag("hive-edit-steps").performClick()
+        onNodeWithTag("hive-edit-pick-circuit-1").performClick()
+        onNodeWithTag("hive-edit-open").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithTag("hive-edit-unfold").assertExists()
+        onNodeWithTag("hive-edit-back").performClick()
+        onNodeWithTag("hive-edit-rename").assertExists()
+        onNodeWithTag("hive-edit-back").performClick()
+        onNodeWithTag("hive-edit-keep").performScrollTo().performClick()
+        onNodeWithTag("hive-edit-save").performClick()
+        waitForIdle()
+        assertEquals(listOf("a", "b"), kept.single().tasks.map { it.id.value })
+    }
+
+    @Test
+    fun aCopyOpenedFromACreatureStartsWithWhatWasAsked() = runComposeUiTest {
+        setContent {
+            LoadAzphaltFonts()
+            HiveDependencyEditor(
+                HiveEditorSeed(definition, listOf(role), HiveEditorStart(TaskDefinitionId("build"), HiveVerb.Bud)),
+                HiveEditorActions({ null }, { _, _ -> }), onCancel = {}, onSaved = {}, world = false,
+            )
+        }
+        waitForIdle()
+        onNodeWithTag("hive-edit-undo").assertExists()
+        onNodeWithTag("hive-edit-back").performClick()
+        onNodeWithTag("hive-edit-steps").performClick()
+        onNodeWithTag("hive-edit-pick-build-2").assertExists()
+    }
+
+    @Test
+    fun aRehearsalPlaysToTheEndAndCanBePlayedAgain() = runComposeUiTest {
+        setContent {
+            LoadAzphaltFonts()
+            HiveDependencyEditor(HiveEditorSeed(definition, listOf(role)), HiveEditorActions({ null }, { _, _ -> }), onCancel = {}, onSaved = {}, world = false)
+        }
+        onNodeWithTag("hive-edit-rehearse").performScrollTo().performClick()
+        mainClock.advanceTimeBy(20_000L)
+        onNodeWithTag("hive-edit-rehearse-again").assertExists()
+    }
+
+    @Test
+    fun theCardOffersACreaturesPlaceInTheHiveAndTheForkOnlyWhereTheWorldCan() = runComposeUiTest {
+        val card = HudCard(
+            id = "build", title = "Analyst", subtitle = "", description = "", state = "Done", stateColor = Color.Gray, focus = "",
+            linked = 0, actions = emptyList(), canFork = true, verbs = listOf(HiveVerb.Connect, HiveVerb.Bud, HiveVerb.Release),
+        )
+        val asked = mutableListOf<HiveVerb>()
+        var forked = 0
+        setContent {
+            LoadAzphaltFonts()
+            Column {
+                CreatureCardBody(card, HudCommands({}, {}, {}, {}, {}, {}, {}, fork = { forked++ }, reshape = { asked += it }))
+            }
+        }
+        onNodeWithTag("card-fork").performClick()
+        onNodeWithTag("card-hive-connect").performClick()
+        onNodeWithTag("card-hive-bud").performClick()
+        onNodeWithTag("card-hive-release").performClick()
+        onNodeWithTag("card-hive-open").assertDoesNotExist()
+        assertEquals(1, forked)
+        assertEquals(listOf(HiveVerb.Connect, HiveVerb.Bud, HiveVerb.Release), asked)
     }
 
     @Test

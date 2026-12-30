@@ -284,20 +284,50 @@ class WorkflowLibraryHost(
      * Copy-only authoring. Keep the exact validated step graph and do not notify the live-definition
      * edit hook or the launch callback. New IDs cannot overwrite the source or a pre-existing copy.
      */
-    internal suspend fun forkAuthored(definition: WorkflowDefinition, name: String): WorkflowDefinition {
+    internal suspend fun forkAuthored(
+        definition: WorkflowDefinition,
+        name: String,
+        /** Hives the copy runs inside itself that are only in the editor so far: each is saved under an ID of its own, and the copy names that one. */
+        inside: List<WorkflowDefinition> = emptyList(),
+    ): WorkflowDefinition {
         require(name.isNotBlank()) { "Workflow name is required" }
+        // Refused before anything is written, so a copy that does not hold leaves none of its inner hives behind.
+        composition.validated(definition)
+        inside.forEach { composition.validated(it) }
+        val pending = inside.associateBy { it.id }
+        val kept = mutableMapOf<WorkflowDefinitionId, WorkflowDefinitionId>()
+        suspend fun withInside(hive: WorkflowDefinition, above: Set<WorkflowDefinitionId>): WorkflowDefinition {
+            for (id in hive.nestedHives()) {
+                val child = pending[id] ?: continue
+                if (id in kept || persistence.definitions.get(id) != null) continue
+                require(id !in above) { "Hive ${id.value} runs inside itself" }
+                val saved = composition.saveAs(withInside(child, above + id), freshCopyId(id), child.name)
+                authoredStore.add(saved.id)
+                onWorkflowCreated(saved)
+                kept[id] = saved.id
+            }
+            return hive.renamingNested(kept)
+        }
+        val saved = composition.saveAs(withInside(definition, emptySet()), freshCopyId(definition.id), name.trim())
+        authoredStore.add(saved.id)
+        onWorkflowCreated(saved)
+        return saved
+    }
+
+    private suspend fun freshCopyId(source: WorkflowDefinitionId): WorkflowDefinitionId {
         var id: WorkflowDefinitionId
         do {
             val suffix = kotlin.random.Random.nextBytes(16).joinToString("") {
                 (it.toInt() and 0xff).toString(16).padStart(2, '0')
             }
             id = WorkflowDefinitionId("hive-copy-$suffix")
-        } while (id == definition.id || persistence.definitions.get(id) != null)
-        val saved = composition.saveAs(definition, id, name.trim())
-        authoredStore.add(saved.id)
-        onWorkflowCreated(saved)
-        return saved
+        } while (id == source || persistence.definitions.get(id) != null)
+        return id
     }
+
+    /** What a hive copy can be composed from: [own] (the hives that can be started by name), the installed ones and the fragments packages export. */
+    internal suspend fun components(own: List<WorkflowDefinition>): List<com.hereliesaz.geministrator.azphalt.WorkflowCompositionComponent> =
+        com.hereliesaz.geministrator.azphalt.AzphaltCompositionLibrary(persistence, ownHives = { own }) { storeService?.installed().orEmpty() }.components()
 
     suspend fun removeAuthored(id: WorkflowDefinitionId) {
         authoredStore.remove(id)

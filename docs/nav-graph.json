@@ -145,6 +145,16 @@
      "id": "creature.rerun",
      "symbol": "rerunFromTask",
      "what": "Run again from here, in a finished run"
+    },
+    {
+     "id": "creature.fork",
+     "symbol": "tickBeforeStart",
+     "what": "Fork from here: the fork form, at the moment before the step began"
+    },
+    {
+     "id": "creature.reshape",
+     "symbol": "hiveVerbs",
+     "what": "Connect, Bud, Release and Open the hive inside: a copy of the hive in the hive editor, with that done to this creature"
     }
    ]
   },
@@ -241,6 +251,16 @@
      "id": "work.edit",
      "symbol": "HiveDependencyEditor",
      "what": "the hive editor: a hive's steps and what each waits for"
+    },
+    {
+     "id": "work.compose",
+     "symbol": "HiveCompositions",
+     "what": "in the hive editor: bring in another hive, fold several steps into one, give a step to a hive, open and unfold a nested one, split a script step across devices"
+    },
+    {
+     "id": "work.rehearse",
+     "symbol": "rehearsalFrames",
+     "what": "in the hive editor: play a hive's order through without calling anyone"
     },
     {
      "id": "work.files",

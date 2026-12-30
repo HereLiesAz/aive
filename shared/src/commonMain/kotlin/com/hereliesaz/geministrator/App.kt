@@ -1238,6 +1238,12 @@ fun App(
                                         }
                                     },
                                     save = { definition, name -> libraryHost.forkAuthored(definition, name) },
+                                    library = HiveLibrary(
+                                        components = { libraryHost.components(startableHives(active)) },
+                                        find = { id -> active.persistence.definitions.get(id) ?: startableHives(active).firstOrNull { it.id == id } },
+                                        save = { definition, name, inside -> libraryHost.forkAuthored(definition, name, inside) },
+                                    ),
+                                    roles = { resolveRoleCollection(active.persistence.roles.all()).toList() },
                                 ),
                                 orchestrate = { hiveId, objective ->
                                     scope.launch {

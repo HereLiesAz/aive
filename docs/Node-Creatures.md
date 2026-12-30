@@ -77,11 +77,13 @@ The creature is the Offer for everything about its task (Conveyance §4: one ele
 | Open / care | Read its state, focus, collaboration and measures | tap the creature; the card's Overview |
 | Approve, Reject, Try again, Stop it | Open or shut its valve; create a new attempt; end it | the card, under **Alert** (the plan and the queen's questions are cards above the rail) |
 | Run again from here | Start a new run that continues a finished one from this step, keeping the others' results | the card of a finished run |
+| Fork from here | Run the hive again from the moment before this step began, with other limits | the card of a step that has begun; it opens the timeline's fork form |
+| Connect, Bud, Release | Make a copy of the hive in which this creature waits for another, has a twin, or is gone | the card's Overview, under Its place in the hive |
 | Set its standing instructions and preferred Source | Alter the role, for runs that start after | the card's Role tab |
 | Train | Start a training swarm for its role | the Train place on the rail |
 | Assign work | Send words to the session of a step that is live | the card's Overview |
 
-No control connects, disconnects, duplicates, forks or removes a creature in a running hive; editing a copy of a hive is under Swarm › Orchestrate ([Places](Keepers-Room.md#places)). `WorkflowTerrariumAuthoring.kt` also holds functions no control calls: adding an unwired creature, taking creatures out in one edit, and holding a creature's output. `Rehearsal.kt` plays a hive's order through without calling a provider, and nothing calls it.
+A running hive is never reshaped. Under **Its place in the hive** the card has Connect, Bud, Release and, for a step that is a hive, Open the hive inside: each opens the hive editor on a copy with that creature chosen ([Places](Keepers-Room.md#places)). The editor also plays a hive's order through without calling a provider (**Rehearse**, `Rehearsal.kt`). `WorkflowTerrariumAuthoring.kt` still holds functions no control calls: adding an unwired creature and holding a creature's output.
 
 The card's Capabilities are real measures only (Integrity, Echo, Reserve, Budget left, each drawn only when the run measured it), then the role's Authority, Needs, Tools and Prefers lines. The Steps tab shows attempts, tokens and artifacts.
 
