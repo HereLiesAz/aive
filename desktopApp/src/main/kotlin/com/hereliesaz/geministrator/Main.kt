@@ -95,7 +95,9 @@ fun main() {
     DesktopDeviceConditions().let { conditions -> DeviceResources.source = { conditions.read() } }
     val providerCredentialStore = DesktopProviderCredentialStore()
     // Which models a Source has, asked of the Source itself when the keeper opens its Model row.
-    ModelListHost.lister = com.hereliesaz.geministrator.providers.llm.HostedModelLists { readDesktopProviderCredentials(providerCredentialStore) }
+    ModelListHost.lister = com.hereliesaz.geministrator.providers.llm.HostedModelLists {
+        withContext(Dispatchers.IO) { readDesktopProviderCredentials(providerCredentialStore) }
+    }
     // Gemini in Google Search needs a Chromium-based browser on this computer (a Source the keeper adds on purpose).
     ChromiumLocator.find()?.let { chromium ->
         com.hereliesaz.geministrator.providers.llm.GoogleAiModeHost.install(DesktopAiModeBrowser(chromium))

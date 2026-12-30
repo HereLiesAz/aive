@@ -213,7 +213,9 @@ class MainActivity : ComponentActivity() {
         StartupTrace.mark("remote access resumed")
         val providerCredentialStore = AndroidProviderCredentialStore(this)
         // Which models a Source has, asked of the Source itself when the keeper opens its Model row.
-        com.hereliesaz.geministrator.ModelListHost.lister = com.hereliesaz.geministrator.providers.llm.HostedModelLists { AndroidProviderCredentialStore(applicationContext).readAll() }
+        com.hereliesaz.geministrator.ModelListHost.lister = com.hereliesaz.geministrator.providers.llm.HostedModelLists {
+            withContext(Dispatchers.IO) { AndroidProviderCredentialStore(applicationContext).readAll() }
+        }
         val openRouterAuthorization = AndroidOpenRouterAccountAuthorization(repositoryHttpClient)
         val deviceAuthorization = AndroidProviderDeviceAuthorization(
             client = repositoryHttpClient,

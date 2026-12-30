@@ -13,8 +13,6 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.http.encodeURLParameter
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -24,11 +22,11 @@ import kotlinx.serialization.json.contentOrNull
 
 /**
  * The models each hosted Source serves, asked of the Source itself with the key it is linked by, so the app keeps no list that ages.
- * [credentials] are read at each ask. Listing models costs nothing; only the key goes with the request, and only to the service it is for.
+ * [credentials] are read at each ask, by a screen: a key store that blocks (it may start a program for each key) moves itself to an I/O thread. Listing models costs nothing; only the key goes with the request, and only to the service it is for.
  */
 class HostedModelLists(
     client: HttpClient = sharedLlmHttpClient(),
-    private val credentials: () -> Map<String, String>,
+    private val credentials: suspend () -> Map<String, String>,
 ) : ModelLister {
     private val client = client.config { followRedirects = false }
 
@@ -36,8 +34,7 @@ class HostedModelLists(
         NativeLlmApis.usualModel(sourceId) ?: HostedLlmProviders.entry(sourceId)?.defaultModel?.takeIf(String::isNotBlank)
 
     override suspend fun models(sourceId: String): List<ListedModel> {
-        // Off the caller's thread: a key store may start a program of the operating system for each key, and the caller is a screen.
-        val credential = withContext(Dispatchers.Default) { credentials()[sourceId] }?.trim().orEmpty()
+        val credential = credentials()[sourceId]?.trim().orEmpty()
         val listed = when (sourceId) {
             ProviderCatalog.ANTHROPIC_ID -> anthropic(credential)
             ProviderCatalog.GEMINI_ID -> gemini(credential)
