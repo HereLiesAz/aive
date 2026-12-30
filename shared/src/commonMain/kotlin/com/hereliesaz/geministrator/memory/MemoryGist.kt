@@ -64,7 +64,7 @@ internal const val RECALL_SEPARATOR = "\n\n"
  * A hint, not a requirement: recall runs on what an agent thinks and writes anyway (cue
  * clouds, echoes, doubled words). This only tells it what the marked lines are, once.
  */
-internal val MEMORY_PROTOCOL = "Lines starting $MEMORY_MESSAGE_MARKER are your memory. It arrives by itself as you think and write, " +
+val MEMORY_PROTOCOL: String = "Lines starting $MEMORY_MESSAGE_MARKER are your memory. It arrives by itself as you think and write, " +
     "and goes deeper the longer you stay on a topic. " +
     "A line of just ${MemoryRemindMeCommand.COMMAND} sends this session so far to memory."
 

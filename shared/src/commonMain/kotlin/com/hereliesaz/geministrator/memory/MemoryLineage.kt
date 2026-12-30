@@ -86,6 +86,16 @@ data class MemoryLineageLog(
     val repositories: List<MemoryRepositoryRecord> = emptyList(),
 )
 
+/**
+ * How many generations of a run's lineage recall reaches: [back] through its parents, [forward] through the runs that continue it.
+ * Null is all of them. It is a reach only: what lies beyond it stays in its bank, and a wider reach finds it again.
+ */
+data class MemoryReach(val back: Int? = null, val forward: Int? = null) {
+    init {
+        require((back ?: 0) >= 0 && (forward ?: 0) >= 0) { "A reach is a number of generations, 0 or more" }
+    }
+}
+
 /** What [MemoryLineage.registerWorkflow] changed. */
 data class MemoryLineageChange(val newWorkflow: Boolean, val newParents: List<String>) {
     val changed: Boolean get() = newWorkflow || newParents.isNotEmpty()
@@ -262,6 +272,80 @@ class MemoryLineage(
     }
 
     suspend fun isMerge(workflowId: String): Boolean = parentsOf(workflowId).size > 1
+
+    /**
+     * Adds every record of [other] this log does not hold yet, in one write: the same lineage grown on two devices becomes one. A parent
+     * link that would make the graph cyclic is left out. False when nothing was new.
+     */
+    suspend fun absorb(other: MemoryLineageLog): Boolean = mutex.withLock {
+        val state = load()
+        var changed = false
+        other.workflows.forEach { record ->
+            if (!state.hasWorkflow(record.workflowId) || (record.projectId != null && state.projectOf(record.workflowId) == null)) {
+                state.addWorkflow(record)
+                changed = true
+            }
+        }
+        other.parents.forEach { record ->
+            val known = state.hasParentLink(record.workflowId, record.parentWorkflowId)
+            val cyclic = record.workflowId == record.parentWorkflowId || state.isAncestor(record.workflowId, record.parentWorkflowId)
+            if (!known && !cyclic) {
+                state.addParent(record)
+                changed = true
+            }
+        }
+        other.expansions.forEach { record ->
+            if (record.incorporatesProjectId !in state.incorporatedBy(record.projectId)) {
+                state.addExpansion(record)
+                changed = true
+            }
+        }
+        other.repositories.forEach { record ->
+            if (!state.hasRepositoryLink(record.projectId, record.repositoryId)) {
+                state.addRepository(record)
+                changed = true
+            }
+        }
+        if (changed) save(state)
+        changed
+    }
+
+    /**
+     * This lineage as a reader sees it from [workflowId] (with [parents], when it is not recorded yet) within [reach]: a copy in memory
+     * without the runs of its own line that lie further back or forward. Runs beside its line are not on it, and stay. This log is unchanged.
+     */
+    suspend fun withinReach(workflowId: String, parents: List<String>, reach: MemoryReach): MemoryLineage {
+        val log = log()
+        val up = HashMap<String, MutableSet<String>>()
+        val down = HashMap<String, MutableSet<String>>()
+        fun link(child: String, parent: String) {
+            up.getOrPut(child) { linkedSetOf() } += parent
+            down.getOrPut(parent) { linkedSetOf() } += child
+        }
+        log.parents.forEach { link(it.workflowId, it.parentWorkflowId) }
+        parents.forEach { if (it.isNotBlank() && it != workflowId) link(workflowId, it) }
+        val beyond = generationsBeyond(workflowId, up, reach.back) + generationsBeyond(workflowId, down, reach.forward)
+        val seen = log.copy(
+            workflows = log.workflows.filter { it.workflowId !in beyond },
+            parents = log.parents.filter { it.workflowId !in beyond && it.parentWorkflowId !in beyond },
+        )
+        return MemoryLineage().also { it.memoryOnly = State(seen) }
+    }
+
+    /** Every run whose nearest way from [start] along [links] is longer than [limit] steps; none without a limit. */
+    private fun generationsBeyond(start: String, links: Map<String, Set<String>>, limit: Int?): Set<String> {
+        if (limit == null) return emptySet()
+        val seen = hashSetOf(start)
+        val beyond = hashSetOf<String>()
+        var frontier = listOf(start)
+        var generation = 0
+        while (frontier.isNotEmpty()) {
+            generation++
+            frontier = frontier.flatMap { links[it].orEmpty() }.filter(seen::add)
+            if (generation > limit) beyond += frontier
+        }
+        return beyond
+    }
 
     companion object {
         /** How many sibling workflows' banks, per level (project, repository), a habit is formed from (the newest by registration). */
