@@ -201,4 +201,82 @@ class LadderDatasetTest {
         assertEquals(1, durable.append(listOf(record("x"))))
         assertEquals(listOf("x"), durable.all().map { it.id })
     }
+
+    private val engineer = BuiltInRoles.ImplementationEngineer.id
+
+    private fun step(id: String, executor: TaskExecutor = TaskExecutor.RoleAgent(engineer), vararg after: String) = TaskDefinition(
+        id = TaskDefinitionId(id),
+        name = id,
+        objective = "Do $id",
+        roleId = if (executor is TaskExecutor.RoleAgent) engineer else null,
+        executor = executor,
+        dependsOn = after.map(::TaskDefinitionId).toSet(),
+    )
+
+    /** a, then b, a review of b and a test after both. */
+    private val checked = WorkflowDefinition(
+        id = WorkflowDefinitionId("checked"),
+        name = "Checked",
+        testDesignPolicy = TestDesignPolicy.None,
+        tasks = listOf(
+            step("a"),
+            step("b", after = arrayOf("a")),
+            step("review", after = arrayOf("b")),
+            step("test", TaskExecutor.TestRunner("check"), "b"),
+        ),
+    )
+
+    private fun stepsOf(vararg runs: TaskRun) = LadderDatasetExtractor.extract(checked, run(*runs)).associateBy { it.taskId }
+
+    @Test
+    fun aReviewLabelsTheStepItReadsAndALaterTestOverrulesIt() {
+        val a = taskRun("a", TaskRunStatus.Completed, ArtifactKind.Research, "what a found")
+        val b = taskRun("b", TaskRunStatus.Completed, ArtifactKind.CodeChange, "what b wrote")
+        val turnedBack = taskRun("review", TaskRunStatus.Failed, ArtifactKind.Review, "VERDICT: revise\nno")
+
+        assertTrue(stepsOf(a, b).isEmpty(), "nothing but the agents has said anything of them")
+
+        val reviewed = stepsOf(a, b, turnedBack)
+        assertEquals(setOf("b"), reviewed.keys, "the review read b, not a, and is not itself judged")
+        val row = reviewed.getValue("b")
+        assertEquals(LadderDatasetRecord.KIND_STEP, row.kind)
+        assertEquals("revise", row.gateVerdict)
+        assertEquals("review", row.labelSource)
+        assertEquals("Do b", row.objective)
+        assertEquals("what a found", row.given)
+        assertEquals("what b wrote", row.artifact)
+        assertEquals(engineer.value, row.role)
+        assertEquals("run", row.ladder)
+
+        val tested = stepsOf(a, b, turnedBack, taskRun("test", TaskRunStatus.Completed))
+        assertEquals(mapOf("a" to "approve", "b" to "approve"), tested.mapValues { it.value.gateVerdict })
+        assertTrue(tested.values.all { it.labelSource == "test" })
+        assertEquals(row.id, tested.getValue("b").id, "the same step, judged again")
+    }
+
+    @Test
+    fun aFailedTestTurnsBackOnlyWhatItReadsAndOnlyWithAResultToShow() {
+        val a = taskRun("a", TaskRunStatus.Completed, ArtifactKind.Research, "what a found")
+        val b = taskRun("b", TaskRunStatus.Completed, ArtifactKind.CodeChange, "what b wrote")
+        val failed = stepsOf(a, b, taskRun("test", TaskRunStatus.Failed, ArtifactKind.TestResult, "2 failed"))
+        assertEquals(mapOf("b" to "reject"), failed.mapValues { it.value.gateVerdict })
+        assertTrue(stepsOf(a, b, taskRun("test", TaskRunStatus.Failed)).isEmpty())
+    }
+
+    @Test
+    fun aStepJudgedAgainTakesTheNewVerdictAndStepsDoNotCrowdOutLevels(): Unit = runBlocking {
+        fun record(id: String, kind: String, verdict: String) =
+            LadderDatasetRecord(id = id, kind = kind, ladder = "l", taskId = "t", gateVerdict = verdict, capturedAtEpochMillis = 1L)
+        for (store in listOf(InMemoryLadderDatasetStore(capacity = 2), SettingsLadderDatasetStore(MapSettings(), capacity = 2))) {
+            store.append(listOf(record("level", "level", "approve"), record("s1", "step", "approve"), record("s2", "step", "approve")))
+            assertEquals(1, store.append(listOf(record("s1", "step", "reject"), record("s2", "step", "approve"), record("level", "level", "reject"))))
+            assertEquals(mapOf("level" to "approve", "s2" to "approve", "s1" to "reject"), store.all().associate { it.id to it.gateVerdict })
+            store.append(listOf(record("s3", "step", "approve")))
+            assertEquals(listOf("level", "s1", "s3"), store.all().map { it.id })
+
+            val summary = LadderDatasetSummary.of(store.all())
+            assertEquals(1, summary.stepsAccepted)
+            assertEquals(1, summary.stepsTurnedBack)
+        }
+    }
 }

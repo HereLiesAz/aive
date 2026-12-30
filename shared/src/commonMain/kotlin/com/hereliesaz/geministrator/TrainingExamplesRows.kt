@@ -22,6 +22,7 @@ import com.hereliesaz.geministrator.resources.training_level
 import com.hereliesaz.geministrator.resources.training_not_saved
 import com.hereliesaz.geministrator.resources.training_save
 import com.hereliesaz.geministrator.resources.training_saved
+import com.hereliesaz.geministrator.resources.training_steps
 import com.hereliesaz.geministrator.workflow.refinement.LadderDatasetCapture
 import com.hereliesaz.geministrator.workflow.refinement.LadderDatasetSummary
 import kotlinx.coroutines.CancellationException
@@ -29,7 +30,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
-/** The training examples kept from work done in refinement levels, and where the platform lets the keeper save them ([ProjectFileService.saveTrainingExamplesAs]). */
+/** The training examples kept from checked steps and refinement levels, and where the platform lets the keeper save them ([ProjectFileService.saveTrainingExamplesAs]). */
 internal class TrainingExamplesActions(val capture: LadderDatasetCapture, val save: suspend (fileName: String, content: String) -> ProjectFileDescriptor?)
 
 /**
@@ -52,6 +53,12 @@ internal fun TrainingExamplesRows(training: TrainingExamplesActions) {
         val summary = held?.takeIf { it.records > 0 }
         if (summary != null) {
             Text(stringResource(Res.string.training_held, summary.records), style = deviceDim, modifier = Modifier.testTag("device-training-held"))
+            if (summary.stepsAccepted + summary.stepsTurnedBack > 0) {
+                Text(
+                    stringResource(Res.string.training_steps, summary.stepsAccepted, summary.stepsTurnedBack, LadderDatasetSummary.ROWS_NEEDED),
+                    style = deviceDim, modifier = Modifier.testTag("device-training-steps"),
+                )
+            }
             summary.usablePerLevel.forEach { (level, count) ->
                 Text(stringResource(Res.string.training_level, level, count, LadderDatasetSummary.ROWS_NEEDED), style = deviceDim)
             }

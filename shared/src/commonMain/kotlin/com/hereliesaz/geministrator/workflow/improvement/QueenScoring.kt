@@ -145,7 +145,7 @@ internal fun suggestionScoreBatch(
 }
 
 /** A test or CI step: what it reports is not the worker's own word. */
-private fun TaskExecutor.isCheck(): Boolean = when (this) {
+internal fun TaskExecutor.isCheck(): Boolean = when (this) {
     is TaskExecutor.TestRunner, is TaskExecutor.GitHubAction -> true
     is TaskExecutor.Distributed -> delegate.isCheck()
     else -> false
@@ -160,7 +160,8 @@ private fun habitPlace(name: String): Pair<Int, Int>? = HABIT_PLACE.matchEntire(
     (place to size).takeIf { place in 1..size && size <= 100 }
 }
 
-private fun WorkflowDefinition.isAfter(task: TaskDefinition, earlier: TaskDefinitionId): Boolean {
+/** Whether [task] waits, directly or through others, for [earlier]. */
+internal fun WorkflowDefinition.isAfter(task: TaskDefinition, earlier: TaskDefinitionId): Boolean {
     val byId = tasks.associateBy { it.id }
     val seen = mutableSetOf<TaskDefinitionId>()
     val left = ArrayDeque(task.dependsOn.toList())

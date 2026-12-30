@@ -20,7 +20,7 @@ trained to produce the structure of its level and to build on the structure the 
 ## 1. Where the data comes from
 
 Real ladder runs, not a generator. With **Settings › This device › Diagnostics and sharing › Keep training examples** on (off by default; see
-[privacy](../../docs/PRIVACY.md#refinement-ladder-training-data-off-by-default)), the app records each finished
+[privacy](../../docs/PRIVACY.md#training-examples-off-by-default)), the app records each finished
 level (`LadderDatasetRecord`: the objective as the agent was given it, its answer, whether the answer
 fits `aive.ladder.level.v1` and refines the level above, and its gate's verdict) and how each ladder ended.
 **Save examples** beside the switch writes this builder's input. The app keeps only its newest 200 records, so save often; the

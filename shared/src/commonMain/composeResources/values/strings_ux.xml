@@ -943,8 +943,9 @@
     <string name="share_sent">Sent.</string>
     <string name="share_failed">Not sent. Your notes and counts are kept.</string>
     <string name="training_keep">Keep training examples</string>
-    <string name="training_keep_detail">Off unless you turn it on. When a hive works a task in refinement levels, keeps each level's instructions, its answer and what its gate decided, on this device, to train a small model with. They hold the text of your work. Nothing sends them: they leave only in a file you save.</string>
-    <string name="training_held">Examples kept: %1$d. The newest 200 are kept, so save them before older ones go; the notebook joins several files.</string>
+    <string name="training_keep_detail">Off unless you turn it on. When a test or a reviewer accepts or turns back a creature's step, keeps the step's instructions, what it was given, its answer and which it was, on this device; and the same for each refinement level and its gate. They are kept to train a small model with. They hold the text of your work. Nothing sends them: they leave only in a file you save.</string>
+    <string name="training_held">Examples kept: %1$d. The newest 200 steps and the newest 200 levels are kept, so save them before older ones go; the notebook joins several files.</string>
+    <string name="training_steps">Steps: %1$d accepted, %2$d turned back, of about %3$d needed in all.</string>
     <string name="training_level">Level %1$d: %2$d ready to train on, of about %3$d needed.</string>
     <string name="training_save">Save examples</string>
     <string name="training_erase">Erase examples</string>
