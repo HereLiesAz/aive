@@ -133,3 +133,4 @@ Rules learned from corrections. Quoted words are the owner's.
 
 - "the \"after 1.0\" items are pre-1.0 items, as is the procedural ecosystem." Never sort open work into after-1.0 on your own reading; only the owner puts something after a release.
 - "evidence shouldn't be deleted. It should exist for as long as the hive does, even inert." Forgetting hides; nothing expires. This replaced a 24-hour expiry asked for minutes earlier.
+- "My idea was to use GitHub login to create a private repo for produced files, back ups, and archives." Where anything of the user's is kept off the device, this is the place; no server of ours.

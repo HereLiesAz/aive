@@ -27,6 +27,8 @@ data class Project(
     val defaultWorkflowTemplateId: WorkflowTemplateId? = null,
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
+    /** Put away by the keeper: out of the lists, nothing deleted. A new swarm in it brings it back. */
+    val archivedAtEpochMillis: Long? = null,
 )
 
 @Serializable

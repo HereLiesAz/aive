@@ -1363,6 +1363,11 @@
     <string name="licences_third_party">Other people's work</string>
     <string name="licences_notice">Notice</string>
     <string name="licences_layout">Which licence covers what</string>
+    <string name="places_archive_hive">Archive this hive</string>
+    <string name="places_archive_refused">A swarm in it is still going.</string>
+    <string name="places_archived_hives">Archived</string>
+    <string name="places_archived_lead">Hives you put away. Nothing in them is deleted.</string>
+    <string name="places_restore_hive">Bring back</string>
     <string name="places_queen_score">The Queen's score</string>
     <string name="places_loop_overdue">The self-improvement swarm has not examined itself in over three weeks.</string>
     <string name="places_loop_skipped">The self-improvement swarm did not examine itself last time.</string>

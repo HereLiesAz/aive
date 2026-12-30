@@ -1207,17 +1207,20 @@ class ApplicationRuntime private constructor(
 
             val wereLive = if (restored) emptyList() else liveBook.load()
             // At the start one that is still going comes before one that had ended on show.
-            val opening = wereLive.mapNotNull { stored[it] }.let { live -> live.firstOrNull { !it.second.status.isTerminal() } ?: live.firstOrNull() }
+            // An archived hive is not what the app opens on.
+            val opening = wereLive.mapNotNull { stored[it] }.filter { it.first.archivedAtEpochMillis == null }
+                .let { live -> live.firstOrNull { !it.second.status.isTerminal() } ?: live.firstOrNull() }
             val target = listOfNotNull(show, shown?.id).firstNotNullOfOrNull { stored[it] } ?: opening
-                ?: stored.values.maxByOrNull { (_, run) -> run.updatedAtEpochMillis }
+                ?: stored.values.filter { it.first.archivedAtEpochMillis == null }.maxByOrNull { (_, run) -> run.updatedAtEpochMillis }
             if (target == null) {
                 restored = true
                 showNothing(
-                    if (projects.isEmpty()) {
+                    val open = projects.filter { it.archivedAtEpochMillis == null }
+                    if (open.isEmpty()) {
                         ApplicationRuntimeState.NoProject(roles)
                     } else {
                         ApplicationRuntimeState.NoRun(
-                            project = projects.maxByOrNull(Project::updatedAtEpochMillis) ?: projects.first(),
+                            project = open.maxBy(Project::updatedAtEpochMillis),
                             roles = roles,
                         )
                     },
@@ -1291,7 +1294,9 @@ class ApplicationRuntime private constructor(
 
     /** Starts a run that has just been stored, on show. The caller holds [launchMutex]. */
     private suspend fun beginNew(project: Project, definition: WorkflowDefinition, state: WorkflowRuntimeState) {
-        runtimeMutex.withLock { begin(LiveRun(newCoordinator(), Current(project, definition, state)), show = true) }
+        // The stored hive is already unarchived (WorkflowLaunchService); the run's own copy must not archive it again.
+        val hive = project.copy(archivedAtEpochMillis = null)
+        runtimeMutex.withLock { begin(LiveRun(newCoordinator(), Current(hive, definition, state)), show = true) }
     }
 
     /** No run is on show any more; the live runs go on. */
@@ -1343,6 +1348,24 @@ class ApplicationRuntime private constructor(
         }.sortedByDescending { (project, runs) ->
             runs.firstOrNull()?.updatedAtEpochMillis ?: project.updatedAtEpochMillis
         }
+    }
+
+    /**
+     * Puts the hive [projectId] away, or brings it back. Nothing is deleted: its swarms, evidence and memories stay as they are.
+     * False when one of its swarms has not ended, or it is not stored.
+     */
+    suspend fun setHiveArchived(projectId: ProjectId, archived: Boolean): Boolean = launchMutex.withLock archiving@{
+        val held = liveRuns.value.filter { it.current.project.id == projectId }
+        if (archived && held.any { it.unfinished }) return@archiving false
+        val stored = persistence.projects.get(projectId) ?: return@archiving false
+        val project = stored.copy(archivedAtEpochMillis = if (archived) nowEpochMillis() else null)
+        persistence.projects.put(project)
+        // Runs in hand carry their own copy of the hive, which must not be written back over this one.
+        for (live in held) live.lock.withLock { runtimeMutex.withLock { live.current = live.current.copy(project = project) } }
+        runtimeMutex.withLock {
+            viewingRun?.takeIf { it.project.id == projectId }?.let { viewingRun = it.copy(project = project) }
+        }
+        true
     }
 
     /** Puts [runId] on show: a live run becomes the one the app acts on, any other is opened to look at. The other live runs go on. */
@@ -1557,7 +1580,7 @@ class ApplicationRuntime private constructor(
         event: WorkflowEvent,
         now: Long,
     ) {
-        val project = storedProject.copy(updatedAtEpochMillis = now)
+        val project = storedProject.copy(updatedAtEpochMillis = now, archivedAtEpochMillis = null)
         persistence.projects.put(project)
         if (branchDefinition.id != definition.id) persistence.definitions.put(branchDefinition)
         persistence.runs.put(branchRun)

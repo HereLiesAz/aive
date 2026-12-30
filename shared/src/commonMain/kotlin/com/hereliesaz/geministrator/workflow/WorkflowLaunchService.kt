@@ -55,7 +55,8 @@ class WorkflowLaunchService(
             objectiveProvenance = objectiveProvenance,
         )
 
-        persistence.projects.put(project)
+        // A new swarm brings an archived hive back: nothing goes on where it cannot be seen.
+        persistence.projects.put(project.copy(archivedAtEpochMillis = null))
         persistence.definitions.put(prepared)
         persistence.runs.put(run)
         rolesToPersist.forEach { persistence.roles.put(it) }

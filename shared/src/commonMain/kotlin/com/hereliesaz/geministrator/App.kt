@@ -1279,6 +1279,7 @@ fun App(
                                 pruneStarved = pruneSetting,
                                 verdict = runVerdict,
                                 openRun = { id -> scope.launch { active.switchToRun(id) } },
+                                archive = { hive, away -> active.setHiveArchived(hive, away) },
                                 train = { roleId, domain ->
                                     trainAnnounced(scope, { active.startTrainingFromActive(roleId, domain) }) { actionDone = getString(Res.string.world_train_started) }
                                 },

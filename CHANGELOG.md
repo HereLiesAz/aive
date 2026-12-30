@@ -6,6 +6,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Several swarms, learning and remote hosts (2026-12-30)
 
+- **Added** a hive can be archived from Past hives, with all its swarms, and brought back from Archived. Nothing in it is deleted.
 - **Changed** a claim between agents that you forget, or that drops off past 200, is no longer shown or used, and is no longer deleted.
 - **Added** Evolve's Decisions screen says when the self-improvement swarm skipped examining itself, or has not done so for three weeks.
 - **Added** Settings › Licences shows the licences and third-party notices, which every app now carries.

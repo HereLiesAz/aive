@@ -19,6 +19,7 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 
 - **Partly.** Bank size and recall time are measured at 1, 10 and 100 sessions of made-up chat (`cargo bench -p aive-memory --bench bank_size`; [numbers](architecture/GRAPH_OF_TAGS.md)). A bank holds about 10 bytes per byte of chat at 100 sessions and 29 at one, where about 135 KB is empty tables. The real 172 KB chat has not been measured again, nor recall over several banks.
 - **Partly.** The memory plugin for command-line agents. Wanted, but not the current focus (the owner, 2026-12-30). Memory banks kept as git commits belong to this plugin and never to the app ([design](architecture/MEMORY_GIT_BANKS.md)). Built for Claude Code, Codex and Gemini CLI, and not yet used in a live session. Antigravity waits: its transcript's line format is documented nowhere and it has no session-end hook. The delay each prompt adds is not measured yet; `scripts/measure-prompt-hook.py` measures it and needs a built `aive`.
+- **Open.** A private repository of your own, made with your GitHub sign-in, for produced files, backups and archived hives (the owner, 2026-12-30: "My idea was to use GitHub login to create a private repo for produced files, back ups, and archives.").
 - **Open.** Sync across devices through a private repository in the keeper's own GitHub, encrypted on the device. `MemoryBackupCrypto` and `MemoryBackupDestination` exist, with a local file as the only destination. The questions to settle first are in section 11.
 
 ## 3. World and controls
