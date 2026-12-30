@@ -52,6 +52,15 @@ The owner: "Score the swarm harshly, smaller penalties for well performing creat
 - **What a mark does.** It is added up per role on the creature card, and moves the role's reserve by 100 a point of 10,000, so -10 is what a barren run costs.
 - **Planning.** Her last 8 reviews go into her planning packet (`swarmReviews`), each as it now stands, unreviewed ones included.
 
+## Ruled 2026-12-30: an agent queen's authority, and who scores
+
+The owner: "Because the queen is sometimes programmatic, it's good to give her programmatic options. A queen whose role is filled by an agent should have complete autonomy and ability to change basically absolutely anything about the ecological system and the swarm. That is, anything but the rules I've set (she can change values used by them) and the scoring system-- which SHOULD have her score, the keeper's score, perhaps a scoring guest performed by an agent who receives no score for themself except for what the keeper may give them-- and a programmatic, automatic, always given immediately set of scores."
+
+- **A programmatic queen** is given programmatic options.
+- **An agent queen** may change anything about the ecology and the swarm, except the rules the owner has set and the scoring. She may change the values those rules use.
+- **Scores:** hers, the keeper's, perhaps a guest scorer's (an agent scored by nobody but the keeper), and programmatic ones, given automatically and at once.
+- **Read as the owner's rules** (not ruled; say otherwise if wrong): approvals, permissions, tool ceilings and spending caps. She cannot grant herself or a creature any of them.
+
 ## The values and how they are tuned (`ScoreValues.kt`)
 
 | Value | Sign | Starts at |

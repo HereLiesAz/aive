@@ -48,6 +48,9 @@ New controls need the keeper's agreement first.
 - **Open, in the controller.** Play publishing does not wait for this repository's CI to pass.
 
 ## 6. Collective intelligence and learning
+- **Open.** An agent queen may change anything in the ecology and the swarm but the owner's rules (their values she may change) and the scoring; a programmatic queen gets programmatic options ([ruling](architecture/REWARD_LEARNING.md#ruled-2026-12-30-an-agent-queens-authority-and-who-scores)).
+- **Open.** Scoring holds the queen's score, the keeper's, automatic programmatic scores given at once, and perhaps a guest scorer whom only the keeper scores (same ruling).
+
 The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). The engine parts are built; these are what is left.
 
 - **Owner.** Train a small model on accepted and rejected steps (`tools/refinement_training`). It needs about 200 kept examples, at least 40 of them turned back, and a GPU.
