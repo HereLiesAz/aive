@@ -10,6 +10,7 @@ import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.providers.AgentCapability
 import com.hereliesaz.geministrator.providers.AgentEvent
 import com.hereliesaz.geministrator.providers.AgentOrchestrationContext
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
@@ -145,6 +146,27 @@ class LocalWorkspaceAgentProviderTest {
         val branch = codeChange.metadata.getValue("branch")
         assertEquals("approved", git(root, "show", "$branch:README.md").trim())
         assertEquals("initial\n", root.resolve("README.md").readText())
+    }
+
+    @Test
+    fun readOnlyMakesThePlanAndChangesNothing() = withGitRepository { root ->
+        val before = WorkspaceAgentMode.readOnly.value
+        WorkspaceAgentMode.setReadOnly(true)
+        try {
+            val api = QueueTextApi(TextGenerationResult(text = "Update the README.\nFILES:\nREADME.md", inputTokens = 1, outputTokens = 1))
+            val provider = LocalWorkspaceAgentProvider(AgentProviderId("read-only-test"), "Read-only test", api)
+            assertFalse(AgentCapability.RepositoryWrite in runBlocking { provider.capabilities() }.supported)
+
+            val handle = runBlocking { provider.start(request(root, TaskRunId("read-only"))) }
+            val events = runBlocking { provider.observe(handle.providerRunId).toList() }
+
+            assertEquals(listOf(ArtifactKind.TaskPlan), events.filterIsInstance<AgentEvent.ArtifactProduced>().map { it.artifact.kind }.distinct())
+            assertTrue("read-only" in events.filterIsInstance<AgentEvent.Failed>().single().reason)
+            assertEquals("initial\n", root.resolve("README.md").readText())
+            assertTrue(git(root, "branch", "--list", "aive/*").isBlank())
+        } finally {
+            WorkspaceAgentMode.setReadOnly(before)
+        }
     }
 
     @Test

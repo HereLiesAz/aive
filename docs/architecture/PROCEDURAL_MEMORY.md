@@ -29,40 +29,6 @@ Procedures live in a sidecar store per workflow bank, beside the memory graph: R
 
 A procedure definition in the library is offered, and replays as section 11 says. It never lifts an approval gate the underlying task has.
 
-## 7. Duplex MCP as a procedural collaboration bus
-
-Not built. The design: reuse MCPServed's `duplex_send/receive/ack/status` and SSE notifications via Aive's `DuplexMcpPeer` and task-scoped attachment. Treat `body` as a versioned **application payload**, never raw instructions implicitly handled by `DuplexManagedSessionBridge`:
-
-~~~json
-{
-  "schema": "aive.procedure.v1",
-  "type": "procedure.review.requested",
-  "messageId": "local-durable-id",
-  "conversationId": "review-123",
-  "macroRef": "proc:android.verify-build@3",
-  "digest": "sha256:...",
-  "workflowRunId": "source-workflow",
-  "taskRunId": "source-task",
-  "payload": {
-    "summary": "Review applicability and verified checks",
-    "evidenceRefs": ["artifact:..."]
-  }
-}
-~~~
-
-Event types: `procedure.candidate.proposed`, `procedure.review.requested`, `procedure.review.result`, `procedure.invoke.proposed`, `procedure.run.started`, `procedure.run.checkpoint`, `procedure.run.finished`, `procedure.failure.reported`, `procedure.version.revoked`. Request/response is for **short-lived proposal acceptance**, not a promise a multi-step run finished. Completion and progress arrive as events with `conversationId`/`messageId` correlation. Both peers may initiate any proposal.
-
-Routing MUST distinguish an ordinary peer chat message from a typed `aive.procedure.v1` payload. The latter is parsed into a restricted procedural inbox before any provider message forwarding. An MCP peer can propose, review and report; **only the local task layer may execute**. Peer labels `a`/`b` and bearer tokens establish transport access, not model identity or task authority; identities/roles are bound out of band by the host.
-
-Current MCPServed duplex limits: **exactly two peers, 32,768 UTF-8-byte bodies, 128 queued envelopes per peer, 256 outstanding requests, approximately 10-minute request TTL, and volatile queues**. SSE is a wake-up signal. Therefore:
-- keep full procedure bodies and evidence in durable local artifact stores; exchange short summaries and content-addressed refs over MCP;
-- maintain durable, bounded local outbound event/receipt journal and per-peer deduplication keys; acknowledge MCP ingress **after durable validation/journaling**, never on mere socket read;
-- retry on reconnect, deduplicate by pairing identity + `messageId` + content digest, and make step execution independently idempotent (at-least-once delivery, not exactly-once effects);
-- support cancellation of *a proposal* independently from authorized workflow cancellation; timeouts, broker restarts, disconnections and backpressure fail closed without losing task semantics;
-- fan-out to more than two agents requires multiple explicit pairings or a future broker protocol, **not** an assumed multi-party room.
-
-Remote procedure evidence is treated as untrusted until independently verified. No source code, secrets, private memory, raw chain-of-thought, or privileged workflow payloads are broadcast by default. Existing MCPServed device-control/ADB capability and Aive approval grants are never inherited.
-
 ## 9. Non-negotiable invariants
 
 1. Memory clerks organize; they never independently adjudicate correctness, approve execution, invent trust, or grant permissions.

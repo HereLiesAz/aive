@@ -165,20 +165,7 @@ The control server exposes the conversation as one model: `POST /v1/chat/complet
 - **Counts.** Each instance's answered, empty, failed and timed-out calls are kept (128 instances). They describe availability, not quality or truth.
 - **What is banked.** The Keeper's question once, as theirs (a joined program's question once, as that program's), and each reply whole, as an unverified agent note. Deleting a conversation does not delete what was banked from it.
 
-## 9. Procedural intelligence and Hermes adoption
-
-Adopt useful Hermes-Agent patterns as capabilities, not an imported second orchestration system. Evaluate upstream implementation/licensing and adapt through existing interfaces.
-
-| Adoption target | Aive integration |
-| --- | --- |
-| Persistent specialist profiles and reusable skills | Specialist catalog, existing role configurations and procedural memory |
-| Delegated independent subagents and background work | Governed advisory recruitment and scheduler; isolated sessions, cancellation, bounded budgets |
-| Durable task/message collaboration | Mailbox, correlation, causal graph, work and evidence references; no task board as cognitive authority |
-| Programmatic tool sequences | Existing tool contracts, script sandbox and validated procedural bindings; no arbitrary recalled code execution |
-| Session search, context compression and recall | Existing memory association, context packer, source-backed summaries |
-| Scheduled responsibilities and consolidation | Existing schedules, explicit consent, idle admission and budgets |
-| Isolated execution environments and worktrees | Existing workspace/executor isolation and approval policies. On a computer, each step of a specialist gets a worktree and branch of its own and goes on from its finished work ([Local CLI agents](../Local-CLI-Agents.md)); the folder itself is not kept between steps |
-| Unified messaging gateway | Existing managed session and duplex transports, with permission-aware identity and scope |
+## 9. Procedural intelligence
 
 A procedure is remembered experience of how to do something. Repeated useful experiences become habits. Which of them replay without asking is [the rule for habits](HABITS_AS_MEMORY.md#approval-of-a-proposed-or-replayed-step). Strength affects recall; policy determines what executes. Preserve version, provenance, inputs, expected outputs, limits, observed outcomes, failure modes and correction history. Mutations remain ordinary gated steps. No autonomous privilege increase, self-modification, silent code installation or model training merely because a skill performed well.
 

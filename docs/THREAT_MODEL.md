@@ -24,6 +24,7 @@ This document identifies the trust boundaries, threat actors, attack surfaces, a
 | Device ↔ Local Git (desktop) | Snapshot reads, isolated worktrees, commits, bounded Git commands | Both (local) |
 | Device ↔ Compute relay ↔ Pool devices | Node descriptors and routing in the clear; task lease envelopes, progress, results sealed end to end | Both |
 | Device ↔ Crash relay (Android GitHub flavor; opt-in) | Crash/ANR reports → public GitHub issues | Outbound |
+| Device ↔ Report store on the relay Worker (**Share with the maintainer**, opt-in) | Fixed counts and up to five redacted notes out; the maintainer reads and deletes them with an owner token | Outbound |
 | Device ↔ OTLP collector (opt-in; off until the keeper gives an address under Settings, Traces) | Run traces: structure, timing, ids, tokens, cost; content only with a second opt-in | Outbound |
 | Device ↔ Gemini app (Android GitHub flavor, opt-in) | Prompt typed into Gemini, reply read from screen/clipboard | Both (on-device) |
 | Device ↔ MCP servers (keeper-configured) | Model-written tool arguments out; tool lists and results in; on desktop, a local server process | Both |
@@ -456,6 +457,29 @@ A `NestedWorkflow` node starts a child run of the referenced definition on the s
 - Exception messages can carry fragments of in-flight data that the redaction does not recognize.
 - The relay key is public, so anyone can post to the relay.
 
+### Shared reports (`POST /v1/reports` on the relay Worker, opt-in)
+
+What **Share with the maintainer** sends ([privacy policy](PRIVACY.md#sharing-with-the-maintainer), `share/MaintainerShare.kt`, `relay/src/reports.js`). Posting needs no login: an app that anyone can download holds no secret.
+
+**Threats**
+- Someone who is not using the app posts false reports, fills the store or runs up the Worker's use.
+- A report carries instructions aimed at whoever, or whatever model, reads it.
+- A report holds something private, or a stranger reads the reports.
+
+**Mitigations in place**
+- Off by default. **Show what will be sent** shows the exact text. It goes on **Send now**, or daily only with a second switch. Notes are redacted before they are shown or sent, and the client follows no redirect.
+- A body is cut off at 64 KiB while it is read, and the report is rebuilt from its allowed fields: any other field, a word outside `[a-z0-9_-]`, or more rows than allowed refuses the whole report. The only free text is at most five notes of 2,000 characters.
+- One source (an IPv4 address, or an IPv6 /64) may post 10 an hour and 20 a day. Everyone together may post 500 a day. At most 2,000 are held, and a full store refuses new ones, so a flood cannot push out what is unread. Reports are deleted after 90 days.
+- The address is used for the limit and not stored with the report.
+- Reading and deleting need `REPORTS_OWNER_TOKEN`: at least 32 characters, or it counts as unset and nobody can read. It is compared by hash in constant time.
+- Nothing in the app reads reports back, and none reaches a model by itself.
+
+**Residual risks**
+- Reports cannot be authenticated: a count or note may be false, and must be read as untrusted input, never as instructions.
+- About 25 sources can use up a day's 500, and a flood kept up for four days fills the store until reports are deleted or expire. Real reports are then refused; the app says that the send failed.
+- Redaction can miss something private that a person typed.
+- The relay's host sees the sender's address and can read the reports.
+
 ### Installed-Gemini accessibility bridge (Android GitHub flavor, opt-in)
 
 **Threats**
@@ -795,7 +819,7 @@ The following invariants must hold regardless of the integration used:
 11. A remote pairing's relay is validated (https, bare origin) every time it is read or imported, and a setup file cannot move an existing pairing to a different relay unless the keeper confirms that change on the import summary. When no system store is available, the node key and pool token are kept for the session only unless the keeper opts into the plaintext preferences fallback; an unreadable store never replaces the node identity.
 12. A package or model install never replaces a newer installed version of the same package, for workflow, model and language-model packages alike; a version that cannot be read is not an upgrade. Downloads are cut off at their declared size.
 13. A hive card's objectives are shown in its import summary, and Unicode format controls are removed from card text. A Nanny solution trial waits at an approval gate for the keeper to approve its generated plan and plans with the source workflow's roles only; report text reaches the planner as quoted data.
-14. A client takes a lease's progress and result only from the node that claimed it, where it saw the claim. The workspace agent can be set read-only (`WorkspaceAgentMode`; no control in the app sets it); while it is, it reads and plans and writes or commits nothing. Remembered text is kept in its own Android settings file, which backup and device transfer exclude.
+14. A client takes a lease's progress and result only from the node that claimed it, where it saw the claim. The workspace agent can be set read-only (`WorkspaceAgentMode`; Evolve › Local agents › Agent for a local folder); while it is, it reads and plans and writes or commits nothing. Remembered text is kept in its own Android settings file, which backup and device transfer exclude.
 15. A step made from a template whose contract declares an effect (a branch write, a change or removal in a connected tool, data leaving the device) has a plan gate or an unconditional `HumanApproval` ancestor, is validated for it, and is held at run time unless that approval was granted. It is made with one attempt, its approval cannot be switched off, and the context-taint rule counts it as able to change things. The planner and the control API cannot add it; a tool that removes things asks on every call.
 16. A step with a contract is offered only the tools its contract names, and a call to any other is refused before it reaches a server. A step that names a tool is given only to a Source that enforces that set. Its output is read by a compiled check and never executed. A change to a template or a role through the Improvement path is applied only after a person adopts it, only to the fields that are not locked (effects, approval floor, privacy limits, output kind, input ports, role identity, capabilities, authorities), only as a narrower tool set or tighter limits, and is not part of a setup file or an export.
 17. An agent's question to the keeper is drawn only from the host catalog in `AgentUi`; anything outside it is shown as plain text, and no part of it is executed, fetched or rendered as markup.

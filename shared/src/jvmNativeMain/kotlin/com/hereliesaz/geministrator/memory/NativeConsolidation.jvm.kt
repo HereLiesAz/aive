@@ -80,7 +80,7 @@ internal actual fun consolidateSimilarNatively(
     vectors: Map<String, FloatArray>?,
 ): SimilarConsolidated? = refusing {
     val native = ConsolidationPolicy(
-        policy.minimumSimilarityWeight,
+        policy.likenessThreshold,
     )
     val known = vectors.orEmpty().entries.toList()
     val made = consolidateSimilar(
@@ -109,7 +109,7 @@ internal actual fun consolidateLineageNatively(
         bankPaths,
         views,
         protectedEpisodeIds.map { it.value },
-        ConsolidationPolicy(policy.minimumSimilarityWeight),
+        ConsolidationPolicy(policy.likenessThreshold),
         nowEpochMillis,
         vectors != null,
         known.map { it.key },

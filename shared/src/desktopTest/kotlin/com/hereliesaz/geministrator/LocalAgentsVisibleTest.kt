@@ -82,6 +82,31 @@ class LocalAgentsVisibleTest {
 
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test
+    fun theFolderAgentCanBeMadeReadOnlyWhereThePlatformHasOne() = androidx.compose.ui.test.runComposeUiTest {
+        val before = WorkspaceAgentMode.readOnly.value
+        try {
+            WorkspaceAgentMode.setReadOnly(false)
+            val mode = androidx.compose.runtime.mutableStateOf<WorkspaceAgentMode?>(null)
+            setContent {
+                LoadAzphaltFonts()
+                CompositionLocalProvider(LocalCliAgentHost provides host, LocalWorkspaceAgentMode provides mode.value) {
+                    Column { SectionScreen(SettingsSection.LocalAgents, SettingsActions(localAgents = true)) }
+                }
+            }
+            onNodeWithTag("local-open-folder").assertDoesNotExist()
+            mode.value = WorkspaceAgentMode
+            waitForIdle()
+            onNodeWithTag("local-open-folder").performClick()
+            onNodeWithTag("local-folder-read-only").performClick()
+            waitForIdle()
+            assertTrue(WorkspaceAgentMode.readOnly.value)
+        } finally {
+            WorkspaceAgentMode.setReadOnly(before)
+        }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
     fun theSourcePreferenceHasItsOwnScreenUnderSources() = androidx.compose.ui.test.runComposeUiTest {
         val sources = SourcesActions(emptySet(), emptyMap(), problem = false, saveKey = null, connectFree = { }, disconnect = {})
         setContent {

@@ -486,7 +486,7 @@
     <string name="memmodel_policy_attempts">Tries before a memory is set aside: %1$d</string>
     <string name="memmodel_policy_packet_items">Items per packet: %1$d</string>
     <string name="memmodel_policy_packet_chars">Characters per packet: %1$d</string>
-    <string name="memmodel_policy_similarity">Similarity needed to consolidate: %1$d percent</string>
+    <string name="memmodel_policy_similarity">Likeness that merges two memories by itself: %1$d percent</string>
     <string name="memmodel_less">Less</string>
     <string name="memmodel_more">More</string>
     <string name="memmodel_attention_title">How readily memory comes to mind</string>
@@ -1397,6 +1397,11 @@
     <string name="agents_none">No remote agents yet.</string>
     <string name="agents_remove_body">Its address and token are forgotten.</string>
     <string name="local_menu_agents">Command-line agents</string>
+    <string name="local_menu_folder">Agent for a local folder</string>
+    <string name="local_menu_folder_reads">Reads only</string>
+    <string name="local_menu_folder_writes">May change files, on a branch of its own</string>
+    <string name="local_folder_read_only">Read only</string>
+    <string name="local_folder_read_only_detail">It reads the folder and writes a plan. It changes and commits nothing, and a step that needs a change stops or goes to another agent. The command-line agents are not affected.</string>
     <string name="local_menu_agents_summary">Install, sign in and test</string>
     <string name="local_menu_rolekit_summary">Write a role into your agents</string>
     <string name="local_menu_plugin_summary">Copy skills, agents and commands from one</string>

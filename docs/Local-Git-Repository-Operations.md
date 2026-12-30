@@ -56,6 +56,8 @@ Aive-Task-Run: <task run id>
 - The task's `CodeChange` artifact records `checkpointCommit` (the commit's sha), `headCommit`, `branch`, and, inside a workflow run, `workflowRunId` and `taskName`. No screen shows the sha and branch: the creature card's Steps tab lists only the attempt, the tokens and how many artifacts the step made.
 - With Entire recording on, each task's commit is attached as its own Entire checkpoint ([Entire](Entire.md)).
 
+Evolve › Local agents › **Agent for a local folder** › **Read only** stops this agent before it writes: it reads the repository and plans, and makes no worktree, branch or commit.
+
 Nothing is pushed. The Local Git workspace agent is Desktop only, so Android makes no checkpoints.
 
 ## Running tests (`TaskExecutor.TestRunner`)

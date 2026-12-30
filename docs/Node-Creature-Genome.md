@@ -133,7 +133,3 @@ A required agent, alongside the queen. It is always in the active roster, even w
 **The takeover.** One per run; a rerun starts without it. Only work that has not begun passes, and it passes to the Antagonist itself: the task run carries the Antagonist's ID, with the role's authorities, capabilities, surfaces, tool ceiling and provider and no more. Its budget is its own plus what the role had left when the takeover was granted. Work already begun never moves, so nothing runs twice, and a retry of work the Antagonist began stays with it. What it then does, earns or breaks is its own, never the role's.
 
 How each stage is drawn is in [Light in the spatial hive](Ecology-and-the-Swarm.md#light-in-the-spatial-hive).
-
-## Not built
-
-Damage and repair of tissue after a takeover; the effects of a trait beyond capacity; tolerance as a cost; displacing the weakest synapse; a stain that lingers until memory consolidates; recovery by consolidation; Echo from memory other roles wrote; the reviewer's own body and the carrying of pollen; reuse of the Antagonist's prompt by another role.

@@ -9090,7 +9090,7 @@ public object FfiConverterTypeConsolidationBatch: FfiConverterRustBuffer<Consoli
  */
 data class ConsolidationPolicy (
     /**
-     * The weakest `SimilarTo` link that joins two memories.
+     * How near in meaning two memories must be to be joined by that alone: the vector model's own number, or an old `SimilarTo` link's weight.
      */
     var `minimumSimilarityWeight`: kotlin.Float
     
