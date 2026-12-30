@@ -5,6 +5,7 @@ import com.hereliesaz.geministrator.queen.askQueenRules
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
+import kotlinx.serialization.Serializable
 
 /**
  * Where the planning of a launch has got to, as the launch records it (docs/Node-Creatures.md,
@@ -32,6 +33,7 @@ enum class PlanningPhase {
 }
 
 /** How the review ended, once it has. */
+@Serializable
 enum class PlanningVerdict { Approved, NotApproved, Unreachable }
 
 data class PlanningStage(

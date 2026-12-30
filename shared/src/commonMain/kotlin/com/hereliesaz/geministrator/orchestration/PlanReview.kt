@@ -10,6 +10,7 @@ import com.hereliesaz.geministrator.queen.GateReason
 import com.hereliesaz.geministrator.queen.ModelUse
 import com.hereliesaz.geministrator.queen.askQueenRules
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /*
@@ -22,8 +23,13 @@ import kotlinx.serialization.Serializable
  * the rework still goes through the same validation as any plan (THREAT_MODEL.md, invariant 4).
  */
 
-/** How many times a plan is reviewed (and so at most one fewer reworked) before the keeper decides. */
-const val MAX_PLAN_REVIEW_ROUNDS = 3
+/** How many times a plan is reviewed (and so at most one fewer reworked) before the keeper decides. The number is hers. */
+val MAX_PLAN_REVIEW_ROUNDS: Int get() = planLoopLimits.maxReviewRounds
+
+@Serializable
+private data class PlanLoopLimits(val maxReviewRounds: Int)
+
+private val planLoopLimits: PlanLoopLimits by lazy { askQueenRules<List<String>, PlanLoopLimits>("plan_loop.limits", emptyList()) }
 
 /** What the reviewer said. [reasons] is the model's own text: plain text, never markup. */
 sealed interface PlanVerdict {
@@ -120,19 +126,23 @@ fun PlanReviewOutcome.withRevisionCheck(
     /** The role catalog the review runs with (the same list [planReviewerRole] reads), so only a role it does not hold is unresolvable. */
     roles: List<RoleDefinition>,
 ): PlanReviewOutcome {
-    val finding = when (val verdict = WorkflowRevisionGate.check(base, proposal, roles)) {
-        WorkflowRevisionVerdict.Accept -> "Proposed revision by ${proposal.author}: no gate or capability changes."
-        is WorkflowRevisionVerdict.NeedsKeeper ->
-            "Proposed revision by ${proposal.author} needs the keeper: " + verdict.findings.joinToString(" ") { it.message }
-        is WorkflowRevisionVerdict.Reject -> "Proposed revision by ${proposal.author} is rejected: " + verdict.reasons.joinToString(" ")
+    val found = when (val verdict = WorkflowRevisionGate.check(base, proposal, roles)) {
+        WorkflowRevisionVerdict.Accept -> PlanLoopFinding(proposal.author, "accept", emptyList())
+        is WorkflowRevisionVerdict.NeedsKeeper -> PlanLoopFinding(proposal.author, "needsKeeper", verdict.findings.map { it.message })
+        is WorkflowRevisionVerdict.Reject -> PlanLoopFinding(proposal.author, "reject", verdict.reasons)
     }
-    return copy(revisionFindings = revisionFindings + finding)
+    return copy(revisionFindings = revisionFindings + askQueenRules<PlanLoopFinding, String>("plan_loop.revisionFinding", found))
 }
+
+@Serializable
+private data class PlanLoopFinding(val author: String, val gated: String, val notes: List<String>)
 
 /**
  * Reviews [firstPlan], sending it back to [planner] with the reviewer's objections until it is approved
  * or [maxRounds] reviews have been made. A reviewer or planner that fails stops the loop with a
  * [PlanReviewOutcome.problem] and the plan so far; it never stops the launch.
+ *
+ * What happens next is hers (`plan_loop.review`), one step at a time; this asks the models and keeps the rounds.
  */
 suspend fun reviewUntilApproved(
     packet: OrchestrationPacket,
@@ -163,48 +173,159 @@ suspend fun reviewUntilApproved(
     require(maxRounds > 0) { "maxRounds must be positive" }
     var plan = firstPlan
     val rounds = mutableListOf<PlanReviewRound>()
-    for (round in 1..maxRounds) {
-        reportLaunchProgress("$reviewerName is reviewing the plan (round $round of $maxRounds)…")
-        onStage(PlanningPhase.Reviewing, plan, round)
-        val unmetByCode = pureCheck?.invoke(plan)?.filter { it.verdict == RequirementVerdict.Unmet }.orEmpty()
-        // The planning calls so far, then two per round (a review and a rework).
-        val skipped = if (unmetByCode.isEmpty()) reviewGate?.invoke(planningCalls + 2 * (round - 1))?.skippedReason() else null
-        if (skipped != null) {
-            // Nothing code can tick failed. With no review yet, that is the whole review; after a rejection the reworked plan is not approved unseen.
-            if (rounds.isEmpty()) rounds += PlanReviewRound(plan, PlanVerdict.Approve(CHECKLIST_ONLY_REASONS))
-            reportLaunchProgress("$reviewerName was not asked: the checklist is the whole review")
-            return PlanReviewOutcome(plan, rounds, skipped = skipped)
-        }
-        val verdict = if (unmetByCode.isNotEmpty()) {
-            PlanVerdict.Reject(unmetByCode.joinToString("\n") { "${it.id}: ${it.evidence}" }.take(MAX_VERDICT_CHARS))
-        } else try {
-            reviewer.review(PlanReviewRequest(packet, plan, reviewerName, instructions, pinnedProviderId, plannerSource()))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Throwable) {
-            return PlanReviewOutcome(plan, rounds, "The reviewer could not be reached: ${failure.message ?: failure::class.simpleName}")
-        }
-        rounds += PlanReviewRound(plan, verdict)
-        if (verdict is PlanVerdict.Approve) {
-            reportLaunchProgress("$reviewerName approved the plan")
-            return PlanReviewOutcome(plan, rounds)
-        }
-        if (round == maxRounds) {
-            reportLaunchProgress("$reviewerName did not approve the plan")
-            return PlanReviewOutcome(plan, rounds)
-        }
-        reportLaunchProgress("$reviewerName asked for changes. Reworking the plan…")
-        onStage(PlanningPhase.Reworking, plan, round + 1)
-        plan = try {
-            planner.repair(reworkPacket(packet, plan, verdict.reasons, round))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Throwable) {
-            return PlanReviewOutcome(plan, rounds, "The plan could not be reworked: ${failure.message ?: failure::class.simpleName}")
+    var reply: PlanVerdict? = null
+    var skipped: GateReason? = null
+    var failure: Throwable? = null
+    var state: PlanLoopReview? = null
+    var heard: PlanLoopReviewHeard = PlanLoopReviewHeard.Start(maxRounds, planningCalls)
+    while (true) {
+        val step = askQueenRules<PlanLoopReviewAsk, PlanLoopReviewStep>("plan_loop.review", PlanLoopReviewAsk(state, heard))
+        state = step.state
+        for (effect in step.effects) {
+            when (effect) {
+                PlanLoopReviewEffect.Record -> rounds += PlanReviewRound(plan, checkNotNull(reply))
+                is PlanLoopReviewEffect.Reject -> rounds += PlanReviewRound(plan, PlanVerdict.Reject(effect.reasons))
+                PlanLoopReviewEffect.Checklist -> rounds += PlanReviewRound(plan, PlanVerdict.Approve(CHECKLIST_ONLY_REASONS))
+                is PlanLoopReviewEffect.Check -> {
+                    reportLaunchProgress("$reviewerName is reviewing the plan (round ${effect.round} of ${effect.maxRounds})…")
+                    onStage(PlanningPhase.Reviewing, plan, effect.round)
+                    heard = PlanLoopReviewHeard.Checked(pureCheck?.invoke(plan).orEmpty())
+                }
+                is PlanLoopReviewEffect.Gate -> {
+                    skipped = reviewGate?.invoke(effect.callsSoFar)?.skippedReason()
+                    heard = PlanLoopReviewHeard.Gate(skipped != null)
+                }
+                PlanLoopReviewEffect.Review -> heard = try {
+                    val verdict = reviewer.review(PlanReviewRequest(packet, plan, reviewerName, instructions, pinnedProviderId, plannerSource()))
+                    reply = verdict
+                    PlanLoopReviewHeard.Verdict(verdict is PlanVerdict.Approve)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (thrown: Throwable) {
+                    failure = thrown
+                    PlanLoopReviewHeard.ReviewFailed
+                }
+                is PlanLoopReviewEffect.Rework -> {
+                    reportLaunchProgress("$reviewerName asked for changes. Reworking the plan…")
+                    onStage(PlanningPhase.Reworking, plan, effect.round + 1)
+                    heard = try {
+                        plan = planner.repair(reworkPacket(packet, plan, rounds.last().verdict.reasons, effect.round))
+                        PlanLoopReviewHeard.Reworked
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (thrown: Throwable) {
+                        failure = thrown
+                        PlanLoopReviewHeard.ReworkFailed
+                    }
+                }
+                is PlanLoopReviewEffect.End -> return when (effect.how) {
+                    PlanLoopEnding.Approved -> {
+                        reportLaunchProgress("$reviewerName approved the plan")
+                        PlanReviewOutcome(plan, rounds)
+                    }
+                    PlanLoopEnding.NotApproved -> {
+                        reportLaunchProgress("$reviewerName did not approve the plan")
+                        PlanReviewOutcome(plan, rounds)
+                    }
+                    PlanLoopEnding.Skipped -> {
+                        reportLaunchProgress("$reviewerName was not asked: the checklist is the whole review")
+                        PlanReviewOutcome(plan, rounds, skipped = skipped)
+                    }
+                    PlanLoopEnding.Unreachable -> PlanReviewOutcome(plan, rounds, "The reviewer could not be reached: ${failure.said()}")
+                    PlanLoopEnding.NotReworked -> PlanReviewOutcome(plan, rounds, "The plan could not be reworked: ${failure.said()}")
+                }
+            }
         }
     }
-    error("unreachable: the last round returns")
 }
+
+/** What a failure says for itself, or what kind it was. */
+private fun Throwable?.said(): String? = checkNotNull(this).let { it.message ?: it::class.simpleName }
+
+/** Where a review stands; hers to read, the app only hands it back. */
+@Serializable
+private data class PlanLoopReview(val maxRounds: Int, val planningCalls: Int, val round: Int)
+
+@Serializable
+private sealed class PlanLoopReviewHeard {
+    @Serializable
+    @SerialName("start")
+    data class Start(val maxRounds: Int, val planningCalls: Int) : PlanLoopReviewHeard()
+
+    @Serializable
+    @SerialName("checked")
+    data class Checked(val results: List<RequirementResult>) : PlanLoopReviewHeard()
+
+    @Serializable
+    @SerialName("gate")
+    data class Gate(val skipped: Boolean) : PlanLoopReviewHeard()
+
+    @Serializable
+    @SerialName("verdict")
+    data class Verdict(val approve: Boolean) : PlanLoopReviewHeard()
+
+    @Serializable
+    @SerialName("reviewFailed")
+    data object ReviewFailed : PlanLoopReviewHeard()
+
+    @Serializable
+    @SerialName("reworked")
+    data object Reworked : PlanLoopReviewHeard()
+
+    @Serializable
+    @SerialName("reworkFailed")
+    data object ReworkFailed : PlanLoopReviewHeard()
+}
+
+@Serializable
+private enum class PlanLoopEnding {
+    @SerialName("approved") Approved,
+    @SerialName("notApproved") NotApproved,
+    @SerialName("skipped") Skipped,
+    @SerialName("unreachable") Unreachable,
+    @SerialName("notReworked") NotReworked,
+}
+
+@Serializable
+private sealed class PlanLoopReviewEffect {
+    @Serializable
+    @SerialName("record")
+    data object Record : PlanLoopReviewEffect()
+
+    @Serializable
+    @SerialName("reject")
+    data class Reject(val reasons: String) : PlanLoopReviewEffect()
+
+    @Serializable
+    @SerialName("checklist")
+    data object Checklist : PlanLoopReviewEffect()
+
+    @Serializable
+    @SerialName("check")
+    data class Check(val round: Int, val maxRounds: Int) : PlanLoopReviewEffect()
+
+    @Serializable
+    @SerialName("gate")
+    data class Gate(val callsSoFar: Int) : PlanLoopReviewEffect()
+
+    @Serializable
+    @SerialName("review")
+    data object Review : PlanLoopReviewEffect()
+
+    @Serializable
+    @SerialName("rework")
+    data class Rework(val round: Int) : PlanLoopReviewEffect()
+
+    @Serializable
+    @SerialName("end")
+    data class End(val how: PlanLoopEnding) : PlanLoopReviewEffect()
+}
+
+@Serializable
+private data class PlanLoopReviewAsk(val state: PlanLoopReview?, val heard: PlanLoopReviewHeard)
+
+@Serializable
+private data class PlanLoopReviewStep(val state: PlanLoopReview, val effects: List<PlanLoopReviewEffect>)
 
 @Serializable
 private data class PlanRework(val currentState: String, val stepId: String, val summary: String, val instruction: String)
@@ -239,8 +360,6 @@ fun parsePlanVerdict(text: String): PlanVerdict? = askQueenRules<String, PlanRul
 
 @Serializable
 private data class PlanRuling(val approve: Boolean, val reasons: String, val suggestions: List<PlanSuggestion>)
-
-private val MAX_VERDICT_CHARS: Int get() = planRulesLimits.maxVerdictChars
 
 @Serializable
 private data class PlanAgent(val id: String, val name: String, val details: String?)

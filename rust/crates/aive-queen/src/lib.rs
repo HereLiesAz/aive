@@ -15,6 +15,7 @@ mod improvement;
 mod lifecycle;
 mod nanny;
 mod plan;
+mod plan_loop;
 mod planning;
 mod review;
 mod revision;
@@ -40,6 +41,7 @@ pub fn call(op: &str, json: &str) -> Result<String, String> {
         Some(("training", name)) => training::call(name, json),
         Some(("plan", name)) => plan::call(name, json),
         Some(("eval", name)) => eval::call(name, json),
+        Some(("plan_loop", name)) => plan_loop::call(name, json),
         _ => Err(unknown(op)),
     }
 }
