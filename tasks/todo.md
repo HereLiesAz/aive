@@ -75,7 +75,7 @@ Review: not compiled or run here; main's CI is the first compile.
 
 Every line of docs/roadmap.md that can be moved without Az's account, device, secret or money. A *proposed* answer in a design is used as the default. One pull request per item.
 
-- [ ] Installers: drop `includeAllModules` (§9).
+- [x] Installers: drop `includeAllModules` (§9). Everything but the developer tools.
 - [ ] Stage 2, rest: shared working rules cut to the permission rule; the Antagonist keeps its place and loses its script; run steps sent as a situation (design section A).
 - [ ] Stage 0, rest: a first clue marks a score doubted (section B).
 - [x] Stage 3, places: several lines to one place (section C). Defaults: wait for every working line; a line never writes code or needs approval.

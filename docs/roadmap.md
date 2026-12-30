@@ -86,7 +86,7 @@ The design, and what it would replace, is [Procedural-Ecosystem.md](Procedural-E
 Desktop is part of 1.0.
 
 - **Owner.** An Apple Developer ID to sign and notarize the .dmg, and a certificate to sign the .msi. The signing steps in CI follow.
-- **Open.** Drop `includeAllModules = true` in `desktopApp/build.gradle.kts`; it makes the installers larger.
+- **Watch.** The installers now leave the JDK's developer tools out instead of bundling every module. Watch that an installed app starts: CI makes the installers and does not open them.
 
 ## 10. Built but never tried for real
 Each needs one real run. Write the result in the changelog and delete the line.
