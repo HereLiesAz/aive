@@ -4,7 +4,7 @@ All notable changes to **The Aive** are documented here from the current product
 
 ## Specialists are credited only with what they spoke of (2026-12-30)
 
-- **Fixed** the specialist directory crediting an agent with any subject at all: since recall stopped leaving out weak matches, every question found some tag of theirs. It now counts only tags the question names by a word of theirs. (Kotlin not compiled, tests not run.)
+- **Fixed** the specialist directory crediting an agent with any subject at all: since recall stopped leaving out weak matches, every question found some tag of theirs. It now counts only tags the question names by a word of theirs. A subject spoken of often and a two-letter name (CI, UI) count too. (Kotlin not compiled, tests not run.)
 - Twenty tests that still described the memory layer before its rebuild describe it as it is now.
 
 ## The run machine speaks in types (2026-12-30)

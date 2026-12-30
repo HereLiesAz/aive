@@ -767,6 +767,36 @@ class MemoryControllerCuePipelineTest {
     }
 
     @Test
+    fun theDirectoryKnowsASubjectSpokenOfOftenAndATwoLetterName() = runBlocking {
+        val bank = "collective:talk"
+        val id = "a".repeat(64)
+        val episode = MemoryEpisode(
+            id = MemoryEpisodeId("e1"), sourceSessionId = "$bank:turn:1", userPrompt = "Sign the build", createdAtEpochMillis = 1,
+            workflowRunId = bank, roleId = "reviewer",
+            chunks = listOf(MemorySourceChunk(MemoryChunkId("e1:c"), MemoryEpisodeId("e1"), 0, MemorySourceKind.AgentNote,
+                "Agent advisory reply (unverified); role=reviewer; instance=$id; configured Source=s", "The keystore is in CI.")),
+        )
+        // In every one of 30 memories: too common a word to cue a prompt with.
+        val notes = (1..30).map { MemoryNode(MemoryNodeId("note-$it"), MemoryNodeKind.Context, "The keystore note numbered $it", createdAtEpochMillis = 0) }
+        val tags = listOf("keystore", "ci").map {
+            MemoryNode(memoryTagId(it), MemoryNodeKind.NounTag, it, sourceEpisodeIds = setOf(episode.id), createdAtEpochMillis = 0)
+        }
+        val controller = MemoryLayerController(
+            banks = rustMemoryBanks(mapOf(bank to rustMemoryStore(MemorySnapshot(episodes = listOf(episode), nodes = notes + tags)))),
+            settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            nowEpochMillis = { 1_000L },
+        )
+        suspend fun lookup(question: String) =
+            controller.promptContextProvider.collectiveExpertise(listOf("collective:other"), question).withEpisodeDatesRemoved()
+        val match = listOf(CollectiveExpertiseMatch("reviewer", id, 1))
+        assertEquals(match, lookup("Troubleshoot keystore"))
+        assertEquals(match, lookup("Is CI green?"))
+        assertTrue(lookup("turnip orchard").isEmpty())
+    }
+
+    @Test
     fun anotherConversationsBankIsNotCued() = runBlocking {
         val settings = MapSettings()
         val history = com.hereliesaz.geministrator.queen.CollectiveConversationStore(settings) { 100L }

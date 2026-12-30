@@ -3138,11 +3138,18 @@ class MemoryLayerController(
 
     /**
      * The tags of [bank]'s own that [question] names by a word of theirs. Recall leaves nothing out for being less alike, which is no
-     * ground for saying that an agent knows a subject: the expertise directories count only what was spoken of by name.
+     * ground for saying that an agent knows a subject: the expertise directories count only what was spoken of by name. Unlike a cue
+     * ([keywordCueHits]), a subject spoken of often counts, for that is what expertise is; so does a two-letter name: AR, UI, CI.
      */
     private suspend fun tagsNamed(bank: String, question: String): Set<MemoryNodeId> =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            keywordCueHits(question, readOnlyRecall(bank, withEmbedder = false).tool, banks.store(bank)).mapTo(HashSet()) { it.node.id }
+            val names = CONTENT_WORD.findAll(question).map { it.value }
+                .filter { it.length == 2 && it == it.uppercase() }.map { it.lowercase() }.toSet()
+            val asked = MemoryTagWords.asked(question) { word ->
+                (word.length < 3 && word !in names) || word in CLOUD_STOPWORDS || word in SHORT_STOPWORDS
+            }
+            banks.store(bank).tagsByWords(asked)
+                .filter { it.kind in AttentionGatedRecall.CUE_KINDS }.mapTo(HashSet()) { it.id }
         }
 
     /**
