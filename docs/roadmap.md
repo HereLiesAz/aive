@@ -153,6 +153,10 @@ Each line gives the question, then what happens until it is answered.
 - Does a place open at the first line, or wait for every line still running? *Proposed:* wait.
 - When has a claim fallen? *Proposed:* when everyone relying on it says so.
 - May a clue change a score by itself, or only mark it doubted? *Proposed:* only mark it.
+- Before the generator exists (stage 5), who sets how many lines a place gets? *Proposed:* the planner; one unless it names more.
+- May lines write code? Using parts of several would need a merge. *Proposed:* not yet.
+- A chat post, script or action cannot judge between lines. *Proposed:* refuse a place that feeds one directly.
+- Is a line stopped by a budget, spend cap or quarantine still running? *Proposed:* yes; the place waits for it.
 
 **Built on a stated default; say so to change it**
 - A slotted habit takes one token or whole number per slot and at most one slot of each kind.
