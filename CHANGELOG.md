@@ -62,6 +62,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - **Added** on the desktop you can add the newest crash to the report you share with the maintainer.
 - **Added** you can keep training examples from refinement work, save them to a file and train with the new notebook. It is off unless you turn it on.
 - **Fixed** new screens that called a swarm a run, a step a job or a neighborhood a project.
+- **Fixed** installing LFM3-VL-2B failed, because the app could not read how its package describes the images it takes.
 
 ## Smaller memory banks (2026-12-30)
 

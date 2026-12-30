@@ -15,6 +15,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -53,7 +54,12 @@ data class LfmModelProfile(
                 contextTokens = (params["contextTokens"]?.jsonPrimitive?.intOrNull ?: DEFAULT_CONTEXT_TOKENS).coerceIn(512, 32_768),
                 thinking = params["thinking"]?.jsonPrimitive?.booleanOrNull ?: true,
                 minRamMegabytes = (requirements?.get("minRamMB")?.jsonPrimitive?.intOrNull ?: DEFAULT_MIN_RAM_MEGABYTES).coerceIn(256, 65_536),
-                imageInput = params["imageInput"]?.jsonPrimitive?.booleanOrNull ?: false,
+                // A package says yes or no, or gives the size and number of images the model takes, which is a yes.
+                imageInput = when (val images = params["imageInput"]) {
+                    is JsonObject -> true
+                    is JsonPrimitive -> images.booleanOrNull ?: false
+                    else -> false
+                },
                 format = format,
             )
         }
