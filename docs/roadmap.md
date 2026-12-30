@@ -42,7 +42,7 @@ New controls need the keeper's agreement first.
 - **Owner.** Set the relay secret `REPORTS_OWNER_TOKEN`. Until then the reports people share cannot be read.
 - **Owner.** Google sign-in in the app, on the owner's Google Cloud client. GitHub sign-in is done.
 - **Owner.** Publish the Bisociation seed pack and a lexicon package to the Store, signed. The app can read both, and neither has been published.
-- **Partly.** Role kits ([local agents](Local-CLI-Agents.md)). Left: plugins on a phone; plugin commands for Codex and Copilot; Gemini's own extensions folder; hooks and servers of any plugin but Claude Code's. No kit or plugin has been loaded in a real vendor CLI.
+- **Partly.** Role kits and plugins ([local agents](Local-CLI-Agents.md)). Left: the scripts and other files a plugin bundles. No kit or plugin has been loaded in a real vendor CLI, and the phone's plugin fetch has not been run on a device.
 - **Owner.** ChatGPT can use the plugin through `aive-mcp --http` on a public https address of your own, with a token you set ([how](MCP.md#a-public-address-for-chatgpt)). Its sign-in was built from OpenAI's documentation and not tried against ChatGPT.
 - **Owner.** Remote access in the Play build needs a foreground service declaration in the Play Console, with a video.
 - **Open.** The desktop app cannot host the relay link, Android has no A2A server, and swarms cannot start over the relay while the app is closed ([platform parity](Platform-Parity.md)). `aive serve` can do the first two.
@@ -129,6 +129,7 @@ Each line gives the question, then what happens until it is answered.
 - Should a schedule started by a host have its own flag? It borrows the evidence flag, which also adds the swarm's evidence to each start.
 - Write role files into the keeper's own checkout for a session already running, and take its results back? Nothing is built for a session that has not joined ([design note](Local-CLI-Agents.md)).
 - Publish the host plugins to a marketplace? Nothing is published.
+- May the app run `gemini extensions install <folder> --consent` after you approve an extension in it? It is the only supported way into Gemini's extensions folder, and the flag skips Gemini's own question. Until then the parts of an extension go to Gemini's user folders and settings.
 - Is the GPL `proot` acceptable in the GitHub build? It ships there and not in the Play build.
 - Seven Azphalt role ids exist in two packages with different instructions ([list](Azphalt-Templates.md)). Which set wins?
 

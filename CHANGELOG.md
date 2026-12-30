@@ -6,6 +6,9 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## The command line and other programs (2026-12-30)
 
+- **Added** plugins from a git repository can be looked inside and installed on a phone, for the agents in its Linux runtime.
+- **Added** a plugin's commands work in Codex and Copilot CLI, as skills. Commands that take words typed after them are left out, and the screen says so.
+- **Added** hooks and MCP servers of Codex, Copilot and Gemini plugins can be approved one by one, for each agent. Remove takes out exactly what was added. Codex also asks you to trust a new hook in Codex itself.
 - **Added** the OpenAI-compatible endpoint sends the answer as it is written and reports token counts. It still answers only on this computer.
 - **Added** the Store adds the MCP servers a package brings, and each server remembers its package.
 - **Added** command-line agents, remote agents and the headless command line can use a kept secret by name. The prompt never holds its value. `aive secrets` lists, keeps, allows, denies and removes them.
