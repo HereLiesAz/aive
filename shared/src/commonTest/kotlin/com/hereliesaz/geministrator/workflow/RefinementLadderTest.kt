@@ -117,6 +117,9 @@ class RefinementLadderTest {
         val levelTwo = byId.getValue(TaskDefinitionId("work--rl-level-2")).objective
         assertTrue("aive.ladder.level.v1" in levelOne)
         assertTrue("aive.ladder.level.v1" !in levelTwo)
+        // The structured level's document is checked by code; the prose one is not.
+        assertEquals(VerificationPolicy.Deterministic("aive.ladder.level.v1"), byId.getValue(TaskDefinitionId("work--rl-level-1")).verificationPolicy)
+        assertEquals(VerificationPolicy.None, byId.getValue(TaskDefinitionId("work--rl-level-2")).verificationPolicy)
         listOf("work--rl-gate-1", "work--rl-gate-2").forEach { gate ->
             assertTrue("VERDICT: approve" in byId.getValue(TaskDefinitionId(gate)).objective)
         }
