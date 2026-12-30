@@ -1,5 +1,5 @@
-//! The hashing embedder (`BuiltInTextEmbedder`, `vector/TextEmbedder.kt`) against the real Kotlin jar driven from Java
-//! (`scripts/gen-jvm-memory-embedder-fixture.java`): 700 texts (camelCase, snake_case, paths, stop words, one-letter words, accents, final sigma,
+//! The hashing embedder (`BuiltInTextEmbedder`, `vector/TextEmbedder.kt`) against the app's Kotlin
+//! (`RustFixtureTest`, desktop tests): 700 texts (camelCase, snake_case, paths, stop words, one-letter words, accents, final sigma,
 //! Japanese, supplementary-plane letters and emoji that make trigrams split a surrogate pair, texts of up to 120 words so the `HashMap` that orders
 //! the words has resized) at dimensions 32 to 431, with and without a concept function; the id, the version and every component's bits.
 
@@ -17,7 +17,7 @@ fn dec(h: &str) -> String {
     String::from_utf8(bytes).unwrap()
 }
 
-/// The generator's concept function: a pure function of `String.hashCode()`.
+/// `RustFixtureTest`'s concept function: a pure function of `String.hashCode()`.
 fn concepts(word: &str) -> Vec<i32> {
     let mut hc: i32 = 0;
     for unit in word.encode_utf16() {

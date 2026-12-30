@@ -31,9 +31,12 @@ object ControlRedaction {
     /** An Authorization header value (Bearer or Basic): the scheme word stays, the credential goes. */
     private val scheme = Regex("""(?i)\b((?:bearer|basic)\s+)([A-Za-z0-9._~+/=\-]{8,})""")
 
-    /** A key=value assignment that names what it holds; the name stays, the value goes. Group 2 is the space after `:` or `=`. */
+    /**
+     * A key=value assignment that names what it holds; the name stays, the value goes. Group 2 is the space after `:` or `=`.
+     * A reference to a kept secret (`{{secret:NAME}}`) holds only a name, so it is left alone.
+     */
     private val assignment = Regex(
-        """(?i)(?<![A-Za-z0-9_\-])("?(?:x-)?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|token|password|passwd|authorization)"?\s*[:=](\s*)"?)(?!(?:bearer|basic)\s)([^\s",}&]{4,})""",
+        """(?i)(?<![A-Za-z0-9_\-])(?!(?<=\{\{)secret:[A-Z][A-Z0-9_]*\}\})("?(?:x-)?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|token|password|passwd|authorization)"?\s*[:=](\s*)"?)(?!(?:bearer|basic)\s)([^\s",}&]{4,})""",
     )
 
     // A Telegram bot token (digits, a colon, then the secret).

@@ -17,6 +17,12 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - **Added** training and packaging steps for a small model made from those examples (`tools/refinement_training`). No model has been trained.
 - **Added** the desktop app can be reached from your own paired app: Settings › This device › Remote access. Off until you turn it on, and only while the app is open.
 - **Added** Android, GitHub version: other agents on the phone can call The Aive once Agent server is on. With it or Remote access on, a swarm asked for from outside starts even when the app is closed, and a notification tells you when its plan needs your yes.
+- **Fixed** the Rust client called a server with an untrusted certificate "refused or unreachable". It now says that a secure connection could not be made.
+- **Fixed** the name of a kept secret (`{{secret:NAME}}`) in an agent's answer was blanked out as if it were the secret.
+- **Fixed** a settings file that a plugin was added to could have `1.50` rewritten as `1.5`. Numbers now stay as written.
+- **Fixed** a memory answer that names a source it was not given is refused again, also when its words would have been left out anyway.
+- **Fixed** a command-line agent that was stopped could still be listed as running for a while.
+- **Fixed** the live Android check had no Rust library in its test app.
 - **Fixed** Rust memory tests that expected older names, scores or counts, and Kotlin tests that did not compile.
 
 ## What the swarm shows (2026-12-30)

@@ -28,7 +28,9 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.events.EventChain
+import com.hereliesaz.geministrator.memory.ModelTextEmbedder
 import com.hereliesaz.geministrator.memory.WebGroup
+import com.hereliesaz.geministrator.vector.BuiltInTextEmbedder
 import com.hereliesaz.geministrator.workflow.FailureDecision
 import com.hereliesaz.geministrator.workflow.FailureEntry
 import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
@@ -45,10 +47,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlinx.coroutines.runBlocking
 
 /**
- * Where the Rust parity fixtures come from. Each `jvm_<name>_fixture.txt` in `rust/crates/aive-core/tests/data` holds cases: inputs, and what
- * Kotlin answers them. The Rust tests `jvm_<name>_parity.rs` read the file; this class reads the same inputs, asks the Kotlin rule that is
+ * Where the Rust parity fixtures come from. Each `jvm_<name>_fixture.txt` in `rust/crates/aive-core/tests/data` (and, for the
+ * embedders, `rust/crates/aive-memory/tests/data`) holds cases: inputs, and what Kotlin answers them. The Rust tests `jvm_<name>_parity.rs` read the file; this class reads the same inputs, asks the Kotlin rule that is
  * still in the app, and holds the file to the answer. Floats may differ by the tolerance of docs/RUST-FLOAT-PARITY.md, everything else not at all.
  *
  * With `AIVE_WRITE_RUST_FIXTURES=1` in the environment it writes the answers into the files instead of checking them. A line that already
@@ -56,12 +61,20 @@ import kotlin.test.fail
  * are never taken from Rust (docs/RUST-DE-JAVA.md). A fixture whose Kotlin is gone is not here: it is frozen.
  */
 class RustFixtureTest {
-    private val directory = File("../rust/crates/aive-core/tests/data")
+    private val core = File("../rust/crates/aive-core/tests/data")
+    private val memory = File("../rust/crates/aive-memory/tests/data")
     private val writing = System.getenv("AIVE_WRITE_RUST_FIXTURES") == "1"
 
-    // A made line is its words. A Float is written as its raw bits and compared as a number; every other word is compared as text.
+    // A made line is its words. A Float is written as its raw bits and compared as a number; every other word is compared as text. A word that
+    // is a list is its pieces, one after the other.
 
-    private fun text(row: List<Any>): String = row.joinToString(" ") { if (it is Float) it.toRawBits().toString() else it.toString() }
+    private fun text(row: List<Any>): String = row.joinToString(" ", transform = ::word)
+
+    private fun word(made: Any): String = when (made) {
+        is Float -> made.toRawBits().toString()
+        is List<*> -> made.joinToString("") { word(checkNotNull(it)) }
+        else -> made.toString()
+    }
 
     private fun near(kept: Float, made: Float): Boolean =
         (kept.isNaN() && made.isNaN()) || kept == made || abs(kept - made) <= 2e-5f * maxOf(abs(kept), 1f)
@@ -69,12 +82,30 @@ class RustFixtureTest {
     private fun agrees(kept: String, row: List<Any>): Boolean {
         val words = kept.split(' ')
         return words.size == row.size && words.indices.all { i ->
-            val made = row[i]
-            if (made is Float) words[i].toIntOrNull()?.let { near(Float.fromBits(it), made) } == true else words[i] == made.toString()
+            when (val made = row[i]) {
+                is Float -> words[i].toIntOrNull()?.let { near(Float.fromBits(it), made) } == true
+                is List<*> -> agreesInPieces(words[i], made)
+                else -> words[i] == made.toString()
+            }
         }
     }
 
-    private fun hold(name: String, answer: (List<String>) -> List<List<Any>>) {
+    private fun agreesInPieces(kept: String, pieces: List<*>): Boolean {
+        var at = 0
+        for (piece in pieces) {
+            val from = at
+            if (piece is Float) {
+                while (at < kept.length && (kept[at] == '-' || kept[at].isDigit())) at++
+                if (kept.substring(from, at).toIntOrNull()?.let { near(Float.fromBits(it), piece) } != true) return false
+            } else {
+                at += piece.toString().length
+                if (!kept.startsWith(piece.toString(), from)) return false
+            }
+        }
+        return at == kept.length
+    }
+
+    private fun hold(name: String, directory: File = core, answer: (List<String>) -> List<List<Any>>) {
         val file = File(directory, "jvm_${name}_fixture.txt")
         assertTrue(file.isFile, "no fixture at ${file.absolutePath}")
         val kept = file.readLines()
@@ -101,6 +132,8 @@ class RustFixtureTest {
     private fun SpatialPoint.floats(): List<Any> = listOf(x, y, z)
     private fun words(csv: String, by: Char = ','): List<String> = if (csv == "-") emptyList() else csv.split(by)
     private fun csv(items: Collection<String>): String = if (items.isEmpty()) "-" else items.joinToString(",")
+    /** Text as `h` and the hex of its UTF-8 bytes. */
+    private fun unhex(word: String): String = word.removePrefix("h").chunked(2).map { it.toInt(16).toByte() }.toByteArray().decodeToString()
     private fun codePoints(hex: List<String>): String = hex.joinToString("") { String(Character.toChars(it.toInt(16))) }
 
         private fun task(id: String, dependsOn: List<String> = emptyList(), condition: TaskCondition = TaskCondition.Always, executor: TaskExecutor? = null) =
@@ -484,6 +517,68 @@ class RustFixtureTest {
                 addAll(frameOf(line.split(' '), given.map { it.split(' ') }))
                 add(listOf("end"))
             }
+        }
+    }
+
+    /** The numbers of a vector, with commas between them, as the pieces of one word. */
+    private fun pieces(vector: FloatArray): List<Any> = vector.flatMapIndexed { i, it -> if (i == 0) listOf<Any>(it) else listOf<Any>(",", it) }
+
+    /** `I EMB <dimension> <concepts 0|1> <text>`, then `O <id> <version> <vector>`. */
+    @Test
+    fun embedder() = hold("memory_embedder", memory) { lines ->
+        // Any concepts do, so long as the Rust test makes the same ones: these come from the word's hash.
+        val concepts = { word: String -> word.hashCode().let { hash -> IntArray(hash and 3) { (hash ushr (3 + 5 * it)) % 50 } } }
+        buildList {
+            for (line in lines) {
+                if (line.startsWith("O ")) continue
+                add(echo(line))
+                if (!line.startsWith("I EMB ")) continue
+                val (dimension, withConcepts, text) = line.removePrefix("I EMB ").split(' ')
+                val embedder = BuiltInTextEmbedder(dimension.toInt(), if (withConcepts == "1") concepts else null)
+                add(listOf("O", embedder.id, embedder.version, pieces(embedder.embedOne(if (text == "-") "" else unhex(text)))))
+            }
+        }
+    }
+
+    /**
+     * `S <R|N> <step>;<step>;...`, a step being what the model does and the texts it is asked for (`ok<width>`, `count`: one vector too few,
+     * `width`: one number more at each call, `throw`); `R` tries a failed model again at the next call, `N` not for an hour. Then
+     * `O <id>/<version>/<dimension>/<whether the model answers>/<times it was asked>/<vector>|<vector>...` for each step.
+     */
+    @Test
+    fun modelEmbedder() = hold("memory_model_embedder", memory) { lines ->
+        buildList {
+            for (line in lines) {
+                if (line.startsWith("O ")) continue
+                add(echo(line))
+                if (line.startsWith("S ")) add(listOf("O", modelEmbedderAnswers(line)))
+            }
+        }
+    }
+
+    private fun modelEmbedderAnswers(line: String): List<Any> = runBlocking {
+        val (_, retry, steps) = line.split(' ')
+        var mode = ""
+        var calls = 0
+        var widthUses = 0
+        val embedder = ModelTextEmbedder(
+            modelId = "m1",
+            embedModel = { asked ->
+                calls++
+                check(mode != "throw") { "model down" }
+                val width = if (mode == "width") 8 + widthUses++ else mode.removePrefix("ok").toIntOrNull() ?: 8
+                asked.dropLast(if (mode == "count") 1 else 0).map { text -> List(width) { ((text.hashCode() * 31 + it) % 17 - 8) / 4f } }
+            },
+            fallback = BuiltInTextEmbedder(64),
+            retryAfter = if (retry == "R") Duration.ZERO else 1.hours,
+        )
+        steps.split(';').flatMapIndexed { i, step ->
+            mode = step.substringBefore(':')
+            val before = calls
+            val vectors = embedder.embed(words(step.substringAfter(':')).map(::unhex))
+            val head = "${embedder.id}/${embedder.version}/${embedder.dimension}/${embedder.usingModel}/${calls - before}/"
+            val answers = vectors.flatMapIndexed { k, it -> (if (k == 0) emptyList() else listOf<Any>("|")) + if (it.isEmpty()) listOf<Any>("e") else pieces(it) }
+            listOf<Any>(if (i == 0) head else ";$head") + answers.ifEmpty { listOf<Any>("-") }
         }
     }
 

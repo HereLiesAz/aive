@@ -596,6 +596,10 @@ class PeerConsultationGatewayTest {
         val worker = handle(provider, "worker")
         val twinReviewer = BuiltInRoles.Reviewer.copy(name = "Twin", description = "database indexing query optimization")
         val twinWorker = BuiltInRoles.Worker.copy(name = "Twin", description = "database indexing query optimization")
+        // Bound as the real gateway's start path does: a sender it does not know gets the baseline.
+        val key = com.hereliesaz.geministrator.Sha256.hex(listOf(sender.taskRunId.value, sender.providerId.value,
+            sender.providerRunId.value).joinToString("") { "${it.length}:$it" }.encodeToByteArray())
+        registry.specialistProfiles.bindManaged(key, BuiltInRoles.Architect, provider.id.value)
         try {
             val gateway = ProviderBackedManagedSessionGateway(registry, scope, activity = SessionActivityFeeds(),
                 peerRoster = { listOf(BuiltInRoles.Architect, twinReviewer, twinWorker) })

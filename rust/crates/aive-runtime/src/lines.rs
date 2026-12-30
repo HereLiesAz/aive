@@ -116,15 +116,20 @@ impl LineProcess {
         let gone = CancellationToken::new();
         let task = (unwanted.clone(), gone.clone().drop_guard());
         tokio::spawn(async move {
-            // Dropped last, after the tree inside `supervise`.
+            // `_gone` is dropped last, when the tree is gone.
             let (unwanted, _gone) = task;
+            let mut tree = tree;
             tokio::select! {
                 biased;
                 () = unwanted.cancelled() => {}
-                result = supervise(tree, spec, lines) => {
+                result = supervise(&mut tree, spec, lines) => {
                     let _ = end.send(result);
+                    return;
                 }
             }
+            // Killed and waited for: one only killed stays in the process table until
+            // someone waits, and looks alive from outside.
+            tree.kill_tree().await;
         });
         Ok(Self {
             source: tokio::sync::Mutex::new(Source {
@@ -166,8 +171,8 @@ impl Drop for LineProcess {
     }
 }
 
-/// Runs the program to its end. Dropping the future kills the tree and lets go of the pipes.
-async fn supervise(mut tree: Tree, spec: LineSpec, lines: mpsc::Sender<String>) -> LineEnd {
+/// Runs the program to its end. Dropping the future lets go of the pipes; the tree is the caller's to end.
+async fn supervise(tree: &mut Tree, spec: LineSpec, lines: mpsc::Sender<String>) -> LineEnd {
     let stdin = tree.stdin();
     let stdout = tree.stdout().expect("stdout piped");
     let stderr = tree.stderr().expect("stderr piped");
@@ -498,6 +503,16 @@ mod tests {
             assert!(matches!(end, LineStep::Ended(LineEnd { exit_code: 0, .. })));
             until_dead(&lines[0]).await;
             assert!(began.elapsed() < Duration::from_secs(20));
+        }
+
+        #[tokio::test]
+        async fn a_stopped_program_has_left_the_process_table() {
+            let process = LineProcess::start(sh("echo $$; exec sleep 60")).unwrap();
+            let LineStep::Lines(lines) = process.next().await else {
+                panic!("no line")
+            };
+            process.stop().await;
+            assert!(!std::path::Path::new(&format!("/proc/{}", lines[0])).exists());
         }
 
         #[tokio::test]

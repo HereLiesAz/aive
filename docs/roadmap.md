@@ -17,16 +17,14 @@ Done, by the owner's word on 2026-12-30: the support address, the screenshots an
 3. **Owner.** Raise MAJOR to 1 in `version.properties`, then promote the release to production. No workflow does either.
 
 ### Buildable
-- **Open.** Dispatch `android-live-acceptance` by hand (`.github/workflows/android-ci.yml`, an emulator with a keyless provider). The one dispatch, on 2026-12-29 (run 52518275970), stopped at a compile error that has since been fixed.
-- **Watch.** `MergedManifestTest` checks that `ai.onnxruntime.TelemetryInitializer` and the Billing permission are gone from the merged manifest. Drop this line when it has passed on `main`.
+- **Open.** Pass the live Android check (`android-live-acceptance` in `.github/workflows/android-ci.yml`, dispatched by hand). The run of 2026-12-30 (52738157452) compiled and failed both tests: its test app had no Rust library. That is fixed and has not been run again.
 - **Open.** Update `fastlane/metadata/android/en-US/changelogs/whatsnew-en-US` (500 characters) before each release that needs its own wording. Last written 2026-12-30.
 
 ## 2. Memory
 Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 
-- **Partly.** Bank size and recall time are measured at 1, 10 and 100 sessions of made-up chat (`cargo bench -p aive-memory --bench bank_size`; [numbers](architecture/GRAPH_OF_TAGS.md)). A bank holds about 10 bytes per byte of chat at 100 sessions and 29 at one, where about 135 KB is empty tables. The real 172 KB chat has not been measured again, nor recall over several banks.
-- **Partly.** Encrypted memory banks as git commits, for the LLM plugins only ([design](architecture/MEMORY_GIT_BANKS.md)). Built for Claude Code, and not yet used in a live session. Codex, Gemini and Antigravity are not wired: their hooks and transcripts have to be checked first. The delay each prompt adds is not measured.
-- **Owner.** Consolidating those banks on GitHub needs the command line published as an archive (`:cliApp:distTar`), with its address and SHA-256 as repository variables, and the seed as a secret. One seed serves every project, so whoever can change a workflow in one of those repositories can open the memory of all of them; accept that or ask for a seed each.
+- **Partly.** Bank size and recall time are measured at 1, 10 and 100 sessions of made-up chat (`cargo bench -p aive-memory --bench bank_size`; [numbers](architecture/GRAPH_OF_TAGS.md)). A bank holds about 10 bytes per byte of chat at 100 sessions and 29 at one, where about 135 KB is empty tables. The real 172 KB chat has not been measured again, nor recall over several banks. Smaller pages were measured: they save 14 to 19% at one session and cost 7 to 16% more space at 100, so the page stays 4 KB.
+- **Owner.** Memory banks kept as git commits: not wanted (the owner, 2026-12-30: too slow, and unnecessary with the Rust version). Nothing more is built on it. The Claude Code hooks, `aive memory git` and the GitHub consolidation file are on `main`; say whether to delete them.
 - **Open, later.** Sync across devices through a private repository in the keeper's own GitHub, encrypted on the device. `MemoryBackupCrypto` and `MemoryBackupDestination` exist, with a local file as the only destination. The questions to settle first are in section 11.
 
 ## 3. World and controls
@@ -77,7 +75,7 @@ None of this blocks 1.0.
 ## 8. Rust
 - **Owner.** Send MCP over HTTP through Rust (`MCP_HTTP_CARRIER` in `NativeMcpHttp.kt`)? It is built and off. It would carry MCP tokens through a cryptography library nobody has audited, trust only the root certificates it ships with, ignore a system proxy, and need a processor with AES instructions ([runtime design](RUST-RUNTIME-DESIGN.md)). One-shot model calls stay in Kotlin.
 - **Watch.** UTF-16 rules that exist only to match live Kotlin go when that Kotlin goes; none can go yet ([list](RUST-DE-JAVA.md)).
-- **Open.** The memory embedder's two reference files still come from Java scripts, not from the app's Kotlin.
+- **Watch.** The embedder's two reference files come from the app's Kotlin now. Drop this line when `RustFixtureTest` has passed on `main`.
 - **Watch.** The speed of the Rust run loop on a phone is not measured. It needs a phone (section 10).
 
 ## 9. Platforms

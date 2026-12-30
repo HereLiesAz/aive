@@ -175,12 +175,12 @@ class MenuRowsTest {
                 HiveDependencyEditor(HiveEditorSeed(definition, listOf(role)), HiveEditorActions({ null }, { _, _ -> }), onCancel = {}, onSaved = {}, world = false)
             }
         }
-        onNodeWithTag("hive-edit-keep").performClick()
+        onNodeWithTag("hive-edit-keep").performScrollTo().performClick()
         onNodeWithTag("hive-edit-copy-card").assertExists()
         onNodeWithTag("hive-edit-share-card").assertDoesNotExist()
         sheet = { shared = it }
         waitForIdle()
-        onNodeWithTag("hive-edit-share-card").performClick()
+        onNodeWithTag("hive-edit-share-card").performScrollTo().performClick()
         assertEquals((A2aHiveCard.export(definition, listOf(role)) as HiveCardExport.Ready).text, shared)
     }
 
