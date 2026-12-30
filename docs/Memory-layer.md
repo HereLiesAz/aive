@@ -85,8 +85,8 @@ The engine enforces the boundary; it does not trust a clerk to keep it. Whatever
   said counts once, and the graph has one entry where it had several. Its members lead to what it leads to, and are recalled like any other.
 - **Recall adds what the graph of vectors finds.** After the ranked results come up to three memories nearest in context to the best one;
   they displace none. On the same 1,400 memories, asked with
-  one half, the other half is recalled 59 times in 200 with them and 43 without. Made on the first recall (about 0.1 s for 1,400) and
-  again once the saved vectors change by a tenth; needs a vector model. Code: `GraphRecall::with_context`.
+  one half, the other half is recalled 59 times in 200 with them and 43 without. Made on the first recall (about 0.1 s for 1,400), kept in a
+  file beside the bank for later runs, and made again once a tenth more vectors are saved or one is replaced; needs a vector model. Code: `GraphRecall::with_context`.
 - **Tied memories are kept by how much of the question they share.** One keyword in common scores as much as all of them, and recall ranks
   only the first 24 or more; ties go by words and meaning. Asked in a memory's own words, it comes first 195 times in 200.
 - There is no forgetting. No episode, memory, link or register entry is ever removed; what changes is how
@@ -442,7 +442,7 @@ cite its ancestors' records (it is opened with external references allowed); the
 validates every reference. The lineage DAG, project membership and the bank list live in Settings
 (`MemoryLineage`, `SettingsMemoryBankRegistry`). One row per episode, section, node, edge and queue
 entry; each row holds the record as a binary `postcard` body plus typed columns for
-querying (schema 5, WAL; every text is stored once; a bank of schema 2 or 4 is brought up in place, and one in the retired Kotlin layout is set aside and an empty bank started; JSON is the
+querying (schema 6, WAL; every text and every vector is stored once; a bank of an older schema is set aside under another name and an empty bank started; JSON is the
 export format only, see [`aive-memory`](../rust/crates/aive-memory/README.md)). A commit is one transaction
 containing only its own rows. Recall, the memory network, the graph of tags, consolidation and the contrast step run in Rust on these files; `MemoryConsolidator` and the queue are
 Kotlin.

@@ -6,9 +6,11 @@
 //! chats happen to repeat.
 //!
 //! * **stored**: the bank's file, closed, over the bytes of the chats.
+//! * **graph**: the graph of vectors that recall keeps in a file beside the bank.
 //! * **held**: what a recall says it holds between questions (`GraphRecall::held_bytes`).
 //! * **resident**: what the memory of a process that only recalls grew by, from before it opened the bank until it had answered every
 //!   question. The bench starts itself again to measure it; Linux alone says it.
+//! * **first recall**: opening the bank and answering one question, for the run that makes that graph, and for the next, which finds it.
 //!
 //! The chats come from a fixed seed, so the bytes are the same at every run. The numbers are kept in docs/architecture/GRAPH_OF_TAGS.md.
 
@@ -47,18 +49,88 @@ const PACKET_ITEMS: usize = 24;
 const RECALL_ONLY: &str = "--recall-only";
 
 const QUALIFIERS: &[&str] = &[
-    "retry", "session", "network", "background", "encrypted", "shared", "nightly", "local",
-    "remote", "stale", "partial", "signed", "public", "hidden", "nested", "global", "second",
-    "draft", "archived", "virtual", "manual", "pending", "broken", "custom", "native", "daily",
-    "compact", "empty", "outer", "primary",
+    "retry",
+    "session",
+    "network",
+    "background",
+    "encrypted",
+    "shared",
+    "nightly",
+    "local",
+    "remote",
+    "stale",
+    "partial",
+    "signed",
+    "public",
+    "hidden",
+    "nested",
+    "global",
+    "second",
+    "draft",
+    "archived",
+    "virtual",
+    "manual",
+    "pending",
+    "broken",
+    "custom",
+    "native",
+    "daily",
+    "compact",
+    "empty",
+    "outer",
+    "primary",
 ];
 const THINGS: &[&str] = &[
-    "queue", "cache", "token", "socket", "parser", "schema", "index", "button", "screen",
-    "account", "release", "invoice", "report", "folder", "camera", "battery", "widget", "journal",
-    "library", "scheduler", "keyboard", "archive", "certificate", "gateway", "ledger", "manifest",
-    "palette", "receipt", "template", "workflow", "banner", "calendar", "channel", "directory",
-    "elevator", "festival", "garden", "harbor", "island", "kitchen", "lantern", "market",
-    "notebook", "orchard", "painter", "railway", "station", "theater", "university", "village",
+    "queue",
+    "cache",
+    "token",
+    "socket",
+    "parser",
+    "schema",
+    "index",
+    "button",
+    "screen",
+    "account",
+    "release",
+    "invoice",
+    "report",
+    "folder",
+    "camera",
+    "battery",
+    "widget",
+    "journal",
+    "library",
+    "scheduler",
+    "keyboard",
+    "archive",
+    "certificate",
+    "gateway",
+    "ledger",
+    "manifest",
+    "palette",
+    "receipt",
+    "template",
+    "workflow",
+    "banner",
+    "calendar",
+    "channel",
+    "directory",
+    "elevator",
+    "festival",
+    "garden",
+    "harbor",
+    "island",
+    "kitchen",
+    "lantern",
+    "market",
+    "notebook",
+    "orchard",
+    "painter",
+    "railway",
+    "station",
+    "theater",
+    "university",
+    "village",
 ];
 const ACTS: &[&str] = &[
     "opens", "closes", "drops", "writes", "reads", "blocks", "restarts", "copies", "deletes",
@@ -129,7 +201,11 @@ impl Dice {
     }
 
     fn sentence(&mut self, chat: usize) -> String {
-        let file = format!("{}_{}.rs", self.of(QUALIFIERS), self.name(chat).replace(' ', "_"));
+        let file = format!(
+            "{}_{}.rs",
+            self.of(QUALIFIERS),
+            self.name(chat).replace(' ', "_")
+        );
         self.of(FRAMES)
             .replace("{a}", &self.name(chat))
             .replace("{b}", &self.name(chat))
@@ -232,9 +308,7 @@ impl Filling<'_> {
         let id = format!("outline:{}:{path}", self.episode.value);
         let text = match leaf {
             true => whole.clone(),
-            false => {
-                shorten_text(&whole, (whole.len() / 3).clamp(80, 600), &|_| 1.0).0
-            }
+            false => shorten_text(&whole, (whole.len() / 3).clamp(80, 600), &|_| 1.0).0,
         };
         let mut node = MemoryNode::new(&id, MemoryNodeKind::Outline, &text, self.now).unwrap();
         node.source_episode_ids = vec![self.episode.clone()];
@@ -279,7 +353,11 @@ impl Filling<'_> {
 fn memory_item(node: &MemoryNode) -> WorkItem {
     let joined = |ids: Vec<&str>| ids.join(",");
     let mut item = WorkItem::new(&node.id.value, "node", &node.text);
-    item.metadata = node.metadata.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    item.metadata = node
+        .metadata
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
     let episodes = node.source_episode_ids.iter().map(|e| e.value.as_str());
     let sections = node.source_section_ids.iter().map(|s| s.value.as_str());
     item.metadata.extend(BTreeMap::from([
@@ -292,7 +370,8 @@ fn memory_item(node: &MemoryNode) -> WorkItem {
 
 /// Puts the chat numbered `chat` through the clerks; returns its length.
 fn remember(store: &SqlMemoryStore, analyzer: &Analyzer<'_>, chat: usize) -> usize {
-    let mut dice = Dice(0x9e37_79b9_7f4a_7c15 ^ (chat as u64 + 1).wrapping_mul(0xd134_2543_de82_ef95));
+    let mut dice =
+        Dice(0x9e37_79b9_7f4a_7c15 ^ (chat as u64 + 1).wrapping_mul(0xd134_2543_de82_ef95));
     let now = NOW + chat as i64 * 3_600_000;
     let session = format!("{:016x}", dice.next());
     let episode = MemoryEpisodeId::new(format!("episode-{now}-{:x}", dice.next() as u32));
@@ -343,7 +422,8 @@ fn remember(store: &SqlMemoryStore, analyzer: &Analyzer<'_>, chat: usize) -> usi
         .map(|c| {
             let mut item = WorkItem::new(&c.id.value, &format!("source:{:?}", c.kind), &c.text);
             item.metadata.insert("label".into(), c.label.clone());
-            item.metadata.insert("ordinal".into(), c.ordinal.to_string());
+            item.metadata
+                .insert("ordinal".into(), c.ordinal.to_string());
             item
         })
         .collect();
@@ -373,8 +453,13 @@ fn remember(store: &SqlMemoryStore, analyzer: &Analyzer<'_>, chat: usize) -> usi
         .iter()
         .map(|s| {
             let mut item = WorkItem::new(&s.id.value, "section", &s.text);
-            item.metadata = s.metadata.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-            item.metadata.insert("ordinal".into(), s.ordinal.to_string());
+            item.metadata = s
+                .metadata
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            item.metadata
+                .insert("ordinal".into(), s.ordinal.to_string());
             item
         })
         .collect();
@@ -535,8 +620,8 @@ fn main() {
     };
     let embedder = BuiltInTextEmbedder::new(DIMENSION);
     let dir = tempfile::tempdir().unwrap();
-    println!("| Sessions | Chat | Memories | Tags | Stored per 1,000 | Held per 1,000 | Resident per 1,000 | First recall | Recall |");
-    println!("|---|---|---|---|---|---|---|---|---|");
+    println!("| Sessions | Chat | Memories | Tags | Stored per 1,000 | Graph per 1,000 | Held per 1,000 | Resident per 1,000 | First recall ever | First recall of a run | Recall |");
+    println!("|---|---|---|---|---|---|---|---|---|---|---|");
     let mut last = (0, Vec::new());
     for sessions in SESSIONS {
         let path = dir.path().join(format!("{sessions}.db"));
@@ -545,6 +630,7 @@ fn main() {
         let chat: usize = (0..sessions).map(|s| remember(&store, &analyzer, s)).sum();
         let clerked = started.elapsed();
         embed(&store, &embedder);
+        let linked = started.elapsed() - clerked;
         let memories = store.memory_count().unwrap();
         drop(store);
         let stored = std::fs::metadata(&path).unwrap().len() as usize;
@@ -552,33 +638,40 @@ fn main() {
             .unwrap()
             .query_row("SELECT COUNT(*) FROM memory_tag", [], |r| r.get(0))
             .unwrap();
-        let asked = std::process::Command::new(std::env::current_exe().unwrap())
-            .arg(RECALL_ONLY)
-            .arg(&path)
-            .output()
-            .unwrap();
-        let said = String::from_utf8(asked.stdout).unwrap();
-        let said: Vec<&str> = said.split_whitespace().collect();
-        let [first, middle, held, resident, hits] = said[..] else {
-            panic!("{}", String::from_utf8_lossy(&asked.stderr));
+        let ask = || {
+            let asked = std::process::Command::new(std::env::current_exe().unwrap())
+                .arg(RECALL_ONLY)
+                .arg(&path)
+                .output()
+                .unwrap();
+            let said = String::from_utf8(asked.stdout).unwrap();
+            let said: Vec<String> = said.split_whitespace().map(String::from).collect();
+            <[String; 5]>::try_from(said)
+                .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&asked.stderr)))
         };
+        let [ever, _, _, _, hits_ever] = ask();
+        let [first, middle, held, resident, hits] = ask();
+        assert_eq!(hits_ever, hits, "a kept graph answers as the one just made");
+        let graph = std::fs::metadata(dir.path().join(format!("{sessions}.db.graph")));
         let per = |bytes: &str| {
             let bytes: f64 = bytes.parse().unwrap_or(f64::NAN);
             format!("{:.0}", bytes * 1e3 / chat as f64)
         };
         println!(
-            "| {sessions} | {:.0} KB | {memories} | {tags} | {} | {} | {} | {:.0} ms | {:.1} ms |",
+            "| {sessions} | {:.0} KB | {memories} | {tags} | {} | {} | {} | {} | {:.0} ms | {:.0} ms | {:.1} ms |",
             chat as f64 / 1e3,
             per(&stored.to_string()),
-            per(held),
-            per(resident),
+            per(&graph.unwrap().len().to_string()),
+            per(&held),
+            per(&resident),
+            ever.parse::<f64>().unwrap(),
             first.parse::<f64>().unwrap(),
             middle.parse::<f64>().unwrap(),
         );
         eprintln!(
             "{sessions}: {hits} hits; clerks {:.1} s, vectors and tag links {:.1} s",
             clerked.as_secs_f64(),
-            (started.elapsed() - clerked).as_secs_f64()
+            linked.as_secs_f64()
         );
         last = (chat, parts(&path));
     }

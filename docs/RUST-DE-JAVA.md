@@ -38,17 +38,17 @@ Rust holds the one connection to a bank's file (`aive_memory::bank::store`), so 
 | Bodies | `postcard` binary blobs; JSON is only the export format |
 | Typed columns | `kind`, `relation`, `stage`, `status` as small integers (the variant's position: add new variants at the end), `weight` a real, `clerk` a flag |
 | Hot queries | a partial index over the clerks' memories serves the newest-first page; `memory_edge(relation, to_id)` and `memory_queue(status, sequence)` serve theirs |
-| Junction and vector tables | `WITHOUT ROWID`, keyed the way they are read |
+| Who holds what (words, tags, episodes) | packed lists, `WITHOUT ROWID`, in pieces of at most 900 bytes: `bank::lists` |
+| Vectors | each once in `memory_vector_bytes`; a memory or a tag has its number |
 | Pragmas | WAL, `synchronous=NORMAL`, `temp_store=MEMORY`, a 16 MiB page cache; the WAL is folded into the file when a writable store is dropped, so the file alone is the bank |
-| Version | `user_version` 5 (`SCHEMA_VERSION`) |
+| Version | `user_version` 6 (`SCHEMA_VERSION`) |
 
 **Older banks.**
 
-- Schema 2 or 4 is brought to 5 in one transaction when it is opened. Words, lengths and vector hashes are worked out again, and the saved vectors are dropped and embedded again. No memory is changed.
-- Schema 1, the retired Kotlin layout, is not migrated. `open` moves the file to `<name>.schema1` with its WAL files and starts an empty bank. `open_read_only`, and `open` when that name is taken, refuse it with `MemoryError::Corrupt`.
-- A file with tables but no version, or with any other version, is refused.
+- None is migrated. `open` moves the file of schema N to `<name>.schemaN` with its WAL files and starts an empty bank. `open_read_only`, and `open` when that name is taken, refuse it with `MemoryError::Corrupt`.
+- A file with tables but no version, or with a later version, is refused.
 
-Bench: `cargo bench -p aive-memory --bench bank`. On a synthetic bank of 10,000 memories the newest 50 take about 0.03 ms, a three-term candidate read 0.8 ms and the whole bank 9 ms (cloud machine, release build).
+Bench: `cargo bench -p aive-memory --bench bank`. On a synthetic bank of 10,000 memories the newest 50 take about 0.03 ms, a three-term candidate read 0.8 ms and the whole bank 9 ms (cloud machine, release build, schema 5). Sizes: `--bench bank_size`, in [The graph of tags](architecture/GRAPH_OF_TAGS.md).
 
 ## Java regex emulation
 
