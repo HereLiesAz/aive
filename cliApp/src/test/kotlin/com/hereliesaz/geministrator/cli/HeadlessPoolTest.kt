@@ -22,6 +22,8 @@ class HeadlessPoolTest {
         assertNull(HeadlessPoolSettings.fromEnvironment(on - "AIVE_COMPUTE" + ("AIVE_RELAY_TOKEN" to "t") + ("AIVE_COMPUTE_SHARE" to "1")))
         val settings = assertNotNull(HeadlessPoolSettings.fromEnvironment(on))
         assertFalse(settings.shareWork)
+        assertEquals("", settings.invite)
+        assertEquals("AB12", assertNotNull(HeadlessPoolSettings.fromEnvironment(on + ("AIVE_COMPUTE_INVITE" to " AB12 "))).invite)
         assertTrue(settings.pairedNodes.isEmpty())
     }
 

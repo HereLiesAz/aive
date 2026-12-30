@@ -84,6 +84,9 @@ class RelayPool(
         }
     }
 
+    /** Invites that have not been used, by the hash of their code, with when each ends. A relay restart drops them; another is quickly made. */
+    private val invites = HashMap<String, Long>()
+
     /** Nonces of accepted connection requests, by node, until their timestamp leaves the skew window. */
     private val seenNonces = HashMap<String, Long>()
 
@@ -162,11 +165,16 @@ class RelayPool(
     }
 
     /**
-     * Records [request]'s public key for its node ID. The caller has already checked the shared pool
-     * token. Enrolling the same key again is a no-op apart from the display name; a different key
-     * for an enrolled node ID, or any key for a revoked one, is refused.
+     * Records [request]'s public key for its node ID. The caller has already checked the shared pool token, which is not enough for a
+     * new node: it also needs [ownerAuthority] or [inviteCode], the code of an unused invite an enrolled node made ([createInvite]).
+     * Enrolling the same key again needs neither and is a no-op apart from the display name; a different key for an enrolled node ID,
+     * or any key for a revoked one, is refused.
      */
-    suspend fun enrol(request: ComputeNodeEnrolmentRequest, ownerAuthority: Boolean = false): EnrolledComputeNode {
+    suspend fun enrol(
+        request: ComputeNodeEnrolmentRequest,
+        ownerAuthority: Boolean = false,
+        inviteCode: String? = null,
+    ): EnrolledComputeNode {
         val outbound = mutableListOf<Pair<RelayPeer, ComputeRelayServerMessage>>()
         val enrolled = mutex.withLock {
             if (request.protocolVersion != DISTRIBUTED_COMPUTE_PROTOCOL_VERSION) {
@@ -210,6 +218,13 @@ class RelayPool(
                         throw NodeEnrolmentException(
                             ComputeNodeAuth.ERROR_POOL_FULL,
                             "This pool already has $MAX_ENROLLED_NODES_PER_POOL enrolled nodes",
+                        )
+                    }
+                    // Last of the checks, so a request refused for anything else does not use the invite up.
+                    if (!ownerAuthority && !useInviteLocked(inviteCode, now)) {
+                        throw NodeEnrolmentException(
+                            ComputeNodeAuth.ERROR_INVITE_REQUIRED,
+                            "A new device needs an invite code made on an enrolled device in the last 15 minutes, or the owner token",
                         )
                     }
                     PersistedRelayNode(
@@ -290,6 +305,27 @@ class RelayPool(
         enrolments[nodeId] = enrolment.copy(record = enrolment.record.copy(lastSeenAtEpochMillis = now))
         persistNodesLocked()
         return NodeAuthentication.Authenticated
+    }
+
+    /**
+     * [byNodeId] lets one new node enrol within [ComputeNodeAuth.INVITE_LIFETIME_MILLIS] by presenting the code behind [codeHash]. Only an
+     * enrolled, unrevoked node may, and at most [MAX_OPEN_INVITES] are open at once. Returns when the invite ends.
+     */
+    suspend fun createInvite(byNodeId: String, codeHash: String): Long = mutex.withLock {
+        val by = enrolments[byNodeId]
+        check(by != null && !by.revoked) { "Only an enrolled node can invite another" }
+        require(ComputeNodeAuth.isValidInviteHash(codeHash)) { "The invite is not valid" }
+        val now = nowEpochMillis()
+        invites.entries.removeAll { it.value < now }
+        check(invites.size < MAX_OPEN_INVITES) { "This pool already has $MAX_OPEN_INVITES open invites; wait for one to end" }
+        (now + ComputeNodeAuth.INVITE_LIFETIME_MILLIS).also { invites[codeHash] = it }
+    }
+
+    /** Takes [code]'s invite out, so it works once. False when there is none in date. */
+    private fun useInviteLocked(code: String?, now: Long): Boolean {
+        if (code == null) return false
+        invites.entries.removeAll { it.value < now }
+        return invites.remove(ComputeNodeAuth.inviteHash(poolId, code)) != null
     }
 
     suspend fun enrolledNodes(): List<EnrolledComputeNode> = mutex.withLock { enrolledNodesLocked() }
@@ -823,6 +859,9 @@ class RelayPool(
 
         /** Node identities, revoked ones included, one pool may hold. */
         const val MAX_ENROLLED_NODES_PER_POOL: Int = 256
+
+        /** Unused invites one pool may have open. */
+        const val MAX_OPEN_INVITES: Int = 16
     }
 }
 

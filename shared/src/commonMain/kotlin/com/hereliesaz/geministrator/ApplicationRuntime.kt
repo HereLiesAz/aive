@@ -3769,6 +3769,7 @@ class ApplicationRuntime private constructor(
                     habitReplay = habitReplay,
                     outputValidators = com.hereliesaz.geministrator.tour.LessonArtifactBridge.registry(),
                     septicRoles = { run -> builtRuntime?.septicRolesFor(run).orEmpty() },
+                    onHumanApproval = effectiveExecutorIntegrations::recordHumanApproval,
                     dependencyEvidence = { run, reports ->
                         collectiveEvidence.dependencyProcessObservations(run, reports, persistence.artifacts)
                     },

@@ -9,6 +9,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class SealedLeaseCryptoTest {
     private class SoftSigner : ComputeNodeSigner {
@@ -62,6 +63,16 @@ class SealedLeaseCryptoTest {
         val forger = SoftSigner()
         val forged = crypto.seal(plain, "lease-1", "origin", forger, mapOf("worker" to worker.publicKey))
         assertFailsWith<SealedLeaseException> { crypto.open(forged, "worker", worker, origin.publicKey) }
+    }
+
+    @Test
+    fun aSignatureHoldsOnlyForItsMessageAndKey() {
+        val message = "approved".encodeToByteArray()
+        val signature = Base64.getEncoder().encodeToString(origin.sign(message))
+        assertTrue(crypto.verify(origin.publicKey, message, signature))
+        assertFalse(crypto.verify(origin.publicKey, "changed".encodeToByteArray(), signature))
+        assertFalse(crypto.verify(SoftSigner().publicKey, message, signature))
+        assertFalse(crypto.verify(origin.publicKey, message, "not a signature"))
     }
 
     @Test

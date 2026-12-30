@@ -22,6 +22,14 @@ class RelayHubSweepTest {
     }
 
     @Test
+    fun onlyTheOwnerStartsAPool() {
+        val hub = ComputeRelayHub()
+        kotlin.test.assertNull(hub.enrolmentPool("p", ownerAuthority = false))
+        val pool = kotlin.test.assertNotNull(hub.enrolmentPool("p", ownerAuthority = true))
+        assertSame(pool, hub.enrolmentPool("p", ownerAuthority = false))
+    }
+
+    @Test
     fun lookingUpAPoolNeverCreatesOneAndCreationIsBounded() {
         val hub = ComputeRelayHub()
         kotlin.test.assertNull(hub.existingPool("p"))

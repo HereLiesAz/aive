@@ -15,7 +15,9 @@ Builds: **Play** is the Android Google Play build; **GitHub** is the Android Git
 | Relay URL, pool, device name | decision | yes (Other devices) | yes | environment variables |
 | Pair devices (tasks travel sealed, between paired devices only) | decision | yes (Other devices; Android 12 and up) | yes | `AIVE_COMPUTE_PAIRED_NODES` |
 | Pool token | decision | yes (Keystore) | yes (OS store, or `AIVE_RELAY_TOKEN`) | `AIVE_RELAY_TOKEN`, or the OS store |
-| Pool owner token (revoke others, re-enrol) | decision | yes (Keystore, in-app field) | yes (OS store, in-app field; `AIVE_RELAY_OWNER_TOKEN` still works) | `AIVE_RELAY_OWNER_TOKEN` |
+| Join with an invite code | decision | yes (Other devices) | yes (Other devices) | `AIVE_COMPUTE_INVITE` |
+| Make an invite code for a new device | decision | yes (Other devices) | yes (Other devices) | not built |
+| Pool owner token (first device, revoke others, re-enrol) | decision | yes (Keystore, in-app field) | yes (OS store, in-app field; `AIVE_RELAY_OWNER_TOKEN` still works) | `AIVE_RELAY_OWNER_TOKEN` |
 | Per-device identity and enrolment | decision | yes (Android Keystore key) | yes (OS store key) | yes (OS store key, its own account) |
 | List enrolled devices, revoke one | decision | yes | yes | not built |
 | Hold work while metered (Other devices switch) | decision | yes | n/a: a desktop cannot see whether its network is metered | not built |

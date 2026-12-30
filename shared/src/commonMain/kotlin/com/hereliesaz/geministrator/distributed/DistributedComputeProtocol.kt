@@ -20,8 +20,10 @@ import kotlinx.serialization.Serializable
  * 2: sessions authenticate with a per-node signature; the pool token only enrols ([ComputeNodeAuth]).
  * 3: every lease, progress report and result is sealed end to end; there is no plaintext form (docs/architecture/COMPUTE_RELAY_E2E.md).
  * 4: the relay ends its replay of an origin's leases with [ComputeRelayServerMessage.ReplayComplete].
+ * 5: a new device needs an invite from an enrolled one ([ComputeRelayClientMessage.CreateInvite]) or the owner's token beside the pool
+ *    token, and a lease that changes a repository carries the person's signed approval ([SignedApproval]).
  */
-const val DISTRIBUTED_COMPUTE_PROTOCOL_VERSION: Int = 4
+const val DISTRIBUTED_COMPUTE_PROTOCOL_VERSION: Int = 5
 
 @Serializable
 data class ComputeNodeDescriptor(
@@ -117,6 +119,8 @@ data class DistributedTaskEnvelope(
     val leaseDurationMillis: Long = 30_000,
     /** Which piece of a split task this lease is; null for the whole task. Sealed with the rest, so the relay does not see it. */
     val slice: WorkSlice? = null,
+    /** For a repository change: the approvals a person gave in this run, signed when they were given ([leaseApprovalRefusal]). */
+    val approvals: List<SignedApproval> = emptyList(),
 ) {
     init {
         require(leaseId.isNotBlank()) { "leaseId must not be blank" }
@@ -250,6 +254,14 @@ sealed interface ComputeRelayClientMessage {
     @Serializable
     @SerialName("revoke_node")
     data class RevokeNode(val nodeId: String, val ownerToken: String? = null) : ComputeRelayClientMessage
+
+    /**
+     * Lets one new device enrol. The relay gets only [codeHash] ([ComputeNodeAuth.inviteHash]); the person carries the code itself to
+     * the new device. Answered with [ComputeRelayServerMessage.InviteCreated].
+     */
+    @Serializable
+    @SerialName("create_invite")
+    data class CreateInvite(val codeHash: String) : ComputeRelayClientMessage
 }
 
 @Serializable
@@ -329,6 +341,11 @@ sealed interface ComputeRelayServerMessage {
     @Serializable
     @SerialName("enrolled_nodes")
     data class EnrolledNodes(val nodes: List<EnrolledComputeNode>) : ComputeRelayServerMessage
+
+    /** The invite with [codeHash] may be used once, until [expiresAtEpochMillis]. */
+    @Serializable
+    @SerialName("invite_created")
+    data class InviteCreated(val codeHash: String, val expiresAtEpochMillis: Long) : ComputeRelayServerMessage
 
     @Serializable
     @SerialName("error")

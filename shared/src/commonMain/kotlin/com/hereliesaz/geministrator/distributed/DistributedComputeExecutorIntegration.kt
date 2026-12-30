@@ -6,8 +6,11 @@ import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactRef
 import com.hereliesaz.geministrator.domain.BlockingReason
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkSlice
 import com.hereliesaz.geministrator.domain.releasedDependencies
 import com.hereliesaz.geministrator.workflow.TaskExecutorContext
@@ -44,6 +47,8 @@ class DistributedComputeExecutorIntegration(
     private val localIntegrations: TaskExecutorIntegrationRegistry? = null,
     /** Where this device's slices run. */
     private val localScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    /** Signs the approvals given on this device; without it a repository change cannot be placed on another one. */
+    private val approvals: LeaseApprovals? = null,
     /** This device's descriptor, held to the task's requirements before it keeps a slice. */
     private val localNode: () -> ComputeNodeDescriptor? = { null },
 ) : TaskExecutorIntegration {
@@ -62,7 +67,19 @@ class DistributedComputeExecutorIntegration(
     override suspend fun dispatch(context: TaskExecutorContext): TaskExecutorExecution {
         val distributed = context.executor as? TaskExecutor.Distributed
             ?: error("DistributedComputeExecutorIntegration requires TaskExecutor.Distributed")
-        if (distributed.slices > 1) dispatchSlices(context, distributed)?.let { return it }
+        if (distributed.delegate.changesRepository()) {
+            // The worker would refuse either, so it is said here, where the run is.
+            val refusal = when {
+                distributed.requirements.requiredNodeIds.size != 1 ->
+                    "A change to a repository can be sent only to one named device. Choose the device, or run this step here."
+                approvals?.approvals(context.run.id).isNullOrEmpty() ->
+                    "This device did not sign the approval of this step, so no other device can check it. Run this step here."
+                else -> null
+            }
+            if (refusal != null) return TaskExecutorExecution(status = TaskRunStatus.Failed, progressMessage = refusal)
+        } else if (distributed.slices > 1) {
+            dispatchSlices(context, distributed)?.let { return it }
+        }
         val leaseId = leaseId(context)
         gateway.submit(envelope(context, distributed, leaseId, distributed.requirements, slice = null))
         return TaskExecutorExecution(
@@ -93,6 +110,15 @@ class DistributedComputeExecutorIntegration(
             progress = context.taskRun.progress,
             progressMessage = "Waiting for relay state",
         )
+    }
+
+    override suspend fun onHumanApproval(
+        definition: WorkflowDefinition,
+        run: WorkflowRun,
+        approvalTaskId: TaskDefinitionId,
+        nowEpochMillis: Long,
+    ) {
+        approvals?.record(definition, run, approvalTaskId, nowEpochMillis)
     }
 
     /** Only a lease's origin may cancel it, and this node is that origin. Cancelling twice is harmless. */
@@ -289,7 +315,13 @@ class DistributedComputeExecutorIntegration(
     ): DistributedTaskEnvelope {
         // Strip artifacts from all other tasks' TaskRuns to avoid broadcasting the full WorkflowRun's artifact payloads.
         // A slice also needs what it is to divide: the artifacts of the task's released dependencies, redaction applied.
-        val dependencies = if (slice == null) emptySet() else context.definition.releasedDependencies(context.task, context.run).toSet()
+        // A commit needs the approved proposal it writes.
+        val repositoryChange = (distributed.delegate as? TaskExecutor.RepositoryOperation)?.takeIf { it.changesRepository() }
+        val dependencies = when {
+            repositoryChange != null -> approvedInputsOf(context.definition, repositoryChange)
+            slice != null -> context.definition.releasedDependencies(context.task, context.run).toSet()
+            else -> emptySet()
+        }
         val excluded = context.definition.payloadRedactionPolicy.excludedArtifactKinds
         val strippedTaskRuns = context.run.taskRuns.mapValues { (taskId, taskRun) ->
             when (taskId) {
@@ -313,6 +345,7 @@ class DistributedComputeExecutorIntegration(
             requirements = requirements,
             submittedAtEpochMillis = context.nowEpochMillis,
             slice = slice,
+            approvals = if (repositoryChange != null) approvals?.approvals(context.run.id).orEmpty() else emptyList(),
         )
     }
 

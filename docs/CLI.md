@@ -58,7 +58,8 @@ When the *daemon itself* has a real terminal, its in-process keeper console supp
 | `AIVE_COMPUTE_RELAY_URL` | The relay (`wss://` or `https://`; `ws://` only to localhost). Required. |
 | `AIVE_COMPUTE_POOL` | The pool ID. Required. |
 | `AIVE_RELAY_TOKEN` | The pool token. If unset, the token the desktop app saved in the system store is read. |
-| `AIVE_RELAY_OWNER_TOKEN` | The owner token, when this device should revoke others or re-enrol itself. |
+| `AIVE_RELAY_OWNER_TOKEN` | The owner token. It lets this device join without an invite (the first device of a pool must use it), revoke others and re-enrol itself. |
+| `AIVE_COMPUTE_INVITE` | An invite code made on a device already in the pool (Settings > Other devices, **Invite a new device**). Needed once, to join, unless the owner token is set. It works for 15 minutes. |
 | `AIVE_COMPUTE_DEVICE_NAME` | The name other devices see (default `Aive headless`). |
 | `AIVE_COMPUTE_SHARE=1` | Take work from the pool. Off by default. |
 | `AIVE_COMPUTE_REQUIRE_EXTERNAL_POWER=1` | Take work only while plugged in. |
@@ -66,7 +67,7 @@ When the *daemon itself* has a real terminal, its in-process keeper console supp
 
 The engine is its own node: its node ID is kept in `compute.json` in the headless state directory and its signing key in the system store, apart from the desktop app's. With no system store (no `secret-tool`, for example) it refuses to join unless `AIVE_ALLOW_PLAINTEXT_SECRETS=1`, because a key lost at exit would have the relay refuse the next start.
 
-It takes only read-only repository operations (`status`, `fetch`), needs `GITHUB_TOKEN` or `GITLAB_TOKEN`, and runs them only for repositories linked to a project in the headless store. **No CLI command links a repository**, so an engine whose store has none says so and takes no work.
+It takes only repository operations, and one that changes a repository only with an approval signed by the paired device that sent it ([approvals](architecture/COMPUTE_RELAY_E2E.md#approvals)). It needs `GITHUB_TOKEN` or `GITLAB_TOKEN`, and runs them only for repositories linked to a project in the headless store. **No CLI command links a repository**, so an engine whose store has none says so and takes no work.
 
 ## Local-only management of Sources and CLI agents
 

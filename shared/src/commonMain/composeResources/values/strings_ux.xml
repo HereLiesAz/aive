@@ -514,6 +514,11 @@
     <string name="compute_pool_token">Pool token</string>
     <string name="compute_owner_token_kept">Owner token kept; type to replace</string>
     <string name="compute_owner_token">Owner token</string>
+    <string name="compute_invite">Invite a new device</string>
+    <string name="compute_invite_show">Invite code: %1$s</string>
+    <string name="compute_invite_lead">Type it on the new device, beside the same relay, pool and pool token. It lets one device in, once, within 15 minutes.</string>
+    <string name="compute_invite_code">Invite code from a device already in the pool</string>
+    <string name="compute_invite_needed">The pool token is not enough to join. Enter an invite code made on a device already in the pool, or the owner token.</string>
     <string name="compute_this_device">(this device)</string>
     <string name="more_trace_endpoint_example">https://collector.example.com</string>
     <string name="more_trace_endpoint">Trace endpoint</string>

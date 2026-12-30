@@ -76,6 +76,7 @@ internal class AndroidDistributedComputeSession(
         signer = signer,
         enrolmentLedger = SettingsComputeNodeEnrolmentLedger(),
         ownerToken = ownerToken,
+        invite = configuration.invite.ifBlank { null },
         sealing = com.hereliesaz.geministrator.distributed.LeaseSealing(
             agreement = encryption,
             crypto = com.hereliesaz.geministrator.distributed.JcaSealedLeaseCrypto,
@@ -86,7 +87,14 @@ internal class AndroidDistributedComputeSession(
     private val gateway = RelayDistributedComputeGateway(client, currentNode.nodeId)
 
     val executorIntegrations: TaskExecutorIntegrationRegistry =
-        baseIntegrations.withIntegration(DistributedComputeExecutorIntegration(gateway, baseIntegrations) { currentNode })
+        baseIntegrations.withIntegration(
+            DistributedComputeExecutorIntegration(
+                gateway = gateway,
+                localIntegrations = baseIntegrations,
+                approvals = com.hereliesaz.geministrator.distributed.LeaseApprovals(currentNode.nodeId, signer),
+                localNode = { currentNode },
+            ),
+        )
 
     private val worker = DistributedComputeWorker(
         client = client,
@@ -99,9 +107,12 @@ internal class AndroidDistributedComputeSession(
                 trustedRepositories = {
                     com.hereliesaz.geministrator.persistence.WorkflowPersistenceFactory.durable.projects.all().mapNotNull { it.repository }
                 },
+                approvalRefusal = client::approvalRefusal,
             ),
         ),
         scope = scope,
+        // Kept across restarts, so a relay cannot replay a lease after one.
+        finished = com.hereliesaz.geministrator.distributed.SettingsFinishedLeaseLedger(),
     )
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {

@@ -511,6 +511,8 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf(emptyList<com.hereliesaz.geministrator.distributed.EnrolledComputeNode>())
                 }
                 var computeRevoked by remember(computeSession) { mutableStateOf(false) }
+                var computeNeedsInvite by remember(computeSession) { mutableStateOf(false) }
+                var computeInvite by remember(computeSession) { mutableStateOf<String?>(null) }
                 DisposableEffect(computeSession) {
                     computeSession?.start()
                     onDispose { computeSession?.close() }
@@ -538,6 +540,19 @@ class MainActivity : ComponentActivity() {
                     }
                     launch {
                         session.client.revoked.collectLatest { computeRevoked = it }
+                    }
+                    launch {
+                        session.client.needsInvite.collectLatest { computeNeedsInvite = it }
+                    }
+                    launch {
+                        session.client.createdInvite.collectLatest { invite ->
+                            computeInvite = invite?.code
+                            // A code that no longer works is not left on the screen.
+                            if (invite != null) {
+                                kotlinx.coroutines.delay(com.hereliesaz.geministrator.distributed.ComputeNodeAuth.INVITE_LIFETIME_MILLIS)
+                                computeInvite = null
+                            }
+                        }
                     }
                 }
                 val executorIntegrations = computeSession?.executorIntegrations ?: baseExecutorIntegrations
@@ -721,6 +736,16 @@ class MainActivity : ComponentActivity() {
                             enrolledNodes = computeEnrolledNodes,
                             ownPairingCode = computeSession?.ownPairingCode,
                             revoked = computeRevoked,
+                            needsInvite = computeNeedsInvite,
+                            createdInvite = computeInvite,
+                            onCreateInvite = {
+                                computeSession?.let { session ->
+                                    uiScope.launch {
+                                        runCatching { session.client.createInvite() }
+                                            .onFailure { computeError = it.message }
+                                    }
+                                }
+                            },
                             ownerTokenSettable = true,
                             ownerTokenConfigured = relayOwnerToken != null,
                             onSaveOwnerToken = { owner ->

@@ -34,6 +34,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -48,7 +49,7 @@ class RelayNodeIdentityTest {
         val relay = RelayPool(pool, nowEpochMillis = { now })
         val desk = TestSigner()
 
-        val enrolled = relay.enrol(enrolment(desk, "desk"))
+        val enrolled = relay.enrol(enrolment(desk, "desk"), ownerAuthority = true)
         relay.enrol(enrolment(desk, "desk", displayName = "Desk (renamed)"))
 
         val nodes = relay.enrolledNodes()
@@ -61,10 +62,79 @@ class RelayNodeIdentityTest {
     @Test
     fun anEnrolledNodeIdCannotBeTakenOverWithAnotherKey(): Unit = runBlocking {
         val relay = RelayPool(pool, nowEpochMillis = { now })
-        relay.enrol(enrolment(TestSigner(), "desk"))
+        relay.enrol(enrolment(TestSigner(), "desk"), ownerAuthority = true)
 
         val refused = assertFailsWith<NodeEnrolmentException> { relay.enrol(enrolment(TestSigner(), "desk")) }
         assertEquals(ComputeNodeAuth.ERROR_NODE_ID_TAKEN, refused.code)
+    }
+
+    @Test
+    fun thePoolTokenAloneDoesNotEnrolANewDevice(): Unit = runBlocking {
+        val relay = RelayPool(pool, nowEpochMillis = { now })
+
+        val first = assertFailsWith<NodeEnrolmentException> { relay.enrol(enrolment(TestSigner(), "stranger")) }
+        assertEquals(ComputeNodeAuth.ERROR_INVITE_REQUIRED, first.code)
+        val guessed = assertFailsWith<NodeEnrolmentException> { relay.enrol(enrolment(TestSigner(), "stranger"), inviteCode = "AAAA-BBBB") }
+        assertEquals(ComputeNodeAuth.ERROR_INVITE_REQUIRED, guessed.code)
+        assertTrue(relay.enrolledNodes().isEmpty())
+    }
+
+    @Test
+    fun anInviteLetsInOneDeviceOnce(): Unit = runBlocking {
+        val relay = RelayPool(pool, nowEpochMillis = { now })
+        relay.enrol(enrolment(TestSigner(), "desk"), ownerAuthority = true)
+        val code = assertNotNull(ComputeNodeAuth.newInviteCode())
+        assertEquals(now + ComputeNodeAuth.INVITE_LIFETIME_MILLIS, relay.createInvite("desk", ComputeNodeAuth.inviteHash(pool, code)))
+        val phone = TestSigner()
+
+        // A request refused for its signature does not use the invite up.
+        val forged = enrolment(TestSigner(), "phone").copy(publicKey = phone.publicKey)
+        assertFailsWith<NodeEnrolmentException> { relay.enrol(forged, inviteCode = code) }
+
+        // As typed by a person: lower case, no dashes.
+        relay.enrol(enrolment(phone, "phone"), inviteCode = code.replace("-", "").lowercase())
+        assertEquals(setOf("desk", "phone"), relay.enrolledNodes().map { it.nodeId }.toSet())
+
+        val again = assertFailsWith<NodeEnrolmentException> { relay.enrol(enrolment(TestSigner(), "third"), inviteCode = code) }
+        assertEquals(ComputeNodeAuth.ERROR_INVITE_REQUIRED, again.code)
+        // The device it let in needs none to enrol its own key again.
+        relay.enrol(enrolment(phone, "phone", displayName = "Phone (renamed)"))
+    }
+
+    @Test
+    fun anInviteEndsAndOnlyAnEnrolledDeviceMakesOne(): Unit = runBlocking {
+        val relay = RelayPool(pool, nowEpochMillis = { now })
+        val rogue = TestSigner()
+        relay.enrol(enrolment(TestSigner(), "desk"), ownerAuthority = true)
+        relay.enrol(enrolment(rogue, "rogue"), ownerAuthority = true)
+        val code = "0123-4567-89AB-CDEF"
+        val hash = ComputeNodeAuth.inviteHash(pool, code)
+
+        assertFailsWith<IllegalStateException> { relay.createInvite("stranger", hash) }
+        assertFailsWith<IllegalArgumentException> { relay.createInvite("desk", code) }
+        relay.revoke("desk", "rogue", ownerAuthority = true)
+        assertFailsWith<IllegalStateException> { relay.createInvite("rogue", hash) }
+
+        relay.createInvite("desk", hash)
+        now += ComputeNodeAuth.INVITE_LIFETIME_MILLIS + 1
+        val late = assertFailsWith<NodeEnrolmentException> { relay.enrol(enrolment(TestSigner(), "phone"), inviteCode = code) }
+        assertEquals(ComputeNodeAuth.ERROR_INVITE_REQUIRED, late.code)
+
+        repeat(RelayPool.MAX_OPEN_INVITES) { relay.createInvite("desk", ComputeNodeAuth.inviteHash(pool, "code$it")) }
+        assertFailsWith<IllegalStateException> { relay.createInvite("desk", hash) }
+    }
+
+    @Test
+    fun aRevokedDeviceCannotComeBackWithAnInvite(): Unit = runBlocking {
+        val relay = RelayPool(pool, nowEpochMillis = { now })
+        val rogue = TestSigner()
+        relay.enrol(enrolment(TestSigner(), "desk"), ownerAuthority = true)
+        relay.enrol(enrolment(rogue, "rogue"), ownerAuthority = true)
+        relay.revoke("desk", "rogue", ownerAuthority = true)
+        relay.createInvite("desk", ComputeNodeAuth.inviteHash(pool, "CODE"))
+
+        val refused = assertFailsWith<NodeEnrolmentException> { relay.enrol(enrolment(rogue, "rogue"), inviteCode = "CODE") }
+        assertEquals(ComputeNodeAuth.ERROR_NODE_REVOKED, refused.code)
     }
 
     @Test
@@ -107,7 +177,7 @@ class RelayNodeIdentityTest {
     fun onlyAValidFreshSignatureByTheEnrolledKeyAuthenticates(): Unit = runBlocking {
         val relay = RelayPool(pool, nowEpochMillis = { now })
         val desk = TestSigner()
-        relay.enrol(enrolment(desk, "desk"))
+        relay.enrol(enrolment(desk, "desk"), ownerAuthority = true)
 
         assertEquals(NodeAuthentication.Authenticated, relay.authenticateWith(desk, "desk", nonce = "a".repeat(32)))
         // The same request again is a replay.
@@ -131,8 +201,8 @@ class RelayNodeIdentityTest {
         val relay = RelayPool(pool, nowEpochMillis = { now })
         val keeper = TestSigner()
         val rogue = TestSigner()
-        relay.enrol(enrolment(keeper, "keeper"))
-        relay.enrol(enrolment(rogue, "rogue"))
+        relay.enrol(enrolment(keeper, "keeper"), ownerAuthority = true)
+        relay.enrol(enrolment(rogue, "rogue"), ownerAuthority = true)
         val keeperPeer = RecordingPeer()
         val roguePeer = RecordingPeer()
         relay.register(node("keeper"), keeperPeer)
@@ -163,8 +233,8 @@ class RelayNodeIdentityTest {
         val relay = RelayPool(pool, nowEpochMillis = { now })
         val keeper = TestSigner()
         val rogue = TestSigner()
-        relay.enrol(enrolment(keeper, "keeper"))
-        relay.enrol(enrolment(rogue, "rogue"))
+        relay.enrol(enrolment(keeper, "keeper"), ownerAuthority = true)
+        relay.enrol(enrolment(rogue, "rogue"), ownerAuthority = true)
 
         assertFailsWith<IllegalStateException> { relay.revoke("rogue", "keeper") }
         assertEquals(NodeAuthentication.Authenticated, relay.authenticateWith(keeper, "keeper"))
@@ -180,7 +250,7 @@ class RelayNodeIdentityTest {
     @Test
     fun revokingAWorkerRequeuesItsLeaseAndRevokingAnOriginCancelsItsLeases(): Unit = runBlocking {
         val relay = RelayPool(pool, nowEpochMillis = { now })
-        listOf("keeper", "worker", "other").forEach { relay.enrol(enrolment(TestSigner(), it)) }
+        listOf("keeper", "worker", "other").forEach { relay.enrol(enrolment(TestSigner(), it), ownerAuthority = true) }
         val keeper = RecordingPeer()
         val worker = RecordingPeer()
         val other = RecordingPeer()
@@ -206,7 +276,7 @@ class RelayNodeIdentityTest {
     @Test
     fun aCompletedLeaseIsAttributedToTheNodeThatRanIt(): Unit = runBlocking {
         val relay = RelayPool(pool, nowEpochMillis = { now })
-        listOf("origin", "worker").forEach { relay.enrol(enrolment(TestSigner(), it)) }
+        listOf("origin", "worker").forEach { relay.enrol(enrolment(TestSigner(), it), ownerAuthority = true) }
         val origin = RecordingPeer()
         relay.register(node("origin"), origin)
         relay.register(node("worker"), RecordingPeer())
@@ -243,8 +313,8 @@ class RelayNodeIdentityTest {
         val keeper = TestSigner()
         val rogue = TestSigner()
         val before = RelayPool(pool, nowEpochMillis = { now }, stateStore = EncryptedFileRelayStateStore(directory, "token"))
-        before.enrol(enrolment(keeper, "keeper"))
-        before.enrol(enrolment(rogue, "rogue"))
+        before.enrol(enrolment(keeper, "keeper"), ownerAuthority = true)
+        before.enrol(enrolment(rogue, "rogue"), ownerAuthority = true)
         before.revoke("keeper", "rogue", ownerAuthority = true)
 
         val after = RelayPool(pool, nowEpochMillis = { now }, stateStore = EncryptedFileRelayStateStore(directory, "token"))

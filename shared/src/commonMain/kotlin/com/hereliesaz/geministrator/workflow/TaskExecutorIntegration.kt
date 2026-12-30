@@ -6,6 +6,7 @@ import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.promptInstructions
 import com.hereliesaz.geministrator.domain.TaskDefinition
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskUsage
@@ -26,7 +27,9 @@ import com.hereliesaz.geministrator.orchestration.ToolCapability
 import com.hereliesaz.geministrator.orchestration.ToolRouteDecision
 import com.hereliesaz.geministrator.orchestration.ToolRoutingInput
 import com.hereliesaz.geministrator.persistence.ChunkedStringSettings
+import com.hereliesaz.geministrator.log.AppLog
 import com.hereliesaz.geministrator.memory.MemoryRuntimeBridge
+import com.hereliesaz.geministrator.runCatchingCancellable
 import com.russhwolf.settings.Settings
 
 /**
@@ -75,6 +78,17 @@ interface TaskExecutorIntegration {
      * app drives itself. Returns that work's usage so far when it is known. The default does nothing.
      */
     suspend fun holdForFreeze(context: TaskExecutorContext): TaskUsage? = null
+
+    /**
+     * A person approved the [TaskExecutor.HumanApproval] step [approvalTaskId] of [run] on this device. [run] is as they saw it.
+     * For an integration that must prove the approval elsewhere. The default does nothing.
+     */
+    suspend fun onHumanApproval(
+        definition: WorkflowDefinition,
+        run: WorkflowRun,
+        approvalTaskId: TaskDefinitionId,
+        nowEpochMillis: Long,
+    ) = Unit
 }
 
 data class TaskExecutorContext(
@@ -266,6 +280,17 @@ class TaskExecutorIntegrationRegistry(
 
     fun isAvailable(executor: TaskExecutor, project: Project): Boolean =
         integrations.any { it.supports(executor, project) }
+
+    /** Tells every integration of a person's approval. One that fails does not undo the approval; the failure is logged. */
+    suspend fun recordHumanApproval(
+        definition: WorkflowDefinition,
+        run: WorkflowRun,
+        approvalTaskId: TaskDefinitionId,
+        nowEpochMillis: Long,
+    ) = integrations.forEach { integration ->
+        runCatchingCancellable { integration.onHumanApproval(definition, run, approvalTaskId, nowEpochMillis) }
+            .onFailure { AppLog.record("Approval", "${integration.orchestrationToolId} could not record the approval: ${it.message}") }
+    }
 
     fun withIntegration(integration: TaskExecutorIntegration): TaskExecutorIntegrationRegistry =
         TaskExecutorIntegrationRegistry(
