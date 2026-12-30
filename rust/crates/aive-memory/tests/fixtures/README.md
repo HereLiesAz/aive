@@ -24,7 +24,9 @@ noun and verb tags with aliases and keywords, phrases, categories, summaries tha
 with hub groups and correlated-evidence families, a divergent pair, three episodes in two projects) in a bank with the real Kotlin
 `SqlMemoryStore`, runs the real Kotlin `GraphMemoryTool` over a copy (`grip`, tag `grip`, `expand`, `termFrequency`, as-of queries,
 a scoped query, query expansion, and a toy 8-dimension embedder), and writes every hit, score, conflict, linked pair and valid-until to
-`expected.json`. `tests/recall_parity.rs` replays the same cases through the Rust recall: ids and order identical, scores bit-identical
+`expected.json`. `tests/recall_parity.rs` replays the same cases through the Rust recall. For `expand`, ids and order are identical. For `grip` and tag
+`grip`, everything Kotlin found must be found, each scored at least as high: Kotlin cut its candidates before ranking them and Rust ranks them all.
+Scores were bit-identical before that change
 (289 of 289 at the time of writing; the test allows 1e-6 and reports the exact count). The jar is the older build described above;
 its recall is the code the later perf changes (#1671 to #1715) claim to leave result-preserving, so a difference found after a
 regeneration from current source is a Kotlin or a Rust bug to investigate, not noise. The corpus has no summary-tree outlines

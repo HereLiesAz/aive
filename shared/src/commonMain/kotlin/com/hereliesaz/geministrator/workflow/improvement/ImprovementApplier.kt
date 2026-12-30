@@ -97,7 +97,8 @@ object ImprovementApplier {
                 else -> Plan.HiveStepObjective(hiveId, taskId, task.objective, proposal.newText)
             }
         }
-        ImprovementKind.HabitTask -> Plan.Manual("Choose the hive to add it to.")
+        // It names no hive: the keeper chooses one, and the step is added there (`ImprovementAdoption.adoptHabit`).
+        ImprovementKind.HabitTask -> Plan.Cannot("Choose the hive to add it to.")
         ImprovementKind.Schedule, ImprovementKind.EvidenceRule, ImprovementKind.Other ->
             Plan.Manual("The app does not apply this kind by itself; it is recorded as noted, and you change it by hand.")
     }

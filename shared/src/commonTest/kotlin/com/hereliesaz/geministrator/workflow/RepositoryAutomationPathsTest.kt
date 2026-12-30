@@ -17,6 +17,7 @@ class RepositoryAutomationPathsTest {
         listOf(
             ".github/workflows/release.yml", ".GitHub/Workflows/ci.yaml", "app/.github/actions/setup/action.yml", ".gitlab-ci.yml",
             "sub/Jenkinsfile", ".circleci/config.yml", "azure-pipelines.yml", ".gitlab/merge_request_templates/x.md",
+            "ci/build.gitlab-ci.yml", "Deploy.GitLab-CI.yaml",
         ).forEach { assertTrue(RepositoryFileProposal.isAutomationPath(it), it) }
     }
 

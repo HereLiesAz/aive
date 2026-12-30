@@ -52,7 +52,7 @@
     <string name="setup_memory_hosted_allow">Bring it in</string>
     <string name="setup_memory_hosted_decline">Do not bring it in</string>
     <string name="setup_memory_hosted_declined">Nothing was brought in.</string>
-    <string name="habitoffers_lead">A habit your swarms formed can become a step in a hive, with an approval in front of it. Adopt it to add the step, or dismiss it.</string>
+    <string name="habitoffers_lead">A habit your swarms formed can become a step in a hive. Adopt it and choose the hive to add the step to, or dismiss it. A habit that handles a secret waits for your approval each time.</string>
     <string name="habitoffers_adopted">Adopted</string>
     <string name="memshown_swarm">Swarm: %1$s</string>
     <string name="memhabits_offers_row">Offers awaiting a decision</string>

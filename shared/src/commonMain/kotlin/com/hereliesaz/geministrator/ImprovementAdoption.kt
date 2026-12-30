@@ -2,9 +2,11 @@ package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.memory.procedural.HabitInvocation
 import com.hereliesaz.geministrator.memory.procedural.RoleInstructionApproval
 import com.hereliesaz.geministrator.memory.procedural.RoleInstructionProposalLedger
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementApplier
+import com.hereliesaz.geministrator.workflow.improvement.ImprovementKind
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementProposal
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementSource
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementStore
@@ -165,6 +167,31 @@ internal class ImprovementAdoption(
         }
     }
 
+    /**
+     * Adopts the habit offered as [id] by adding its step to the hive [hiveId]: [step] makes the task (`HabitInvocation`), and the offer is
+     * recorded as adopted only once the hive that holds it is saved, with the step that was added, so [revert] can take it out again.
+     */
+    suspend fun adoptHabit(id: String, hiveId: String, step: suspend (ImprovementProposal) -> HabitInvocation.Result): AdoptionResult = decisions.withLock {
+        val proposal = store.state().proposals.firstOrNull { it.id == id && it.kind == ImprovementKind.HabitTask && it.status in ADOPTABLE }
+            ?: return@withLock AdoptionResult.AlreadyDecided
+        val library = host ?: return@withLock AdoptionResult.Cannot("No swarm library is available.")
+        val hive = authoredHives().firstOrNull { it.id.value == hiveId } ?: return@withLock AdoptionResult.Cannot("No hive '$hiveId' of yours is on this device.")
+        val task = when (val made = step(proposal)) {
+            is HabitInvocation.Result.Refused -> return@withLock AdoptionResult.Cannot(made.reason)
+            is HabitInvocation.Result.Proposed -> made.task
+        }
+        val held = hive.tasks.mapTo(hashSetOf()) { it.id }
+        var saved = hive
+        save { saved = library.addProposedTasks(hive.id, listOf(task)) }?.let { return@withLock it }
+        // The library gives the step a fresh id when its own is taken.
+        val added = saved.tasks.first { it.id !in held && it.name == task.name }.id.value
+        val decided = store.decide(proposal.id, proposal.status) {
+            it.copy(status = ProposalStatus.Adopted, decidedAtEpochMillis = now(), appliedBefore = "", appliedAfter = "$hiveId/$added")
+        }
+        appLog("Improvement", "Adopted: ${proposal.summary} ($hiveId/$added)")
+        recorded(AdoptionResult.Done, decided)
+    }
+
     suspend fun revert(id: String): AdoptionResult = decisions.withLock {
         val proposal = waiting(id, ProposalStatus.Adopted) ?: return@withLock AdoptionResult.AlreadyDecided
         val before = proposal.appliedBefore
@@ -173,7 +200,7 @@ internal class ImprovementAdoption(
         }
         val at = now()
         when (proposal.kind) {
-            com.hereliesaz.geministrator.workflow.improvement.ImprovementKind.TaskTemplate -> {
+            ImprovementKind.TaskTemplate -> {
                 // Retiring archives the branch (it stays in the lineage); only the newest line can be put back.
                 val store = templates ?: return@withLock AdoptionResult.RevertConflict
                 val revision = store.revisions().lastOrNull { it.proposalId == proposal.id } ?: return@withLock AdoptionResult.RevertConflict
@@ -190,10 +217,21 @@ internal class ImprovementAdoption(
                     }
                 }?.let { return@withLock it }
             }
-            com.hereliesaz.geministrator.workflow.improvement.ImprovementKind.RoleInstruction -> {
+            ImprovementKind.RoleInstruction -> {
                 val current = roles().firstOrNull { it.id.value == proposal.target }?.instructions
                 if (!ImprovementApplier.canRevert(proposal, current)) return@withLock AdoptionResult.RevertConflict
                 save { saveRole(proposal.target, before) }?.let { return@withLock it }
+            }
+            ImprovementKind.HabitTask -> {
+                val added = proposal.appliedAfter ?: return@withLock AdoptionResult.RevertConflict
+                val hive = authoredHives().firstOrNull { it.id.value == added.substringBefore('/') } ?: return@withLock AdoptionResult.RevertConflict
+                val step = added.substringAfter('/')
+                // The step, and the approval put in front of it when the habit asks for one.
+                val (out, kept) = hive.tasks.partition { it.id.value == step || it.id.value == "$step-approval" }
+                val gone = out.map { it.id }.toSet()
+                if (out.none { it.id.value == step } || kept.any { task -> task.dependsOn.any(gone::contains) }) return@withLock AdoptionResult.RevertConflict
+                val library = host ?: return@withLock AdoptionResult.RevertConflict
+                save { library.saveAuthored(hive.copy(tasks = kept)) }?.let { return@withLock it }
             }
             else -> {
                 val hiveId = proposal.target.substringBefore('/')
@@ -217,7 +255,7 @@ internal class ImprovementAdoption(
      */
     suspend fun select(id: String): AdoptionResult = decisions.withLock {
         val proposal = waiting(id, ProposalStatus.Adopted) ?: return@withLock AdoptionResult.AlreadyDecided
-        if (proposal.kind != com.hereliesaz.geministrator.workflow.improvement.ImprovementKind.TaskTemplate) return@withLock AdoptionResult.AlreadyDecided
+        if (proposal.kind != ImprovementKind.TaskTemplate) return@withLock AdoptionResult.AlreadyDecided
         val kept = templates ?: return@withLock AdoptionResult.Cannot("No template store is available.")
         val revision = kept.revisions().firstOrNull { it.proposalId == proposal.id && it.status == com.hereliesaz.geministrator.template.TemplateStatus.Candidate }
             ?: return@withLock AdoptionResult.AlreadyDecided

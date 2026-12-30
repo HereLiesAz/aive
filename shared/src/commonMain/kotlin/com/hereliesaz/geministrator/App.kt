@@ -1116,6 +1116,25 @@ fun App(
             ),
         )
     }
+    // A swarm the Nanny froze goes on only once the keeper has answered her report. The report just answered is not asked about again while the answer is recorded.
+    val live = (runtimeState as? ApplicationRuntimeState.Live)?.presentation
+    val frozenOver = live?.run?.globalPause?.reportArtifactId?.value
+    var nannyAnswered by remember { mutableStateOf<String?>(null) }
+    val nannyAsk = if (live == null || frozenOver == null || frozenOver == nannyAnswered) null else {
+        nannyFreezeAsk(frozenOver, live.queen) { agreed ->
+            nannyAnswered = frozenOver
+            scope.launch {
+                try {
+                    runtime?.decideHallMonitorUserReview(approved = agreed)
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (failure: Exception) {
+                    nannyAnswered = null
+                    actionFailure = actionFailureOf(getString(Res.string.app_approval_failed), failure)
+                }
+            }
+        }
+    }
     val tutorialOffer = if (!tutorialOffered && firstRun && !launching && runtimeState !is ApplicationRuntimeState.Live) {
         val answered = { tutorialOffered = true; tutorialOfferSettings.putBoolean(TUTORIAL_OFFERED_KEY, true) }
         PlatformAsk(
@@ -1149,7 +1168,7 @@ fun App(
             Box(modifier = Modifier.fillMaxSize()) {
                 SpatialWorld(
                     asks = WorldAsks(
-                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(tutorialOffer) + delegationAsks,
+                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(nannyAsk, tutorialOffer) + delegationAsks,
                         platformNotes = platformNotes,
                         updateSettled = updateSettled,
                         answerQuestion = { taskId, questionKey, answer ->
@@ -1458,6 +1477,15 @@ fun App(
                                     ProposalVerb.Dismiss -> improvementAdoption.dismiss(id)
                                     ProposalVerb.Revert -> improvementAdoption.revert(id)
                                     ProposalVerb.Use -> improvementAdoption.select(id)
+                                }.keeperWords()
+                            },
+                            hives = {
+                                libraryHost.entries().filter { it.origin == WorkflowLibraryOrigin.Authored }
+                                    .map { HiveChoice(it.definition.id.value, it.definition.name, it.definition.description.orEmpty()) }
+                            },
+                            adoptInto = { id, hiveId ->
+                                improvementAdoption.adoptHabit(id, hiveId) { offer ->
+                                    layer.proposeHabitTask(offer.sourceRef.orEmpty(), offer.target, MemoryHabitsPanelLogic.taskIdFor(offer.target))
                                 }.keeperWords()
                             },
                         )) },

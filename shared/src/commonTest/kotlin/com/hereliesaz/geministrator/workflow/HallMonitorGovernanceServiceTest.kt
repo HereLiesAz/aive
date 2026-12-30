@@ -251,6 +251,41 @@ class HallMonitorGovernanceServiceTest {
         assertEquals(ProviderRunId("provider-run"), gateway.released.single().providerRunId)
     }
 
+    @Test
+    fun aFrozenRunGoesOnByItselfOnceBothReviewsAreDecidedAndNotBefore() = runTest {
+        val fixture = fixture(verdict = "pass")
+        val service = HallMonitorGovernanceService(fixture.persistence)
+        val paused = assertNotNull(service.pauseIfApprovedReportReady(WorkflowRuntimeState(fixture.run), NoOpSessionGateway, 50L)).run
+        service.decideOrchestratorReview(paused, false, "No", 60L)
+
+        assertNotNull(service.advance(project(fixture), paused, NoOpSessionGateway, sessionsLeft = false, nowEpochMillis = 61L).globalPause)
+        service.decideHumanReview(paused, true, null, 62L)
+        assertNotNull(service.advance(project(fixture), paused, NoOpSessionGateway, sessionsLeft = true, nowEpochMillis = 63L).globalPause)
+        val resumed = service.advance(project(fixture), paused, NoOpSessionGateway, sessionsLeft = false, nowEpochMillis = 64L)
+
+        assertNull(resumed.globalPause)
+        assertEquals(WorkflowRunStatus.Running, resumed.status)
+        assertEquals(resumed, fixture.persistence.runs.get(fixture.run.id))
+    }
+
+    @Test
+    fun aReviewNoSourceCanMakeDoesNotHoldARunTheKeeperHasRuledOn() = runTest {
+        val fixture = fixture(verdict = "pass")
+        val service = HallMonitorGovernanceService(fixture.persistence)
+        val paused = assertNotNull(service.pauseIfApprovedReportReady(WorkflowRuntimeState(fixture.run), NoOpSessionGateway, 50L)).run
+        val noSource = object : ManagedSessionGateway by NoOpSessionGateway {
+            override suspend fun createSession(request: ManagedSessionRequest): ManagedSessionHandle = error("no Source")
+        }
+
+        assertFailsWith<IllegalStateException> { service.advance(project(fixture), paused, noSource, sessionsLeft = false, nowEpochMillis = 60L) }
+        assertNotNull(fixture.persistence.runs.get(fixture.run.id)?.globalPause)
+        service.decideHumanReview(paused, false, null, 61L)
+
+        assertNull(service.advance(project(fixture), paused, noSource, sessionsLeft = false, nowEpochMillis = 62L).globalPause)
+    }
+
+    private fun project(fixture: Fixture) = Project(fixture.run.projectId, "Project", createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L)
+
     private class StoppingSessionGateway(private val refuseCancel: Boolean = false) : ManagedSessionGateway {
         val released = mutableListOf<ManagedSessionHandle>()
 

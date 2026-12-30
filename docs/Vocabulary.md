@@ -11,7 +11,7 @@ protocol fields do not follow it.
 | **Hive** | the goal (`Project` and the objective) | What you want done: the breadcrumb's **Hive**, the feed. A hive can have many swarms, and a swarm can serve many hives. |
 | **Start** / **Continue** | launch (`hive_feed_launch`, `hive_feed_continue`, `onLaunchWorkflow`) | The feed's button: **Start** for a new swarm, **Continue** over a finished one. |
 | **Approve** / **Do not start** | `plan_decision_start`, `plan_decision_decline` | The plan card. |
-| **Rest** / **Wake** | your pause of a swarm (`keeperPause`, `hive_pause_run`, `hive_resume_run`) | **Rest** beside Stop; the button then reads **Rested · Wake**. The Nanny's freeze (Resume after her review) and a spend stop are different things and keep their words. |
+| **Rest** / **Wake** | your pause of a swarm (`keeperPause`, `hive_pause_run`, `hive_resume_run`) | **Rest** beside Stop; the button then reads **Rested · Wake**. The Nanny's freeze (it ends once you have answered her report and the queen has read it) and a spend stop are different things and keep their words. |
 | **Alert** | what waits on the keeper (`creatureNeedsYou`, `WorldMailbox.waiting`) | The mailbox's filter, a creature's card and a swarm that awaits you. |
 | **Antagonist** | `AntagonistWatch`, `AntagonistTakeover`, `RoleTakeover` | The required agent beside the queen that challenges unasked and may plead to take over one role; its takeover ask is a card in the chat. |
 | **Tardigrade** | memory clerk (`MemoryFlights.kt`, the local memory-clerk models) | The water bears that walk the memory network and collect a finished creature's spores. |

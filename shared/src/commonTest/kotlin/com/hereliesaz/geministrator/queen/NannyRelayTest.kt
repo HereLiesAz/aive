@@ -166,4 +166,16 @@ class NannyRelayTest {
         assertTrue(notes.isNotEmpty() && notes.all { it.attachedTo == pauseInboxKey(r, r.globalPause!!) })
         assertFalse(notes.any { it.voice == QueenVoice.StatusWorking })
     }
+
+    /** The card that lets a frozen swarm go on stands exactly while the keeper's answer is wanted, and shows what she found. */
+    @Test
+    fun aFrozenSwarmAsksTheKeeperUntilTheyAnswer() {
+        val r = frozen(run(review = "pass"))
+        val waiting = nannyRelay(definition, r, state(ApprovalGateStatus.Pending))
+        assertTrue(com.hereliesaz.geministrator.nannyWaitsOnKeeper(waiting))
+        assertEquals("Step four repeats work.", com.hereliesaz.geministrator.nannyFindingShown(waiting))
+        for (answer in listOf(ApprovalGateStatus.Approved, ApprovalGateStatus.Rejected)) {
+            assertFalse(com.hereliesaz.geministrator.nannyWaitsOnKeeper(nannyRelay(definition, r, state(ApprovalGateStatus.Pending, user = answer))))
+        }
+    }
 }

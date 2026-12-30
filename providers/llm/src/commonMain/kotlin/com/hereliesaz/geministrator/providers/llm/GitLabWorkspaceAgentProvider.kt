@@ -27,6 +27,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import com.hereliesaz.geministrator.workflow.approvedEnginePlan
@@ -94,6 +95,8 @@ class GitLabWorkspaceAgentProvider(
         val defaultBranch: String,
         val webUrl: String,
         val trackedFiles: List<String>,
+        /** Where the project keeps its CI configuration, when it is not the usual file. */
+        val ciConfigPath: String?,
     )
 
     private companion object {
@@ -395,6 +398,7 @@ class GitLabWorkspaceAgentProvider(
                 trackedFiles = context.trackedFiles.toSet(),
                 editablePaths = snapshot.completePaths,
             )
+            requireNoCiFiles(context, token, changeSet)
 
             // cancel() only flips the phase while the generation streams; nothing may reach the
             // user's GitLab project for a run that was cancelled meanwhile.
@@ -544,7 +548,27 @@ class GitLabWorkspaceAgentProvider(
             defaultBranch = defaultBranch,
             webUrl = project.webUrl,
             trackedFiles = trackedFiles,
+            ciConfigPath = project.ciConfigPath,
         )
+    }
+
+    /** Refuses a change set that writes a file of the project's own pipeline, whoever approved the plan ([GitLabCiFiles]). */
+    private suspend fun requireNoCiFiles(context: RepositoryContext, token: String, changeSet: GitLabWorkspaceChangeSet) {
+        val paths = changeSet.actions.map { it.filePath }
+        val config = GitLabCiFiles.configPath(context.ciConfigPath)
+        // Only a YAML file can be included, so the configuration is read only when one is changed.
+        val includes = if (config == null || paths.none(GitLabCiFiles::isYaml)) emptyList() else GitLabCiFiles.included(readCiConfig(context, token, config))
+        val denied = GitLabCiFiles.touched(paths, config, includes)
+        require(denied.isEmpty()) { "GitLab change set may not change CI or automation files: ${denied.joinToString()}" }
+    }
+
+    /** The project's CI configuration, or an empty text when it has none. */
+    private suspend fun readCiConfig(context: RepositoryContext, token: String, path: String): String {
+        val response = httpClient.get("${context.apiBase}/projects/${context.projectPath}/repository/files/${path.encodeURLPathPart()}/raw") {
+            gitLabHeaders(token)
+            parameter("ref", context.defaultBranch)
+        }
+        return if (response.status == HttpStatusCode.NotFound) "" else response.requireSuccessBody("read GitLab CI configuration $path")
     }
 
     private suspend fun loadTree(
@@ -682,6 +706,7 @@ class GitLabWorkspaceAgentProvider(
         appendLine("Schema:")
         appendLine("{\"commitMessage\":\"concise message\",\"actions\":[{\"action\":\"create|update|delete\",\"filePath\":\"relative/path\",\"content\":\"full file content for create/update; omit or empty for delete\"}]}")
         appendLine("Use full replacement file contents, not patches. Keep the change focused. Maximum $MAX_ACTIONS actions.")
+        appendLine("CI and other automation files cannot be changed here: a change that touches one is refused.")
         appendLine()
         appendLine("REPOSITORY: ${context.repository.displayName()}")
         appendLine("BASE BRANCH: ${context.defaultBranch}")
@@ -972,6 +997,7 @@ private val gitLabWorkspaceJson = Json {
 private data class GitLabWorkspaceProjectResponse(
     @SerialName("default_branch") val defaultBranch: String,
     @SerialName("web_url") val webUrl: String,
+    @SerialName("ci_config_path") val ciConfigPath: String? = null,
 )
 
 @Serializable

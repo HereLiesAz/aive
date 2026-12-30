@@ -29,6 +29,7 @@ import com.hereliesaz.geministrator.providers.IsolationHint
 import com.hereliesaz.geministrator.providers.PromptContext
 import com.hereliesaz.geministrator.providers.PromptContextBlock
 import com.hereliesaz.geministrator.providers.ProviderActionResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
@@ -42,7 +43,7 @@ private const val ORCHESTRATOR_REJECT = "REJECT"
 /**
  * Governs the Hall Monitor's escalation path:
  * Hall Monitor report -> passing Antagonist review -> global resumable pause ->
- * governance-side Orchestrator review + human review -> explicit resume.
+ * governance-side Orchestrator review + human review -> resume.
  */
 class HallMonitorGovernanceService(
     private val persistence: WorkflowPersistence,
@@ -401,6 +402,36 @@ class HallMonitorGovernanceService(
         if (settled !== run) persistence.runs.put(settled)
         return settled
     }
+
+    /**
+     * One cycle of a paused run: the Orchestrator's review is followed ([reconcileOrchestratorReview]), and once both reviews
+     * are decided the run goes on ([resumeAfterReviews]), whatever they decided. A review that cannot be made (no Source takes
+     * it) does not hold a run the user has already ruled on: it is recorded as not approved. While [sessionsLeft] (sessions the
+     * pause has not managed to stop) there are, the run stays paused, so no step starts beside its own old session.
+     */
+    suspend fun advance(
+        project: Project,
+        run: WorkflowRun,
+        sessionGateway: ManagedSessionGateway,
+        sessionsLeft: Boolean,
+        nowEpochMillis: Long,
+    ): WorkflowRun {
+        val reviewed = try {
+            reconcileOrchestratorReview(project, run, sessionGateway, nowEpochMillis)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Exception) {
+            if (!ensureReviewGates(run, nowEpochMillis).human.isDecided) throw failure
+            decideOrchestratorReview(run, approved = false, note = "The Orchestrator's review could not be made.", nowEpochMillis = nowEpochMillis)
+            stopOrchestratorReviewSession(persistence, sessionGateway, run, stop = true, nowEpochMillis = nowEpochMillis)
+        }
+        val gates = ensureReviewGates(reviewed, nowEpochMillis)
+        if (sessionsLeft || !gates.orchestrator.isDecided || !gates.human.isDecided) return reviewed
+        return resumeAfterReviews(reviewed, nowEpochMillis)
+    }
+
+    private val ApprovalGate.isDecided: Boolean
+        get() = status == ApprovalGateStatus.Approved || status == ApprovalGateStatus.Rejected
 
     suspend fun decideOrchestratorReview(
         run: WorkflowRun,

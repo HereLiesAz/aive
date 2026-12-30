@@ -4,6 +4,15 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Six faults (2026-12-30)
+
+- **Fixed** a swarm the Hall Monitor froze stayed frozen. The Nanny now brings its review to you as a card, and your answer moves it on.
+- **Fixed** adopting a habit said a step was added and added none. Adopt now asks which of your hives takes the step and adds it there; Revert takes it out.
+- **Fixed** a failed agent looked like a healthy one. Two crossed dull red rings now bar it.
+- **Fixed** a GitLab agent could change its project's CI files. A change that touches one is refused before anything is written.
+- **Fixed** recall dropped memories before ranking them. It now ranks every one it finds, and returns as many as before.
+- **Fixed** the desktop and the headless control server both used port 41243. The headless one now defaults to 41246.
+
 ## The painted creatures are gone (2026-12-30)
 
 - **Removed** the painted 2D creatures, the breeds, the starter choice, the hatching notice, the Body choice on a creature's card, and the breed shop. The app sells nothing, and the Android build no longer carries the Google Play Billing library. The 3D creatures are unchanged.

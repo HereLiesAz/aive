@@ -6,9 +6,6 @@ import kotlinx.serialization.json.Json
 private const val HALL_MONITOR_TRIAL_LAUNCH_PREFIX = "__AIVE_HALL_MONITOR_TEST_SOLUTION__"
 private const val HALL_MONITOR_TRIAL_LAUNCH_SEPARATOR = "::"
 
-/** The keeper's two explicit steps out of a Nanny freeze. */
-enum class HallMonitorReviewStep { HumanReview, Resume }
-
 internal data class HallMonitorTrialLaunchRequest(
     val findingId: String,
     val solutionIndex: Int,

@@ -40,11 +40,12 @@ internal data class SpatialConnection(
     val knot: String? = null,
 )
 
-/** Marks on a creature, from the tissue's own records (docs/Ecology-and-the-Swarm.md): its Echo state, a held output, waiting on the keeper. */
+/** Marks on a creature, from the tissue's own records (docs/Ecology-and-the-Swarm.md): its Echo state, a held output, waiting on the keeper, failed work. */
 internal const val SPATIAL_MARK_INSANE = "Insane"
 internal const val SPATIAL_MARK_FEVERED = "Fevered"
 internal const val SPATIAL_MARK_HELD = "Held"
 internal const val SPATIAL_MARK_SURFACE = "Surface"
+internal const val SPATIAL_MARK_FAILED = "Failed"
 
 /** The marks the tissue records for [id]. Echo's two quiet states (grounded, self-absorbed) draw nothing, as before. */
 internal fun spatialMarks(tissue: TissueScene, id: String): List<String> = buildList {
@@ -55,6 +56,7 @@ internal fun spatialMarks(tissue: TissueScene, id: String): List<String> = build
     }
     if (id in tissue.held) add(SPATIAL_MARK_HELD)
     if (id in tissue.atSurface) add(SPATIAL_MARK_SURFACE)
+    if (id in tissue.failed) add(SPATIAL_MARK_FAILED)
 }
 
 /**

@@ -248,6 +248,36 @@ class GitLabWorkspaceAgentProviderTest {
         assertTrue(requests.none { it.method == HttpMethod.Post })
     }
 
+    /** The three ways a file defines the pipeline: its name, the project's own setting, and an include of the configuration. */
+    @Test
+    fun aChangeToTheProjectsPipelineFailsBeforeAnyRepositoryWrite() = runTest {
+        for (path in listOf(".gitlab-ci.yml", "pipelines/main.yml", "ci/build.yml")) {
+            val requests = mutableListOf<HttpRequestData>()
+            val engine = MockEngine { request ->
+                requests += request
+                val at = request.url.encodedPath
+                when {
+                    at.endsWith("/repository/tree") -> respondJson("""[{"path":"README.md","type":"blob"}]""")
+                    at.endsWith("/README.md/raw") -> respondText("initial\n")
+                    at.endsWith("main.yml/raw") -> respondText("include:\n  - local: ci/build.yml\n")
+                    else -> respondJson("""{"default_branch":"main","web_url":"https://gitlab.com/group/sub/repo","ci_config_path":"pipelines/main.yml"}""")
+                }
+            }
+            val api = QueueTextApi(
+                TextGenerationResult(text = "Inspect README.\nFILES:\nREADME.md"),
+                TextGenerationResult(text = """{"commitMessage":"CI","actions":[{"action":"create","filePath":"$path","content":"job:"}]}"""),
+            )
+            val provider = provider(api, trackedClient(engine), "ci-gitlab")
+
+            val handle = provider.start(request(TaskRunId("ci-task")))
+            val events = provider.observe(handle.providerRunId).toList()
+
+            val failure = assertNotNull(events.filterIsInstance<AgentEvent.Failed>().lastOrNull(), path)
+            assertTrue(failure.reason.contains("CI or automation files: $path"), failure.reason)
+            assertTrue(requests.none { it.method == HttpMethod.Post }, path)
+        }
+    }
+
     @Test
     fun cancelDuringChangeGenerationWritesNothing() = runTest {
         val requests = mutableListOf<HttpRequestData>()

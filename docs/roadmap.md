@@ -35,8 +35,6 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 - **Partly.** Deep sleep runs each bank's upkeep (`MemoryLayerController.runLongTermWhileDeepRem`). Consolidating across the banks of a lineage is not built ([sleep](architecture/SLEEP.md)).
 - **Open.** Encrypted memory banks as git commits, for the LLM plugin only ([design](architecture/MEMORY_GIT_BANKS.md)). Nothing is built. Left to settle: how a new bank is announced, the Android route, and the workflow that runs it.
 - **Open, later.** Sync across devices through a private repository in the keeper's own GitHub, encrypted on the device. `MemoryBackupCrypto` and `MemoryBackupDestination` exist, with a local file as the only destination. The questions to settle first are in section 11.
-- **Open.** A memory's importance still changes its rank and length in recall (`recall/engine.rs`, `MemoryGist.kt`, `consolidate/salience.rs`). The owner's design says it must not.
-- **Open.** Recall cuts its list of candidates before ranking them (`recall/engine.rs`, `recall/index.rs`, `MemoryLayerController.kt`), so a memory can be left out unseen.
 - **Open.** Thinking in a language without Latin letters never triggers recall (`MemoryCueWatcher.kt`, `BisociationSource.kt`).
 - **Open.** A run with no project cannot reach its child's bank (`MemoryLineage.kt`).
 - **Open.** The on-device agent drops recalled blocks past 2,400 characters (`OnDeviceTextAgentProvider.kt`), and role lessons past 2,000 characters are silently not proposed (`RoleInstructionProposals.kt`).
@@ -60,9 +58,6 @@ New controls need the keeper's agreement first.
 - **Partly.** A hive's card can be copied to the clipboard (`A2aHiveCard.export`). It cannot go through the share sheet.
 - **Open.** The startup notice offers Retry and Start fresh, but no export of the damaged data (`StartupNotice.kt`).
 - **Open.** One run is active at a time: forking a live run cancels it (`ApplicationRuntime.forkFromTick`). Parallel live runs are not built.
-- **Open.** A failed agent looks like a healthy one: its body has no mark (`agent()`, `SpatialHiveMesh.kt`).
-- **Open.** The Hall Monitor can freeze a swarm and nothing calls the step that releases it (`applyHallMonitorReviewStep`).
-- **Open.** Adopting a habit in the Habits panel says a step was added and adds none (`ImprovementApplier.kt`).
 - **Open.** No control: opening, folding and inlining a nested hive; a budget class; requiring review; choosing which parts of an `.ive` file to import; a scheduled swarm's delegation offers; `rehearsalFrames`, `addTerrariumCreature` and `removeTerrariumCreatures`.
 - **Owner.** Two of the queen's suggestions still say "Keeper's room" (`strings.xml`). That place is now Settings and Evolve; choose the words.
 - **Open.** Some events in the ecology ledger are never drawn ([ecology](Ecology-and-the-Swarm.md), "The ledger").
@@ -79,7 +74,6 @@ New controls need the keeper's agreement first.
 - **Open.** An MCP server installed from an Azphalt package does not record which package it came from (`packageId`, `mcp/McpServers.kt`).
 - **Open.** Remote access in the Play build needs a foreground service declaration. A desktop or CLI relay host, an A2A server on Android and the CLI, and starting workflows over the relay while the app is closed are not built ([platform parity](Platform-Parity.md)).
 - **Open.** Splitting a task across devices works in the engine; no screen sets `slices`, and desktop workers do not offer `script`.
-- **Open.** The desktop's web-call listener and the headless control server both default to port 41243 (`HeadlessControlServer.kt`, `DesktopWebCallListener.kt`), so they cannot run together.
 - **Open.** Secrets reach only the tools The Aive calls ([secrets](architecture/MCP_HOST.md#secrets)). A vendor's command-line agent, a remote agent and the headless command line cannot use one.
 - **Open.** The CLI cannot link a repository, and builds its prompts with its own copy of the prompt code.
 - **Open.** Training and dispute swarms ignore a role's generation.
@@ -93,7 +87,6 @@ New controls need the keeper's agreement first.
 - **Owner.** Protect `main`: it has no branch protection. Require `unit-tests` and `build`.
 - **Open.** Add `gradle/verification-metadata.xml`, so Gradle checks its dependencies. Making it needs a Gradle run.
 - **Open, in the controller.** Play publishing does not wait for this repository's CI to pass.
-- **Open.** A GitLab agent may still change its project's CI files: `isAutomationPath` knows GitHub's paths only.
 - **Open.** The privacy policy does not mention guest chats, Antigravity, sign-in through the browser extension, or what a command-line agent sends by itself.
 - **Open.** No warning when a prompt goes to a keyless gateway.
 - **Open.** `aive-memory` and `aive-rules` do not forbid `unsafe` code, and no CI check says OpenSSL stays out of the build.

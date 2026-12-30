@@ -16,7 +16,8 @@ class HeadlessControlServer private constructor(private val delegate: DesktopCon
     override fun close() = delegate.stop()
 
     companion object {
-        const val DEFAULT_PORT: Int = 41243
+        /** Its own port: 41241 to 41245 are the desktop app's servers and `aive-mcp --http`, any of which may run on the same computer. */
+        const val DEFAULT_PORT: Int = 41246
 
         fun start(
             engine: HeadlessEngine,
