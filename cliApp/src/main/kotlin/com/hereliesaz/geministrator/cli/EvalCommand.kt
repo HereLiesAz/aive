@@ -41,6 +41,7 @@ internal class EvalCommand(
             output.append(HELP).append('\n')
             return 0
         }
+        if ("--arrangements" in args) return ArrangementCommand(api, linked).run(args - "--arrangements", output)
         val options = Options.parse(args)
         val checked = CollectiveEvalTasks.of(options.tasks, options.seed)
         if (options.list) {
@@ -158,7 +159,8 @@ internal class EvalCommand(
             "  --budget <tokens>         the most one task may use in one way, asked and answered (60000)\n" +
             "  --max-output <tokens>     the most one answer may use (8000)\n" +
             "  --tolerance <0 to 1>      how far apart the three ways' spending may be for a task to count (0.25)\n" +
-            "  --out <file>              one JSON line for each task and way"
+            "  --out <file>              one JSON line for each task and way\n" +
+            "  --arrangements            the arrangement experiment instead (aive eval --arrangements --help)"
     }
 }
 

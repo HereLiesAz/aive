@@ -25,3 +25,9 @@ Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. R
 - [x] A verdict can be withdrawn to none: no.
 - [x] Verdicts change creature reserves: yes (built on the recommendation; say so to change it).
 - [ ] A later signal changes points: no, it only marks.
+
+## Stage 1: the experiment (built 2026-12-30, not compiled or run)
+- [x] Two problem families with a check at once and a check on use. `queen/ArrangementCultures.kt`.
+- [x] Ten arrangements on equal tokens, one kind of prompt, wrong claims removed on request. `queen/ArrangementExperiment.kt`.
+- [x] `aive eval --arrangements`; tests; docs.
+- [ ] Owner: run it on real Sources (costs money).
