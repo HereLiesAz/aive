@@ -78,8 +78,8 @@ fun TaskExecutor?.withoutPlacement(): TaskExecutor? = (this as? TaskExecutor.Dis
  *
  * On Android and the desktop this is one call into Rust (`aive_core::workflow::graph` through `rust/crates/aive-ffi`):
  * the definition goes in as flat facts and the findings come back, in one crossing. If the native library cannot be loaded
- * it throws `NativeCoreUnavailable` and does not fall back. `NativeCoreParityTest` pins the two together, and `jvm_graph_parity.rs` pins Rust to a Java
- * transcription of the Kotlin rule.
+ * it throws `NativeCoreUnavailable` and does not fall back. `NativeCoreParityTest` pins the two together, and `jvm_graph_parity.rs` pins Rust to the Kotlin
+ * rule through its fixture (`RustFixtureTest`).
  */
 internal expect fun validateWorkflowGraph(definition: WorkflowDefinition): List<WorkflowValidationError>
 

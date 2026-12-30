@@ -67,7 +67,7 @@ internal expect fun failureRoute(taskRun: TaskRun, previousStatus: TaskRunStatus
  * On Android and the desktop this is one call into Rust (`aive_core::workflow::failure` through `rust/crates/aive-ffi`,
  * see docs/RUST-ENGINE-RUNLOOP.md); if the native library cannot be loaded it throws `NativeCoreUnavailable` and does
  * not fall back. [failureStepInKotlin] is the rule as Kotlin had it, kept as the oracle: `NativeCoreParityTest` pins the two
- * together, and `jvm_failure_parity.rs` pins Rust to a Java transcription of it.
+ * together, and `jvm_failure_parity.rs` pins Rust to it through its fixture (`RustFixtureTest`).
  */
 internal expect fun failureStep(
     definition: WorkflowDefinition,

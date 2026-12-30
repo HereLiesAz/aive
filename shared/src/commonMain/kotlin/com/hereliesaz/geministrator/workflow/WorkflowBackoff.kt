@@ -11,7 +11,7 @@ internal const val RETRY_BACKOFF_MAX_MILLIS = 60_000L
  *
  * On Android and the desktop this is a call into Rust (`aive_core::workflow::backoff` through `rust/crates/aive-ffi`); if the
  * native library cannot be loaded it throws `NativeCoreUnavailable` and does not fall back. `NativeCoreParityTest` pins the two together, and
- * `jvm_backoff_parity.rs` pins Rust to a Java transcription of the Kotlin rule.
+ * `jvm_backoff_parity.rs` pins Rust to the Kotlin rule through its fixture (`RustFixtureTest`).
  */
 internal expect fun retryBackoffMillis(attempt: Int, seed: String): Long
 

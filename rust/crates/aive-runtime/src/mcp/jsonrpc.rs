@@ -129,6 +129,8 @@ pub fn error_of(message: &Value) -> Option<RpcError> {
 pub(super) struct Envelope {
     id: Option<Box<RawValue>>,
     method: Option<Box<RawValue>>,
+    /// True when it has a `result` or an `error`.
+    answers: bool,
 }
 
 impl Envelope {
@@ -154,6 +156,11 @@ impl Envelope {
         self.raw_id().is_some() && self.method.is_some()
     }
 
+    /// As [`is_response_to`].
+    pub(super) fn is_response_to(&self, id: i64) -> bool {
+        self.answers && self.method.is_none() && self.numeric_id() == Some(id)
+    }
+
     /// True when the method is `name`.
     pub(super) fn is_method(&self, name: &str) -> bool {
         self.method
@@ -177,7 +184,8 @@ impl<'de> Deserialize<'de> for Envelope {
                     match key.as_str() {
                         "id" => envelope.id = Some(map.next_value()?),
                         "method" => envelope.method = Some(map.next_value()?),
-                        _ => {
+                        other => {
+                            envelope.answers |= matches!(other, "result" | "error");
                             map.next_value::<IgnoredAny>()?;
                         }
                     }
@@ -208,6 +216,7 @@ mod tests {
             assert_eq!(e.is_request(), is_request(&v), "{text}");
             assert_eq!(e.raw_id().is_some(), id_of(&v).is_some(), "{text}");
             assert_eq!(e.numeric_id(), id_of(&v).and_then(id_as_i64), "{text}");
+            assert_eq!(e.is_response_to(3), is_response_to(&v, 3), "{text}");
         }
         assert!(Envelope::read(r#"{"id":1,"method":"ping"}"#)
             .unwrap()

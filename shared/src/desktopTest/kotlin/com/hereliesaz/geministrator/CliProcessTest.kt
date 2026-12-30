@@ -4,6 +4,7 @@ import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -13,6 +14,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import uniffi.aive_ffi.NativeRuntime
 
 /** The real runner, against small shell scripts standing in for a CLI. Skipped where there is no `sh`. */
 class CliProcessTest {
@@ -128,7 +130,48 @@ class CliProcessTest {
     ) { dir, script ->
         val lines = mutableListOf<String>()
         runBlocking { run(script, dir, lines = lines) }
-        assertEquals(ProcessCliRunner.MAX_LINE_CHARS, lines.first().length)
+        assertEquals(64_000, lines.first().length)
         assertEquals("tail", lines.last())
+    }
+
+    @Test
+    fun aChildTheProgramLeavesBehindIsEndedWithIt() = withScript("sleep 60 >/dev/null 2>&1 &\necho \$!") { dir, script ->
+        val lines = mutableListOf<String>()
+        val result = runBlocking { run(script, dir, lines = lines) }
+        assertEquals(0, result.exitCode)
+        val child = ProcessHandle.of(lines.single().toLong())
+        val deadline = System.currentTimeMillis() + 10_000
+        while (child.isPresent && child.get().isAlive && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertTrue(!child.isPresent || !child.get().isAlive, "the child outlived the program")
+    }
+
+    @Test
+    fun whatTheConsumerThrowsPassesThroughAndEndsTheProgram() = withScript("echo \$\$\nsleep 60") { dir, script ->
+        var pid = 0L
+        val thrown = assertFailsWith<IllegalArgumentException> {
+            runBlocking {
+                ProcessCliRunner.run(listOf(script.absolutePath), dir, mapOf("PATH" to "/usr/bin:/bin"), null, 60_000) {
+                    pid = it.toLong()
+                    throw IllegalArgumentException("mine")
+                }
+            }
+        }
+        assertEquals("mine", thrown.message)
+        val deadline = System.currentTimeMillis() + 10_000
+        while (ProcessHandle.of(pid).map { it.isAlive }.orElse(false) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertTrue(!ProcessHandle.of(pid).map { it.isAlive }.orElse(false), "the program outlived its consumer")
+    }
+
+    @Test
+    fun aRuntimeThatWasShutDownIsAFailureNotAnException() = withScript("sleep 60") { dir, script ->
+        val runtime = NativeRuntime()
+        try {
+            runtime.shutdown()
+            val result = runBlocking { ProcessCliRunner.runOn({ runtime }, listOf(script.absolutePath), dir, emptyMap(), null, 5_000) {} }
+            assertEquals("the app is closing", result.startFailure)
+            assertEquals(-1, result.exitCode)
+        } finally {
+            runtime.close()
+        }
     }
 }

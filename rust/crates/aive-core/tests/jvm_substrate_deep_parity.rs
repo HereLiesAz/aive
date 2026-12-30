@@ -1,5 +1,6 @@
-//! `aive_core::mesh::substrate::{deep_layout, bokeh}` against Kotlin's `substrateDeepLayout` and `substrateBokeh`, transcribed into Java
-//! (`scripts/gen-jvm-substrate-deep-fixture.java`). The numbers of cells and discs and their ids and hues must be equal, and every float
+//! `aive_core::mesh::substrate::{deep_layout, bokeh}` against Kotlin's `substrateDeepLayoutInKotlin` and `substrateBokehInKotlin`
+//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it).
+//! The numbers of cells and discs and their ids and hues must be equal, and every float
 //! within the tolerance of `docs/RUST-FLOAT-PARITY.md` (relative `2e-5`, floor 1).
 
 use aive_core::mesh::substrate::{bokeh, deep_layout, Quality};

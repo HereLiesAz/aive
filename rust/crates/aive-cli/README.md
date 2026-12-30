@@ -1,15 +1,17 @@
 # aive-cli
 
 The native, in-process terminal front end for The Aive swarm. Pure Rust,
-`#![forbid(unsafe_code)]`, one dependency (`crossterm`), no ncurses, no
-OpenSSL, no JNI. It shows the simulation; the `aive` command that
-works with real workflows is the Kotlin CLI (`docs/CLI.md`).
+`#![forbid(unsafe_code)]`, no ncurses, no OpenSSL, no JNI. It shows the
+simulation, and `aive-cli mcp` serves a running app to an MCP client
+(`docs/MCP.md`). The `aive` command that works with real workflows is the
+Kotlin CLI (`docs/CLI.md`).
 
 ```sh
 aive-cli                                   # run hygiene_cascade interactively
 aive-cli --scenario hygiene_cascade --seed 424242 --record run.aive-replay.jsonl
 aive-cli --replay run.aive-replay.jsonl --verify --headless
 aive-cli --replay run.aive-replay.jsonl --from-tick 116
+aive-cli mcp                               # MCP over stdin and stdout, for a client that starts it
 aive-cli --help
 ```
 
@@ -55,7 +57,8 @@ working), `?` help, `q`/`Esc`/`Ctrl-C` quit.
   `hygiene_cascade` generator (or a recorded replay) and writes the same
   `.aive-replay.jsonl` that `aive_core::replay` reads, with checkpoints every
   40 ticks. `--verify` and `--from-tick` call `aive_core::replay::{verify, rewind}`.
-- It does not link `aive-runtime`, so it shows the simulation and starts no agent.
+- `mcp` is `aive-runtime`'s `McpServer` over the app's control API: `src/mcp.rs`
+  reads the lines and writes the replies. The simulation view starts no agent.
 
 ## Termux build notes
 

@@ -1,5 +1,6 @@
-//! `retryBackoffMillis` against Kotlin's, transcribed into Java (`scripts/gen-jvm-backoff-fixture.java`, which calls Java's own
-//! `String.hashCode`): 2,000 attempts (including 0, negatives and the 32-bit extremes) and seeds (including non-ASCII text and
+//! `retryBackoffMillis` against Kotlin's `retryBackoffMillisInKotlin`
+//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it):
+//! 2,000 attempts (including 0, negatives and the 32-bit extremes) and seeds (including non-ASCII text and
 //! surrogate pairs). Every case must wait exactly as long as Kotlin does.
 
 use aive_core::workflow::backoff::retry_backoff_millis;

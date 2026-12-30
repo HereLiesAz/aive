@@ -1,19 +1,13 @@
 package com.hereliesaz.geministrator
 
 import java.io.File
-import java.io.InputStream
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.trySendBlocking
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import uniffi.aive_ffi.LineProcessException
+import uniffi.aive_ffi.LineProcessStep
+import uniffi.aive_ffi.NativeLineProcess
+import uniffi.aive_ffi.NativeRuntime
 
 /** What a CLI process did: its exit code, whether it was stopped at the timeout, and the tail of its stderr. */
 data class CliProcessResult(
@@ -37,24 +31,14 @@ fun interface CliProcessRunner {
 
 /**
  * The real runner: an argument list (never a shell string) in [directory] with exactly [environment],
- * the prompt written to stdin and then closed, stdout read line by line (a line longer than
- * [MAX_LINE_CHARS] is cut), stderr kept to its last [MAX_STDERR_CHARS], and the whole process tree ended
- * on timeout or when the caller is cancelled. Once the program has ended, stdout is read for at most
- * [EXIT_GRACE_MILLIS] more, so a child that keeps the pipe open cannot hold the run.
+ * the prompt written to stdin and then closed, stdout read line by line (a line longer than 64,000
+ * characters is cut), stderr kept to its last 8,000 bytes, and the whole process tree ended when the
+ * program ends, at the timeout, or when the caller is cancelled. A consumer that falls behind holds the CLI.
+ *
+ * The process, its pipes and its children are Rust's (`aive-runtime::lines::LineProcess`,
+ * docs/RUST-RUNTIME-DESIGN.md section 3b).
  */
 object ProcessCliRunner : CliProcessRunner {
-    const val MAX_LINE_CHARS = 64_000
-    const val MAX_STDERR_CHARS = 8_000
-
-    /** Lines read from stdout and not yet handed on before the reader waits for the consumer. */
-    const val LINE_BACKLOG = 256
-
-    /** How long stdout is still read after the program has ended, for output already on its way; a child that holds the pipe open is then left. */
-    const val EXIT_GRACE_MILLIS = 5_000L
-    private const val EXIT_POLL_MILLIS = 50L
-
-    private class StopReading : RuntimeException("The output is no longer wanted")
-
     override suspend fun run(
         command: List<String>,
         directory: File,
@@ -62,118 +46,53 @@ object ProcessCliRunner : CliProcessRunner {
         stdin: String?,
         timeoutMillis: Long,
         onLine: suspend (String) -> Unit,
+    ): CliProcessResult = runOn({ NativeAsyncRuntime.get() }, command, directory, environment, stdin, timeoutMillis, onLine)
+
+    internal suspend fun runOn(
+        runtime: () -> NativeRuntime,
+        command: List<String>,
+        directory: File,
+        environment: Map<String, String>,
+        stdin: String?,
+        timeoutMillis: Long,
+        onLine: suspend (String) -> Unit,
     ): CliProcessResult {
-        val started = AtomicReference<Process?>()
-        val process = try {
-            withContext(Dispatchers.IO) {
-                val builder = ProcessBuilder(command).directory(directory)
-                builder.environment().clear()
-                builder.environment().putAll(environment)
-                builder.start().also { started.set(it) }
-            }
-        } catch (failure: CancellationException) {
-            started.get()?.let(::destroyTree)
-            throw failure
-        } catch (failure: Exception) {
-            return CliProcessResult(-1, startFailure = failure.message ?: "Unable to start ${command.first()}")
-        }
-        val stderr = StringBuilder()
-        val errThread = Thread({
-            runCatching {
-                process.errorStream.bufferedReader().use { reader ->
-                    val chunk = CharArray(4_096)
-                    while (true) {
-                        val read = reader.read(chunk)
-                        if (read < 0) break
-                        synchronized(stderr) {
-                            stderr.append(chunk, 0, read)
-                            if (stderr.length > MAX_STDERR_CHARS * 2) stderr.delete(0, stderr.length - MAX_STDERR_CHARS)
-                        }
-                    }
-                }
-            }
-        }, "aive-cli-stderr").apply { isDaemon = true; start() }
-        // Bounded: a consumer slower than the CLI holds the reader, the pipe then fills and the CLI waits, instead of
-        // every line (up to MAX_LINE_CHARS each) piling up in memory without limit.
-        val lines = Channel<String>(LINE_BACKLOG)
-        val handingOn = AtomicBoolean(false)
-        val outThread = Thread({
-            runCatching {
-                readLines(process.inputStream) { line ->
-                    // A channel closed under the reader (the run ended) stops the reading.
-                    handingOn.set(true)
-                    val closed = lines.trySendBlocking(line).isClosed
-                    handingOn.set(false)
-                    if (closed) throw StopReading()
-                }
-            }
-            lines.close()
-        }, "aive-cli-stdout").apply { isDaemon = true; start() }
-        val inThread = Thread({
-            runCatching {
-                process.outputStream.use { out -> if (stdin != null) out.write(stdin.toByteArray(Charsets.UTF_8)) }
-            }
-        }, "aive-cli-stdin").apply { isDaemon = true; start() }
-        var timedOut = false
+        // Held outside the start's suspension: a cancellation as it resumes would otherwise drop a
+        // program that is already running, and leave it unsupervised.
+        var started: NativeLineProcess? = null
         try {
-            coroutineScope {
-                val waiter = launch {
-                    val finished = runInterruptible(Dispatchers.IO) { process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS) }
-                    if (!finished) {
-                        timedOut = true
-                        destroyTree(process)
-                    }
-                    // A child left behind (a dev server, an MCP server) keeps stdout open, so there is no end of file to wait for. Time the
-                    // reader spends waiting for the consumer does not count: that is output still being handed on.
-                    var waited = 0L
-                    while (outThread.isAlive && waited < EXIT_GRACE_MILLIS) {
-                        delay(EXIT_POLL_MILLIS)
-                        if (!handingOn.get()) waited += EXIT_POLL_MILLIS
-                    }
-                    lines.close()
+            val process = try {
+                withContext(Dispatchers.IO) {
+                    runtime().startLineProcess(
+                        command, directory.absolutePath, environment, stdin?.encodeToByteArray(), timeoutMillis.coerceAtLeast(0).toULong(),
+                    ).also { started = it }
                 }
-                for (line in lines) onLine(line)
-                waiter.join()
+            } catch (failure: LineProcessException) {
+                return CliProcessResult(-1, startFailure = reasonOf(failure))
             }
-        } catch (failure: CancellationException) {
-            destroyTree(process)
-            throw failure
-        } finally {
-            if (process.isAlive) destroyTree(process)
-            // A run stopped early leaves nobody taking lines: closing the channel frees a reader blocked on a full backlog.
-            lines.cancel()
-            outThread.join(TimeUnit.SECONDS.toMillis(5))
-            errThread.join(TimeUnit.SECONDS.toMillis(5))
-            inThread.join(TimeUnit.SECONDS.toMillis(1))
-        }
-        return CliProcessResult(
-            exitCode = if (timedOut) -1 else runCatching { process.exitValue() }.getOrDefault(-1),
-            timedOut = timedOut,
-            stderrTail = synchronized(stderr) { stderr.takeLast(MAX_STDERR_CHARS).toString() },
-        )
-    }
-
-    private fun readLines(stream: InputStream, emit: (String) -> Unit) {
-        stream.bufferedReader(Charsets.UTF_8).use { reader ->
-            val line = StringBuilder()
-            var dropped = false
             while (true) {
-                val c = reader.read()
-                if (c < 0) break
-                if (c == '\n'.code) {
-                    emit(line.toString())
-                    line.setLength(0)
-                    dropped = false
-                } else if (c != '\r'.code) {
-                    if (line.length < MAX_LINE_CHARS) line.append(c.toChar()) else dropped = true
+                // Only the wait is mapped: what the caller's own code throws passes through as it is.
+                val step = try {
+                    process.next()
+                } catch (failure: LineProcessException) {
+                    return CliProcessResult(-1, startFailure = reasonOf(failure))
+                }
+                when (step) {
+                    is LineProcessStep.Lines -> for (line in step.lines) onLine(line)
+                    is LineProcessStep.Ended -> return CliProcessResult(step.exitCode, step.timedOut, stderrTail = step.stderrTail)
                 }
             }
-            if (line.isNotEmpty() || dropped) emit(line.toString())
+        } finally {
+            // The caller cleans up the folder next, so the program must be gone, not only told to go.
+            started?.let { process ->
+                withContext(NonCancellable) { process.stop() }
+                process.close()
+            }
         }
     }
 
-    private fun destroyTree(process: Process) {
-        runCatching { process.toHandle().descendants().forEach { child -> runCatching { child.destroyForcibly() } } }
-        runCatching { process.destroyForcibly() }
+    private fun reasonOf(failure: LineProcessException): String = when (failure) {
+        is LineProcessException.NotStarted -> failure.reason
+        is LineProcessException.Stopped -> "the app is closing"
     }
 }

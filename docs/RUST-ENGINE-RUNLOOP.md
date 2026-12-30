@@ -163,7 +163,7 @@ The `…InKotlin` rules and `WorkflowRunFactory.refreshReadiness` remain as the 
 There are two drivers.
 
 - **The first driver**, `RunOracleTest` (desktop), runs one script twice: through Kotlin's `WorkflowEngine.reconcile` and deadline pass against a scripted gateway, and through a native machine fed the same facts. It compares the two snapshots field by field after every step. Its scripts name shapes (diamond, join, on-failure, any-outcome) and add random ones. It leaves out dispatch, the failure policy and the wording Kotlin writes.
-- **The Rust driver**, `rust/crates/aive-core/tests/jvm_runloop_parity.rs`, replays `tests/data/jvm_runloop_fixture.txt`, which `scripts/gen-jvm-runloop-fixture.java` makes from a Java transcription of the Kotlin rules. A case is one line: the run's tasks as flat facts, the steps' inputs, what each step answers and the final snapshot. The modes are `open`, `settle`, `reconcile`, `keeper`, `lifecycle`, `dispatch`, `system` and `clock`. One case was changed on purpose ([`RUST-DE-JAVA.md`](RUST-DE-JAVA.md)).
+- **The Rust driver**, `rust/crates/aive-core/tests/jvm_runloop_parity.rs`, replays `tests/data/jvm_runloop_fixture.txt`, the frozen answers of the Kotlin rules. Those rules are gone, so nothing makes the file again. A case is one line (the format is at the head of the test): the run's tasks as flat facts, the steps' inputs, what each step answers and the final snapshot. The modes are `open`, `settle`, `reconcile`, `keeper`, `lifecycle`, `dispatch`, `system` and `clock`. One case was changed on purpose ([`RUST-DE-JAVA.md`](RUST-DE-JAVA.md)).
 
 `NativeCoreParityTest` runs the same rules through the real library, and `jvm_failure_parity.rs` covers the failure step.
 

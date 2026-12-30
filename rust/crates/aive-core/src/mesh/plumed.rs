@@ -1,4 +1,4 @@
-//! Kotlin `SpatialMeshBuilder.plumedAgent` (`SpatialHiveMesh.kt`): the plumed creature, one thin raised-lump body swept along a curve, a
+//! The plumed creature, one thin raised-lump body swept along a curve, a
 //! single eye at its head, a plume of orange hair along its back, and a few hairs on every raised point. Like the other builder it draws
 //! from its generator in Kotlin's order.
 

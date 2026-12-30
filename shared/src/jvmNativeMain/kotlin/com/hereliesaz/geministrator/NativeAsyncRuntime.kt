@@ -17,12 +17,14 @@ object NativeAsyncRuntime {
         NativeRuntime().also {
             runtime = it
             if (stopped) it.shutdown()
+            // What it runs is in process groups of its own, which Ctrl-C in a terminal does not reach. Refused when the JVM is already ending.
+            runCatching { Runtime.getRuntime().addShutdownHook(Thread({ shutdown() }, "aive-native-shutdown")) }
         }
     }
 
     /**
-     * Ends the local MCP servers and streams still going and stops the threads, for good: the app is closing. Waits a few seconds
-     * at most, so not for a UI thread. Loads nothing when nothing was used.
+     * Ends the local MCP servers, programs and streams still going and stops the threads, for good: the app is closing. Waits a few
+     * seconds at most, so not for a UI thread. Loads nothing when nothing was used. Also runs when the JVM ends without calling it.
      */
     fun shutdown() {
         val running = synchronized(this) {

@@ -13,9 +13,9 @@ Kotlin's `sin(Float)` is `Math.sin(x.toDouble()).toFloat()`. Rust's `f32::sin` i
 | Rust `f64::sin`/`cos` against `StrictMath`, 3,000 arguments | never more than 1 ulp apart | `rust/crates/aive-core/tests/jvm_float_parity.rs` |
 | Rust `substrate_noise` against `StrictMath`, 3,000 seeds | at least 99.9% bit-equal, none further apart than 1e-6 | same test |
 
-The fixture the Rust test reads is `rust/crates/aive-core/tests/data/jvm_trig_fixture.txt`, written by `scripts/gen-jvm-trig-fixture.java` from `StrictMath` (the same on every JVM, so the fixture does not depend on the machine that made it).
+The fixture the Rust test reads is `rust/crates/aive-core/tests/data/jvm_trig_fixture.txt`, checked and written by `RustFixtureTest` (desktop tests) from `StrictMath` (the same on every JVM, so the fixture does not depend on the machine that made it).
 
-Two more fixtures cover the other Kotlin numbers the mesh depends on. `tests/kotlin_random.rs` checks `KotlinRandom` (Kotlin's `Random(seed)`) against the first four `nextFloat()` of five seeds printed by `kotlin-stdlib` 2.4.21: bit-equal. `tests/data/jvm_hypha_fixture.txt` (from `scripts/gen-jvm-hypha-fixture.java`, a Java transcription of `spatialHyphaPoints` drawing from the real Kotlin `Random`) holds 400 strands, some degenerate; `hypha_points` agrees with every point within the tolerance below.
+Two more fixtures cover the other Kotlin numbers the mesh depends on. `tests/kotlin_random.rs` checks `KotlinRandom` (Kotlin's `Random(seed)`) against the first four `nextFloat()` of five seeds printed by `kotlin-stdlib` 2.4.21: bit-equal. `tests/data/jvm_hypha_fixture.txt` (from the app's own `spatialHyphaPoints`, by the same test) holds 400 strands, some degenerate; `hypha_points` agrees with every point within the tolerance below.
 
 ## The rule
 

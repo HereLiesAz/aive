@@ -30,6 +30,7 @@ pub mod habits_values;
 pub mod injection;
 pub mod lexical;
 pub mod memory;
+pub mod pacing;
 pub mod run_machine;
 pub mod runtime;
 pub mod workflow;
@@ -43,7 +44,7 @@ pub mod signals;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 65;
+pub const ABI_VERSION: u32 = 68;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
@@ -497,7 +498,7 @@ pub fn build_mycelium_between(
     mycelium_instances(&strands, cinematic, keep_every)
 }
 
-/// Builds the Antagonist (`aive_core::mesh::antagonist`, Kotlin `SpatialMeshBuilder.antagonist`) in one call: its position,
+/// Builds the Antagonist (`aive_core::mesh::antagonist`) in one call: its position,
 /// radius, seed and blur scale, and the builder's detail (`keep_every`, 1, 2 or 3). The opaque vertices stay in native memory
 /// and are read a chunk at a time, like the mycelium's.
 #[uniffi::export]

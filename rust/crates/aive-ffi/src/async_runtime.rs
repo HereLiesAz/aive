@@ -1,22 +1,24 @@
 //! The crossing into `aive-runtime` (docs/RUST-RUNTIME-DESIGN.md, section 3b): one owned
-//! tokio runtime behind [`NativeRuntime`], and the two things Kotlin gives it to do, a
-//! hosted-model stream ([`NativeLlmStream`]) and a local MCP server ([`NativeMcpServer`]).
+//! tokio runtime behind [`NativeRuntime`], and the four things Kotlin gives it to do, a
+//! hosted-model stream ([`NativeLlmStream`]), a local MCP server ([`NativeMcpServer`]), a
+//! message to an MCP server over HTTP and a program read a line at a time ([`NativeLineProcess`]).
 //!
 //! - **Kotlin pulls.** Nothing here calls into Kotlin. An exported `async fn` becomes a
 //!   suspend function that waits on a tokio channel; the work itself runs on the runtime's
 //!   own threads. So a slow reader fills a bounded channel and the socket waits with it.
 //! - **Cancellation is a drop.** Cancelling the coroutine drops the future; dropping the last
-//!   reference to a stream aborts its request, and to a server kills its process group. The
+//!   reference to a stream aborts its request, and to a server or program kills its process group. The
 //!   drop happens on Kotlin's thread, outside the runtime, so nothing here may need its context.
 //! - **Keys** arrive as call arguments, are held by the request alone, and are masked in every
 //!   error. No exported record or error has a field for one.
 
+use aive_runtime::lines::{LineProcess, LineSpec, LineStep};
 use aive_runtime::llm::{
     build_client, stream_with, AnthropicDecoder, ChatAccumulator, ChatRequest, ChatResult,
     FailureNature, GeminiDecoder, HttpClient, LlmChunk, LlmError, ResponsesDecoder, StreamDecoder,
     StreamLimits,
 };
-use aive_runtime::mcp::{McpProtocolError, McpStdioClient, StdioConfig};
+use aive_runtime::mcp::{self, McpPost, McpProtocolError, McpStdioClient, StdioConfig};
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -34,6 +36,10 @@ const PIECE_BUFFER: usize = 64;
 /// Longer than closing one server can take (two grace periods of 2 s), and servers close together.
 const CLOSE_SERVERS: Duration = Duration::from_secs(6);
 const STOP_TASKS: Duration = Duration::from_secs(1);
+/// A line of a program's output keeps its first this many characters.
+const MAX_LINE_CHARS: usize = 64_000;
+/// A program's stderr keeps its last this many bytes.
+const MAX_STDERR_BYTES: usize = 8_000;
 
 /// The stream format an endpoint speaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -155,6 +161,48 @@ pub enum McpServerError {
     Stopped,
 }
 
+/// What an MCP server answered over HTTP.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct McpHttpReply {
+    /// The HTTP status.
+    pub status: u16,
+    /// The session the server opened, when it named one.
+    pub session_id: Option<String>,
+    /// The body, or the response found in an event stream, as the server wrote it.
+    pub message: Option<String>,
+}
+
+/// What [`NativeLineProcess::next`] returns.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum LineProcessStep {
+    /// Lines of stdout in order, without their terminators; never empty.
+    Lines {
+        /// In order.
+        lines: Vec<String>,
+    },
+    /// The program has ended; there is nothing after it.
+    Ended {
+        /// Its exit code; `128 + n` when signal `n` ended it, `-1` when it was stopped at the timeout.
+        exit_code: i32,
+        /// True when it was stopped at the timeout.
+        timed_out: bool,
+        /// The last of its stderr.
+        stderr_tail: String,
+    },
+}
+
+/// Why a program gives no lines.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
+pub enum LineProcessError {
+    /// It could not be started.
+    NotStarted {
+        /// Why.
+        reason: String,
+    },
+    /// It was stopped, or the runtime was shut down.
+    Stopped,
+}
+
 const STOPPED: &str = "The native runtime was shut down";
 
 impl fmt::Display for LlmStreamError {
@@ -182,6 +230,17 @@ impl fmt::Display for McpServerError {
 }
 
 impl std::error::Error for McpServerError {}
+
+impl fmt::Display for LineProcessError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NotStarted { reason } => reason,
+            Self::Stopped => "The program was stopped",
+        })
+    }
+}
+
+impl std::error::Error for LineProcessError {}
 
 impl From<McpProtocolError> for McpServerError {
     fn from(e: McpProtocolError) -> Self {
@@ -303,7 +362,16 @@ impl From<Refused> for McpServerError {
     }
 }
 
-/// The one tokio runtime. Making the object starts nothing; the first stream or server does.
+impl From<Refused> for LineProcessError {
+    fn from(r: Refused) -> Self {
+        match r {
+            Refused::Stopped => Self::Stopped,
+            Refused::Failed(reason) => Self::NotStarted { reason },
+        }
+    }
+}
+
+/// The one tokio runtime. Making the object starts nothing; the first stream, server or program does.
 #[derive(uniffi::Object)]
 pub struct NativeRuntime {
     phase: Mutex<Phase>,
@@ -315,9 +383,32 @@ impl fmt::Debug for NativeRuntime {
     }
 }
 
+/// Ends a task when whoever waits for it stops waiting.
+struct AbortOnDrop(AbortHandle);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 impl NativeRuntime {
     fn phase(&self) -> MutexGuard<'_, Phase> {
         self.phase.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The runtime's handle and its one HTTP client, made on first use.
+    fn http(&self) -> Result<(Handle, HttpClient), Refused> {
+        self.with(|running| {
+            let client = match &running.client {
+                Some(client) => client.clone(),
+                None => {
+                    let made = build_client().map_err(|e| Refused::Failed(e.to_string()))?;
+                    running.client.insert(made).clone()
+                }
+            };
+            Ok((running.runtime.handle().clone(), client))
+        })
     }
 
     /// Runs `f` with the running runtime, starting it if this is its first use.
@@ -363,16 +454,7 @@ impl NativeRuntime {
         headers: HashMap<String, String>,
         body: Vec<u8>,
     ) -> Result<Arc<NativeLlmStream>, LlmStreamError> {
-        let (handle, client) = self.with(|running| {
-            let client = match &running.client {
-                Some(client) => client.clone(),
-                None => {
-                    let made = build_client().map_err(|e| Refused::Failed(e.to_string()))?;
-                    running.client.insert(made).clone()
-                }
-            };
-            Ok((running.runtime.handle().clone(), client))
-        })?;
+        let (handle, client) = self.http()?;
         let request = ChatRequest {
             url,
             api_key: None,
@@ -394,6 +476,35 @@ impl NativeRuntime {
             }),
             task: task.abort_handle(),
         }))
+    }
+
+    /// POSTs one message to an MCP server over HTTP and waits for its reply, reading at most
+    /// `max_response_bytes`. `headers` carry the token. `id` is the request's; without one no message
+    /// is read. No redirect is followed. Cancelling closes the connection.
+    pub async fn post_mcp(
+        &self,
+        url: String,
+        headers: HashMap<String, String>,
+        body: Vec<u8>,
+        id: Option<i64>,
+        max_response_bytes: u32,
+    ) -> Result<McpHttpReply, McpServerError> {
+        let (handle, client) = self.http()?;
+        let post = McpPost {
+            url,
+            headers: headers.into_iter().collect(),
+            body,
+            id,
+            max_response_bytes: usize::try_from(max_response_bytes).unwrap_or(usize::MAX),
+        };
+        let task = handle.spawn(async move { mcp::post(&client, post).await });
+        let _abandoned = AbortOnDrop(task.abort_handle());
+        let reply = task.await.map_err(|_| McpServerError::Stopped)??;
+        Ok(McpHttpReply {
+            status: reply.status,
+            session_id: reply.session_id,
+            message: reply.message,
+        })
     }
 
     /// Starts a local MCP server from a fixed argument list, never through a shell, with exactly
@@ -423,7 +534,35 @@ impl NativeRuntime {
         .map_err(Into::into)
     }
 
-    /// Ends every server and stream and stops the threads, waiting a bounded few seconds; everything
+    /// Runs a program from a fixed argument list, never through a shell, in `working_directory` with
+    /// exactly `environment`. `stdin` is written and closed; without it stdin is closed at once. After
+    /// `timeout_millis` the program and everything it started are ended.
+    pub fn start_line_process(
+        &self,
+        command: Vec<String>,
+        working_directory: String,
+        environment: HashMap<String, String>,
+        stdin: Option<Vec<u8>>,
+        timeout_millis: u64,
+    ) -> Result<Arc<NativeLineProcess>, LineProcessError> {
+        self.with(|running| {
+            let _entered = running.runtime.enter();
+            let process = LineProcess::start(LineSpec {
+                command,
+                cwd: Some(working_directory.into()),
+                env: environment.into_iter().collect(),
+                stdin,
+                timeout: Duration::from_millis(timeout_millis),
+                max_line_chars: MAX_LINE_CHARS,
+                max_stderr_bytes: MAX_STDERR_BYTES,
+            })
+            .map_err(|e| Refused::Failed(e.to_string()))?;
+            Ok(Arc::new(NativeLineProcess { process }))
+        })
+        .map_err(Into::into)
+    }
+
+    /// Ends every server, program and stream and stops the threads, waiting a bounded few seconds; everything
     /// asked for afterwards is refused. Blocks, so not for a UI thread.
     pub fn shutdown(&self) {
         let before = std::mem::replace(&mut *self.phase(), Phase::Stopped);
@@ -537,6 +676,41 @@ impl NativeMcpServer {
     }
 }
 
+/// A running program, read a line at a time. Releasing it ends the program and everything it started.
+#[derive(uniffi::Object)]
+pub struct NativeLineProcess {
+    process: LineProcess,
+}
+
+impl fmt::Debug for NativeLineProcess {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("NativeLineProcess").finish_non_exhaustive()
+    }
+}
+
+#[uniffi::export]
+impl NativeLineProcess {
+    /// Waits for the next lines, or the end. Every line comes before the end, and a caller that is
+    /// behind holds the program up. Cancelling a call loses nothing.
+    pub async fn next(&self) -> Result<LineProcessStep, LineProcessError> {
+        match self.process.next().await {
+            LineStep::Lines(lines) => Ok(LineProcessStep::Lines { lines }),
+            LineStep::Ended(end) => Ok(LineProcessStep::Ended {
+                exit_code: end.exit_code,
+                timed_out: end.timed_out,
+                stderr_tail: end.stderr_tail,
+            }),
+            LineStep::Stopped => Err(LineProcessError::Stopped),
+        }
+    }
+
+    /// Ends the program and everything it started, and waits until that is done. Does nothing to one
+    /// that has ended. The program is ended even when the caller gives up waiting.
+    pub async fn stop(&self) {
+        self.process.stop().await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -631,6 +805,14 @@ mod tests {
         assert_eq!(refused.unwrap_err(), LlmStreamError::Stopped);
         let refused = runtime.start_mcp_server(vec!["true".into()], None, HashMap::new());
         assert_eq!(refused.unwrap_err(), McpServerError::Stopped);
+        let refused = runtime.start_line_process(
+            vec!["true".into()],
+            "/".into(),
+            HashMap::new(),
+            None,
+            1_000,
+        );
+        assert_eq!(refused.unwrap_err(), LineProcessError::Stopped);
         runtime.shutdown();
     }
 }

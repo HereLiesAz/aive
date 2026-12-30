@@ -1,6 +1,7 @@
-//! `aive_core::frame` against Kotlin's `SpatialHiveScene.renderFrame` and the functions it calls (`drawnMemoryInKotlin`,
-//! `outgoingTissueOrigin`, `spatialHyphaPoints`, `spatialSeed`, `withoutAntagonist`), transcribed into Java
-//! (`scripts/gen-jvm-frame-fixture.java`). The counts and indices must be equal, and every float within the tolerance of
+//! `aive_core::frame` against Kotlin's `spatialFramePartsInKotlin` and the functions it calls (`drawnMemoryInKotlin`,
+//! `outgoingTissueOrigin`, `spatialHyphaPoints`, `spatialSeed`, `withoutAntagonist`)
+//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it).
+//! The counts and indices must be equal, and every float within the tolerance of
 //! `docs/RUST-FLOAT-PARITY.md` (relative `2e-5`, floor 1).
 
 use aive_core::frame::{

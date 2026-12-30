@@ -4,6 +4,15 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## More of the app runs on Rust (2026-12-30)
+
+- **Changed** command-line agents run on Rust. Programs they leave behind are ended with them, also when the app closes.
+- **Added** `aive-cli mcp` connects an MCP client to a running app without Java.
+- **Changed** free Sources keep their request limits by one rule, in Rust. The limits are stated there once.
+- **Added** MCP over HTTP can run in Rust. It is off: it would send MCP tokens through a cryptography library nobody has audited.
+- **Removed** the Kotlin builders of the agents' and the Antagonist's bodies; Rust has built both for some time.
+- **Changed** Rust's reference data is checked against the app's own Kotlin instead of hand-written Java copies of it.
+
 ## What can be checked is checked (2026-12-30)
 
 - **Added** each run keeps digests of what its providers answered and checks them when it is resumed or opened. A difference is said in the chat and the Log. Nothing is refused.

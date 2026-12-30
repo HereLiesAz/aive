@@ -1,4 +1,5 @@
-//! `handleFailure` against Kotlin's, transcribed into Java (`scripts/gen-jvm-failure-fixture.java`): 3,000 random failures
+//! `handleFailure` against Kotlin's `failureStepInKotlin`
+//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it): 3,000 random failures
 //! (every reason and task status, every escalation policy, optional tasks, spend and failover counters, random graphs
 //! with dependants in every state). Every case must decide, journal, change and refuse exactly as Kotlin does.
 

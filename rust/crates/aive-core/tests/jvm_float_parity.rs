@@ -1,6 +1,6 @@
 //! How far Rust's `sin`, `cos` and the world's `substrate_noise` may sit from the JVM's, stated as a rule and checked
 //! against what `StrictMath` (fdlibm, identical on every JVM) answers for 3,000 seeds and 3,000 arguments
-//! (`scripts/gen-jvm-trig-fixture.java`). The rule is in `docs/RUST-FLOAT-PARITY.md`.
+//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it). The rule is in `docs/RUST-FLOAT-PARITY.md`.
 
 use aive_core::mesh::substrate_noise;
 

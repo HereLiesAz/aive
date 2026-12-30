@@ -51,7 +51,7 @@ What each build can and cannot do is in [Platform parity](../Platform-Parity.md)
 | `aive-core` | pure, deterministic state: the workflow rules and the run machine, the event chain and replay, the world's per-frame state, light, signals and meshes. No clock, no I/O |
 | `aive-memory` | the memory layer: bank store, recall, consolidation, the graph of tags, habits and macros, the web |
 | `aive-rules` | failure classification, failover, cooldown, backoff, injection scan, generation and pacing rules |
-| `aive-runtime` | the async side: streaming clients for hosted models, the stdio MCP client, supervised subprocesses |
+| `aive-runtime` | the async side: streaming clients for hosted models, the MCP client, the MCP server for a running app, supervised subprocesses |
 | `aive-ascii`, `aive-cli` | the terminal renderer and the native command-line program |
 | `aive-ffi` | the only boundary to Kotlin (UniFFI). Gradle builds it with cargo and packages it in the apps |
 

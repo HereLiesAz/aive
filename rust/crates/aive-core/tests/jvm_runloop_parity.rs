@@ -1,8 +1,33 @@
-//! The run loop's observable behaviour against Kotlin's, transcribed into Java (`scripts/gen-jvm-runloop-fixture.java`).
-//! A script is a run (its tasks as flat facts), a list of steps (each a list of inputs) and, from the Java side, what every
+//! The run loop's observable behaviour against the frozen reference Kotlin's loop left (its rules are Rust's alone now, so the
+//! data is never regenerated).
+//! A script is a run (its tasks as flat facts), a list of steps (each a list of inputs) and what every
 //! step answers and what the run is afterwards; the Rust machine is fed the same script and must answer the same, step by
-//! step, and snapshot the same. The line format is in the generator's header. A line starting with `#` is a note
+//! step, and snapshot the same. The line format is below. A line starting with `#` is a note
 //! (`de-Java'd: was ...`, docs/RUST-DE-JAVA.md), not a case.
+//!
+//! ~~~text
+//! A case is one line:
+//! `<mode> <run status> <tasks> <steps> = <step results> ## <snapshot>`
+//! <tasks> is `id:status:attempt:code:message:cond:deps:flags:role:tokens:held:allowance:artifacts:timedOut:exec(R|H|O):budgetRole:provider:providerRun:retryNotBefore:estimate:externalRun:timeLimit(O|A|M<n>):clock:progressAt:autoMillis:autoHard:awaits` joined (clock `attempt/started/auto/autoHard/waited/waitingSince|-1/lastSeen/progressAt/softAt|-1/activeEnd|-1`; flags also E effectful, N integration unavailable; exec also S system executor) (artifacts `id~key~notPassed` joined by `+`) by `;` (code and message `-` for none, `_` for spaces; cond `A`, `F=id` or `O=id`;
+//! deps `a+b` or `-`; flags `-` or letters H human approval, C release check, U undecided failure), in run order.
+//! <steps> is the inputs of each step joined by `,`, the steps joined by `|`:
+//!   T<now> tick; U:<id> / D:<id> undecided failure marked / decided; R:<id> release; V:<id>:<code>:<keep|cancel> veto;
+//!   O:<id>:<session status>:<Pass|Gate|Contract|Rejected>:<usage|->:<id~key joined by +|-> a session report; B:<role>:<budget|-> a role budget; X:<id>:<usage|-> what a stopped session spent;
+//!   K:<id>:plan:<engine|own>, K:<id>:esc:<yes|no>, K:<id>:timeout, K:<id>:uncertain, K:<id>:human, K:-:cancel keeper commands (approve plan gate, resolve
+//!   an escalation, escalate a timeout or an uncertain outcome, complete a human approval, cancel); an illegal change is `ERR:<from>><to>`, a finished run `ERR:finished`.
+//!   Z:<paused 0|1>:<spendStopped 0|1> flags; P:<id>:<provider>:<estimate>:<plan|run> a Prepare answered; Q:<id>:<tokens|->:<plan|own> a draft finished; Y:<id>:<tokens|-> a draft failed;
+//!   L:<id>:<provider>:<providerRun> a session started; F:<id> a start refused. A run field may carry `@max=<n>@lim=<provider~n+...>@paused@spend` after its status.
+//!   A:<id>:<0|1> an integration became available or not; E:<id>:<status>:<run|-> an integration answered a dispatch or a poll.
+//!   C:<id>:<progressAt|->:<autoMillis>:<autoHard>:<awaits 0|1> a creature's clock facts; G:<runCap|->:<hourCap|->:<runKnown>:<runUnpriced 0|1>:<hourKnown>:<hourUnpriced 0|1> the spend caps and spend (micro-dollars).
+//!   K:-:pause:-, K:-:resume:-, K:-:lift:<id~status~code~message~retry01 joined by +|->, K:-:rewind:<id~status~code~message~role~stopped joined by +|-> the keeper's pause and resume, the lifting of
+//!   a spend stop and a rewind (a lifecycle case may start with `@paused` and `@spend` after the run status); an unknown task is `ERR:unknown:<id>`.
+//!   S:<id>:<status> a session observed in that status (a change the transition table forbids is ignored, as reconcile does).
+//! An unknown id or an answer with no question pending is `ERR:unknown:<id>` or `ERR:notpending:<id>`.
+//! A step result is `<run status|-> ; deltas ; events ; effects ; <persist 0|1>` or `ERR:<from>><to>`, steps joined by `|`.
+//! A delta is `id>` and its changes joined by `+`: s=<status>, c=<code|->, m=<message>. An event is `kind@task`, an effect
+//! `kind@task#attempt`; lists are joined by `,`, `-` for none. The snapshot is `run=<status>` then `id:status:attempt:code:message:undecided`
+//! per task, sorted by id, a message with `_` for spaces.
+//! ~~~
 
 use aive_core::workflow::graph::Condition;
 use aive_core::workflow::readiness::RunStatus;

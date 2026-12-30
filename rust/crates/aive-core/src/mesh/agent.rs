@@ -1,4 +1,4 @@
-//! The agent: Kotlin `SpatialMeshBuilder.agent` (`SpatialHiveMesh.kt`), a creature of the colony: a small wet bulb on one long thin
+//! The agent, a creature of the colony: a small wet bulb on one long thin
 //! stalk, glassy eyes, sparse curling hair. This module has what the two builders share (the body, its genome, the nine models, the
 //! tail, the colours) and [`build`], which picks the builder: [`agent_body`](super::agent_body) or, for the plumed model,
 //! [`plumed`](super::plumed).
@@ -251,8 +251,8 @@ const WARM_POPS: [P3; 6] = [
 ];
 const COOL_POPS: [P3; 3] = [[0.18, 0.90, 1.0], [0.16, 0.42, 1.0], [0.62, 0.32, 1.0]];
 
-/// One agent's colours (`AgentColors`): its skin and belly, two warm pops and a cool one.
-#[derive(Clone, Copy, Debug)]
+/// One agent's colours: its skin and belly, two warm pops and a cool one.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Colors {
     /// `skin`.
     pub skin: P3,
@@ -266,7 +266,7 @@ pub struct Colors {
     pub cool: P3,
 }
 
-/// Kotlin `agentColors(seed)`: generated, so it differs from one creature to the next; deterministic from the seed.
+/// An agent's colours: generated, so it differs from one creature to the next; deterministic from the seed.
 pub fn agent_colors(seed: i32) -> Colors {
     let n = |k: i32| substrate_noise(seed.wrapping_mul(13).wrapping_add(k * 7 + 3));
     let pick =
@@ -290,7 +290,7 @@ pub fn agent_colors(seed: i32) -> Colors {
     }
 }
 
-/// Kotlin `agentStalkEnds`: the stalk shades from a teal at the body to an orange at the foot, nudged toward the creature's pops.
+/// The ends of the stalk: it shades from a teal at the body to an orange at the foot, nudged toward the creature's pops.
 pub fn stalk_ends(colors: &Colors) -> (P3, P3) {
     let teal = [0.12, 0.55, 0.54];
     let orange = [1.0, 0.42, 0.10];
@@ -300,7 +300,7 @@ pub fn stalk_ends(colors: &Colors) -> (P3, P3) {
     )
 }
 
-/// Kotlin `spatialSkin(teal)`: the skin material of a ring that keeps `teal` (0 to 1) of the stalk's teal.
+/// The skin material of a ring that keeps `teal` (0 to 1) of the stalk's teal.
 pub fn skin_material(teal: f32, roughness: f32) -> Material {
     Material {
         roughness,
@@ -329,4 +329,38 @@ pub fn build(body: &Body) -> Builder {
 
 fn blur(value: f32) -> f32 {
     super::mycelium::blur_scale(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_agent_is_coloured_by_its_seed_with_pops_that_burn() {
+        let all: Vec<Colors> = (0..200).map(|i| agent_colors(i * 7919 + 3)).collect();
+        assert_eq!(agent_colors(42), agent_colors(42));
+        let distinct = |pick: fn(&Colors) -> P3| {
+            let mut seen: Vec<[u32; 3]> = all.iter().map(|c| pick(c).map(f32::to_bits)).collect();
+            seen.sort_unstable();
+            seen.dedup();
+            seen.len()
+        };
+        assert!(distinct(|c| c.skin) > 150, "skins differ");
+        assert!(distinct(|c| c.pop) > 150, "pops differ");
+        let brightest = |c: P3| c[0].max(c[1]).max(c[2]);
+        let darkest = |c: P3| c[0].min(c[1]).min(c[2]);
+        for c in &all {
+            assert_ne!(c.pop, c.second, "two different warm pops");
+            assert!(brightest(c.pop) >= 0.95 && brightest(c.cool) >= 0.9);
+            for color in [c.skin, c.belly, c.pop, c.second, c.cool] {
+                assert!(brightest(color) <= 1.0 && darkest(color) >= 0.0);
+            }
+        }
+        // Mostly the family's teal and blue: the skin's blue or green leads on most creatures.
+        let cool = all
+            .iter()
+            .filter(|c| c.skin[2] >= c.skin[0] || c.skin[1] >= c.skin[0])
+            .count();
+        assert!(cool > 140, "mostly cool bodies");
+    }
 }

@@ -65,6 +65,7 @@ class McpStreamableHttpTransport(
     val endpoint: String,
     private val bearerToken: String? = null,
     private val maxResponseBytes: Int = MAX_RESPONSE_BYTES,
+    private val carrier: McpHttpCarrier = MCP_HTTP_CARRIER,
 ) : McpTransport {
     override val kind: McpTransportKind = McpTransportKind.StreamableHttp
     private val client: HttpClient
@@ -76,13 +77,32 @@ class McpStreamableHttpTransport(
 
     override suspend fun exchange(outgoing: McpOutgoing): McpIncoming {
         val id = McpJsonRpc.idOf(outgoing.message)?.longOrNull
-        return client.preparePost(endpoint) {
+        return when (carrier) {
+            McpHttpCarrier.Ktor -> exchangeOverKtor(outgoing, id)
+            McpHttpCarrier.Native -> exchangeNatively(outgoing, id)
+        }
+    }
+
+    private suspend fun exchangeNatively(outgoing: McpOutgoing, id: Long?): McpIncoming {
+        val headers = buildMap {
+            bearerToken?.takeIf(String::isNotBlank)?.let { put(HttpHeaders.Authorization, "Bearer $it") }
+            putAll(outgoing.headers)
+        }
+        val reply = nativeMcpPost(endpoint, headers, outgoing.message.toString().encodeToByteArray(), id, maxResponseBytes)
+        return McpIncoming(
+            reply.status,
+            reply.message?.let(McpJsonRpc::parse),
+            reply.sessionId?.let { mapOf(McpProtocol.HEADER_SESSION_ID to it) }.orEmpty(),
+        )
+    }
+
+    private suspend fun exchangeOverKtor(outgoing: McpOutgoing, id: Long?): McpIncoming =
+        client.preparePost(endpoint) {
             header(HttpHeaders.Accept, "application/json, text/event-stream")
             bearerToken?.takeIf(String::isNotBlank)?.let { header(HttpHeaders.Authorization, "Bearer $it") }
             outgoing.headers.forEach { (name, value) -> header(name, value) }
             setBody(TextContent(outgoing.message.toString(), ContentType.Application.Json))
         }.execute { response -> read(response, id) }
-    }
 
     private suspend fun read(response: HttpResponse, id: Long?): McpIncoming {
         val status = response.status.value

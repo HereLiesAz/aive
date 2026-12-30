@@ -12,10 +12,10 @@ The standalone crates in `native/` (`bitcos`, `djl-tokenizer`) are not part of i
 | `aive-core` | Pure and deterministic. The run machine (`workflow`), the live world's state, light and meshes, and the swarm simulation. No async, network or terminal. | forbidden |
 | `aive-memory` | The memory layer: bank, recall, consolidation, habits and macros, the [graph of tags](../docs/architecture/GRAPH_OF_TAGS.md). See [its README](crates/aive-memory/README.md). | none |
 | `aive-rules` | The pure rules for provider failures, pacing, generation, reasoning and prompt-injection scanning. No dependencies. | none |
-| `aive-runtime` | Subprocesses, local MCP servers and model streams on tokio. See [`docs/RUST-RUNTIME-DESIGN.md`](../docs/RUST-RUNTIME-DESIGN.md). | forbidden |
+| `aive-runtime` | Subprocesses, MCP (client and server) and model streams on tokio. See [`docs/RUST-RUNTIME-DESIGN.md`](../docs/RUST-RUNTIME-DESIGN.md). | forbidden |
 | `aive-ffi` | The one boundary crate for Kotlin (UniFFI, `cdylib` and `rlib`). | forbidden; UniFFI's generated glue carries it |
 | `aive-ascii` | The ASCII renderer. Depends only on `RenderSnapshot`. | forbidden |
-| `aive-cli` | The terminal client for the simulation. | forbidden |
+| `aive-cli` | The terminal client for the simulation, and `aive-cli mcp`, which serves the app to an MCP client. | forbidden |
 
 `aive-core` modules:
 

@@ -19,7 +19,7 @@ One branch each, reviewed and merged to `main` as it finishes; the tests run the
 - [x] Security (section 5)
 - [x] What the swarm learns (section 6)
 - [ ] Local models, desktop updates, platforms (sections 3 and 7)
-- [ ] More of the app in Rust (section 8)
+- [x] More of the app in Rust (section 8)
 - [x] Encrypted memory banks in git, for the Claude Code plugin (the other plugins stay on the roadmap)
 - [x] Play bundle's manifest read; library reporting switched off
 - [ ] Several swarms live at once, after the others are in

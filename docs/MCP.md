@@ -55,6 +55,21 @@ This is separate from [A2A](A2A.md), which lets agents hand The Aive a workflow 
 
    `AIVE_CONTROL_TOKEN` (the token itself) is also read if set, for setups where a file is awkward. The bridge refuses any address that is not on this computer, so it can never send the token elsewhere.
 
+### Without Java: `aive-cli mcp`
+
+The native command-line program serves the same tools and resources over stdio, from Rust. It finds the app in the same way and reads the same three `AIVE_CONTROL_` variables.
+
+~~~bash
+cd rust && cargo build --release -p aive-cli
+# in the MCP client: "command": "/path/to/aive/rust/target/release/aive-cli", "args": ["mcp"]
+~~~
+
+- An answer is shown as the app wrote it, on one line. The bridge lays it out over several.
+- It works on this computer only, over stdio only. Joining from another computer (`AIVE_REMOTE_HOST`) and `--http` stay with the bridge; with `AIVE_REMOTE_HOST` set it stops and says so.
+- An id of `.` or `..` is refused: a URL would read it as a step to another route.
+- Its HTTP client needs a processor with AES instructions ([runtime design](RUST-RUNTIME-DESIGN.md), section 3a) and says so where they are missing.
+- Its table is `rust/crates/aive-runtime/src/mcp/tools.json`. `RustToolTableTest` keeps it equal to the bridge's, so change both.
+
 ### Streamable HTTP (for a client that connects to a URL)
 
 `aive-mcp --http` (or `AIVE_MCP_HTTP=1`) serves the same server over the MCP Streamable HTTP transport (revision 2025-06-18) instead of stdio: `POST http://127.0.0.1:41245/mcp` (`--port N` or `AIVE_MCP_HTTP_PORT` to change it). It is the same tools and the same one-to-one route mapping; nothing new is reachable and nothing approves.

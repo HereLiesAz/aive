@@ -94,12 +94,9 @@ None of this blocks 1.0.
 - **Open.** The BitNet comparison needs BitNet models trained for the same tasks. None exist.
 
 ## 8. Rust
-- **Open.** Kotlin still paces and retries providers itself; the port in `aive-rules/src/pacing.rs` has no caller.
-- **Open.** `aive-cli` does not use `aive-runtime`, and there is no MCP server in Rust.
-- **Open.** Command-line agents, one-shot model calls and MCP over HTTP still run in Kotlin. The CLI agents need a line stream from Rust first ([runtime design](RUST-RUNTIME-DESIGN.md)).
-- **Open.** UTF-16 rules that exist only to match live Kotlin (`workflow::backoff`, hygiene, `kotlin_random`) go when that Kotlin goes ([list](RUST-DE-JAVA.md)).
-- **Open.** The Rust parity fixtures are written by hand in Java, not generated from the Kotlin.
-- **Open.** Nothing in the app calls the Kotlin builders of the agent and Antagonist meshes any more. They go together with the scripts that generate their Rust fixtures.
+- **Owner.** Send MCP over HTTP through Rust (`MCP_HTTP_CARRIER` in `NativeMcpHttp.kt`)? It is built and off. It would carry MCP tokens through a cryptography library nobody has audited, trust only the root certificates it ships with, ignore a system proxy, and need a processor with AES instructions ([runtime design](RUST-RUNTIME-DESIGN.md)). One-shot model calls stay in Kotlin.
+- **Watch.** UTF-16 rules that exist only to match live Kotlin go when that Kotlin goes; none can go yet ([list](RUST-DE-JAVA.md)).
+- **Open.** The memory embedder's two reference files still come from Java scripts, not from the app's Kotlin.
 - **Open.** The speed of the Rust run loop on a phone is not measured.
 
 ## 9. Platforms
