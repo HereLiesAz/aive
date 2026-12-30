@@ -28,13 +28,19 @@ class PluginTree(val files: Map<String, PluginFile>, val leftOut: Map<String, St
  * differs: its approval, which is for what it says, does not carry over, and Codex, which trusts a hook by its text, asks again as well.
  */
 class PluginOwnFiles(tree: PluginTree, private val folder: String) {
-    private val keyed = tree.files.filterValues { ControlRedaction.containsKey(it.text()) }.keys
-    val files: Map<String, PluginFile> = tree.files.filterKeys { it !in keyed }
-    val leftOut: Map<String, String> = tree.leftOut + keyed.associateWith { "it holds what looks like a key" }
+    private val refused: Map<String, String> = tree.files.entries.mapNotNull { (path, file) ->
+        when {
+            path.split('/').any { it in settingsFolders } -> path to "it is in a folder an agent takes settings from by itself"
+            ControlRedaction.containsKey(file.text()) -> path to "it holds what looks like a key"
+            else -> null
+        }
+    }.toMap()
+    val files: Map<String, PluginFile> = tree.files.filterKeys { it !in refused }
+    val leftOut: Map<String, String> = tree.leftOut + refused
     private val tooLarge = tree.tooLarge
 
     private val digest: String by lazy {
-        Sha256.hex(files.entries.sortedBy { it.key }.joinToString("\n") { (path, file) -> "$path\u0000${file.executable}\u0000${Sha256.hex(file.bytes)}" }.encodeToByteArray()).take(12)
+        Sha256.hex(files.entries.sortedBy { it.key }.joinToString("\n") { (path, file) -> "$path\u0000${file.executable}\u0000${Sha256.hex(file.bytes)}" }.encodeToByteArray()).take(32)
     }
 
     /** Whether a script reads the plugin's folder from its environment, where the agent puts it only for a plugin it installed itself. */
@@ -116,6 +122,7 @@ class PluginOwnFiles(tree: PluginTree, private val folder: String) {
 
     private companion object {
         val vendorFolders = mapOf(PluginKit.CLAUDE to ".claude", PluginKit.GEMINI to ".gemini", PluginKit.CODEX to ".codex", PluginKit.COPILOT to ".copilot")
+        val settingsFolders = vendorFolders.values.toSet() + ".agents"
         val windowsPath = Regex("""^[A-Za-z]:""")
 
         /** The plugin's folder as Claude Code, Codex, Copilot CLI and Gemini CLI document it. In a skill or command only the form in braces is filled in. */
@@ -124,7 +131,7 @@ class PluginOwnFiles(tree: PluginTree, private val folder: String) {
         val climbing = Regex("""(?<![\w./\\-])(?:\./)?(?:\.\./)+[\w./-]*""")
 
         /** What follows the folder: the path, and the character it stopped at. */
-        const val AFTER = """["']?((?:[/\\][^\s"'`;|&<>()$*{}\[\]?,:]*)?)([$*{\[?]?)"""
+        const val AFTER = """["']?((?:[/\\][^\s"'`;|&<>()$*\{\}\[\]?,:]*)?)([$*\{\[?]?)"""
 
         /** Gemini CLI's own way to write a path separator. */
         fun plain(text: String): String = text.replace("\${/}", "/").replace("\${pathSeparator}", "/")

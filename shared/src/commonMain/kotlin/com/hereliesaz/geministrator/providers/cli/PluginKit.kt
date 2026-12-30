@@ -194,7 +194,7 @@ object PluginKit {
             val given = files.getValue(path)
             val text = if (kind == "skill") own.fromPlugin(path, given) else given
             val needsOwn = !path.endsWith(".toml") && own.neededBy(text)
-            val beside = if (kind == "skill") besides(own, path.substringBeforeLast('/') + "/") else emptyMap()
+            val beside = if (kind == "skill") besides(own, path.substringBeforeLast('/') + "/") else emptyMap<String, Pair<PluginFile?, String?>>()
             val without = beside.mapNotNull { (rest, file) -> file.second?.let { rest to it } }.toMap()
             val probe = PluginItem(kind, slug, path, text, null)
             val byCli = clis.filterNot { it == GEMINI && needsOwn }.mapNotNull { cli -> place(cli, probe, "x-$slug", project = false)?.let { cli to it } }.toMap()
@@ -218,10 +218,10 @@ object PluginKit {
         val runners = mutableListOf<PluginRunner>()
         val readFiles = mutableSetOf<String>()
         clis.forEach { cli ->
-            val own = declared.filter { cli in it.clis }
+            val mine = declared.filter { cli in it.clis }
             listOf(PluginRunnerKind.Hook, PluginRunnerKind.Server).forEach { kind ->
-                val said = own.mapNotNull { declaredRunners(cli, kind, it) }
-                val standard = standardFiles(cli, kind, own)
+                val said = mine.mapNotNull { declaredRunners(cli, kind, it) }
+                val standard = standardFiles(cli, kind, mine)
                 val (named, inline) = said.partition { it is JsonPrimitive && it.content.removePrefix("./") in standard }
                 // For Codex, what the manifest says takes the place of the standard file; for the others both count.
                 val paths = if (cli == CODEX && said.isNotEmpty()) named.map { (it as JsonPrimitive).content.removePrefix("./") } else standard
@@ -404,7 +404,7 @@ object PluginKit {
     fun filesFor(inspection: PluginInspection, cli: String, project: Boolean = false): List<KitFile> {
         if (cli !in inspection.clis) return emptyList()
         val folder = folderOf(inspection.name)
-        val placed = if (project) { path: String -> path } else inspection.placed
+        fun placed(path: String): String = if (project) path else inspection.placed(path)
         return inspection.copiedItems.filter { cli in it.clis }.flatMap { item ->
             val id = "$folder-${item.name}".take(64).trimEnd('-')
             // Copilot reads the folder Codex does too: a plugin for both has each skill written once.
@@ -416,7 +416,7 @@ object PluginKit {
             // Claude Code fills this one in for any skill; no other agent documents it.
             val text = if (reader == CLAUDE) rooted else rooted.replace("\${CLAUDE_SKILL_DIR}", placed(home))
             listOf(KitFile(path, text.trimEnd() + "\n", KitFileKind.Whole)) + item.files.map { (rest, file) -> KitFile("$home/$rest", "", KitFileKind.Whole, file) } +
-                if (item.needsOwn) inspection.own.kitFiles(reader) else emptyList()
+                (if (item.needsOwn) inspection.own.kitFiles(reader) else emptyList<KitFile>())
         }.distinctBy { it.relativePath }
     }
 
@@ -430,11 +430,11 @@ object PluginKit {
         val hooks = chosen.filter { it.kind == PluginRunnerKind.Hook }
         val servers = chosen.filter { it.kind == PluginRunnerKind.Server }
         val folder = folderOf(inspection.name)
-        val own = if (chosen.any { it.needsOwn }) inspection.own.kitFiles(cli) else emptyList()
+        val own = if (chosen.any { it.needsOwn }) inspection.own.kitFiles(cli) else emptyList<KitFile>()
         fun text(content: JsonObject) = json.encodeToString(JsonObject.serializer(), content) + "\n"
         fun named() = servers.map { "$folder-${serverName(cli, it.name)}" to it.payload }
         val serverPiece = buildJsonObject { put("mcpServers", JsonObject(named().toMap())) }
-        return own + when (cli) {
+        val declared: List<KitFile> = when (cli) {
             CLAUDE -> buildList {
                 if (chosen.isEmpty()) return@buildList
                 val root = ".claude/skills/$folder"
@@ -463,6 +463,7 @@ object PluginKit {
             }
             else -> emptyList()
         }
+        return own + declared
     }
 
     private fun byEvent(hooks: List<PluginRunner>, entry: (PluginRunner) -> JsonObject): JsonObject =
@@ -536,7 +537,7 @@ object PluginKit {
         val plain = given.filterNot { (key, _) -> key == "type" && word(given, "type") in setOf("stdio", "http", "streamable-http") }
             .mapKeys { (key, _) -> if (key == "headers") "http_headers" else key }
         if (command == null || folder == null || absolute.containsMatchIn(folder) || folder.startsWith("\$")) return JsonObject(plain)
-        val inPlugin = if (command.startsWith("./")) mapOf("command" to JsonPrimitive("$PLUGIN_FOLDER/$folder/$command")) else emptyMap()
+        val inPlugin = if (command.startsWith("./")) mapOf("command" to JsonPrimitive("$PLUGIN_FOLDER/$folder/$command")) else emptyMap<String, JsonPrimitive>()
         return JsonObject(plain + ("cwd" to JsonPrimitive("$PLUGIN_FOLDER/$folder")) + inPlugin)
     }
 
@@ -558,7 +559,7 @@ object PluginKit {
             hook && cli == CODEX && !terminal -> "Codex holds a new hook back until you trust it in Codex itself, which cannot be opened here"
             hook && cli != COPILOT && word(payload, "type") != "command" -> "it is not a command, the one kind that can be carried over"
             hook && cli != COPILOT -> lost(payload.keys - if (cli == CODEX) codexHookKeys else geminiHookKeys)
-            folder != null && !absolute.containsMatchIn(folder) -> "it works in a folder named only in part, and ${cliName(cli)} does not document from where"
+            folder != null && !absolute.containsMatchIn(folder) -> "it works in a folder it does not name in full"
             hook -> null
             cli == GEMINI && "trust" in payload -> "it asks Gemini CLI to use its tools without asking you"
             cli == GEMINI -> lost(payload.keys - geminiServerKeys)
@@ -607,7 +608,7 @@ object PluginKit {
             else -> (if (needsOwn) own.problem(given) else null) ?: misfit(cli, kind, name, payload, terminal)
                 ?: if (told == null) "one of the plugin's scripts asks where the plugin is, which ${cliName(cli)} cannot be made to say here" else null
         }
-        val id = Sha256.hex(listOf(cli, name, matcher, payload).joinToString("\u0000").encodeToByteArray()).take(16)
+        val id = Sha256.hex(listOf(cli, name, matcher, payload).joinToString("\u0000").encodeToByteArray()).take(32)
         add(PluginRunner("${kind.name.lowercase()}-$id", cli, kind, name, matcher, payload, describe(kind, name, matcher, payload), why, needsOwn))
     }
 
