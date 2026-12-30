@@ -6,6 +6,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Several swarms, learning and remote hosts (2026-12-30)
 
+- **Changed** the built-in roles no longer play parts: each is told what is put to it, what it may not do and the form to answer in. Your own instructions and the Antagonist are unchanged. A creature's shape is drawn partly from its text, so built-in ones look a little different.
 - **Added** `aive eval --arrangements`: the same generated problems argued in ten arrangements on the same tokens (ecosystem stage 1). Not yet run on live models.
 - **Changed** a poor verdict now reaches what was built on that swarm: creatures are not fed by it, its steps are left out of the training export, the queen is told it had been believed good, a creature hatched from it says so, and a change to the point values that rested on it is undone. Changing the verdict back restores it, except that a creature already switched off for an empty reserve stays off.
 - **Added** Past hives shows the verdict on every ended swarm, stopped ones included, and lets you change it. While a swarm is judged poor, what succeeded in it counts as failure when the app picks what to use; finishes no test checked now count, as you judge them.

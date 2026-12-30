@@ -59,7 +59,7 @@ The design, and what it would replace, is [Procedural-Ecosystem.md](Procedural-E
 
 - **Partly.** Stage 0, retroactive scoring (design section B). Built: a verdict on any ended swarm, changed as often as you like, and everything built on the score follows it: the app's choices, the value tuning, creature reserves, hatchlings, the training export and what the queen is told. Left: the later signals, one at a time; the first waits on whether a clue may change a score (section 11). Needs nothing below it.
 - **Owner.** Run `aive eval --arrangements --go` on real Sources: stage 1, the experiment, which shows whether arrangement and conflict help at all. It is built ([how](Collective-Evaluation.md#the-arrangement-experiment)) and costs money; `--problems 5 --repeats 1` is the smallest worth reading.
-- **Open.** Stage 2, positions: agents are given the situation and answer as themselves; roles keep names, limits and tools and lose their scripts (section A).
+- **Partly.** Stage 2, positions: agents are given the situation and answer as themselves. Built: the built-in roles keep names, limits, tools and required forms and have lost their scripts. Left: the rules every agent is sent first (`SwarmInstructions.kt`, a question in section 11), the Antagonist's script (section 11), how a hatchling's instructions are made (stage 6), and bringing a run's steps to the claim-and-answer form of the chat (section A).
 - **Open.** Stage 3, places: several lines to one place, one arrival enough, and a lost line costs a line and not the run (section C).
 - **Open.** Stage 4, claims and feeding, in the dish only: a claim can fall while the rest goes on, and creatures are fed by being taken up (sections D and E).
 - **Open.** Stage 5, the generator: seeded cultures with terrain, climate and afterlife, held-back cultures, and their store (sections 3 and G).
@@ -148,6 +148,7 @@ Each line gives the question, then what happens until it is answered.
 **The procedural ecosystem** ([its section 8](Procedural-Ecosystem.md)). Until answered, today's behaviour stands.
 - What becomes of the Antagonist, a written character that argues an agent is incompetent? *Proposed:* it keeps its place and loses the script.
 - What becomes of your own instructions to a creature? *Proposed:* keep them.
+- The working rules every role agent is sent before its own instructions (`SwarmInstructions.kt`: ask before acting, timestamp every response, request a Glee audit before a pull request and so on) coach each agent, and several are about developing this app. Keep, cut to what holds for any user's work, or drop? *Proposed:* keep only the permission rule ("never make a change not requested; ask first").
 - If what you needed changed and the result did not, is it recorded apart, with no blame? *Proposed:* yes.
 - Does a place open at the first line, or wait for every line still running? *Proposed:* wait.
 - When has a claim fallen? *Proposed:* when everyone relying on it says so.
