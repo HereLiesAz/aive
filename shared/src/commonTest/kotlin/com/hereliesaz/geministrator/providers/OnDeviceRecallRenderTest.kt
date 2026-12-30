@@ -92,6 +92,8 @@ class OnDeviceRecallRenderTest {
         assertTrue((1..20).all { "[$it] a fact" in text }, text)
         assertTrue("MEMORY TIMELINE\nlater fact" in text && "NOTES\nartifact text" in text, text)
         assertTrue(parts.recallChars in 1 until parts.recallOffered)
+        assertTrue(OnDeviceTextAgentProvider.recallCut(r, 600) in 1..21)
+        assertEquals(0, OnDeviceTextAgentProvider.recallCut(r, null))
     }
 
     @Test

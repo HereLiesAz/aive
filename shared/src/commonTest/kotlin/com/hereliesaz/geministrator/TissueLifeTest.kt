@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ArtifactRef
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.ConcurrencyPolicy
+import com.hereliesaz.geministrator.domain.LeftOutKind
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.domain.RoleDefinition
@@ -120,6 +121,59 @@ class TissueLifeTest {
         assertEquals(emptySet(), life(roomy, run(roomy, *runs)).crowded)
     }
 
+    private fun report(run: WorkflowRun, task: String, latency: Long?, avoided: Long = 0, leftOut: Map<LeftOutKind, Int> = emptyMap(), session: String = "run-session-$task") =
+        ProviderUsageRecorded(
+            run.id, TaskDefinitionId(task), provider, ProviderRunId(session), latencyMillis = latency, tokensAvoided = avoided,
+            occurredAtEpochMillis = 1L, leftOut = leftOut,
+        )
+
+    @Test
+    fun aSourceIsSlowOnlyAgainstItsOwnUsualAndOnlyWithEnoughRecord() {
+        val a = task("a")
+        val b = task("b")
+        val definition = hive(a, b)
+        val current = run(definition, taskRun(a, TaskRunStatus.Completed), taskRun(b, TaskRunStatus.Running))
+        val earlier = List(FEVER_MIN_RECORDS) { report(current, "a", 100L) }
+        val usual = usualPace(earlier)
+        assertEquals(mapOf(provider to 100L), usual)
+        assertEquals(emptyMap(), usualPace(earlier.drop(1)), "too little record has no usual")
+        assertEquals(emptyMap(), usualPace(earlier.drop(1) + report(current, "a", 1L, avoided = 9L)), "a replayed habit is no request")
+        fun slow(vararg latencies: Long, against: Map<AgentProviderId, Long> = usual) =
+            projectLife(definition, current, roles, emptyMap(), latencies.map { report(current, "a", it) }, against).sourceFever
+        assertEquals(setOf("b"), slow(100L, 300L, 300L), "only the unfinished creature wears it")
+        assertEquals(emptySet(), slow(300L), "one long request may be a large task")
+        assertEquals(emptySet(), slow(300L, 300L, 299L), "it has recovered")
+        assertEquals(emptySet(), slow(9_000L, 9_000L, against = emptyMap()))
+    }
+
+    @Test
+    fun aSourceThatFailedTwoTasksIsFeverishForTheOthersStillOnIt() {
+        val a = task("a")
+        val b = task("b")
+        val c = task("c")
+        val definition = hive(a, b, c)
+        val other = AgentProviderId("other")
+        fun left(task: TaskDefinition) = taskRun(task, TaskRunStatus.Running).copy(assignedProviderId = other, failedProviders = listOf(provider))
+        val using = taskRun(c, TaskRunStatus.Running)
+        assertEquals(mapOf("c" to SourceFever.Failing), readSourceFever(run(definition, left(a), left(b), using), emptyList(), emptyMap()))
+        assertEquals(emptyMap(), readSourceFever(run(definition, left(a), taskRun(b, TaskRunStatus.Running), using), emptyList(), emptyMap()))
+    }
+
+    @Test
+    fun aRequestCutToFitIsReadFromItsPresentSessionAndRankedOffersDoNotCount() {
+        val a = task("a")
+        val definition = hive(a)
+        val current = run(definition, taskRun(a, TaskRunStatus.Running))
+        fun overfed(vararg reports: ProviderUsageRecorded) = projectLife(definition, current, roles, emptyMap(), reports.toList()).overfed
+        val files = mapOf(LeftOutKind.Files to 2)
+        assertEquals(setOf("a"), overfed(report(current, "a", null, leftOut = files)))
+        assertEquals(emptySet(), overfed(report(current, "a", null, leftOut = files, session = "an earlier attempt")))
+        val recall = report(current, "a", null, leftOut = mapOf(LeftOutKind.Memory to 40))
+        assertEquals(emptySet(), overfed(recall), "recall always offers more than fits")
+        assertEquals(mapOf("a" to mapOf(LeftOutKind.Memory to 40, LeftOutKind.Files to 2)), reportedLeftOut(current, listOf(recall, report(current, "a", null, leftOut = files))))
+        assertEquals(emptySet(), overfed(report(current, "a", null)))
+    }
+
     @Test
     fun aCompletedRecoveryStepClearsTheFailureItWaitedFor() {
         val work = task("work")
@@ -216,7 +270,7 @@ class TissueLifeTest {
         fun triangles(marks: List<String>) =
             SpatialRenderFrame(listOf(frame(listOf(creature("a", 3f, marks))).bodies.single { it.id == "a" }), emptyList(), emptyList()).triangles()
         val bare = triangles(emptyList()).size
-        for (mark in listOf(SPATIAL_MARK_CLEARED, SPATIAL_MARK_CUT_OFF, SPATIAL_MARK_REFIRING, SPATIAL_MARK_OVERDRIVEN, SPATIAL_MARK_CROWDED, SPATIAL_MARK_LOW_BUDGET, SPATIAL_MARK_ASLEEP)) {
+        for (mark in listOf(SPATIAL_MARK_CLEARED, SPATIAL_MARK_CUT_OFF, SPATIAL_MARK_REFIRING, SPATIAL_MARK_OVERDRIVEN, SPATIAL_MARK_CROWDED, SPATIAL_MARK_LOW_BUDGET, SPATIAL_MARK_SOURCE_FEVER, SPATIAL_MARK_OVERFED, SPATIAL_MARK_ASLEEP)) {
             val drawn = triangles(listOf(mark))
             assertTrue(drawn.size > bare && drawn.all(Float::isFinite), mark)
         }

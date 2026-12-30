@@ -3497,6 +3497,10 @@ class ApplicationRuntime private constructor(
         settledRunsBefore(before).filter { it.workflowDefinitionId == before.workflowDefinitionId }
             .fold(emptyMap<Pair<String, String>, SynapseUse>()) { use, run -> advanceSynapseUse(use, run, usageReports(run)) }
 
+    /** What each provider's requests usually took when [before] began, from settled earlier runs only (TissueLife.kt). */
+    internal suspend fun loadUsualPace(before: WorkflowRun): Map<com.hereliesaz.geministrator.domain.AgentProviderId, Long> =
+        usualPace(settledRunsBefore(before).flatMap { usageReports(it) })
+
     /** What each role had been observed to do when [before] began, from settled earlier runs only (OperationalGenome.kt). */
     internal suspend fun loadOperationalProfiles(before: WorkflowRun): Map<RoleDefinitionId, RoleProfile> =
         settledRunsBefore(before).fold(OperationalHistory()) { history, run -> history.advance(run, usageReports(run)) }.profiles

@@ -1519,6 +1519,7 @@ fun App(
                 onLoadMemoryAuthors = { run -> runtime?.memoryAuthorsOfRun(run) ?: emptyMap() },
                 onLoadTrophicHistory = { run -> runtime?.loadTrophicHistory(run) ?: emptyMap() },
                 onLoadSynapseUse = { run -> runtime?.loadSynapseUse(run) ?: emptyMap() },
+                onLoadUsualPace = { run -> runtime?.loadUsualPace(run) ?: emptyMap() },
                 onLoadOperationalProfiles = { run -> runtime?.loadOperationalProfiles(run) ?: emptyMap() },
                     plan = planDecision?.let { pending -> WorldPlanPrompt(pending.decision) { yes -> pending.answer.complete(yes) } },
                     notice = actionFailure?.notice ?: actionDone ?: launchError,

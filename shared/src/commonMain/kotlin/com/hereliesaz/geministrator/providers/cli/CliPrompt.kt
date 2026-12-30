@@ -1,11 +1,15 @@
 package com.hereliesaz.geministrator.providers.cli
 
 import com.hereliesaz.geministrator.Sha256
+import com.hereliesaz.geministrator.domain.LeftOutKind
 import com.hereliesaz.geministrator.domain.RepositorySource
+import com.hereliesaz.geministrator.domain.cutFromEnd
 import com.hereliesaz.geministrator.mcp.AgentSecrets
 import com.hereliesaz.geministrator.mcp.GivenSecrets
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
+import com.hereliesaz.geministrator.providers.leftOutKind
 import com.hereliesaz.geministrator.workflow.APPROVED_PLAN_CONTEXT_LABEL
+import com.hereliesaz.geministrator.workflow.approvedEnginePlan
 
 /** Where a vendor CLI runs, which decides what the keeper is told about the run before they approve it. */
 enum class CliRunPlace { Computer, Phone }
@@ -14,7 +18,12 @@ enum class CliRunPlace { Computer, Phone }
 object CliPrompt {
     private const val MAX_CONTEXT_CHARS = 20_000
 
-    private class ContextItem(val label: String, val origin: String, val text: String)
+    private class ContextItem(val label: String, val origin: String, whole: String, val kind: LeftOutKind) {
+        val text = whole.take(MAX_CONTEXT_CHARS)
+        val cut = whole.length > MAX_CONTEXT_CHARS
+
+        fun render(): String = "[$label; $origin]\n$text\n"
+    }
 
     /** One line, no brackets or control characters, bounded: text from elsewhere cannot fake a header in the prompt or the plan. */
     fun safeLabel(text: String?, max: Int = 120): String =
@@ -24,11 +33,18 @@ object CliPrompt {
     private fun contextItems(request: AgentTaskRequest): List<ContextItem> {
         val blocks = (request.promptContext.stablePrefix + request.promptContext.dynamicContext)
             .filter { it.label != APPROVED_PLAN_CONTEXT_LABEL }
-            .map { ContextItem(safeLabel(it.label), "from " + safeLabel(it.provenance?.name), it.content.take(MAX_CONTEXT_CHARS)) }
+            .map { ContextItem(safeLabel(it.label), "from " + safeLabel(it.provenance?.name), it.content, it.leftOutKind()) }
         val artifacts = request.contextArtifacts.mapNotNull { a ->
-            a.textContent?.let { ContextItem(safeLabel("${a.kind.name} ${a.label}"), "from an earlier task's output", it.take(MAX_CONTEXT_CHARS)) }
+            a.textContent?.let { ContextItem(safeLabel("${a.kind.name} ${a.label}"), "from an earlier task's output", it, LeftOutKind.UpstreamWork) }
         }
         return blocks + artifacts
+    }
+
+    /** What [build] cuts of the request's context, and what is lost when a prompt longer than [maxChars] is cut at its end. */
+    fun leftOut(request: AgentTaskRequest, place: CliRunPlace, maxChars: Int = Int.MAX_VALUE): Map<LeftOutKind, Int> {
+        val items = contextItems(request)
+        val beyond = items.cutFromEnd(build(request, request.approvedEnginePlan(), place).length - maxChars) { it.render().length + 1 }
+        return items.filter { it.cut || it in beyond }.groupingBy { it.kind }.eachCount()
     }
 
     /**
@@ -132,7 +148,7 @@ object CliPrompt {
         val items = contextItems(request)
         if (items.isNotEmpty()) {
             appendLine("CONTEXT")
-            items.forEach { appendLine("[${it.label}; ${it.origin}]\n${it.text}\n") }
+            items.forEach { appendLine(it.render()) }
         }
     }
 }

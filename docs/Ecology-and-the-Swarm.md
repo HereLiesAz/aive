@@ -48,15 +48,17 @@ These are read by `TissueLife.kt`, and drawn as [marks and strands](#light-in-th
 | Necrosis, and its clearing | A failed task; and a completed task whose condition was that failure |
 | Low glucose | A role with 20 percent or less of its token budget left; for the whole hive, a run stopped by a spend cap |
 | Wake and sleep of the whole hive | The memory layer's [sleep state](architecture/SLEEP.md): anything but awake is asleep |
+| Fever | Every provider's time is recorded with its usage; where the provider gives none, the app times the work itself, without the wait for a person. A provider is feverish when its last two requests in this run each took three times its usual or more (the median of the settled earlier runs, with at least five on record), or when two tasks of this run had to leave it. It is drawn on the unfinished tasks still using it |
+| Crowding of input | How many things of each kind were left out of a request, or cut, to fit: earlier work, files, notes, memories, passages found. Never the content. Memories and passages are ranked offers that always exceed their room, so they are counted on the card and are not this event |
 | Consultation | A peer note recorded as sent or acknowledged in this run, with the sender's task. The receiver is the task that heard it |
 
-Intended, and not built. Each must not be drawn from anything else:
+No record is unknown, not healthy: a provider with too few times on record is never called slow, and a session that reports nothing left out may not have been able to say. None of this is told to an agent, and it changes no routing, spending or approval.
+
+Intended, and not built. It must not be drawn from anything else:
 
 | Life event | Would be read from | What is missing |
 |---|---|---|
 | Capillaries | The provider each task was assigned to (`TissueScene.capillaries` holds it) | A form for a vessel in the spatial world |
-| Fever | Provider latency, or an unstable provider | Nothing records either per provider |
-| Crowding of input | More input than the context window holds | The run does not record what was left out of a request |
 
 Of the keeper's own acts, the world has approving, rejecting and talking, the spend caps (Evolve › Sources), connecting a Source, and holding and releasing a creature's output (its card, while the swarm runs). Detaching a creature has no control.
 
@@ -175,7 +177,7 @@ A task with no planned dependents is exempt: its output goes to the keeper. A ro
 
 3 Hz is the cap because it is the most a flashing light should do. Reduced motion draws no beat and no pulse.
 
-**Marks.** A held output is ringed in white; a creature whose work failed is barred by two crossed dull red rings; a fevered Echo wears a dashed warm ring; an insane Echo spreads a green glow to whatever is near it; a creature waiting on the keeper has a warm glow behind it. A strand that waits for failure, or for any outcome, is dashed (red, or yellow). Half a cold blue ring is a creature cut off from its provider; short spikes, one that keeps failing and firing again; two close yellow rings, one driven by four or more unreviewed producers; two grey bars above and below, one with no place to run; five pale arcs, a budget running out (on the queen, a spend cap that stopped the run); one thin grey ring, a failure its recovery step has dealt with. The queen of a sleeping hive lies in a low indigo ring. A strand is up to twice as thick when its hive's earlier runs crossed it, and half as thick when three or more all passed it over; nothing is removed. A thin violet strand joins an agent to the one it consulted, and no pulse travels along it. Echo's two quiet states draw nothing. None of it judges a creature's work, and the world draws no text.
+**Marks.** A held output is ringed in white; a creature whose work failed is barred by two crossed dull red rings; a fevered Echo wears a dashed warm ring; an insane Echo spreads a green glow to whatever is near it; a creature waiting on the keeper has a warm glow behind it. A strand that waits for failure, or for any outcome, is dashed (red, or yellow). Half a cold blue ring is a creature cut off from its provider; short spikes, one that keeps failing and firing again; two close yellow rings, one driven by four or more unreviewed producers; two grey bars above and below, one with no place to run; five pale arcs, a budget running out (on the queen, a spend cap that stopped the run); one thin grey ring, a failure its recovery step has dealt with; one uneven ring of dull ember, one whose provider is slow or failing (it is not the dashed ring of a fevered Echo, which is the creature's own); a tuft of grey threads below that stop short of the body, one whose request was cut to fit. The card says both in words. The queen of a sleeping hive lies in a low indigo ring. A strand is up to twice as thick when its hive's earlier runs crossed it, and half as thick when three or more all passed it over; nothing is removed. A thin violet strand joins an agent to the one it consulted, and no pulse travels along it. Echo's two quiet states draw nothing. None of it judges a creature's work, and the world draws no text.
 
 **The clerks.** Memory's tardigrades (`MemoryFlights.kt`) are a pure function of the recorded bursts, the network and the clock. When a task bursts, up to 12 of its spores fly to their places in the web, 4 s each, and a clerk goes to the creature and back in 8 s. The rest walk the strands, 45 s from end to end: about one clerk for every ten spores, one to four, none where there is no network. They depict what the memory layer did and record nothing. Reduced motion keeps them still.
 

@@ -107,7 +107,7 @@ internal class AndroidCliAgentProvider(
     override suspend fun start(request: AgentTaskRequest): AgentRunHandle {
         val runId = ProviderRunId("${id.value}/${request.taskRunId.value}/${UUID.randomUUID()}")
         mutex.withLock { sessions[runId] = Session(request) }
-        return AgentRunHandle(runId)
+        return AgentRunHandle(runId, CliPrompt.leftOut(request, CliRunPlace.Phone))
     }
 
     override suspend fun reconnect(
