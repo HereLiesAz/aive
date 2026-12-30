@@ -135,6 +135,10 @@ import com.hereliesaz.geministrator.resources.memsort_label
 import com.hereliesaz.geministrator.resources.more_add
 import com.hereliesaz.geministrator.resources.agents_menu_add
 import com.hereliesaz.geministrator.resources.agents_menu_add_summary
+import com.hereliesaz.geministrator.resources.agents_menu_find
+import com.hereliesaz.geministrator.resources.agents_menu_find_summary
+import com.hereliesaz.geministrator.resources.agents_menu_suggested
+import com.hereliesaz.geministrator.resources.agents_suggested_none
 import com.hereliesaz.geministrator.resources.agents_menu_count
 import com.hereliesaz.geministrator.resources.agents_menu_list
 import com.hereliesaz.geministrator.resources.agents_menu_none
@@ -327,8 +331,18 @@ internal fun AgentsSection(agents: AgentsActions) {
     val add = MenuScreen(stringResource(Res.string.agents_menu_add), stringResource(Res.string.agents_menu_add_summary), "agent-open-add") {
         AddAgent(agents) { openScreen.value = null }
     }
+    val directory = remember { com.hereliesaz.geministrator.a2a.AgentDirectory() }
+    val find = MenuScreen(stringResource(Res.string.agents_menu_find), stringResource(Res.string.agents_menu_find_summary), "agent-open-find") {
+        FindAgent(agents, directory)
+    }
+    val suggestions = pendingSuggestions()
+    val suggested = MenuScreen(
+        stringResource(Res.string.agents_menu_suggested),
+        if (suggestions.isEmpty()) stringResource(Res.string.agents_suggested_none) else suggestions.joinToString(", ") { it.name },
+        "agent-open-suggested",
+    ) { SuggestedAgents(agents) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SubScreens(listOf(list, add), openTag = openScreen)
+        SubScreens(listOf(list, find, suggested, add), openTag = openScreen)
     }
 }
 

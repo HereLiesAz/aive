@@ -331,7 +331,7 @@
     {
      "id": "evolve.remote-agents",
      "symbol": "AgentsSection",
-     "what": "Remote agents: connect an A2A agent by its card"
+     "what": "Remote agents: connect an A2A agent by its card, find one in the directory, or take a suggested one"
     },
     {
      "id": "evolve.specialists",
