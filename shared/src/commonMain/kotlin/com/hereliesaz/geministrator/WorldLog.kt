@@ -239,6 +239,11 @@ internal class WorldLog {
     /** Whether the log already holds the line of [kind] with [kindId] (one put back from a saved log counts). */
     fun holds(kind: String, kindId: String): Boolean = lines.any { it.kind == kind && it.kindId == kindId }
 
+    /** Gives the line of [kind] with [kindId] its way in again when it has none (a line put back from a saved log). */
+    fun relink(kind: String, kindId: String, target: LogTarget) {
+        for (i in lines.indices) if (lines[i].kind == kind && lines[i].kindId == kindId && lines[i].target == null) lines[i] = lines[i].copy(target = target)
+    }
+
     /** Marks the lines equal to [done] as held by the memory layer; the saved copy then says so. */
     fun markCommitted(done: Collection<LogLine>) {
         val set = done.toHashSet()

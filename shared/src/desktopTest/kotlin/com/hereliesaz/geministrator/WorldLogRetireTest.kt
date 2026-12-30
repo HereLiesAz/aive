@@ -62,4 +62,15 @@ class WorldLogRetireTest {
         after.retire(PLATFORM_UPDATE_KIND, null)
         assertTrue(after.lines.isEmpty())
     }
+
+    @Test
+    fun aRestoredUpdateLineGetsItsWayInBack() {
+        val before = log()
+        before.update("update-desktop-2.0")
+        val after = log()
+        after.restore(WorldLogKeeping.decode(WorldLogKeeping.encode(before.lines.toList())))
+        assertEquals(null, after.lines.single().target)
+        after.relink(PLATFORM_UPDATE_KIND, "update-desktop-2.0", LogTarget.Action("update-desktop-2.0", "Download the update") {})
+        assertEquals("Download the update", (after.lines.single().target as LogTarget.Action).label)
+    }
 }

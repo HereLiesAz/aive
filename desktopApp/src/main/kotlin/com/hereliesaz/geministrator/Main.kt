@@ -148,6 +148,8 @@ fun main() {
             ?.also { computeNodeSignerCache = it }
     }
     val httpClient = HttpClient(CIO)
+    // Models and updates are gigabytes: their own client, with no limit on how long a whole file may take.
+    val downloadClient = desktopDownloadClient()
     // Spreadsheet and SQLite role surfaces (docs/architecture/ROLE_EXECUTION_SOURCES.md): resolved for a role's
     // prompt, local scripts and GitHub Actions, and mutated by a script's result, as on Android.
     val roleSurfaceRuntime = RoleSurfaceRuntimeRegistry(listOf(DesktopRoleSurfaceIntegration(httpClient)))
@@ -172,9 +174,9 @@ fun main() {
         runtime = com.hereliesaz.geministrator.mcp.QuickJsScriptSandbox(),
         settings = com.hereliesaz.geministrator.mcp.CodeExecutionSettings(),
     )
-    val plannerInstaller = DesktopPlannerModelInstaller(httpClient)
+    val plannerInstaller = DesktopPlannerModelInstaller(downloadClient)
     val localPlanner = DesktopOrchestrationAgentRuntime(plannerInstaller)
-    val orchestrationSpecialistInstaller = DesktopOrchestrationSpecialistInstaller(httpClient)
+    val orchestrationSpecialistInstaller = DesktopOrchestrationSpecialistInstaller(downloadClient)
     val orchestrationSpecialistExecutor = DesktopLocalOrchestrationModelExecutor(orchestrationSpecialistInstaller)
     val orchestrationDecisionModel = DesktopOrchestrationDecisionModel(orchestrationSpecialistInstaller::decisionModelRoot)
     // Memory: SQLite under ~/.aive/memory, programmatic stages by default; the vector model once
@@ -182,14 +184,14 @@ fun main() {
     // gateway captures the observer.
     val memoryEngines = HostedMemoryEngineProvider(desktopMemoryPlatform())
     val memoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + loggingExceptionHandler("DesktopMemory"))
-    val memoryModelInstaller = desktopMemoryModelInstaller(httpClient)
+    val memoryModelInstaller = desktopMemoryModelInstaller(downloadClient)
     val memorySessions = DesktopOrtMemorySessionManager()
     // Small text tasks on the device, when the keeper turns it on.
-    val liteRtLmInstaller = DesktopLiteRtLmModelInstaller(httpClient, com.hereliesaz.geministrator.inference.LiteRtLmModelCatalog.qwen25Instruct05b)
+    val liteRtLmInstaller = DesktopLiteRtLmModelInstaller(downloadClient, com.hereliesaz.geministrator.inference.LiteRtLmModelCatalog.qwen25Instruct05b)
     val onDeviceResourceProbe = DesktopOnDeviceResourceProbe()
     // The merged app-integration model, pinned from the app-integration-v1 release; it is preferred when installed.
     val liteRtLmAdapterInstaller = com.hereliesaz.geministrator.inference.LiteRtLmModelCatalog.adapterModel
-        ?.let { DesktopLiteRtLmModelInstaller(httpClient, it) }
+        ?.let { DesktopLiteRtLmModelInstaller(downloadClient, it) }
     val liteRtLmGenerator = com.hereliesaz.geministrator.providers.LiteRtLmTextGenerator(
         modelPath = {
             com.hereliesaz.geministrator.inference.LiteRtLmModelSelection.choose(
@@ -238,6 +240,12 @@ fun main() {
         scope = memoryScope,
         localModels = desktopLocalModels(memoryModelInstaller, listOfNotNull(liteRtLmInstaller, liteRtLmAdapterInstaller), { liteRtLmGenerator.release() }, memoryScope),
     ).also { it.attach() }
+    val updates = DesktopUpdates(
+        scope = memoryScope,
+        downloader = DesktopResumableFileDownloader(downloadClient),
+        openFile = { file -> java.awt.Desktop.getDesktop().open(file) },
+        openPage = { url -> runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) } },
+    )
     val entireRecorder = EntireRecorder()
     val desktopEntire = DesktopEntire()
     val testRunner = LocalTestRunnerClient()
@@ -335,16 +343,14 @@ fun main() {
             ) {
                 // Every size, so the title bar, the taskbar and alt-tab each take the one that suits them.
                 LaunchedEffect(Unit) { window.iconImages = DesktopIcons.images }
-                // A newer build on GitHub is said once in the message box, every six hours at most; nothing is downloaded.
-                var updateNote by remember { mutableStateOf<PlatformNote?>(null) }
+                // A newer build on GitHub is said once in the message box, looked for every six hours; it is downloaded and opened on the keeper's press only.
+                val update by updates.state.collectAsState()
                 var updateChecked by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
                     while (true) {
-                        DesktopUpdateCheck.newerRelease()?.let { release ->
-                            updateNote = DesktopUpdateCheck.note(release) { url -> runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) } }
-                        }
+                        updates.check()
                         updateChecked = true
-                        kotlinx.coroutines.delay(DesktopUpdateCheck.INTERVAL_MILLIS)
+                        kotlinx.coroutines.delay(DesktopUpdates.INTERVAL_MILLIS)
                     }
                 }
                 var credentials by remember { mutableStateOf(initialProviderCredentials) }
@@ -707,7 +713,7 @@ fun main() {
                         com.hereliesaz.geministrator.chat.LocalChatBotHost provides chatBots,
                     ) {
                     App(
-                        platformNotes = listOfNotNull(updateNote),
+                        platformNotes = listOfNotNull(update?.let(updates::note)),
                         updateSettled = updateChecked,
                         entire = desktopEntire,
                         mcpHost = mcpHost,
@@ -891,6 +897,7 @@ fun main() {
         // After everything that uses it.
         runCatching { NativeAsyncRuntime.shutdown() }
         httpClient.close()
+        downloadClient.close()
     }
 }
 
