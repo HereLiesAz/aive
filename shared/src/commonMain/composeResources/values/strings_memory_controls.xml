@@ -46,6 +46,8 @@
     <string name="memctl_backup_wrong_passphrase">Wrong passphrase, or the file is damaged. Nothing was changed.</string>
     <string name="memctl_backup_no_crypto">This device cannot seal or open a backup.</string>
     <string name="memctl_backup_unavailable">This device has no way to save or open a backup file.</string>
+    <string name="memctl_backup_github">Back up to your private repository</string>
+    <string name="memctl_restore_github">Restore from your private repository</string>
     <string name="memctl_backup_clouds">Saving to Google Drive, Dropbox or a server of your own is not built yet. Save the file anywhere you like.</string>
 
     <string name="setup_memory_hosted_consent">This file would send the work of memory stages (%1$s) to a hosted source, so what is remembered would leave this device in prompts. Nothing has been changed yet.</string>

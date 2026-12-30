@@ -85,6 +85,9 @@
     <string name="repo_github_sign_in">Sign in with GitHub</string>
     <string name="repo_github_open">Copy code and open GitHub</string>
     <string name="repo_github_failed">GitHub did not sign you in: %1$s</string>
+    <string name="repo_keep_title">Private repository</string>
+    <string name="repo_keep_lead">Keeps what your swarms produce, your archived hives and sealed backups in %1$s, a private repository on your account. Anything shaped like a key is masked.</string>
+    <string name="repo_keep_failed">GitHub did not take the last thing sent: %1$s</string>
     <string name="store_group_hives">Hives</string>
     <string name="store_group_roles">Roles</string>
     <string name="store_group_models">Models</string>

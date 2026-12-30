@@ -1456,7 +1456,27 @@ class ApplicationRuntime private constructor(
         runtimeMutex.withLock {
             viewingRun?.takeIf { it.project.id == projectId }?.let { viewingRun = it.copy(project = project) }
         }
+        if (archived) runtimeScope.launch { runCatching { sendArchivedHives() } }
         true
+    }
+
+    /**
+     * Sends each archived hive not yet sent to the keeper's private repository, where one is switched on (docs/Private-Repository.md):
+     * the `.ive` file, with anything shaped like a key masked, signed as an export from this device is.
+     */
+    suspend fun sendArchivedHives() {
+        val durable = persistence as? DurableWorkflowPersistence ?: return
+        if (PrivateRepositoryKeeper.repository == null) return
+        persistence.projects.all()
+            .filter { it.archivedAtEpochMillis != null && !PrivateRepositoryKeeper.archiveSent(it) }
+            .forEach { project ->
+                val encoded = com.hereliesaz.geministrator.control.ControlRedaction.scrubDocument(
+                    durable.exportProjectFile(project.id, nowEpochMillis()),
+                )
+                PrivateRepositoryKeeper.sendArchive(
+                    project, com.hereliesaz.geministrator.workflow.ExportedBundleSignature.seal(encoded, bundleKeys.keyBytes()),
+                )
+            }
     }
 
     /** Puts [runId] on show: a live run becomes the one the app acts on, any other is opened to look at. The other live runs go on. */
@@ -3517,6 +3537,7 @@ class ApplicationRuntime private constructor(
      * Only a live run's, never those of a historical one being viewed; what was already written is skipped.
      */
     private fun saveArtifactsAsMade(project: Project, definition: WorkflowDefinition, run: WorkflowRun) {
+        sendArtifactsAsMade(project, definition, run)
         if (!ArtifactFolderSettings.automatic(project.id.value)) return
         val entries = artifactEntries(definition, run)
         val written = ArtifactFolderSettings.saved(run.id.value)
@@ -3526,6 +3547,17 @@ class ApplicationRuntime private constructor(
             runCatching {
                 val number = hiveRunNumber(run, persistence.runs.byProject(project.id))
                 ArtifactSaver.save(project.id.value, definition, run, number, entries, onlyUnsaved = true)
+            }
+        }
+    }
+
+    /** Sends a live run's new artifacts to the keeper's private repository when they switched that on (docs/Private-Repository.md). */
+    private fun sendArtifactsAsMade(project: Project, definition: WorkflowDefinition, run: WorkflowRun) {
+        if (!PrivateRepositoryKeeper.unsent(definition, run)) return
+        runtimeScope.launch {
+            runCatching {
+                val number = hiveRunNumber(run, persistence.runs.byProject(project.id))
+                PrivateRepositoryKeeper.sendFiles(project, definition, run, number)
             }
         }
     }

@@ -23,8 +23,11 @@ data class MemoryBackupPayload(
 /** Everything held as one unsealed payload: how many swarms' memory is in it, and the swarms whose bank could not be read and is not. */
 data class MemoryExport(val json: String, val banks: Int, val unreadable: List<String>)
 
-/** What kind of place a backup can go to. Only [LocalFile] is built: the clouds need an OAuth client (or a server address) the keeper has not supplied. */
-enum class MemoryBackupDestinationKind { LocalFile, GoogleDrive, Dropbox, WebDav, S3 }
+/**
+ * What kind of place a backup can go to. [LocalFile] and [GitHub] (the keeper's private repository) are built: the clouds need an OAuth client
+ * (or a server address) the keeper has not supplied.
+ */
+enum class MemoryBackupDestinationKind { LocalFile, GitHub, GoogleDrive, Dropbox, WebDav, S3 }
 
 /**
  * A place the keeper's sealed backup goes to and comes from. It receives text that is already sealed: an implementation never sees the passphrase

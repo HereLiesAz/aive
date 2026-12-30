@@ -6,6 +6,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Several swarms, learning and remote hosts (2026-12-30)
 
+- Private repository: with your GitHub sign-in, produced files, archived hives and sealed backups can go to `aive-keep`, a private repository on your account. Off until switched on ([Private repository](docs/Private-Repository.md)).
 - **Added** places: the planner may send several steps as lines to one result. Any one arriving is enough, losing one does not end the swarm while another can still arrive, and the lines do not starve each other.
 - **Changed** Android: closing the app pauses its swarms, in every build. They no longer go on in the background, and a swarm asked for from outside waits until you open the app.
 - **Changed** your verdict on a swarm no longer replaces the queen's or changes her marks. It counts as its own score, and she is told it beside her review when she plans.
