@@ -8,27 +8,29 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.activeRoles
 import com.hereliesaz.geministrator.domain.resolveRoleCollection
 import com.hereliesaz.geministrator.persistence.RepositoryWorkflowEventSink
+import com.hereliesaz.geministrator.queen.DISPUTE_CALL_MILLIS
 import com.hereliesaz.geministrator.queen.Dispute
+import com.hereliesaz.geministrator.queen.DisputeCaseCall
+import com.hereliesaz.geministrator.queen.DisputeEffect
 import com.hereliesaz.geministrator.queen.InvestigationRequest
+import com.hereliesaz.geministrator.queen.askWithin
+import com.hereliesaz.geministrator.queen.disputeCaseStep
 import com.hereliesaz.geministrator.queen.disputeTestDefinition
+import com.hereliesaz.geministrator.queen.disputeTestObjective
+import com.hereliesaz.geministrator.queen.withFacts
 import com.hereliesaz.geministrator.research.ResearchInvestigation
 import com.hereliesaz.geministrator.template.LaunchRoles
 import com.hereliesaz.geministrator.workflow.WorkflowDefinitionPreparer
 import com.hereliesaz.geministrator.workflow.WorkflowLaunchService
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
-import com.hereliesaz.geministrator.queen.DisputeOutcome
 import com.hereliesaz.geministrator.queen.DisputeResolution
 import com.hereliesaz.geministrator.queen.Disputant
-import com.hereliesaz.geministrator.queen.Escalation
-import com.hereliesaz.geministrator.queen.EscalationReason
-import com.hereliesaz.geministrator.queen.InvestigationKind
 import com.hereliesaz.geministrator.queen.InvestigationLauncher
 import com.hereliesaz.geministrator.queen.QueenModel
-import com.hereliesaz.geministrator.queen.withFindings
-import com.hereliesaz.geministrator.queen.disputeNotes
-import com.hereliesaz.geministrator.queen.settleWithAgreement
 
 /**
  * The one place a dispute between two creatures is raised for the queen to settle. Called today from the cycle (see [ApplicationRuntime], the
@@ -77,62 +79,54 @@ internal suspend fun ApplicationRuntime.raiseDispute(
         // The most rounds a dispute takes before the keeper has it; an adopted proposal may have changed it.
         val rounds = providerRegistry.decisionRules.rules().disputeRounds
         // Rotation: the party who has facilitated least leads this dispute; the choice is kept so the next one differs.
-        var chosen: String? = null
-        val persuaded = mutableListOf<com.hereliesaz.geministrator.queen.PersuasionReport>()
-        val hear: (String, String, Int) -> Unit = { party, said, round -> persuaded += com.hereliesaz.geministrator.queen.PersuasionReport(caseKey, party, said, round) }
-        var fallbackFrom: String? = null
-        // What each party held before it heard the other or any findings: the claim an investigation then tests.
-        val assessed = linkedMapOf<String, String>()
-        var resolution = settleWithAgreement(dispute, parties, queenWithMemory, voicesWithMemory, allowInvestigation = !investigated, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS, maximumRounds = rounds,
-            priorFacilitations = providerRegistry.facilitationStore.counts(), onFacilitator = { chosen = it.facilitator }, facilitatorLeads = true,
-            onPersuasion = hear, onFacilitatorFallback = { fallbackFrom = it }, onAssessment = { party, option -> assessed[party] = option })
-        chosen?.let { providerRegistry.facilitationStore.record(it) }
-        providerRegistry.dissentStore.save(caseKey, dissentLog)
-        var investigationRunId: String? = null
-        val agreed = resolution as? DisputeResolution.Agreed
-        val request = (agreed?.outcome as? DisputeOutcome.Investigate)?.request
-        if (agreed != null && request != null) {
-            investigationRunId = try {
-                launcher?.launch(request)
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
-            if (investigationRunId == null) {
-                resolution = DisputeResolution.Escalated(Escalation(EscalationReason.CannotInvestigate, agreed.approach, emptyList(), request.missingFact))
+        val priorFacilitations = providerRegistry.facilitationStore.counts()
+        val voiced = parties.map { it.id }.filter { it in voicesWithMemory }
+        var state: JsonElement = JsonNull
+        var text: String? = null
+        var lines = emptyList<String>()
+        var ended: DisputeResolution? = null
+        // Her rules say what comes next (`aive-queen`, `dispute`); this only performs it.
+        while (ended == null) {
+            val step = disputeCaseStep(
+                DisputeCaseCall(
+                    runId, caseKey, dispute, parties, queenWithMemory != null, voiced, investigated, rounds,
+                    priorFacilitations, testFacts != null, state, text, lines, dissentLog.all,
+                ),
+            )
+            state = step.state
+            text = null
+            lines = emptyList()
+            for (effect in step.effects) when (effect) {
+                is DisputeEffect.Ask -> text = askWithin(
+                    effect.by?.let { voicesWithMemory.getValue(it) } ?: requireNotNull(queenWithMemory),
+                    effect.prompt, DISPUTE_CALL_MILLIS, mayCall,
+                )
+                is DisputeEffect.FileDissent -> dissentLog.file(effect.party, effect.objection, material = true)
+                is DisputeEffect.ResolveDissent -> dissentLog.resolve(effect.id, byKeeper = false, acceptedByDissenter = true)
+                is DisputeEffect.RecordFacilitation -> providerRegistry.facilitationStore.record(effect.party)
+                DisputeEffect.SaveDissent -> providerRegistry.dissentStore.save(caseKey, dissentLog)
+                is DisputeEffect.Launch -> text = try {
+                    launcher?.launch(effect.request)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                is DisputeEffect.Notes -> rememberDisputeNotes(runId, effect.notes.map { it.note() })
+                is DisputeEffect.Findings -> lines = findingsOf(effect.id)
+                is DisputeEffect.Replicate -> recordReplication(effect)
+                is DisputeEffect.ReadTest -> lines = testFacts?.invoke(effect.id).orEmpty()
+                is DisputeEffect.NoteEnding -> noteDisputeEnding(caseKey, rounds, effect.resolution, runId)
+                is DisputeEffect.RecordPersuasion -> effect.reports.forEach { providerRegistry.persuasionStore.record(it) }
+                is DisputeEffect.Anchor ->
+                    anchorNote(runId, caseKey, dispute.withFacts(effect.facts), effect.resolution)
+                        ?.let { rememberDisputeNotes(runId, listOf(it)) }
+                is DisputeEffect.Done -> ended = effect.resolution
+                is DisputeEffect.Log, is DisputeEffect.Facilitator, is DisputeEffect.FacilitatorFallback,
+                is DisputeEffect.Assessment, is DisputeEffect.Persuasion -> Unit
             }
         }
-        rememberDisputeNotes(runId, disputeNotes(runId, dispute.question, parties, resolution, investigationRunId))
-        val found = if (request?.kind == InvestigationKind.Research && investigationRunId != null) findingsOf(investigationRunId) else emptyList()
-        if (found.isNotEmpty()) {
-            // One investigation per dispute: the second pass may not commission another, and both disputants agree again.
-            resolution = settleWithAgreement(dispute.withFindings(found), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS, maximumRounds = rounds, onPersuasion = hear)
-            recordReplication(caseKey, assessed, resolution, "research findings")
-            providerRegistry.dissentStore.save(caseKey, dissentLog)
-            rememberDisputeNotes(runId, disputeNotes(runId, dispute.question, parties, resolution, null))
-        }
-        var finalDispute = if (found.isNotEmpty()) dispute.withFindings(found) else dispute
-        val testRun = investigationRunId
-        if (request?.kind == InvestigationKind.Test && testRun != null && testFacts != null && resolution is DisputeResolution.Agreed) {
-            val read = testFacts(testRun).orEmpty()
-            if (read.isNotEmpty()) {
-                // One more agreed ruling on what the test found; she may not commission another investigation.
-                finalDispute = dispute.withFindings(read)
-                resolution = settleWithAgreement(dispute.withFindings(read), parties, queenWithMemory, voicesWithMemory, allowInvestigation = false, mayCall = mayCall, independentProposals = true, dissent = dissentLog, minimumRounds = DISPUTE_MINIMUM_ROUNDS, maximumRounds = rounds, onPersuasion = hear)
-                recordReplication(caseKey, assessed, resolution, "test findings")
-                providerRegistry.dissentStore.save(caseKey, dissentLog)
-                rememberDisputeNotes(runId, disputeNotes(runId, dispute.question, parties, resolution, null))
-            }
-        }
-        noteDisputeEnding(caseKey, rounds, resolution, runId)
-        persuaded.forEach { providerRegistry.persuasionStore.record(it) }
-        rememberDisputeNotes(runId, listOfNotNull(
-            com.hereliesaz.geministrator.queen.persuasionNote(runId, caseKey, persuaded),
-            fallbackFrom?.let { id -> com.hereliesaz.geministrator.queen.facilitatorFallbackNote(runId, caseKey, parties.firstOrNull { it.id == id }?.name ?: id) },
-        ))
-        anchorNote(runId, caseKey, finalDispute, resolution)?.let { rememberDisputeNotes(runId, listOf(it)) }
-        resolution
+        checkNotNull(ended)
     } finally {
         disputesInProgress.update { it - settling }
         memory.flushReplies()
@@ -146,21 +140,15 @@ private suspend fun ApplicationRuntime.anchorNote(runId: String, caseKey: String
     return com.hereliesaz.geministrator.queen.anchorNoteFor(runId, caseKey, dispute, resolution, book)
 }
 
-/** Convergence pacing for disputes: agreement does not close before this many exchange rounds (the guard also needs every assessment revealed). Must not exceed the rounds allowed ([com.hereliesaz.geministrator.queen.DecisionRules]). */
-internal const val DISPUTE_MINIMUM_ROUNDS = 2
-
 /**
- * Keeps what the findings did to each option a party had named before them ([assessed]) beside the case, append-only and durable;
- * a failed replication is never dropped. A party that named no option made no claim to test.
+ * Keeps what the findings did to each option a party had named before them beside the case, append-only and durable;
+ * a failed replication is never dropped.
  */
-private suspend fun ApplicationRuntime.recordReplication(caseKey: String, assessed: Map<String, String>, ruling: DisputeResolution, by: String) {
-    if (assessed.isEmpty()) return
+private suspend fun ApplicationRuntime.recordReplication(replicated: DisputeEffect.Replicate) {
     runCatching {
         val store = providerRegistry.replicationStore
         val log = store.load()
-        assessed.forEach { (party, option) ->
-            log.record("dispute:$caseKey", by, com.hereliesaz.geministrator.queen.replicationOf(option, ruling), "$party first held $option")
-        }
+        replicated.entries.forEach { log.record(replicated.claimId, replicated.by, it.result, it.note) }
         store.save(log)
     }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
 }
@@ -244,7 +232,7 @@ internal suspend fun ApplicationRuntime.launchDisputeTestSwarm(runId: String, di
         project = project,
         definition = definition,
         workflowRunId = testRunId,
-        objective = "Try the disputed options and report how each did: ${dispute.question.replace('\n', ' ').trim().take(200)}",
+        objective = disputeTestObjective(dispute),
         nowEpochMillis = now,
         taskRunIdFactory = { id -> TaskRunId("${testRunId.value}-${id.value}") },
         parentWorkflowRunIds = listOf(source.id),
