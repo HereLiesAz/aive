@@ -96,11 +96,11 @@ class VocabularyInStringsTest {
             "lineage_rerun_from_here",
             "lineage_rerun_start",
             "lineage_rerun_start_following",
-            "settings_store_run_on_phone",
+            "settings_store_run_on_device",
             "settings_store_could_not_run",
             "card_rerun",
             "schedules_run_now",
-        )) put(key, "the verb on an action (Run it, Run a cycle now, Run again, Run tests, Run a review, Run on this phone)")
+        )) put(key, "the verb on an action (Run it, Run a cycle now, Run again, Run tests, Run a review, Run on this device)")
     }
 
     @Test

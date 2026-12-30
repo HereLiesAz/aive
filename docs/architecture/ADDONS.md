@@ -1,10 +1,12 @@
 # Workflow Add-Ons Architecture
 
-The Store is **Evolve › Store** (`StoreSection.kt`), on Android. `AndroidAzphaltHost` builds an `AzphaltStoreService` and hands `App(...)` the service and any `.azp` file the system opened (`ACTION_VIEW` / `ACTION_SEND`), which opens the Store and is prepared like any other package (`prepareLocalInstall`).
+The Store is **Evolve › Store** (`StoreSection.kt`), on Android and the desktop. `AndroidAzphaltHost` builds an `AzphaltStoreService` and hands `App(...)` the service and any `.azp` file the system opened (`ACTION_VIEW` / `ACTION_SEND`), which opens the Store and is prepared like any other package (`prepareLocalInstall`).
 
 A tap *prepares* a package (`prepareInstall`: downloaded, verified, read) and shows who signed it, what it adds, what it lets the package use and what it needs first. Only **Install** installs it (**Install anyway** where the signer is not trusted, **Accept the new publisher** where it changed). Workflow, role, model (`prepareModelInstall`), language-model (`prepareLlmInstall`) and plain text-data packages (the Bisociation seed pack and lexicon, role kits) are all listed. Removing a workflow or role package deletes its hives and keeps its roles.
 
-**The desktop has no Store screen.** `DesktopStoreLink` gives the MCP tie-in a service that can search and read listings only; it installs nothing.
+**On the desktop** `DesktopStore` builds the same service, with the same verification. It opens no `.azp` file from the system, and it installs only the models a computer runs: GGUF files, for its own llama.cpp ([Local-GGUF.md](../Local-GGUF.md)), and LiteRT-LM files ([Liquid-LFM3.md](../Liquid-LFM3.md)).
+
+**Runs on this device** lists the language models the device can run, with what each needs and whether that fits in the memory that is free.
 
 The Aive consumes Azphalt `kind:"workflow"` and `kind:"role"` packages so workflows and reusable
 roles can be installed without exposing Aive internals to third-party packages. The Store also

@@ -32,7 +32,9 @@ object MyEndpoints {
     private val serializer = ListSerializer(MyEndpoint.serializer())
 
     // Null where the platform has no settings store yet (a unit test without an Android context): the list is then empty and kept in memory.
-    private val settings: Settings? by lazy { runCatching { Settings() }.getOrNull() }
+    private val defaultSettings: Settings? by lazy { runCatching { Settings() }.getOrNull() }
+    private var settingsOverride: Settings? = null
+    private val settings: Settings? get() = settingsOverride ?: defaultSettings
     private val state: MutableStateFlow<List<MyEndpoint>> by lazy { MutableStateFlow(read()) }
 
     val endpoints: StateFlow<List<MyEndpoint>> get() = state.asStateFlow()
@@ -84,6 +86,12 @@ object MyEndpoints {
 
     fun remove(providerId: String) {
         write(state.value.filterNot { it.providerId == providerId })
+    }
+
+    /** Points the list at [settings] and reads it from there; for tests. */
+    fun useSettings(settings: Settings) {
+        settingsOverride = settings
+        state.value = read()
     }
 
     private fun write(next: List<MyEndpoint>) {

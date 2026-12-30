@@ -1,7 +1,7 @@
 // Pack every Azphalt Store package under docs/azphalt-packages/<slug>/ into a
 // distributable `.azp`, written to build/azp/.
 //
-//   npm install && npm run build   →   build/azp/<slug>-<version>.azp   (78 of them)
+//   npm install && npm run build   →   build/azp/<slug>-<version>.azp   (one for each)
 //
 // Each package directory holds an already-authored manifest.json whose `files`
 // map lists its payload (workflows/*.json, roles/*.json) plus LICENSE.

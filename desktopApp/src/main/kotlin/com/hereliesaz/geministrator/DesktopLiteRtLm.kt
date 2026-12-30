@@ -90,16 +90,33 @@ internal fun parseMemAvailableBytes(meminfo: String): Long? =
         ?.let { it * 1024L }
 
 /** Free memory (Linux MemAvailable, else the JVM's view of free physical memory). No thermal signal exists here. */
+/** Free, inactive, speculative and purgeable pages in a Mac's `vm_stat`, in bytes; null when it does not read as one. */
+internal fun parseVmStatAvailableBytes(vmStat: String): Long? {
+    val pageBytes = Regex("page size of (\\d+) bytes").find(vmStat)?.groupValues?.get(1)?.toLongOrNull() ?: return null
+    fun pages(name: String): Long? = Regex("(?m)^Pages $name:\\s+(\\d+)\\.").find(vmStat)?.groupValues?.get(1)?.toLongOrNull()
+    val free = pages("free") ?: return null
+    return (free + (pages("inactive") ?: 0L) + (pages("speculative") ?: 0L) + (pages("purgeable") ?: 0L)) * pageBytes
+}
+
 internal class DesktopOnDeviceResourceProbe : OnDeviceResourceProbe {
     override fun snapshot(): OnDeviceResourceSnapshot {
         val fromProc = runCatching {
             File("/proc/meminfo").takeIf(File::isFile)?.readText()?.let(::parseMemAvailableBytes)
         }.getOrNull()
-        val available = fromProc ?: runCatching {
+        val available = fromProc ?: macAvailableBytes() ?: runCatching {
             (ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean)
                 ?.freeMemorySize
         }.getOrNull()
         return OnDeviceResourceSnapshot(availableMemoryBytes = available)
+    }
+
+    /** What a Mac calls free is only what nothing has touched; what it would give back at once is in `vm_stat`. */
+    private fun macAvailableBytes(): Long? {
+        if (!System.getProperty("os.name").orEmpty().startsWith("Mac")) return null
+        return runCatching {
+            val process = ProcessBuilder("/usr/bin/vm_stat").redirectErrorStream(true).start()
+            process.inputStream.bufferedReader().use { it.readText() }.let(::parseVmStatAvailableBytes)
+        }.getOrNull()
     }
 }
 

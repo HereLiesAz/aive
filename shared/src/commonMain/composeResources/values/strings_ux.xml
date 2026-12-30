@@ -1012,7 +1012,7 @@
     <string name="catalog_web_description">%1$s, through your own signed-in account on its website, so it uses your subscription and nothing is billed per call. Sign in once; the session is kept in this device's secure store and can be signed out at any time. It answers like the chat page does: no tools, no structured output, and its usage is limited by your plan. This is not an official API: the site may change, ask for a check, or object to automated use of an account. Once signed in, it takes the place of the same company's API key for every step it can do; the key stays as the fallback.</string>
     <string name="catalog_cli_description">The %1$s command-line tool, run headless on this device under its own sign-in. Used only by roles that prefer it.</string>
     <string name="catalog_a2a_description">A remote agent spoken to over A2A (Agent Card %1$s). It receives the task, its role instructions and approved context. Used only by roles that prefer it.</string>
-    <string name="catalog_local_model_description">Runs on this device, installed from the Store: no key, no network, nothing leaves the phone. Small and slow next to a hosted model, and it needs about %1$d GB of free memory while it works. Used only by roles that prefer it.</string>
+    <string name="catalog_local_model_description">Runs on this device, installed from the Store: no key, no network, nothing leaves the device. Small and slow next to a hosted model, and it needs about %1$d GB of free memory while it works. Used only by roles that prefer it.</string>
     <string name="catalog_endpoint_local_description">Your own model at %1$s (%2$s), on this computer or your network: nothing is billed per call and nothing leaves your network. Used first when you choose to use your subscriptions first.</string>
     <string name="catalog_endpoint_remote_description">Your own endpoint at %1$s (%2$s). What it is sent goes to that service, and it may bill you for every call.</string>
     <string name="catalog_a2a_credential">Bearer token (optional)</string>
@@ -1150,6 +1150,14 @@
     <string name="local_runtime_remove_body">Everything installed in it is deleted, and a download in progress is cancelled.</string>
     <string name="store_menu_search">Search</string>
     <string name="store_menu_search_summary">Find packages to install</string>
+    <string name="store_menu_device">Runs on this device</string>
+    <string name="store_menu_device_summary">Language models that need no key and no network</string>
+    <string name="store_device_free">This device has %1$s of memory free.</string>
+    <string name="store_device_fits">%1$s to download, needs %2$s of free memory: fits</string>
+    <string name="store_device_too_big">%1$s to download, needs %2$s of free memory: too big for what is free</string>
+    <string name="store_device_needs">%1$s to download, needs %2$s of free memory</string>
+    <string name="store_device_none">The Store has no model this device can run.</string>
+    <string name="store_device_reading">Reading the Store…</string>
     <string name="store_menu_installed_count">%1$d installed</string>
     <string name="store_menu_nothing_installed">Nothing installed</string>
     <string name="store_nothing_installed">Nothing from the store is installed.</string>

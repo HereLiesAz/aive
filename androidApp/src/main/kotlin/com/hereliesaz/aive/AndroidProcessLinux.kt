@@ -48,8 +48,8 @@ internal class AndroidProcessLinux private constructor(context: Context) {
     }
 
     init {
-        // GGUF models from the Store run through the same runtime's llama.cpp (docs/Local-GGUF.md); the Store offers "Run on this phone" where this is set.
-        runtime?.let { LocalModelRunnerHost.runner = AndroidLlamaRunner(context, it, File(context.filesDir, "azphalt/models"), scope) }
+        // GGUF models from the Store run through the same runtime's llama.cpp (docs/Local-GGUF.md); the Store offers "Run on this device" where this is set.
+        runtime?.let { LocalModelRunnerHost.runner = AndroidLlamaRunner(context, it, storeModelRoot(context), scope) }
     }
 
     companion object {

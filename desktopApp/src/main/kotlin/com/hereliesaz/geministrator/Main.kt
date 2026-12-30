@@ -189,6 +189,7 @@ fun main() {
     // Small text tasks on the device, when the keeper turns it on.
     val liteRtLmInstaller = DesktopLiteRtLmModelInstaller(downloadClient, com.hereliesaz.geministrator.inference.LiteRtLmModelCatalog.qwen25Instruct05b)
     val onDeviceResourceProbe = DesktopOnDeviceResourceProbe()
+    val liteRtLmCache = java.io.File(System.getProperty("java.io.tmpdir"), "aive-litertlm-cache")
     // The merged app-integration model, pinned from the app-integration-v1 release; it is preferred when installed.
     val liteRtLmAdapterInstaller = com.hereliesaz.geministrator.inference.LiteRtLmModelCatalog.adapterModel
         ?.let { DesktopLiteRtLmModelInstaller(downloadClient, it) }
@@ -200,7 +201,7 @@ fun main() {
                 stockModelPath = { liteRtLmInstaller.modelFile()?.absolutePath },
             )?.path
         },
-        loader = DesktopLiteRtLmEngineLoader(java.io.File(System.getProperty("java.io.tmpdir"), "aive-litertlm-cache")),
+        loader = DesktopLiteRtLmEngineLoader(liteRtLmCache),
         resources = onDeviceResourceProbe,
         scope = memoryScope,
     )
@@ -267,8 +268,13 @@ fun main() {
     )
     // Joining from another computer: a separate TLS listener, off until the Host desk turns it on, and off again at every start.
     val remoteJoin = com.hereliesaz.geministrator.remotejoin.DesktopRemoteJoin(hostBridge)
-    // The Store's listings, read-only, for the tie-in: the desktop has no Store screen to link, so the tie-in makes its own read-only service.
-    com.hereliesaz.geministrator.DesktopStoreLink.install(httpClient)
+    val storeService = DesktopStore.service(httpClient, downloadClient)
+    // GGUF models from the Store run with this computer's llama.cpp, LiteRT-LM ones in the app (docs/Local-GGUF.md, docs/Liquid-LFM3.md).
+    val llamaRunner = DesktopLlamaRunner(DesktopStore.defaultModelRoot(), memoryScope, onDeviceResourceProbe)
+    com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost.runner = llamaRunner
+    com.hereliesaz.geministrator.providers.lfm.LocalLiteRtLmHost.runtime = com.hereliesaz.geministrator.providers.lfm.LocalLiteRtLmRuntime(
+        DesktopLiteRtLmEngineLoader(liteRtLmCache), onDeviceResourceProbe, memoryScope,
+    )
     val controlHost = com.hereliesaz.geministrator.control.RuntimeControlHost(
             runtime = controlRuntime::get,
             authoredStore = com.hereliesaz.geministrator.azphalt.SettingsAuthoredWorkflowStore(),
@@ -717,6 +723,7 @@ fun main() {
                         updateSettled = updateChecked,
                         entire = desktopEntire,
                         mcpHost = mcpHost,
+                        azphaltStoreService = storeService,
                         mcpConsent = mcpConsent,
                         codeExecution = codeExecution,
                         mcpElicitation = mcpElicitation,
@@ -887,6 +894,7 @@ fun main() {
         runCatching { kotlinx.coroutines.runBlocking { remoteJoin.stop() } }
         runCatching { kotlinx.coroutines.runBlocking { hostBridge.shutDown() } }
         memoryLayer.detach()
+        llamaRunner.close()
         memoryScope.cancel()
         memorySessions.close()
         orchestrationSpecialistExecutor.reset()

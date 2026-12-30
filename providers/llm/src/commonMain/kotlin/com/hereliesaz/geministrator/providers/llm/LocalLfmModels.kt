@@ -7,7 +7,7 @@ import com.hereliesaz.geministrator.providers.lfm.LocalLiteRtLmRuntime
 import kotlinx.coroutines.sync.Mutex
 
 /**
- * The engines behind the installed on-device LFM3 models: one [LiteRtLmTextGenerator] per model file, kept so that every
+ * The engines behind the installed on-device models: one [LiteRtLmTextGenerator] per model file, kept so that every
  * conversation with the same model shares one loaded engine (about the model's size in memory, released after a while idle)
  * and generations take turns on it.
  */

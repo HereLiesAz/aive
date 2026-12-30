@@ -12,11 +12,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
 import com.hereliesaz.geministrator.azphalt.AzphaltArchiveReader
+import com.hereliesaz.geministrator.azphalt.AzphaltAssetEntry
+import com.hereliesaz.geministrator.azphalt.AzphaltManifest
+import com.hereliesaz.geministrator.azphalt.AzphaltPackageDetail
+import com.hereliesaz.geministrator.azphalt.AzphaltPackageVerification
+import com.hereliesaz.geministrator.azphalt.AzphaltPreparedModelInstall
+import com.hereliesaz.geministrator.azphalt.InstalledAzphaltModelPackage
+import com.hereliesaz.geministrator.azphalt.VerifiedAzphaltPackage
+import com.hereliesaz.geministrator.providers.gguf.GgufRunState
+import com.hereliesaz.geministrator.providers.gguf.LocalModelRunner
+import com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost
+import com.hereliesaz.geministrator.providers.gguf.RunnableGguf
+import com.hereliesaz.geministrator.providers.gguf.StartedGguf
 import com.hereliesaz.geministrator.azphalt.AzphaltEd25519Verifier
 import com.hereliesaz.geministrator.azphalt.AzphaltPackageVerifier
 import com.hereliesaz.geministrator.azphalt.AzphaltRepositoryClient
@@ -29,9 +43,15 @@ import com.hereliesaz.geministrator.persistence.InMemoryWorkflowPersistence
 import com.russhwolf.settings.MapSettings
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test
@@ -110,6 +130,104 @@ class StoreSectionTest {
             onNodeWithTag("store-remove-confirm").performClick()
             waitUntil { runBlocking { store.all().isEmpty() } }
         }
+    }
+
+    /** A Store with a small and a large GGUF model, where the first package's licence has to be accepted. */
+    private fun modelStore(): AzphaltStoreService {
+        fun manifest(id: String, name: String, bytes: Long) = """{"azphalt":"0.1","id":"$id","name":"$name","version":"1.0.0","kind":"asset","license":"MIT","compat":">=0.1",
+            "assets":[{"type":"gguf","remoteUrl":"https://files.example/$id.gguf","checksum":"sha256-${"a".repeat(64)}","byteSize":$bytes,"modelLicense":{"name":"Test Licence","commercialUse":false}}],"targetApps":["com.hereliesaz.aive"]}"""
+        val sizes = mapOf("m.large" to ("Large" to 9_000_000_000L), "m.small" to ("Small" to 1_000_000_000L))
+        val headers = headersOf(HttpHeaders.ContentType, "application/json")
+        val client = HttpClient(MockEngine { request ->
+            val id = request.url.encodedPath.substringAfterLast('/')
+            val model = sizes[id]
+            when {
+                model != null -> respond("""{"id":"$id","name":"${model.first}","version":"1.0.0","kind":"asset","manifest":${manifest(id, model.first, model.second)}}""", headers = headers)
+                id == "packages" -> respond(
+                    """{"packages":[${sizes.entries.joinToString(",") { (key, value) -> """{"id":"$key","name":"${value.first}","version":"1.0.0","kind":"asset","types":["gguf"],"mediaDomains":["model"]}""" }}]}""",
+                    headers = headers,
+                )
+                else -> respondError(HttpStatusCode.NotFound)
+            }
+        })
+        val store = SettingsAzphaltInstallStore(MapSettings())
+        val pins = SettingsAzphaltPublisherPinStore(MapSettings())
+        return AzphaltStoreService(
+            repository = AzphaltRepositoryClient(client),
+            verifier = AzphaltPackageVerifier(
+                archiveReader = object : AzphaltArchiveReader { override suspend fun read(bytes: ByteArray): Map<String, ByteArray> = emptyMap() },
+                ed25519 = object : AzphaltEd25519Verifier { override suspend fun verify(publicKeySpki: ByteArray, message: ByteArray, signature: ByteArray) = true },
+                publisherPins = pins,
+            ),
+            installer = AzphaltWorkflowPackageInstaller(InMemoryWorkflowPersistence(), store, pins),
+            installStore = store,
+        )
+    }
+
+    private class Runner(val problem: String?) : LocalModelRunner {
+        override fun unavailableReason() = problem
+        override fun availableMemoryBytes() = 4_000_000_000L
+        override fun runnable(installed: InstalledAzphaltModelPackage): RunnableGguf? = null
+        override val states: StateFlow<Map<String, GgufRunState>> = MutableStateFlow(emptyMap())
+        override suspend fun start(model: RunnableGguf): StartedGguf = error("not started here")
+        override suspend fun stop(packageId: String) = Unit
+    }
+
+    private fun withRunner(runner: LocalModelRunner?, test: () -> Unit) {
+        val before = LocalModelRunnerHost.runner
+        LocalModelRunnerHost.runner = runner
+        try { test() } finally { LocalModelRunnerHost.runner = before }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun theModelsForThisDeviceSayWhatFitsInItsMemory() = withRunner(Runner("No llama.cpp here.")) {
+        val settings = SettingsActions(store = StoreActions(modelStore()))
+        androidx.compose.ui.test.runComposeUiTest {
+            setContent { LoadAzphaltFonts(); androidx.compose.foundation.layout.Column { SectionScreen(SettingsSection.Store, settings) } }
+            onNodeWithTag("store-open-device").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("store-device-m.small").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("store-device-m.large").assertExists()
+            onNodeWithText("This device has 4.0 GB of memory free.").assertExists()
+            onNodeWithText("1.0 GB to download, needs 1.6 GB of free memory: fits", useUnmergedTree = true).assertExists()
+            onNodeWithText("9.0 GB to download, needs 12.3 GB of free memory: too big for what is free", useUnmergedTree = true).assertExists()
+            onNodeWithTag("store-device-problem").assertExists()
+        }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun aModelThisVersionOfTheAppCannotRunIsNotListedForTheDevice() = withRunner(null) {
+        val settings = SettingsActions(store = StoreActions(modelStore()))
+        androidx.compose.ui.test.runComposeUiTest {
+            setContent { LoadAzphaltFonts(); androidx.compose.foundation.layout.Column { SectionScreen(SettingsSection.Store, settings) } }
+            onNodeWithTag("store-open-device").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("The Store has no model this device can run.").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("store-device-m.small").assertDoesNotExist()
+        }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun aModelsLicenceIsReadBeforeItIsInstalled() = androidx.compose.ui.test.runComposeUiTest {
+        fun prepared(license: String?): AzphaltPreparedModelInstall {
+            val asset = AzphaltAssetEntry(type = "gguf", byteSize = 1_000_000, modelLicense = license?.let(Json::parseToJsonElement))
+            val manifest = AzphaltManifest(azphalt = "0.1", id = "m", name = "Model", version = "1.0.0", kind = "asset", license = "MIT", compat = ">=0.1", assets = listOf(asset))
+            return AzphaltPreparedModelInstall(
+                "https://store.example", AzphaltPackageDetail(id = "m", name = "Model", version = "1.0.0", kind = "asset", manifest = manifest), "1.0.0",
+                AzphaltPackageVerification(VerifiedAzphaltPackage(manifest, emptyMap(), signed = true), trusted = true, trustReason = "", publisherChanged = false), listOf(asset),
+            )
+        }
+        val shown = androidx.compose.runtime.mutableStateOf(prepared("""{"name":"Test Licence","commercialUse":false}"""))
+        setContent { LoadAzphaltFonts(); androidx.compose.foundation.layout.Column { PreparedModel(shown.value, busy = false, onCancel = {}, onInstall = { _, _ -> }) } }
+        onNodeWithText("Licence: Test Licence").assertExists()
+        onNodeWithText("Installing this model accepts that licence.").assertExists()
+        shown.value = prepared("""{"name":"Apache License 2.0","commercialUse":true}""")
+        waitForIdle()
+        onNodeWithText("Installing this model accepts that licence.").assertDoesNotExist()
+        shown.value = prepared(null)
+        waitForIdle()
+        onNodeWithText("The package names no licence for this model.").assertExists()
     }
 
     @Test

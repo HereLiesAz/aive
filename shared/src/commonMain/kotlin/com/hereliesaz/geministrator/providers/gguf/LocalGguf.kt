@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.providers.gguf
 
 import com.hereliesaz.geministrator.azphalt.InstalledAzphaltModelPackage
+import com.hereliesaz.geministrator.azphalt.gigabytes
 import com.hereliesaz.geministrator.providers.MyEndpoint
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.concurrent.Volatile
@@ -29,12 +30,15 @@ sealed interface GgufRunState {
 data class StartedGguf(val endpoint: MyEndpoint, val apiKey: String)
 
 /**
- * What a platform provides to run a GGUF model on this device (docs/Local-GGUF.md): on Android, llama.cpp from the hidden Linux runtime. Installed once
- * at start-up ([LocalModelRunnerHost]); where there is none, the Store offers no way to run a model.
+ * What a platform provides to run a GGUF model on this device (docs/Local-GGUF.md): on Android, llama.cpp from the hidden Linux runtime; on a computer, its
+ * own llama.cpp. Installed once at start-up ([LocalModelRunnerHost]); where there is none, the Store offers no way to run a model.
  */
 interface LocalModelRunner {
-    /** Why this device cannot run a model (a build without the Linux runtime, a phone that is not 64-bit ARM), or null. */
+    /** Why this device cannot run a model (a build without the Linux runtime, a phone that is not 64-bit ARM, a computer without llama.cpp), or null. */
     fun unavailableReason(): String?
+
+    /** The memory free on this device, or null when it cannot be read. */
+    fun availableMemoryBytes(): Long?
 
     /** The package's runnable form, or null when it holds no GGUF model this runner can load. */
     fun runnable(installed: InstalledAzphaltModelPackage): RunnableGguf?
@@ -42,7 +46,7 @@ interface LocalModelRunner {
     /** Each package that is being started, running or that failed, by package id. A stopped one is not in it. */
     val states: StateFlow<Map<String, GgufRunState>>
 
-    /** Starts [model] (installing llama.cpp first when it is missing) and returns once it answers; it is then also listed under My own endpoints. Throws in words. */
+    /** Starts [model] (installing llama.cpp first when it is missing and the app can) and returns once it answers; it is then also listed under My own endpoints. Throws in words. */
     suspend fun start(model: RunnableGguf): StartedGguf
 
     /** Stops [packageId]'s server and removes its endpoint. */
@@ -78,28 +82,30 @@ object LocalGguf {
 
     /**
      * The `llama-server` arguments, after its program name. Listens on loopback only. The key is NOT here: it is passed in the environment
-     * (`LLAMA_API_KEY`) so it is never in a command line.
+     * ([KEY_VARIABLE]) so it is never in a command line. Null [threads] leaves the number to the server.
      */
-    fun serverArguments(modelPath: String, projectorPath: String?, port: Int, threads: Int): List<String> = buildList {
+    fun serverArguments(modelPath: String, projectorPath: String?, port: Int, threads: Int?): List<String> = buildList {
         add("-m"); add(modelPath)
         if (projectorPath != null) { add("--mmproj"); add(projectorPath) }
         add("--host"); add("127.0.0.1")
         add("--port"); add(port.toString())
         add("-c"); add(CONTEXT_TOKENS.toString())
-        add("-t"); add(threads.toString())
+        if (threads != null) { add("-t"); add(threads.toString()) }
         add("--jinja")
     }
 
-    /** A plain sentence when a model of [sizeBytes] will not fit in [availableBytes] of free memory (the file is mapped, plus room for its context), else null. */
+    /** The free memory a model of [sizeBytes] is started with: the file, which is mapped, and room for its context. */
+    fun neededBytes(sizeBytes: Long): Long = sizeBytes + sizeBytes / 3 + 256L * 1024 * 1024
+
+    /** A plain sentence when a model of [sizeBytes] will not fit in [availableBytes] of free memory, else null. */
     fun memoryProblem(sizeBytes: Long, availableBytes: Long): String? {
-        val needed = sizeBytes + sizeBytes / 3 + 256L * 1024 * 1024
+        val needed = neededBytes(sizeBytes)
         if (availableBytes >= needed) return null
-        fun mb(bytes: Long) = (bytes + 1024 * 1024 - 1) / (1024 * 1024)
-        return "This model needs about ${mb(needed)} MB of free memory and this phone has ${mb(availableBytes)} MB free now. Close other apps and try again."
+        return "This model needs about ${gigabytes(needed)} of free memory and this device has ${gigabytes(availableBytes)} free. Close other apps and try again."
     }
 
     /** The name its endpoint is listed under. A name with this ending is one Aive made, and removes when the app starts again (its server cannot outlive the app). */
-    const val ENDPOINT_SUFFIX = " (this phone)"
+    const val ENDPOINT_SUFFIX = " (this device)"
 
     fun endpointName(packageName: String): String = packageName.trim().take(40 - ENDPOINT_SUFFIX.length).trim() + ENDPOINT_SUFFIX
 
@@ -111,4 +117,7 @@ object LocalGguf {
     /** The Termux package that holds `llama-server`. */
     const val TERMUX_PACKAGE = "llama-cpp"
     const val SERVER_PROGRAM = "llama-server"
+
+    /** The environment variable `llama-server` reads its key from. */
+    const val KEY_VARIABLE = "LLAMA_API_KEY"
 }

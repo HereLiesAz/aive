@@ -38,10 +38,21 @@ import com.hereliesaz.geministrator.azphalt.AzphaltPackageSummary
 import com.hereliesaz.geministrator.azphalt.AzphaltPreparedModelInstall
 import com.hereliesaz.geministrator.azphalt.AzphaltPreparedInstall
 import com.hereliesaz.geministrator.azphalt.AzphaltStoreService
+import com.hereliesaz.geministrator.azphalt.DeviceModel
+import com.hereliesaz.geministrator.azphalt.DeviceModelFit
+import com.hereliesaz.geministrator.azphalt.DeviceModelRuntime
+import com.hereliesaz.geministrator.azphalt.fit
+import com.hereliesaz.geministrator.azphalt.gigabytes
 import com.hereliesaz.geministrator.azphalt.isTextAssetPackage
+import com.hereliesaz.geministrator.azphalt.license
+import com.hereliesaz.geministrator.azphalt.runnableHere
+import com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost
+import com.hereliesaz.geministrator.providers.lfm.LocalLiteRtLmHost
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.common_remove
 import com.hereliesaz.geministrator.resources.hive_stop_run
@@ -91,7 +102,10 @@ import com.hereliesaz.geministrator.resources.settings_store_remove_named
 import com.hereliesaz.geministrator.resources.settings_store_remove_named_hives
 import com.hereliesaz.geministrator.resources.settings_store_removed
 import com.hereliesaz.geministrator.resources.settings_store_removed_hives
-import com.hereliesaz.geministrator.resources.settings_store_run_on_phone
+import com.hereliesaz.geministrator.resources.settings_store_run_on_device
+import com.hereliesaz.geministrator.resources.settings_store_model_license
+import com.hereliesaz.geministrator.resources.settings_store_model_license_accept
+import com.hereliesaz.geministrator.resources.settings_store_model_license_none
 import com.hereliesaz.geministrator.resources.settings_store_running
 import com.hereliesaz.geministrator.resources.settings_store_running_now
 import com.hereliesaz.geministrator.resources.settings_store_search
@@ -102,6 +116,14 @@ import com.hereliesaz.geministrator.resources.settings_store_stopped
 import com.hereliesaz.geministrator.resources.settings_store_terms
 import com.hereliesaz.geministrator.resources.settings_store_the_address_you_give
 import com.hereliesaz.geministrator.resources.settings_store_working
+import com.hereliesaz.geministrator.resources.store_device_fits
+import com.hereliesaz.geministrator.resources.store_device_free
+import com.hereliesaz.geministrator.resources.store_device_needs
+import com.hereliesaz.geministrator.resources.store_device_none
+import com.hereliesaz.geministrator.resources.store_device_reading
+import com.hereliesaz.geministrator.resources.store_device_too_big
+import com.hereliesaz.geministrator.resources.store_menu_device
+import com.hereliesaz.geministrator.resources.store_menu_device_summary
 import com.hereliesaz.geministrator.resources.store_menu_installed_count
 import com.hereliesaz.geministrator.resources.store_menu_nothing_installed
 import com.hereliesaz.geministrator.resources.store_menu_search
@@ -239,6 +261,28 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
             busy = false
         }
     }
+    // A listing tapped: an installed one is asked about, any other is prepared for the keeper to read before it is installed.
+    fun tapped(kind: String, textAsset: Boolean, id: String, name: String, version: String, isInstalled: Boolean) {
+        if (storeTap(isInstalled) == StoreTap.ConfirmRemove) {
+            said = null
+            asked = StoreRemoval(storeRemovalKind(kind, textAsset), id, name)
+            return
+        }
+        scope.launch {
+            busy = true; said = null
+            try {
+                if (kind == "llm") preparedLlm = store.service.prepareLlmInstall(id, version)
+                else if (textAsset) preparedText = store.service.prepareTextAssetInstall(id, version)
+                else if (kind == "asset") preparedModel = store.service.prepareModelInstall(id, version)
+                else prepared = store.service.prepareInstall(id, version)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                said = getString(Res.string.settings_store_listing_not_prepared, name, plainFailureLineOutsideComposition(failure.message))
+            }
+            busy = false
+        }
+    }
     // Each screen remembers its own side.
     var searchGroup by remember { mutableStateOf<StoreGroup?>(null) }
     var installedGroup by remember { mutableStateOf<StoreGroup?>(null) }
@@ -253,23 +297,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 val installedLabel = stringResource(Res.string.settings_store_installed)
                 TapItem(
                     {
-                        if (storeTap(isInstalled) == StoreTap.ConfirmRemove) {
-                            said = null
-                            asked = StoreRemoval(storeRemovalKind(pkg.kind, pkg.isTextAssetPackage()), pkg.id, pkg.name)
-                        } else scope.launch {
-                            busy = true; said = null
-                            try {
-                                if (pkg.kind == "llm") preparedLlm = store.service.prepareLlmInstall(pkg.id, pkg.latest)
-                                else if (pkg.isTextAssetPackage()) preparedText = store.service.prepareTextAssetInstall(pkg.id, pkg.latest)
-                                else if (pkg.kind == "asset") preparedModel = store.service.prepareModelInstall(pkg.id, pkg.latest)
-                                else prepared = store.service.prepareInstall(pkg.id, pkg.latest)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (failure: Exception) {
-                                said = getString(Res.string.settings_store_listing_not_prepared, pkg.name, plainFailureLineOutsideComposition(failure.message))
-                            }
-                            busy = false
-                        }
+                        tapped(pkg.kind, pkg.isTextAssetPackage(), pkg.id, pkg.name, pkg.latest, isInstalled)
                     }, pkg.name, enabled = !busy, tag = "store-listing-${pkg.id}",
                 ) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -335,7 +363,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
                 HudAction(stringResource(Res.string.common_remove), { said = null; asked = StoreRemoval(StoreRemovalKind.Model, id, id) }, tag = "store-remove-$id")
             }
-            // A GGUF model can be run on this phone: llama.cpp in the hidden Linux runtime, answering as a free endpoint of your own.
+            // A GGUF model can be run on this device: llama.cpp, answering as a free endpoint of your own.
             val gguf = modelPackages.firstOrNull { it.packageId == id }?.let { runner?.runnable(it) }
             if (runner != null && gguf != null) when (val state = runStates[id]) {
                 is com.hereliesaz.geministrator.providers.gguf.GgufRunState.Working -> Text(state.stage.uppercase(), style = hudCaps(9))
@@ -351,8 +379,9 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 }
                 else -> {
                     (state as? com.hereliesaz.geministrator.providers.gguf.GgufRunState.Failed)?.let { Text(plainFailureLine(it.reason), style = storeDim) }
-                    val blocked = runner.unavailableReason()
-                    if (blocked != null) Text(blocked, style = storeDim) else HudAction(stringResource(Res.string.settings_store_run_on_phone), {
+                    val blocked by produceState<String?>(null, id, state) { value = withContext(Dispatchers.Default) { runner.unavailableReason() } }
+                    val why = blocked
+                    if (why != null) Text(why, style = storeDim) else HudAction(stringResource(Res.string.settings_store_run_on_device), {
                         scope.launch {
                             said = try {
                                 val started = runner.start(gguf)
@@ -450,6 +479,13 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                         if (question != null) RemoveQuestion(question, onKeep = { asked = null }, onRemove = { remove(question) })
                         else StoreSearch()
                     },
+                    MenuScreen(stringResource(Res.string.store_menu_device), stringResource(Res.string.store_menu_device_summary), "store-open-device") {
+                        val question = asked
+                        if (question != null) RemoveQuestion(question, onKeep = { asked = null }, onRemove = { remove(question) })
+                        else DeviceModels(store.service, busy, installedModels.map { it.first }.toSet()) { model, isInstalled ->
+                            tapped("asset", false, model.id, model.name, model.version, isInstalled)
+                        }
+                    },
                     MenuScreen(
                         stringResource(Res.string.settings_store_installed),
                         if (total == 0) stringResource(Res.string.store_menu_nothing_installed) else stringResource(Res.string.store_menu_installed_count, total),
@@ -462,6 +498,70 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 ),
                 openTag = openScreen,
             )
+        }
+    }
+}
+
+/** What this device can run Store models with, how much memory it has free, and why its GGUF models cannot be started, when they cannot. */
+private class DeviceMeans(val runtimes: Set<DeviceModelRuntime>, val freeBytes: Long?, val ggufProblem: String?) {
+    companion object {
+        fun read(): DeviceMeans {
+            val runner = LocalModelRunnerHost.runner
+            val liteRtLm = LocalLiteRtLmHost.runtime
+            return DeviceMeans(
+                runtimes = setOfNotNull(DeviceModelRuntime.LlamaCpp.takeIf { runner != null }, DeviceModelRuntime.LiteRtLm.takeIf { liteRtLm != null }),
+                freeBytes = runCatching { liteRtLm?.resources?.snapshot()?.availableMemoryBytes ?: runner?.availableMemoryBytes() }.getOrNull(),
+                ggufProblem = runner?.unavailableReason(),
+            )
+        }
+    }
+}
+
+/** The Store's language models for this device: what each takes, and whether that fits in the memory that is free. */
+@Composable
+private fun DeviceModels(service: AzphaltStoreService, busy: Boolean, installed: Set<String>, onTap: (DeviceModel, installed: Boolean) -> Unit) {
+    var failure by remember { mutableStateOf<String?>(null) }
+    val means by produceState<DeviceMeans?>(null) { value = withContext(Dispatchers.Default) { DeviceMeans.read() } }
+    val models by produceState<List<DeviceModel>?>(null) {
+        value = try {
+            service.deviceModels()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (problem: Exception) {
+            failure = plainFailureLineOutsideComposition(problem.message)
+            emptyList()
+        }
+    }
+    val here = means
+    val rows = models?.let { found -> here?.let { found.runnableHere(it.runtimes, it.freeBytes) } }
+    here?.freeBytes?.let { Text(stringResource(Res.string.store_device_free, gigabytes(it)), style = storeDim) }
+    if (rows == null) {
+        Text(stringResource(Res.string.store_device_reading), style = hudCaps(9))
+        return
+    }
+    if (rows.any { it.runtime == DeviceModelRuntime.LlamaCpp }) here?.ggufProblem?.let { Text(it, style = storeDim, modifier = Modifier.testTag("store-device-problem")) }
+    if (rows.isEmpty()) {
+        val why = failure
+        Text(if (why == null) stringResource(Res.string.store_device_none) else stringResource(Res.string.settings_store_search_failed, why), style = storeDim)
+        return
+    }
+    val installedLabel = stringResource(Res.string.settings_store_installed)
+    Column(Modifier.listScroll(260.dp)) {
+        rows.forEach { model ->
+            val isInstalled = model.id in installed
+            TapItem({ onTap(model, isInstalled) }, model.name, enabled = !busy, tag = "store-device-${model.id}") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(model.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (isInstalled) Text("✓", style = TextStyle(fontSize = 18.sp, color = HudInk), modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = installedLabel })
+                }
+                val takes = when (model.fit(here?.freeBytes)) {
+                    DeviceModelFit.Fits -> Res.string.store_device_fits
+                    DeviceModelFit.TooBig -> Res.string.store_device_too_big
+                    DeviceModelFit.Unknown -> Res.string.store_device_needs
+                }
+                Text(stringResource(takes, gigabytes(model.downloadBytes), gigabytes(model.neededBytes)), style = storeDim)
+                model.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = storeDim, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            }
         }
     }
 }
@@ -584,7 +684,7 @@ private fun PreparedInstall(prepared: AzphaltPreparedInstall, busy: Boolean, onC
 
 /** A model package prepared: who signed it, what it brings and how big, and the verbs that install it or let it go. */
 @Composable
-private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
+internal fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
     val trust = prepared.verification
     PageHeader("${prepared.detail.name} ${prepared.version}", tag = "store-back", onBack = onCancel)
     Text(stringResource(Res.string.settings_store_model) + if (prepared.localImport) "  ·  " + stringResource(Res.string.settings_store_from_file) else "", style = hudCaps(9))
@@ -603,6 +703,13 @@ private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, 
         else pluralStringResource(Res.plurals.settings_store_brings_files, prepared.assets.size, prepared.assets.size),
         style = storeDim,
     )
+    // The licence is the model's own, not the package's: the keeper decides whether their use of it is allowed.
+    val licenses = prepared.assets.map { it.license() }
+    licenses.filterNotNull().distinct().forEach { license ->
+        license.summary().takeIf { it.isNotBlank() }?.let { Text(stringResource(Res.string.settings_store_model_license, it), style = storeDim) }
+    }
+    if (licenses.any { it == null }) Text(stringResource(Res.string.settings_store_model_license_none), style = storeDim)
+    if (licenses.any { it?.needsAcceptance == true }) Text(stringResource(Res.string.settings_store_model_license_accept), style = storeDim)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         val install = when {
             !trust.trusted -> stringResource(Res.string.settings_store_install_anyway) to { onInstall(true, trust.publisherChanged) }
