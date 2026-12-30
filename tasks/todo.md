@@ -108,17 +108,17 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] Map every queen file. Pure rules move behind one export, `queen_call(op, json)`; conversations with models become
       step functions (state and input in, state and effects out); Kotlin keeps model calls (Ktor), stores, screens and words.
       Kotlin signatures stay, so the existing Kotlin tests check the port.
-- [ ] 0. `aive-queen`, the export, `askQueenRules`, her text rules.
-- [ ] 1. planning: PlanningGate, NeedsKeeper, Missing, PlanningRecord, DisputeWiring, QueenCallContext.
+- [x] 0. `aive-queen`, the export, `askQueenRules`, her text rules.
+- [x] 1. planning: PlanningGate, NeedsKeeper, Missing, PlanningRecord, DisputeWiring, QueenCallContext.
 - [ ] 2. plan: PlanReview, Requirements, PlanSizing, PlanParents, PlanningStage, QueenStaffing, ResearchInvestigation, QueenRevisionProposer.
-- [ ] 3. nanny: NannyRelay, NannyFindings, NannyTemplateFindings, QuarantineReview, the queen's part of HallMonitorGovernanceService.
-- [ ] 4. lifecycle: Blockers, Guidance, HiveLifecycle, TutorialNotes, TutorialFailures, RevisionAdvisoryNotes, SwarmQueen.
+- [x] 3. nanny: NannyRelay, NannyFindings, NannyTemplateFindings, QuarantineReview, the queen's part of HallMonitorGovernanceService.
+- [x] 4. lifecycle: Blockers, Guidance, HiveLifecycle, TutorialNotes, TutorialFailures, RevisionAdvisoryNotes, SwarmQueen.
 - [ ] 5. signals: QueenSignals, QueenSuggestions, QueenUpdate.
 - [ ] 6. training: TrainingLoop, TrainingSwarm, TrainingSuggestion, SpecialistAdoption.
-- [ ] 7. scoring: QueenScoring, ScoreValues, QueenScoreLedger, SettingsQueenScoreStore.
+- [x] 7. scoring: QueenScoring, ScoreValues, QueenScoreLedger, SettingsQueenScoreStore.
 - [ ] 8. improvement: ImprovementLedger, CycleIngest, ProposalMirrors, ImprovementApplier, SelfImprovementLoop, ImprovementAdoption.
 - [ ] 9. review: SwarmReview, SwarmEvidence.
-- [ ] 10. evidence: CollectiveEvidenceLedger, ExternalAnchors, CollectiveSpecialists, CollectiveConversationStore, SpecialistProfileStore, QueenWording, DecisionRules.
+- [x] 10. evidence: CollectiveEvidenceLedger, ExternalAnchors, CollectiveSpecialists, CollectiveConversationStore, SpecialistProfileStore, QueenWording, DecisionRules.
 - [ ] 11. revision: WorkflowRevision, WorkflowNegotiation.
 - [ ] 12. dispute (step function): Disputes, DeliberationRecord, DeliberationNotes, ReplicationRecord, DisputeTestSwarm.
 - [ ] 13. collective (step function): CollectiveAnswer. After 10.
