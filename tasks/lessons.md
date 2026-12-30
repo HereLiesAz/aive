@@ -132,4 +132,4 @@ Rules learned from corrections. Quoted words are the owner's.
 ## Scope and records
 
 - "the \"after 1.0\" items are pre-1.0 items, as is the procedural ecosystem." Never sort open work into after-1.0 on your own reading; only the owner puts something after a release.
-- "Delete discarded claims that have been around for a combined total of 24 hours of hive run time." Forgetting a claim between agents hides it and ages it out; this is the evidence ledger, not memory, which is never deleted.
+- "evidence shouldn't be deleted. It should exist for as long as the hive does, even inert." Forgetting hides; nothing expires. This replaced a 24-hour expiry asked for minutes earlier.

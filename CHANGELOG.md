@@ -6,7 +6,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Several swarms, learning and remote hosts (2026-12-30)
 
-- **Changed** a claim between agents that you forget, or that drops off past 200, stops being shown and used at once and is deleted after 24 hours of swarm time.
+- **Changed** a claim between agents that you forget, or that drops off past 200, is no longer shown or used, and is no longer deleted.
 - **Added** Evolve's Decisions screen says when the self-improvement swarm skipped examining itself, or has not done so for three weeks.
 - **Added** Settings › Licences shows the licences and third-party notices, which every app now carries.
 - **Added** a plugin from a git repository now brings the scripts and other files its skills, commands, hooks and servers use, on a computer and on a phone. They are listed before you approve anything. If one changes in a later commit, the hook or server that uses the plugin's files is off until you approve it again. Links and paths that lead out of the plugin are refused. Switch hooks and servers on again after updating a plugin.

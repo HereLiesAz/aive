@@ -50,10 +50,8 @@ internal data class EvidenceEntry(
     val declaredBasis: DeclaredBasis? = null,
     /** Unverified reference IDs the sender cited (as on a peer note). */
     val citedRefs: List<String> = emptyList(),
-    /** Discarded: shown nowhere and used by nothing ([EvidenceBook.kept]), and deleted once [EvidenceBook.aged] has counted enough. */
+    /** Inert: shown nowhere and used by nothing ([EvidenceBook.kept]), and kept. Evidence is not deleted. */
     val forgotten: Boolean = false,
-    /** Hive run time counted since the entry was discarded. */
-    val forgottenRunMillis: Long = 0,
 )
 
 /**
@@ -130,17 +128,9 @@ internal data class EvidenceBook(
             reviews = reviews.filterNot { it.targetId in gone || it.relatedId in gone })
     }
 
-    /** Discard [ids]; writers keep the whole book until [aged] deletes them. */
+    /** Make [ids] inert; writers keep the whole book. */
     fun setAside(ids: Set<String>): EvidenceBook =
         copy(entries = entries.map { if (it.id in ids) it.copy(forgotten = true) else it })
-
-    /** [millis] more of hive run time: a discarded entry that has had [life] of it is deleted, with its assessments. */
-    fun aged(millis: Long, life: Long): EvidenceBook {
-        val older = entries.map { if (it.forgotten) it.copy(forgottenRunMillis = it.forgottenRunMillis + millis) else it }
-        val gone = older.filter { it.forgotten && it.forgottenRunMillis >= life }.map { it.id }.toSet()
-        return copy(entries = older.filterNot { it.id in gone },
-            reviews = reviews.filterNot { it.targetId in gone || it.relatedId in gone })
-    }
 
     /**
      * Discover local candidates for an advisory issue, not conclusions about the evidence.
@@ -527,7 +517,7 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
     /**
      * Retain a peer's claim with its declared basis. The stored kind never exceeds the label:
      * Observation is a cited claim (not a host Observation), Inference a hypothesis, Opinion an opinion.
-     * Bounded: past [MAX_PEER_CLAIMS] the oldest peer claims are discarded, as if forgotten.
+     * Bounded: past [MAX_PEER_CLAIMS] live peer claims, the oldest become inert, as if forgotten.
      */
     suspend fun recordPeerClaim(issue: String, question: String, text: String, senderRole: String,
         basis: DeclaredBasis, refs: List<String> = emptyList()): EvidenceEntry = mutex.withLock {
@@ -598,29 +588,15 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
             review
         }
 
-    /** The keeper discards an entry: it and its assessments reach nothing from now on. Memory recall is unchanged. */
+    /** The keeper forgets an entry: it and its assessments stay stored and reach nothing from now on. Memory recall is unchanged. */
     suspend fun forget(id: String) = mutex.withLock { write(read().setAside(setOf(id))) }
 
-    /** Run time not yet written; banked a minute at a time, so a cycling hive does not rewrite the book every second. */
-    private var unbankedRunMillis = 0L
-
-    /** A hive ran for [millis]. Discarded entries age by it and are deleted at [DISCARDED_LIFE_MILLIS]; hives add up. */
-    suspend fun accrueRunTime(millis: Long) = mutex.withLock {
-        if (millis <= 0) return@withLock
-        unbankedRunMillis += millis
-        if (unbankedRunMillis < RUN_TIME_BANK_MILLIS) return@withLock
-        val book = read()
-        if (book.entries.any { it.forgotten }) write(book.aged(unbankedRunMillis, DISCARDED_LIFE_MILLIS))
-        unbankedRunMillis = 0
-    }
     suspend fun clear() = mutex.withLock { storage.remove(KEY) }
 
     private companion object {
         const val KEY = "aive.collective.evidence.v1"
         const val MAX_PENDING_ARTIFACTS = 256
         const val MAX_PEER_CLAIMS = 200
-        const val DISCARDED_LIFE_MILLIS = 24L * 3_600_000
-        const val RUN_TIME_BANK_MILLIS = 60_000L
         /** Conservative local topic-routing threshold, not a credibility or argument score. */
         const val AUTO_TOPIC_SIMILARITY = 0.65f
     }

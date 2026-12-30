@@ -1458,7 +1458,7 @@
     <string name="confirm_remove_notes">Remove the notes waiting to be sent?</string>
     <string name="confirm_remove_program">Remove %1$s? It stops working for you and has to ask again.</string>
     <string name="confirm_remove_written">Remove what was written for %1$s? Those files are deleted.</string>
-    <string name="confirm_forget_claim">Forget this claim? It stops being shown or used now, and is deleted after 24 hours of swarm time.</string>
+    <string name="confirm_forget_claim">Forget this claim? It is no longer shown or used, but it is not deleted.</string>
     <string name="confirm_clear_log">Clear the log, and the saved copy of it?</string>
     <string name="schedules_run_requested">Asked to start; it begins within a minute.</string>
     <string name="entire_clone_title">Clone a repository</string>

@@ -12,7 +12,6 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CollectiveEvidenceLedgerTest {
@@ -279,15 +278,9 @@ class CollectiveEvidenceLedgerTest {
         assertEquals("I ran it; fine.", book.entries.first { it.id == a.id }.text)
         ledger.forget(a.id)
         assertTrue(ledger.links(b.id).isEmpty())
-        // Discarded: no reader sees it, and the store holds it until hives have run 24 hours in all.
-        fun stored() = "I ran it; fine." in ChunkedStringSettings.unbounded(settings).getStringOrNull("aive.collective.evidence.v1").orEmpty()
+        // Forgotten, not deleted: no reader sees it, and the store still holds it.
         assertTrue(ledger.snapshot().entries.none { it.id == a.id })
-        assertTrue(stored())
-        ledger.accrueRunTime(23 * 3_600_000L)
-        assertTrue(stored())
-        ledger.accrueRunTime(3_600_000L)
-        assertFalse(stored())
-        assertEquals(3, ledger.snapshot().entries.size)
+        assertTrue("I ran it; fine." in ChunkedStringSettings.unbounded(settings).getStringOrNull("aive.collective.evidence.v1").orEmpty())
         ledger.clear()
         assertTrue(ledger.snapshot().entries.isEmpty())
     }
