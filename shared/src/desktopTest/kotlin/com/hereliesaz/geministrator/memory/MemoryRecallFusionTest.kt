@@ -28,7 +28,7 @@ class MemoryRecallFusionTest {
     )
 
     @Test
-    fun scoresAreRelevanceOnlyAndSalienceOrdersNothing() = runBlocking {
+    fun scoresAreRelevanceOnlyAndSalienceOrdersOnlyAmongEquals() = runBlocking {
         val tool = NativeBackedMemoryTool(
             rustMemoryStore(
                 MemorySnapshot(
@@ -41,7 +41,7 @@ class MemoryRecallFusionTest {
             ),
         )
         val hits = tool.grip(MemoryQuery("gradle cache warmup", resolution = MemoryResolution.Context)).hits
-        assertEquals(listOf("strong", "twin", "weak"), hits.map { it.node.id.value }, "equals come by id, whatever their salience")
+        assertEquals(listOf("twin", "strong", "weak"), hits.map { it.node.id.value }, "salience breaks the tie, never outranks relevance")
         assertEquals(hits[0].score, hits[1].score, "salience does not add to the score")
         assertTrue(hits[0].score <= 1f)
     }

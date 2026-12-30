@@ -6,8 +6,10 @@
 //! * [`vectors`]: similarity over vectors a caller holds, and the embedder recall asks for a question's.
 //! * [`engine`]: [`engine::GraphRecall`], `grip`, tag grip, `expand` and the fusion.
 //!
-//! **Tie order (deterministic).** Every memory a question's words, tags or meaning reach is a seed. The final ranking
-//! (`fused_order`) ends in the memory id (`str` order), so it is total. No hash-map iteration order
+//! **Tie order (deterministic, and the order Kotlin's stable sorts give).** Seeds are ordered by score,
+//! then salience, then confidence, all descending, with ties left in *candidate order*: the lineage's
+//! active memories in bank order, own bank first, each bank in rowid order. The final ranking
+//! (`fusedOrder`) ends in the memory id (`str` order), so it is total. No hash-map iteration order
 //! reaches a result.
 
 pub mod assoc;

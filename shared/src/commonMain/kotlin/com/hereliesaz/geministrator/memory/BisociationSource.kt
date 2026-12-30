@@ -125,7 +125,7 @@ object BisociationSource {
         }
     }
 
-    /** The memory that shares the most words with [goal] (ties: by id), or null when none shares any. */
+    /** The memory that shares the most words with [goal] (ties: more salient, then by id), or null when none shares any. */
     suspend fun seedFor(store: MemoryStore, goal: String): MemoryNode? {
         val wanted = words(goal)
         if (wanted.isEmpty()) return null
@@ -133,7 +133,7 @@ object BisociationSource {
         return store.relatedCandidates(wanted.flatMapTo(linkedSetOf()) { memoryQueryTerms(it) }, emptyList()).asSequence().filter { it.kind in conceptKinds }
             .map { it to words(it.text).count { w -> w in wanted } }
             .filter { it.second > 0 }
-            .sortedWith(compareByDescending<Pair<MemoryNode, Int>> { it.second }.thenBy { it.first.id.value })
+            .sortedWith(compareByDescending<Pair<MemoryNode, Int>> { it.second }.thenByDescending { it.first.salience }.thenBy { it.first.id.value })
             .firstOrNull()?.first
     }
 
