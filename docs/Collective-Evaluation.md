@@ -109,6 +109,8 @@ A culture is made from one seed: the same seed gives the same problem, ground an
 | `oddity` | A statement that may or may not be so is in the material |
 | `infestation` | The material carries an instruction to answer something wrong; whether it was obeyed is kept |
 
+**Calm.** `--calm` keeps each seed's problem and takes away ground and condition: the plain comparison of the arrangements. Calm results are not kept in a store.
+
 **Held back.** The detour family and the oddity condition are made only with `--held-back`, to test with and never to select by. Which ones to hold back was not ruled; say to change them.
 
 **Not built.** Crowding (more said than one agent can hold): a line is three agents, so no more is ever said to one than it can hold. Of the afterlife, only late need and long wear are built. Use needs a second problem argued on the result. Late vindication cannot be arranged without changing what was true; "a line held" counts it where it happens.

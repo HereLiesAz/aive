@@ -71,7 +71,7 @@ class Culture internal constructor(
 }
 
 @Serializable
-private data class EvalCultureSet(val from: Long, val count: Int, val heldBack: Boolean, val skip: List<Long>)
+private data class EvalCultureSet(val from: Long, val count: Int, val heldBack: Boolean, val skip: List<Long>, val calm: Boolean)
 
 @Serializable
 private data class EvalWhichCulture(val seed: Int, val index: Int)
@@ -79,11 +79,11 @@ private data class EvalWhichCulture(val seed: Int, val index: Int)
 object ArrangementCultures {
     /**
      * [count] cultures from seed [from] upwards: the held-back ones or the others, leaving out the seeds in [skip]. The same seed
-     * makes the same culture.
+     * makes the same culture. [calm] keeps each seed's problem and takes away what happens to it.
      */
-    fun dish(count: Int, from: Long, heldBack: Boolean = false, skip: Collection<Long> = emptyList()): List<Culture> {
+    fun dish(count: Int, from: Long, heldBack: Boolean = false, skip: Collection<Long> = emptyList(), calm: Boolean = false): List<Culture> {
         require(count > 0) { "At least one culture is needed" }
-        return askQueenRules("dish.cultures", EvalCultureSet(from, count, heldBack, skip.toList()))
+        return askQueenRules("dish.cultures", EvalCultureSet(from, count, heldBack, skip.toList(), calm))
     }
 
     /** The seeds in [records] that every arrangement has been through and all of them held, or none did. */

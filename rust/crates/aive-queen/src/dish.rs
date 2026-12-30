@@ -244,7 +244,8 @@ fn pick<T: Copy>(rng: &mut DetRng, from: &[T]) -> T {
     from[(rng.next_u64() % from.len() as u64) as usize]
 }
 
-fn ground(seed: i64) -> Ground {
+/// `calm` leaves a seed its problem and takes away what happens to it: plain ground and no condition.
+fn ground(seed: i64, calm: bool) -> Ground {
     let mut rng = DetRng::new(seed as u64);
     let family = FAMILIES[seed.rem_euclid(FAMILIES.len() as i64) as usize];
     let climate = pick(&mut rng, Condition::of(family));
@@ -257,6 +258,12 @@ fn ground(seed: i64) -> Ground {
         from: pick(&mut rng, &[30, 50, 70]),
         draw: (rng.next_u64() % 1_000_000) as u32,
     };
+    // Drawn either way, so the seed makes the same problem.
+    let (climate, terrain) = if calm {
+        (Condition::Calm, Terrain::default())
+    } else {
+        (climate, terrain)
+    };
     Ground {
         family,
         climate,
@@ -268,7 +275,11 @@ fn ground(seed: i64) -> Ground {
 
 /// The culture of a seed.
 pub(crate) fn culture(seed: i64) -> Culture {
-    let mut ground = ground(seed);
+    culture_on(seed, false)
+}
+
+fn culture_on(seed: i64, calm: bool) -> Culture {
+    let mut ground = ground(seed, calm);
     let held_back = ground.held_back();
     let (family, climate, area) = (ground.family, ground.climate, ground.terrain.area);
     let mut draw = Draw::seeded(DetRng::new(ground.rng.next_u64()));
@@ -327,14 +338,16 @@ pub(crate) struct Set {
     count: usize,
     held_back: bool,
     skip: Vec<i64>,
+    #[serde(default)]
+    calm: bool,
 }
 
 pub(crate) fn cultures(set: Set) -> Vec<Culture> {
     (set.from.max(0)..)
         .filter(|seed| !set.skip.contains(seed))
-        .filter(|&seed| ground(seed).held_back() == set.held_back)
+        .filter(|&seed| ground(seed, set.calm).held_back() == set.held_back)
         .take(set.count)
-        .map(culture)
+        .map(|seed| culture_on(seed, set.calm))
         .collect()
 }
 
@@ -400,12 +413,30 @@ mod tests {
     }
 
     #[test]
+    fn a_calm_set_has_plain_ground_and_no_condition() {
+        let calm = cultures(Set {
+            from: 1,
+            count: 10,
+            held_back: false,
+            skip: Vec::new(),
+            calm: true,
+        });
+        assert!(calm.iter().all(|c| c.climate == Condition::Calm
+            && c.terrain.richness == 100
+            && !c.terrain.patchy
+            && c.dry.is_none()
+            && c.later.is_none()
+            && c.planted.is_none()));
+    }
+
+    #[test]
     fn held_back_cultures_are_made_only_when_asked_for() {
         let set = |held_back| {
             cultures(Set {
                 from: 0,
                 count: 20,
                 held_back,
+                calm: false,
                 skip: vec![1],
             })
         };

@@ -37,7 +37,7 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
         var at = 0
         while (at < args.size) {
             when (val name = args[at++]) {
-                "--list", "--go", "--claims", "--held-back" -> flags += name
+                "--list", "--go", "--claims", "--held-back", "--calm" -> flags += name
                 "--agent", "--cultures", "--repeats", "--seed", "--budget", "--max-output", "--out", "--store" -> {
                     val value = requireNotNull(args.getOrNull(at++)) { "$name needs a value" }
                     if (name == "--agent") named += value else values[name] = value
@@ -52,7 +52,10 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
         val store = values["--store"]?.let { File(it) }
         val passedOver = retired(store, output)
         val heldBack = "--held-back" in flags
-        val cultures = ArrangementCultures.dish(whole("--cultures", 10), whole("--seed", 1, from = 0).toLong(), heldBack, passedOver)
+        val calm = "--calm" in flags
+        // The store knows a culture by its seed, and a calm run is not the culture its seed makes.
+        require(!calm || store == null) { "--calm results are not kept in a store: leave out --store" }
+        val cultures = ArrangementCultures.dish(whole("--cultures", 10), whole("--seed", 1, from = 0).toLong(), heldBack, passedOver, calm)
         if (heldBack) output.append("Held-back cultures: to test with, never to select by.\n")
         if ("--list" in flags) {
             cultures.forEach { list(it, output) }
@@ -252,6 +255,7 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
             "  --agent <source>[:<model>]  a model that takes part; repeat it (default: the first three Sources with a key)\n" +
             "  --cultures <n>            how many cultures (10)    --seed <n>   the first seed (1); a seed makes one culture\n" +
             "  --held-back               the held-back cultures, to test with: detours and oddities\n" +
+            "  --calm                    plain ground and no condition: does arrangement help at all (not with --store)\n" +
             "  --repeats <n>             times each is done (3)\n" +
             "  --budget <tokens>         the most one culture may use in one arrangement (60000); poor ground gives less\n" +
             "  --max-output <tokens>     the most one reply may use (half the budget)\n" +
