@@ -104,5 +104,12 @@
                 tools:node="remove" />
         </provider>
 
+        <!-- ONNX Runtime's library manifest adds this: it loads the library before the app starts and sets up its reporting to
+             Microsoft. AiveApplication switches the reporting off as well. -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
+            tools:node="remove" />
+
     </application>
 </manifest>

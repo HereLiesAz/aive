@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## No library reports on you (2026-12-30)
+
+- **Fixed** ONNX Runtime, the library that runs the on-device models, sends usage events to Microsoft unless it is told not to, and nothing told it. It is now switched off before it starts, on Android, the desktop and the command line. DJL's own report is switched off too. Earlier builds could send those events; the [privacy policy](docs/PRIVACY.md#analytics-advertising-and-tracking) says so.
+
 ## Names a memory is filed under (2026-12-30)
 
 - **Fixed** a name with a digit in it, such as "cache0" or "utf8", was cut in two, and memories were filed under half of it.

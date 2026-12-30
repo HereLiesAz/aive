@@ -47,6 +47,21 @@ class AndroidUpdateUiTest {
     }
 
     @Test
+    fun theFirstFinalReleaseIsFoundAmongThePrereleases() {
+        // 0.x releases are marked prerelease and 1.0 is not; either kind counts, and the higher version wins.
+        val feed = """
+            [
+              {"draft": false, "prerelease": true, "html_url": "https://github.com/HereLiesAz/aive/releases/tag/0.105",
+               "assets": [{"name": "TheAive-0.105.60.4900-android.apk"}]},
+              {"draft": false, "prerelease": false, "html_url": "https://github.com/HereLiesAz/aive/releases/tag/1.0",
+               "assets": [{"name": "TheAive-1.0.0.4901-android.apk"}]}
+            ]
+        """.trimIndent()
+        assertEquals("1.0.0.4901", GithubReleaseFeed.parseLatest(feed)?.version)
+        assertTrue(isNewerVersion("1.0.0.4901", "0.105.60.4900"))
+    }
+
+    @Test
     fun aReleasePageOutsideGithubFallsBackToTheReleasesList() {
         val feed = """
             [{"draft": false, "html_url": "https://evil.example/x", "assets": [{"name": "TheAive-1.0.0.0-android.apk"}]}]

@@ -8,10 +8,17 @@ import kotlin.test.assertTrue
 import org.w3c.dom.Element
 
 class MainActivityManifestTest {
-    private val activities: Map<String, Element> = run {
+    private fun declared(tag: String): Map<String, Element> {
         val file = listOf("src/main/AndroidManifest.xml", "androidApp/src/main/AndroidManifest.xml").map(::File).first(File::isFile)
-        val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getElementsByTagName("activity")
-        (0 until nodes.length).map { nodes.item(it) as Element }.associateBy { it.getAttribute("android:name") }
+        val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getElementsByTagName(tag)
+        return (0 until nodes.length).map { nodes.item(it) as Element }.associateBy { it.getAttribute("android:name") }
+    }
+
+    private val activities: Map<String, Element> = declared("activity")
+
+    @Test
+    fun onnxRuntimesReportingToMicrosoftIsTakenOutOfTheManifest() {
+        assertEquals("remove", declared("provider").getValue("ai.onnxruntime.TelemetryInitializer").getAttribute("tools:node"))
     }
 
     @Test

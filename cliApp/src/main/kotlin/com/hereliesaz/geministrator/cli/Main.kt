@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator.cli
 import com.hereliesaz.geministrator.mcpbridge.ControlReply
 import com.hereliesaz.geministrator.mcpbridge.ControlTransport
 import com.hereliesaz.geministrator.mcpbridge.ControlUnreachable
+import com.hereliesaz.geministrator.platform.LibraryTelemetry
 import java.io.Console
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.runBlocking
@@ -13,6 +14,7 @@ import kotlin.system.exitProcess
  * control commands to the running headless process. No desktop application ever needs to start.
  */
 fun main(args: Array<String>) {
+    LibraryTelemetry.switchOff()
     val exitCode = try {
         when (args.firstOrNull()) {
             "serve" -> if (args.size == 2 && args[1] in setOf("--help", "-h")) {

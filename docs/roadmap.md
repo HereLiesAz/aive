@@ -18,9 +18,8 @@ Done, by the owner's word on 2026-12-30: the support address, the screenshots an
 
 ### Buildable
 - **Open.** Dispatch `android-live-acceptance` by hand (`.github/workflows/android-ci.yml`, an emulator with a keyless provider). The one dispatch, on 2026-12-29 (run 52518275970), stopped at a compile error that has since been fixed.
-- **Open.** Compare the built Play bundle's merged manifest with `store-assets/google-play/PERMISSIONS.md`. That file was written from the source manifests.
-- **Open.** Update `fastlane/metadata/android/en-US/changelogs/whatsnew-en-US` (500 characters) before each release that needs its own wording.
-- **Open.** At 1.0, check that the GitHub build's update check finds it: 0.x releases are marked prereleases and 1.0 will not be.
+- **Open.** In the first Play bundle built after 2026-12-30, check that `ai.onnxruntime.TelemetryInitializer` and the Billing permission are gone from the manifest ([how](../store-assets/google-play/PERMISSIONS.md)).
+- **Open.** Update `fastlane/metadata/android/en-US/changelogs/whatsnew-en-US` (500 characters) before each release that needs its own wording. Last written 2026-12-30.
 
 ## 2. Memory
 Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).

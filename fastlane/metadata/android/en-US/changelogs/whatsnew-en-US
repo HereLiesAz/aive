@@ -1,6 +1,7 @@
-The Aive for Android (alpha).
-- One screen: a 3D world of living creatures, one per workflow node.
-- You say what you want done; the hive plans, you approve, it works.
-- Bring your own AI sources and keys. Free keyless gateways are on by default as a last resort.
-- Memory and habits are kept on your device.
-- No ads, no analytics, no tracking.
+- Choose each source's model, and how much it thinks.
+- Keep passwords and keys under Secrets: agents use them by name and never see them.
+- Memory finds more: every word of a long text is searched, and names with digits stay whole.
+- The breed shop is gone. The app sells nothing.
+- A swarm the Hall Monitor stopped now asks you what to do.
+- A failed agent shows it.
+- Fixed: a library could send usage data to its maker. It is switched off.
