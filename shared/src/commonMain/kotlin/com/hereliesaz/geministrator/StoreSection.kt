@@ -35,9 +35,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.azphalt.AzphaltPackageImportRequest
 import com.hereliesaz.geministrator.azphalt.AzphaltPackageSummary
+import com.hereliesaz.geministrator.azphalt.AzphaltPackageVerification
 import com.hereliesaz.geministrator.azphalt.AzphaltPreparedModelInstall
 import com.hereliesaz.geministrator.azphalt.AzphaltPreparedInstall
+import com.hereliesaz.geministrator.azphalt.AzphaltStoreKeyChange
 import com.hereliesaz.geministrator.azphalt.AzphaltStoreService
+import com.hereliesaz.geministrator.azphalt.AzphaltTrustedPublisher
+import com.hereliesaz.geministrator.azphalt.azphaltKeyFingerprint
 import com.hereliesaz.geministrator.azphalt.isTextAssetPackage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -107,6 +111,13 @@ import com.hereliesaz.geministrator.resources.store_menu_nothing_installed
 import com.hereliesaz.geministrator.resources.store_menu_search
 import com.hereliesaz.geministrator.resources.store_menu_search_summary
 import com.hereliesaz.geministrator.resources.store_nothing_installed
+import com.hereliesaz.geministrator.resources.store_forget_publisher
+import com.hereliesaz.geministrator.resources.store_forget_publisher_question
+import com.hereliesaz.geministrator.resources.store_keys_accept
+import com.hereliesaz.geministrator.resources.store_keys_added
+import com.hereliesaz.geministrator.resources.store_publisher_key
+import com.hereliesaz.geministrator.resources.store_publishers
+import com.hereliesaz.geministrator.resources.store_trust_publisher
 import com.hereliesaz.geministrator.resources.store_group_hives
 import com.hereliesaz.geministrator.resources.store_group_roles
 import com.hereliesaz.geministrator.resources.store_group_models
@@ -178,6 +189,11 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
     val installedModels by produceState<List<Pair<String, String>>>(emptyList(), reload) {
         value = runCatching { store.service.installedModels().map { it.packageId to it.version } }.getOrDefault(emptyList())
     }
+    // Keys the store has begun to vouch with since this device first used it: said before anything else, and accepted by the keeper or not at all.
+    val keyChange by produceState<AzphaltStoreKeyChange?>(null, reload) { value = runCatching { store.service.storeKeyChange() }.getOrNull() }
+    val publishers by produceState<List<AzphaltTrustedPublisher>>(emptyList(), reload) {
+        value = runCatching { store.service.trustedPublishers() }.getOrDefault(emptyList())
+    }
     // Why the last search failed, or null: a search that could not be made is said so, not read as "Nothing found."
     var searchFailure by remember(query) { mutableStateOf<String?>(null) }
     val results by produceState<List<AzphaltPackageSummary>?>(null, query) {
@@ -235,6 +251,22 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 throw cancelled
             } catch (failure: Exception) {
                 getString(Res.string.settings_store_listing_not_removed, target.name, plainFailureLineOutsideComposition(failure.message))
+            }
+            busy = false
+        }
+    }
+    // Trusts the publisher of the package on show, and shows it again as it then stands. The keeper still installs it, or not.
+    fun trustPublisher(trust: suspend () -> Unit) {
+        scope.launch {
+            busy = true
+            said = try {
+                trust()
+                reload++
+                null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                plainFailureLineOutsideComposition(failure.message)
             }
             busy = false
         }
@@ -381,7 +413,9 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         val readyModel = preparedModel
         val readyText = preparedText
         val readyLlm = preparedLlm
-        if (readyLlm != null) PreparedLlm(readyLlm, busy, onCancel = { preparedLlm = null }) { inputs, untrusted, publisherChanged ->
+        if (readyLlm != null) PreparedLlm(readyLlm, busy, onCancel = { preparedLlm = null }, onTrust = {
+            trustPublisher { preparedLlm = readyLlm.copy(verification = store.service.trustPublisher(readyLlm.verification)) }
+        }) { inputs, untrusted, publisherChanged ->
             scope.launch {
                 busy = true
                 said = try {
@@ -396,7 +430,12 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 }
                 busy = false
             }
-        } else if (readyText != null) PreparedTextAsset(readyText, busy, onCancel = { preparedText = null }) { untrusted, publisherChanged ->
+        } else if (readyText != null) PreparedTextAsset(readyText, busy, onCancel = { preparedText = null }, onTrust = {
+            trustPublisher {
+                val trusted = store.service.trustPublisher(readyText.verification)
+                preparedText = AzphaltStoreService.PreparedTextAsset(readyText.detail, readyText.version, readyText.bytes, trusted)
+            }
+        }) { untrusted, publisherChanged ->
             scope.launch {
                 busy = true
                 said = try {
@@ -411,7 +450,11 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 }
                 busy = false
             }
-        } else if (readyModel != null) PreparedModel(readyModel, busy, onCancel = { preparedModel = null }) { untrusted, publisherChanged ->
+        } else if (readyModel != null) PreparedModel(readyModel, busy, onCancel = { preparedModel = null }, onTrust = {
+            trustPublisher {
+                preparedModel = readyModel.copy(verification = store.service.trustPublisher(readyModel.verification, readyModel.revocationStatusVerified))
+            }
+        }) { untrusted, publisherChanged ->
             scope.launch {
                 busy = true
                 said = try {
@@ -426,7 +469,12 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 }
                 busy = false
             }
-        } else if (ready != null) PreparedInstall(ready, busy, onCancel = { prepared = null }, onInstall = { untrusted, publisherChanged ->
+        } else if (ready != null) PreparedInstall(ready, busy, onCancel = { prepared = null }, onTrust = {
+            trustPublisher {
+                val trusted = store.service.trustPublisher(ready.verification, ready.revocationStatusVerified)
+                prepared = ready.copy(verification = trusted, plan = ready.plan.copy(trusted = trusted.trusted, trustReason = trusted.trustReason))
+            }
+        }, onInstall = { untrusted, publisherChanged ->
             scope.launch {
                 busy = true
                 said = try {
@@ -443,8 +491,12 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
             }
         }) else {
             val total = installed.size + installedModels.size + installedLlms.size + textAssets.size
+            keyChange?.let { change ->
+                Text(stringResource(Res.string.store_keys_added, change.added.joinToString(", ") { azphaltKeyFingerprint(it.publicKey) }), style = storeDim)
+                if (!busy) HudAction(stringResource(Res.string.store_keys_accept), { trustPublisher { store.service.acceptStoreKeys(change) } }, tag = "store-accept-keys")
+            }
             SubScreens(
-                listOf(
+                listOfNotNull(
                     MenuScreen(stringResource(Res.string.store_menu_search), stringResource(Res.string.store_menu_search_summary), "store-open-search") {
                         val question = asked
                         if (question != null) RemoveQuestion(question, onKeep = { asked = null }, onRemove = { remove(question) })
@@ -458,6 +510,20 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                         val question = asked
                         if (question != null) RemoveQuestion(question, onKeep = { asked = null }, onRemove = { remove(question) })
                         else StoreInstalled(total)
+                    },
+                    if (publishers.isEmpty()) null
+                    else MenuScreen(stringResource(Res.string.store_publishers), publishers.joinToString(", ") { it.name }, "store-open-publishers") {
+                        publishers.forEachIndexed { index, publisher ->
+                            SectionItem {
+                                Text(publisher.name, style = storeDim)
+                                Text(azphaltKeyFingerprint(publisher.publicKey), style = hudCaps(9))
+                                ConfirmAction(
+                                    stringResource(Res.string.store_forget_publisher),
+                                    stringResource(Res.string.store_forget_publisher_question, publisher.name),
+                                    "store-forget-publisher-$index",
+                                ) { trustPublisher { store.service.forgetPublisher(publisher.publicKey) } }
+                            }
+                        }
                     },
                 ),
                 openTag = openScreen,
@@ -545,9 +611,18 @@ internal fun StoreStatus(busy: Boolean, said: String?) {
 private val storeDim: TextStyle
     @Composable get() = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)
 
+/** For a genuine signature nobody vouches for: whose key it is, and the verb that trusts that publisher from now on. */
+@Composable
+private fun UnknownPublisher(trust: AzphaltPackageVerification, busy: Boolean, onTrust: () -> Unit) {
+    val key = trust.packageContents.signerPublicKey
+    if (key == null || trust.signerTrusted) return
+    Text(stringResource(Res.string.store_publisher_key, azphaltKeyFingerprint(key)), style = storeDim)
+    if (!busy) HudAction(stringResource(Res.string.store_trust_publisher), onTrust, tag = "store-trust-publisher")
+}
+
 /** What a prepared package says, and the verbs that install it or let it go. */
 @Composable
-private fun PreparedInstall(prepared: AzphaltPreparedInstall, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
+private fun PreparedInstall(prepared: AzphaltPreparedInstall, busy: Boolean, onCancel: () -> Unit, onTrust: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
     val plan = prepared.plan
     PageHeader("${plan.name} ${plan.version}", tag = "store-back", onBack = onCancel)
     Text(plan.packageKind.uppercase() + if (prepared.localImport) "  ·  " + stringResource(Res.string.settings_store_from_file) else "", style = hudCaps(9))
@@ -560,6 +635,7 @@ private fun PreparedInstall(prepared: AzphaltPreparedInstall, busy: Boolean, onC
         style = storeDim,
     )
     if (plan.publisherChanged) Text(stringResource(Res.string.settings_store_publisher_changed_install), style = storeDim)
+    UnknownPublisher(prepared.verification, busy, onTrust)
     val contents = listOfNotNull(
         plan.definitions.size.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.settings_store_adds_hives, it, it) },
         plan.roles.size.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.settings_store_adds_roles, it, it) },
@@ -584,7 +660,7 @@ private fun PreparedInstall(prepared: AzphaltPreparedInstall, busy: Boolean, onC
 
 /** A model package prepared: who signed it, what it brings and how big, and the verbs that install it or let it go. */
 @Composable
-private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
+private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, onCancel: () -> Unit, onTrust: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
     val trust = prepared.verification
     PageHeader("${prepared.detail.name} ${prepared.version}", tag = "store-back", onBack = onCancel)
     Text(stringResource(Res.string.settings_store_model) + if (prepared.localImport) "  ·  " + stringResource(Res.string.settings_store_from_file) else "", style = hudCaps(9))
@@ -597,6 +673,7 @@ private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, 
         style = storeDim,
     )
     if (trust.publisherChanged) Text(stringResource(Res.string.settings_store_publisher_changed_install), style = storeDim)
+    UnknownPublisher(trust, busy, onTrust)
     val size = prepared.assets.sumOf { it.byteSize ?: 0L }
     Text(
         if (size > 0) pluralStringResource(Res.plurals.settings_store_brings_files_size, prepared.assets.size, prepared.assets.size, size / 1_000_000)
@@ -616,7 +693,7 @@ private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, 
 
 /** A text data package prepared: who signed it, and the verbs that add it or let it go. Nothing is stored until the Keeper chooses. */
 @Composable
-private fun PreparedTextAsset(prepared: AzphaltStoreService.PreparedTextAsset, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
+private fun PreparedTextAsset(prepared: AzphaltStoreService.PreparedTextAsset, busy: Boolean, onCancel: () -> Unit, onTrust: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
     val trust = prepared.verification
     PageHeader("${prepared.detail.name} ${prepared.version}", tag = "store-back", onBack = onCancel)
     Text(stringResource(Res.string.settings_store_data_package), style = hudCaps(9))
@@ -629,6 +706,7 @@ private fun PreparedTextAsset(prepared: AzphaltStoreService.PreparedTextAsset, b
         style = storeDim,
     )
     if (trust.publisherChanged) Text(stringResource(Res.string.settings_store_publisher_changed_install), style = storeDim)
+    UnknownPublisher(trust, busy, onTrust)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         val install = when {
             !trust.trusted -> stringResource(Res.string.settings_store_install_anyway) to { onInstall(true, trust.publisherChanged) }
@@ -643,7 +721,7 @@ private fun PreparedTextAsset(prepared: AzphaltStoreService.PreparedTextAsset, b
 /** A language model package prepared: who runs it and what they do with prompts, who signed it, and the verbs that add it or let it go. */
 @Composable
 private fun PreparedLlm(
-    prepared: com.hereliesaz.geministrator.azphalt.AzphaltPreparedLlmInstall, busy: Boolean, onCancel: () -> Unit,
+    prepared: com.hereliesaz.geministrator.azphalt.AzphaltPreparedLlmInstall, busy: Boolean, onCancel: () -> Unit, onTrust: () -> Unit,
     onInstall: (inputs: Map<String, String>, untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit,
 ) {
     val trust = prepared.verification
@@ -661,6 +739,7 @@ private fun PreparedLlm(
         style = storeDim,
     )
     if (trust.publisherChanged) Text(stringResource(Res.string.settings_store_publisher_changed_add), style = storeDim)
+    UnknownPublisher(trust, busy, onTrust)
     Text(stringResource(Res.string.settings_store_prompts_go_to, addressInput?.let { stringResource(Res.string.settings_store_the_address_you_give) } ?: prepared.endpoint.baseUrl.orEmpty()), style = storeDim)
     handling?.let { Text(com.hereliesaz.geministrator.azphalt.describePromptHandling(it.operator, it.prompts, it.modelPinned), style = storeDim) }
     handling?.terms?.takeIf { it.isNotBlank() }?.let { Text(stringResource(Res.string.settings_store_terms, it), style = storeDim) }

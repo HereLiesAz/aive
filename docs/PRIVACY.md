@@ -118,7 +118,7 @@ On the Android GitHub release flavor, the Gemini provider can use the Gemini app
 - **Opt-in with disclosure.** Before sending you to Android's Accessibility settings, The Aive shows a disclosure of what the bridge does. The bridge works only when you have both agreed in The Aive and turned the service on in Android settings.
 - **Limited to Gemini.** The service is declared for the `com.google.android.apps.bard` and `com.google.android.googlequicksearchbox` packages only. It ignores events from every other app.
 - **Only during a handoff.** It acts only while The Aive is waiting on a Gemini response. At all other times it does nothing.
-- **What it reads and writes.** It types the task prompt into Gemini's input field. If direct text entry fails, it pastes the prompt through the clipboard. It then reads the text on Gemini's screen to find the completed reply, and it may press Gemini's copy button and read the reply from the clipboard.
+- **What it reads and writes.** It types the task prompt into Gemini's input field. If direct text entry fails, it pastes the prompt through the clipboard. It then reads the text on Gemini's screen to find the completed reply, and it may press Gemini's copy button and read the reply from the clipboard. It takes clipboard text only when that text is also on Gemini's screen, and it empties the clipboard afterwards.
 - **Where the data goes.** The prompt goes to Google through your signed-in Gemini app, under Google's terms. If the bridge fails and a Gemini API key is also connected, The Aive sends the same prompt through the Gemini API instead.
 - **Turning it off.** Turn the service off in Android Accessibility settings, or disconnect Gemini in The Aive.
 

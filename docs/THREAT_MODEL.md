@@ -467,10 +467,13 @@ Every platform runs `NestedWorkflow` nodes through `WorkflowRunNestedWorkflowCli
 - The service exists only in the `github` source set. Play builds get a stub transport and a disclosure that returns immediately.
 - Enabling the bridge requires an in-app prominent disclosure and the user's agreement, and then the user must turn the service on in Android Accessibility settings. At runtime the service also requires the in-app opt-in.
 - The service is declared for `com.google.android.apps.bard` and `com.google.android.googlequicksearchbox` only. It ignores events from any other package and acts only while a handoff is pending (`InstalledGeminiBridge.waiting`). Handoffs are serialized and time out after 120 seconds.
+- It presses only a button whose short label has "send", "submit" or "copy" as a whole word, and not "Send feedback", "Copy link" or a copy of one part. It never reads or fills a password field.
+- Text on the clipboard is taken for the answer only when at least half of it is on Gemini's screen, so something the person had copied before does not become an answer. The clipboard is emptied after the answer is read, and after a pasted prompt, which is also marked sensitive.
+- Work posted during one handoff does nothing in the next, or after the service is turned off.
 - CI step "Verify Play build excludes accessibility bridge" fails the build if the merged Play manifest contains `InstalledGeminiAccessibilityService`, `BIND_ACCESSIBILITY_SERVICE`, or the GitHub self-update components. A companion step verifies that the GitHub manifest keeps them.
 
 **Residual risks**
-- The paste fallback and copy-button capture pass the prompt and reply through the system clipboard.
+- The paste fallback and copy-button capture pass the prompt and reply through the system clipboard for a moment, and replace what the person had there.
 - Screen scraping is heuristic, so a UI change in Gemini can capture the wrong text.
 
 ### Updates and packages
@@ -480,10 +483,14 @@ Every platform runs `NestedWorkflow` nodes through `WorkflowRunNestedWorkflowCli
 - Each build updates only from its own channel (the Play build and the GitHub build are different packages). A Play build asks Play's in-app update API, and only when Play installed it; a Play build installed any other way makes no update check.
 - The release page URL comes from the feed but is opened only if it is on `https://github.com/`; anything else falls back to the releases list.
 - The LiteRT-LM small-task model is downloaded from Hugging Face (`litert-community`, a third party) at a pinned commit and refused unless its SHA-256 and size match the catalog (`LiteRtLmModelCatalog`); there is no trust-on-first-use. The Hub is trusted only to serve bytes; the pin decides.
-- Azphalt packages require HTTPS repositories, Ed25519 signatures against repository signing keys, SHA-256 checksums for model assets, and a revocation check. If revocation status is unavailable, installation requires explicit offline/untrusted approval.
+- Azphalt packages require HTTPS repositories, Ed25519 signatures, SHA-256 checksums for every file, and a revocation check. If revocation status is unavailable, installation requires explicit offline/untrusted approval.
+- Whose signature counts is decided on the device (`AzphaltTrust.kt`). The store's signing keys are kept the first time it names any. A key it names later does not count until the person accepts it: Settings › Store shows the key's fingerprint and a warning. A key the store withdraws stops counting at once.
+- A person can trust a publisher the store does not vouch for, after seeing the fingerprint of its key. That key then counts for what the publisher signs, never for others it vouches for. **Publishers you trust** in the Store lists them and removes them.
+- The first install of a package fixes its publisher, for every kind of package. A later version signed by another key is refused until the person approves the change.
 
 **Remaining gaps**
-- Azphalt trust keys come from the repository's own index, so a malicious custom repository can vouch for its own packages; revocations match package id plus version rather than key or digest. Installing from a custom repository is an explicit user action.
+- The app ships no public key of the Azphalt store, because the repository holds none. The store is therefore trusted on first use: whoever controls its first answer on a device chooses the keys. Shipping the store's real key would close this.
+- Revocations match package id plus version, not key or digest. A stolen signing key counts until the store withdraws it from its index.
 - The GitHub release feed is unauthenticated and rate-limited; a failed check is shown as no update, not as an error.
 
 ### A2A (Agent2Agent) client and server

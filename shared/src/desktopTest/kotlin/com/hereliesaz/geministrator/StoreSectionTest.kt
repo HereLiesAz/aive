@@ -25,10 +25,15 @@ import com.hereliesaz.geministrator.azphalt.AzphaltWorkflowPackageInstaller
 import com.hereliesaz.geministrator.azphalt.InstalledAzphaltWorkflowPackage
 import com.hereliesaz.geministrator.azphalt.SettingsAzphaltInstallStore
 import com.hereliesaz.geministrator.azphalt.SettingsAzphaltPublisherPinStore
+import com.hereliesaz.geministrator.azphalt.AzphaltSigningKey
+import com.hereliesaz.geministrator.azphalt.AzphaltTrustStore
+import com.hereliesaz.geministrator.azphalt.AzphaltTrustedPublisher
+import com.hereliesaz.geministrator.azphalt.SettingsAzphaltTrustStore
 import com.hereliesaz.geministrator.persistence.InMemoryWorkflowPersistence
 import com.russhwolf.settings.MapSettings
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.runBlocking
@@ -40,10 +45,14 @@ import kotlin.test.assertTrue
 
 /** The store is a section of Settings, offered only where the app has a store service. */
 class StoreSectionTest {
-    private fun service(store: SettingsAzphaltInstallStore = SettingsAzphaltInstallStore(MapSettings())): AzphaltStoreService {
+    private fun service(
+        store: SettingsAzphaltInstallStore = SettingsAzphaltInstallStore(MapSettings()),
+        trust: AzphaltTrustStore = SettingsAzphaltTrustStore(MapSettings()),
+        engine: MockEngine = MockEngine { respondError(HttpStatusCode.NotFound) },
+    ): AzphaltStoreService {
         val pins = SettingsAzphaltPublisherPinStore(MapSettings())
         return AzphaltStoreService(
-            repository = AzphaltRepositoryClient(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) })),
+            repository = AzphaltRepositoryClient(HttpClient(engine)),
             verifier = AzphaltPackageVerifier(
                 archiveReader = object : AzphaltArchiveReader { override suspend fun read(bytes: ByteArray): Map<String, ByteArray> = emptyMap() },
                 ed25519 = object : AzphaltEd25519Verifier { override suspend fun verify(publicKeySpki: ByteArray, message: ByteArray, signature: ByteArray) = true },
@@ -51,6 +60,7 @@ class StoreSectionTest {
             ),
             installer = AzphaltWorkflowPackageInstaller(InMemoryWorkflowPersistence(), store, pins),
             installStore = store,
+            trust = trust,
         )
     }
 
@@ -109,6 +119,46 @@ class StoreSectionTest {
             assertEquals(1, runBlocking { store.all().size })
             onNodeWithTag("store-remove-confirm").performClick()
             waitUntil { runBlocking { store.all().isEmpty() } }
+        }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun aKeyTheStoreAddedIsShownAndCountsOnlyOnceAccepted() {
+        val trust = SettingsAzphaltTrustStore(MapSettings())
+        runBlocking { trust.keepRepositoryKeys("https://azphalt.store", listOf(AzphaltSigningKey("old"))) }
+        val engine = MockEngine { request ->
+            if (request.url.encodedPath.endsWith("azphalt-repository.json")) {
+                respond("""{"name":"s","version":"1","signingKeys":[{"publicKey":"old"},{"publicKey":"new"}]}""")
+            } else {
+                respondError(HttpStatusCode.NotFound)
+            }
+        }
+        val settings = SettingsActions(store = StoreActions(service(trust = trust, engine = engine)))
+        androidx.compose.ui.test.runComposeUiTest {
+            setContent { LoadAzphaltFonts(); androidx.compose.foundation.layout.Column { SectionScreen(SettingsSection.Store, settings) } }
+            waitUntil { onAllNodesWithTag("store-accept-keys").fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(1, runBlocking { trust.repositoryKeys("https://azphalt.store") }?.size)
+            onNodeWithTag("store-accept-keys").performClick()
+            waitUntil { onAllNodesWithTag("store-accept-keys").fetchSemanticsNodes().isEmpty() }
+            assertEquals(listOf("old", "new"), runBlocking { trust.repositoryKeys("https://azphalt.store") }?.map { it.publicKey })
+        }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun aTrustedPublisherIsListedAndForgottenAfterAQuestion() {
+        val trust = SettingsAzphaltTrustStore(MapSettings())
+        runBlocking { trust.trustPublisher(AzphaltTrustedPublisher("key", "Ada")) }
+        val settings = SettingsActions(store = StoreActions(service(trust = trust)))
+        androidx.compose.ui.test.runComposeUiTest {
+            setContent { LoadAzphaltFonts(); androidx.compose.foundation.layout.Column { SectionScreen(SettingsSection.Store, settings) } }
+            waitUntil { onAllNodesWithTag("store-open-publishers").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("store-open-publishers").performClick()
+            onNodeWithTag("store-forget-publisher-0").performClick()
+            assertEquals(1, runBlocking { trust.publishers() }.size)
+            onNodeWithTag("store-forget-publisher-0-confirm").performClick()
+            waitUntil { runBlocking { trust.publishers() }.isEmpty() }
         }
     }
 

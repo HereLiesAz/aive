@@ -42,6 +42,8 @@ data class AzphaltPackageVerification(
     val trustReason: String,
     val publisherChanged: Boolean,
     val pinnedPublisherKey: String? = null,
+    /** The signer itself is vouched for, by the store or by the person; [trusted] can still be false for another reason. */
+    val signerTrusted: Boolean = trusted,
 )
 
 interface AzphaltPublisherPinStore {
@@ -84,7 +86,7 @@ class SettingsAzphaltPublisherPinStore(
  * 2. every manifest payload digest matches SHA-256,
  * 3. no undeclared payload exists except detached signature.json,
  * 4. an embedded Ed25519 signature must verify,
- * 5. identity trust is direct or via a cryptographically intact counter-signature chain,
+ * 5. identity trust is the person's own choice of this signer, or direct or via a cryptographically intact counter-signature chain,
  * 6. an existing package id may not silently rotate signer keys.
  */
 class AzphaltPackageVerifier(
@@ -97,6 +99,8 @@ class AzphaltPackageVerifier(
     suspend fun verify(
         bytes: ByteArray,
         trustedRepositoryKeys: Collection<AzphaltSigningKey> = emptyList(),
+        /** Keys of the publishers the person trusts. They count for what those publishers sign, never for whom they vouch. */
+        trustedPublisherKeys: Set<String> = emptySet(),
     ): AzphaltPackageVerification = withContext(Dispatchers.Default) {
         require(bytes.isNotEmpty()) { "Azphalt package is empty" }
         val entries = archiveReader.read(bytes)
@@ -145,7 +149,8 @@ class AzphaltPackageVerifier(
             val publicKey = Base64.decode(signature.publicKey)
             val signatureRaw = Base64.decode(signature.signature)
             require(ed25519.verify(publicKey, manifestBytes, signatureRaw)) { "Package signature verification failed" }
-            verifyTrustChain(signature, trustedRepositoryKeys.map { it.publicKey }.toSet())
+            if (signature.publicKey in trustedPublisherKeys) TrustVerdict(true, "Signed by a publisher you trust")
+            else verifyTrustChain(signature, trustedRepositoryKeys.map { it.publicKey }.toSet())
         }
 
         val pinnedKey = publisherPins.keyFor(manifest.id)
@@ -211,6 +216,8 @@ private object Base64 {
     fun decode(value: String): ByteArray {
         val clean = value.filterNot(Char::isWhitespace)
         require(clean.length % 4 == 0) { "Invalid base64 length" }
+        // Padding only ends a value: accepted anywhere else, two different texts would read as one key.
+        require('=' !in clean.trimEnd('=') && clean.length - clean.trimEnd('=').length <= 2) { "Invalid base64 padding" }
         val output = ArrayList<Byte>(clean.length * 3 / 4)
         var index = 0
         while (index < clean.length) {

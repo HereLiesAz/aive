@@ -36,6 +36,8 @@ onto Aive's existing `AgentProvider` lifecycle. Direct endpoint URLs must resolv
 package must disclose `dataHandling`. `sandbox-weights` packages and runner-only packages are not
 listed because The Aive does not provision their GitHub sandbox.
 
+- **Trust:** the store's signing keys are kept on first use, a new one waits for the person, and a publisher can be trusted by hand
+  (`AzphaltTrust.kt`; [`../THREAT_MODEL.md`](../THREAT_MODEL.md), "Updates and packages").
 - **Install:** the Store downloads the `.azp` and verifies its integrity, signature, publisher pin,
   revocation and `compat`. It reads the `llm` block from the signed manifest, not from the
   repository's summary, and shows where prompts go (`dataHandling`) and whether a key is needed. The

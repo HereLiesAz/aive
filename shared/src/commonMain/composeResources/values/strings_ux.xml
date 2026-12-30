@@ -1150,6 +1150,13 @@
     <string name="store_menu_search">Search</string>
     <string name="store_menu_search_summary">Find packages to install</string>
     <string name="store_menu_installed_count">%1$d installed</string>
+    <string name="store_keys_added">The store now vouches with a key it did not have when you first used it: %1$s. What is signed with it counts as unknown until you accept it. If you did not hear of a new key from the store itself, leave it.</string>
+    <string name="store_keys_accept">Accept the new key</string>
+    <string name="store_publisher_key">The key of this publisher is %1$s. Compare it with the one they show before you trust them.</string>
+    <string name="store_trust_publisher">Trust this publisher from now on</string>
+    <string name="store_publishers">Publishers you trust</string>
+    <string name="store_forget_publisher">Stop trusting</string>
+    <string name="store_forget_publisher_question">Stop trusting %1$s? What you installed from them stays.</string>
     <string name="store_menu_nothing_installed">Nothing installed</string>
     <string name="store_nothing_installed">Nothing from the store is installed.</string>
     <string name="confirm_remove_schedule">Remove the schedule “%1$s”?</string>
