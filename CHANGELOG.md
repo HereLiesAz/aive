@@ -2,6 +2,14 @@
 
 All notable changes to **The Aive** are documented here from the current product line forward. Every merge to `main` ships a `MAJOR.MINOR.PATCH.BUILD` build (the line is `versionName` in `version.properties`; see docs/VERSIONING.md); every build of one minor line is grouped under one GitHub Release (`0.60`). The `0.9.6` heading below is where this log starts, not the current line.
 
+## The rest of the Rust move (2026-12-30)
+
+- The run machine lives as long as its run. A pass of the loop sends it only the tasks that changed, in one call, instead of the whole run in two (ABI 64).
+- The loop (`cycleLocked`) is a list of named phases. Parking and releasing system steps, and which way a failure goes, are decided in Rust; the Kotlin rules they replace are deleted.
+- **Changed:** a step of any kind found half-started goes to you, never back in line, even when its service is missing on this device.
+- What a run's records say to the hive's light (memories in use, deliveries, finished work) is read in Rust, in one call each time the run changes.
+- The encryption library in the Rust runtime was looked at again and stays. (Kotlin not compiled, tests not run.)
+
 ## Choose the model, and how much it thinks (2026-12-30)
 
 - **Added** a **Model and thinking** row wherever a Source is connected (Evolve › Sources): for each API key or free link, each command-line agent, and each signed-in web account. Nothing chosen leaves everything as it was.

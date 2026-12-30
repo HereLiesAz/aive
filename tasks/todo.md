@@ -1,3 +1,13 @@
+# The Rust follow-ups (2026-12-30, PR 2022)
+
+- [x] 1. Run loop: one machine per run, a refresh in the step, availability and failure routing in Rust, `cycleLocked` in phases
+- [ ] 2. Rust runtime: Kotlin hands it the model stream and the MCP programs
+- [x] 3. World signals: read in Rust in one call; the readers in Kotlin deleted
+- [ ] 5. Text leftovers: lengths, id order and stored hashes the Rust way
+- [ ] 6. Encryption library: looked at again (stays); a guard for CPUs it cannot run on; a test against another library
+- [ ] 4, last and on its own: Kotlin against Rust, and JSON over FFI, measured; convert only what costs
+- [ ] See all of it compile and pass on main
+
 # Model and thinking for every Source (2026-12-30, PR 2021; merged, compiles on main)
 
 - [x] One stored choice per Source (`ModelChoices`), checked before it reaches an address or a command line
