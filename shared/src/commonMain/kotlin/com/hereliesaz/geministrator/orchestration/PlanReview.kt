@@ -98,6 +98,8 @@ data class PlanReviewOutcome(
     val skipped: GateReason? = null,
     /** What [WorkflowRevisionGate] made of a revision proposed to the reviewed plan; empty when none was proposed. Advisory, never applied. */
     val revisionFindings: List<String> = emptyList(),
+    /** The planning calls made by the end of the review, for a plan made again to add to. */
+    val calls: Int = 0,
 ) {
     /** Up to three ideas beyond the requirements, newest last, none repeated: kept for the next swarm, never applied to this plan. */
     val suggestions: List<PlanSuggestion>
@@ -233,7 +235,7 @@ suspend fun reviewUntilApproved(
                     }
                     PlanLoopEnding.Unreachable -> PlanReviewOutcome(plan, rounds, "The reviewer could not be reached: ${failure.said()}")
                     PlanLoopEnding.NotReworked -> PlanReviewOutcome(plan, rounds, "The plan could not be reworked: ${failure.said()}")
-                }
+                }.copy(calls = effect.calls)
             }
         }
     }
@@ -244,7 +246,7 @@ private fun Throwable?.said(): String? = checkNotNull(this).let { it.message ?: 
 
 /** Where a review stands; hers to read, the app only hands it back. */
 @Serializable
-private data class PlanLoopReview(val maxRounds: Int, val planningCalls: Int, val round: Int)
+private data class PlanLoopReview(val maxRounds: Int, val calls: Int, val round: Int)
 
 @Serializable
 private sealed class PlanLoopReviewHeard {
@@ -318,7 +320,7 @@ private sealed class PlanLoopReviewEffect {
 
     @Serializable
     @SerialName("end")
-    data class End(val how: PlanLoopEnding) : PlanLoopReviewEffect()
+    data class End(val how: PlanLoopEnding, val calls: Int) : PlanLoopReviewEffect()
 }
 
 @Serializable

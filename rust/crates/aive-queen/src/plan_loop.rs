@@ -58,8 +58,8 @@ struct Limits {
 #[serde(rename_all = "camelCase")]
 struct Review {
     max_rounds: i64,
-    /// The planning calls already made when the first review was asked for.
-    planning_calls: i64,
+    /// The planning calls made so far: those before the first review, then each review and rework asked.
+    calls: i64,
     /// The round under way, from 1. Every round before it left a verdict.
     round: i64,
 }
@@ -135,8 +135,8 @@ enum ReviewEffect {
     Review,
     /// Send the plan back to the planner with the last objections, as the failure of this round.
     Rework { round: i64 },
-    /// The review is over.
-    End { how: Ending },
+    /// The review is over, after so many planning calls.
+    End { how: Ending, calls: i64 },
 }
 
 #[derive(Deserialize)]
@@ -163,6 +163,7 @@ fn turned_back(state: Review) -> ReviewEffect {
     if state.round >= state.max_rounds {
         ReviewEffect::End {
             how: Ending::NotApproved,
+            calls: state.calls,
         }
     } else {
         ReviewEffect::Rework { round: state.round }
@@ -173,7 +174,7 @@ fn turned_back(state: Review) -> ReviewEffect {
 fn review(ask: ReviewAsk) -> ReviewStep {
     let mut state = ask.state.unwrap_or(Review {
         max_rounds: MAX_REVIEW_ROUNDS,
-        planning_calls: 1,
+        calls: 1,
         round: 1,
     });
     let effects = match ask.heard {
@@ -183,7 +184,7 @@ fn review(ask: ReviewAsk) -> ReviewStep {
         } => {
             state = Review {
                 max_rounds,
-                planning_calls,
+                calls: planning_calls,
                 round: 1,
             };
             vec![check(state)]
@@ -195,11 +196,9 @@ fn review(ask: ReviewAsk) -> ReviewStep {
                 .map(|r| format!("{}: {}", r.id, r.evidence))
                 .collect();
             if unmet.is_empty() {
-                // The planning calls so far, then two per round (a review and a rework).
-                let calls_so_far = state
-                    .planning_calls
-                    .saturating_add(state.round.saturating_sub(1).saturating_mul(2));
-                vec![ReviewEffect::Gate { calls_so_far }]
+                vec![ReviewEffect::Gate {
+                    calls_so_far: state.calls,
+                }]
             } else {
                 vec![
                     ReviewEffect::Reject {
@@ -209,7 +208,10 @@ fn review(ask: ReviewAsk) -> ReviewStep {
                 ]
             }
         }
-        ReviewHeard::Gate { skipped: false } => vec![ReviewEffect::Review],
+        ReviewHeard::Gate { skipped: false } => {
+            state.calls = state.calls.saturating_add(1);
+            vec![ReviewEffect::Review]
+        }
         ReviewHeard::Gate { skipped: true } => {
             // Nothing code can tick failed. With no review yet, that is the whole review; after a rejection the
             // reworked plan is not approved unseen.
@@ -219,6 +221,7 @@ fn review(ask: ReviewAsk) -> ReviewStep {
             }
             effects.push(ReviewEffect::End {
                 how: Ending::Skipped,
+                calls: state.calls,
             });
             effects
         }
@@ -227,6 +230,7 @@ fn review(ask: ReviewAsk) -> ReviewStep {
             if approve {
                 ReviewEffect::End {
                     how: Ending::Approved,
+                    calls: state.calls,
                 }
             } else {
                 turned_back(state)
@@ -234,14 +238,20 @@ fn review(ask: ReviewAsk) -> ReviewStep {
         ],
         ReviewHeard::ReviewFailed => vec![ReviewEffect::End {
             how: Ending::Unreachable,
+            calls: state.calls,
         }],
         ReviewHeard::Reworked => {
+            state.calls = state.calls.saturating_add(1);
             state.round = state.round.saturating_add(1);
             vec![check(state)]
         }
-        ReviewHeard::ReworkFailed => vec![ReviewEffect::End {
-            how: Ending::NotReworked,
-        }],
+        ReviewHeard::ReworkFailed => {
+            state.calls = state.calls.saturating_add(1);
+            vec![ReviewEffect::End {
+                how: Ending::NotReworked,
+                calls: state.calls,
+            }]
+        }
     };
     ReviewStep { state, effects }
 }
@@ -258,6 +268,9 @@ struct Launch {
     override_to: Option<String>,
     /// How many steps the first plan had.
     proposed: Option<usize>,
+    /// The planning calls of the plans already put to the user.
+    #[serde(default)]
+    calls: i64,
 }
 
 /// What the app heard since the last step of a launch.
@@ -281,6 +294,9 @@ enum LaunchHeard {
         start: bool,
         resize_requested: bool,
         single: bool,
+        /// The planning calls made by the time the card was shown.
+        #[serde(default)]
+        calls: i64,
     },
     /// The user answered a card brought back after a restart; `resized` when its plan was the other size asked for.
     Resumed { start: bool, resized: bool },
@@ -373,22 +389,29 @@ fn launch(ask: LaunchAsk) -> Result<LaunchStep, String> {
             if !state.reviewed {
                 vec![LaunchEffect::Unreviewed]
             } else if companions {
-                vec![LaunchEffect::ParentGate { calls_so_far: 1 }]
+                vec![LaunchEffect::ParentGate {
+                    calls_so_far: state.calls.saturating_add(1),
+                }]
             } else {
-                vec![reviewing(&state, 1)]
+                vec![reviewing(&state, state.calls.saturating_add(1))]
             }
         }
         LaunchHeard::ParentGate { allowed: true } => vec![LaunchEffect::Raise],
-        LaunchHeard::ParentGate { allowed: false } => vec![reviewing(&state, 1)],
+        LaunchHeard::ParentGate { allowed: false } => {
+            vec![reviewing(&state, state.calls.saturating_add(1))]
+        }
         LaunchHeard::Raised { calls, steps } => {
             propose(&mut state, steps);
-            vec![reviewing(&state, calls)]
+            vec![reviewing(&state, state.calls.saturating_add(calls))]
         }
         LaunchHeard::Decided {
             start,
             resize_requested,
             single,
+            calls,
         } => {
+            // A plan made again adds to the calls already made, never starts the count over.
+            state.calls = state.calls.max(calls);
             if !start && resize_requested && state.override_to.is_none() {
                 let choice = if single { "Swarm" } else { "One" };
                 state.override_to = Some(choice.to_owned());
@@ -582,8 +605,8 @@ mod tests {
         }
     }
 
-    fn end(how: Ending) -> ReviewEffect {
-        ReviewEffect::End { how }
+    fn end(how: Ending, calls: i64) -> ReviewEffect {
+        ReviewEffect::End { how, calls }
     }
 
     #[test]
@@ -601,7 +624,10 @@ mod tests {
         let asked = heard(Some(checked.state), ReviewHeard::Gate { skipped: false });
         assert_eq!(asked.effects, [ReviewEffect::Review]);
         let ruled = heard(Some(asked.state), ReviewHeard::Verdict { approve: true });
-        assert_eq!(ruled.effects, [ReviewEffect::Record, end(Ending::Approved)]);
+        assert_eq!(
+            ruled.effects,
+            [ReviewEffect::Record, end(Ending::Approved, 2)]
+        );
     }
 
     #[test]
@@ -612,7 +638,7 @@ mod tests {
             if round == 3 {
                 assert_eq!(
                     ruled.effects,
-                    [ReviewEffect::Record, end(Ending::NotApproved)]
+                    [ReviewEffect::Record, end(Ending::NotApproved, 3)]
                 );
                 return;
             }
@@ -637,11 +663,11 @@ mod tests {
         let state = begun(3).state;
         assert_eq!(
             heard(Some(state), ReviewHeard::ReviewFailed).effects,
-            [end(Ending::Unreachable)]
+            [end(Ending::Unreachable, 1)]
         );
         assert_eq!(
             heard(Some(state), ReviewHeard::ReworkFailed).effects,
-            [end(Ending::NotReworked)]
+            [end(Ending::NotReworked, 2)]
         );
     }
 
@@ -681,16 +707,17 @@ mod tests {
         let start = begun(3).state;
         assert_eq!(
             heard(Some(start), ReviewHeard::Gate { skipped: true }).effects,
-            [ReviewEffect::Checklist, end(Ending::Skipped)]
+            [ReviewEffect::Checklist, end(Ending::Skipped, 1)]
         );
         let second = heard(Some(start), ReviewHeard::Reworked).state;
+        // A round code turned back asked no reviewer, so it adds only its rework.
         assert_eq!(
             heard(Some(second), unchecked()).effects,
-            [ReviewEffect::Gate { calls_so_far: 3 }]
+            [ReviewEffect::Gate { calls_so_far: 2 }]
         );
         assert_eq!(
             heard(Some(second), ReviewHeard::Gate { skipped: true }).effects,
-            [end(Ending::Skipped)]
+            [end(Ending::Skipped, 2)]
         );
     }
 
@@ -754,6 +781,7 @@ mod tests {
                     start: false,
                     resize_requested,
                     single: false,
+                    calls: 6,
                 },
             )
         };
@@ -776,7 +804,7 @@ mod tests {
         );
         // The size first proposed is still what the queen proposed, and the other size is not offered again.
         let second = drafted(again.state, false, 1);
-        assert_eq!(second.effects, [card(1, 3, Some("One"))]);
+        assert_eq!(second.effects, [card(7, 3, Some("One"))]);
         assert_eq!(
             no(second.state.clone(), true).effects,
             [LaunchEffect::Declined]
@@ -787,6 +815,7 @@ mod tests {
                 start: true,
                 resize_requested: false,
                 single: true,
+                calls: 7,
             },
         );
         assert_eq!(yes.effects, [LaunchEffect::Start { edited: true }]);
@@ -880,7 +909,7 @@ mod tests {
                 "review",
                 r#"{"state":null,"heard":{"type":"start","maxRounds":2,"planningCalls":1}}"#
             ),
-            Ok(r#"{"state":{"maxRounds":2,"planningCalls":1,"round":1},"effects":[{"type":"check","round":1,"maxRounds":2}]}"#.to_owned())
+            Ok(r#"{"state":{"maxRounds":2,"calls":1,"round":1},"effects":[{"type":"check","round":1,"maxRounds":2}]}"#.to_owned())
         );
         assert_eq!(
             call("limits", "[]"),

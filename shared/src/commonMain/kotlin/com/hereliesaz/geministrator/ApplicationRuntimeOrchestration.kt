@@ -491,7 +491,7 @@ private fun planningStage(
 
 /** Where a launch's planning stands; hers to read, the app only hands it back. */
 @Serializable
-private data class PlanLoopLaunch(val reviewed: Boolean, val overrideTo: String?, val proposed: Int?)
+private data class PlanLoopLaunch(val reviewed: Boolean, val overrideTo: String?, val proposed: Int?, val calls: Int = 0)
 
 @Serializable
 private sealed class PlanLoopLaunchHeard {
@@ -513,7 +513,7 @@ private sealed class PlanLoopLaunchHeard {
 
     @Serializable
     @SerialName("decided")
-    data class Decided(val start: Boolean, val resizeRequested: Boolean, val single: Boolean) : PlanLoopLaunchHeard()
+    data class Decided(val start: Boolean, val resizeRequested: Boolean, val single: Boolean, val calls: Int) : PlanLoopLaunchHeard()
 
     @Serializable
     @SerialName("resumed")
@@ -749,7 +749,7 @@ private suspend fun ApplicationRuntime.planAndDecide(
                         )
                         planStore?.clearPending()
                         card = PlanLoopCard(plan, outcome.rounds.size, notes)
-                        heard = PlanLoopLaunchHeard.Decided(start, resize.requested, size.single)
+                        heard = PlanLoopLaunchHeard.Decided(start, resize.requested, size.single, outcome.calls)
                     }
                     PlanLoopLaunchEffect.Declined -> {
                         recordDeclinedPlan(checkNotNull(card).plan, inputs.objective)
