@@ -325,21 +325,17 @@ class RoleInstructionProposalsTest {
         assertFalse(ledger.markApproved(proposal.id), "once")
     }
 
+    /** A lesson the record supports is never held back in silence for the length of what was adopted before it. */
     @Test
-    fun aRolesLessonsSectionDoesNotGrowPastItsCapAsProposalsAreAdopted() {
+    fun aLessonIsProposedHoweverLongTheRolesLessonsAre() {
         val ledger = RoleInstructionProposalLedger()
-        // Lessons adopted earlier have already filled the section to within a line of its cap.
-        val lessons = RoleInstructionProposer.LESSONS_HEADER + "\n" + "- an earlier lesson ".repeat(95).trim()
+        val lessons = RoleInstructionProposer.LESSONS_HEADER + "\n" + "- an earlier lesson ".repeat(200).trim()
         val full = engineer.copy(instructions = engineer.instructions + "\n\n" + lessons)
-        assertTrue(RoleInstructionProposer.lessonsChars(full.instructions) in 1_800..RoleInstructionProposer.MAX_LESSONS_CHARS)
 
         ledger.observe(recurringFailure(), listOf(full, qa), nowEpochMillis = 100)
 
-        assertTrue(ledger.pendingFor(engineer.id).isEmpty(), "a new lesson that would take the section past its cap is not proposed")
-
-        // A role with room still gets it, and what is proposed never takes the section past the cap.
-        ledger.observe(recurringFailure(), roles, nowEpochMillis = 200)
         val proposal = ledger.pendingFor(engineer.id).single()
-        assertTrue(RoleInstructionProposer.lessonsChars(proposal.proposedInstructions) <= RoleInstructionProposer.MAX_LESSONS_CHARS)
+        assertEquals(RoleInstructionProposer.changesFor(engineer.id, ledger.state.value.observations).map { it.line }, proposal.changes.map { it.line })
+        assertTrue(proposal.proposedInstructions.startsWith(full.instructions) && proposal.changes.all { it.line in proposal.proposedInstructions })
     }
 }

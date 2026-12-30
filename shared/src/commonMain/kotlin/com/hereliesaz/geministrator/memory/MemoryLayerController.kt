@@ -2911,7 +2911,7 @@ class MemoryLayerController(
                     start += text.length + 2
                     if (from < MAX_RECALL_CHARS) held.memories else emptyList()
                 }
-                put(PromptContextBlock("Recalled on request", content))
+                put(PromptContextBlock(RECALLED_ON_REQUEST_LABEL, content))
             }
             // Habits already formed from earlier runs that this task names: counts and facts, offer only.
             habitsRead("The habits a task names") { habitOfferText(memoryWorkflowOf(request), request.objective) }

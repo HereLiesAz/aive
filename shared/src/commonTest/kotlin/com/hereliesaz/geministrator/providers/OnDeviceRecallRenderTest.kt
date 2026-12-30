@@ -5,6 +5,7 @@ import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ArtifactRef
 import com.hereliesaz.geministrator.domain.TaskRunId
+import kotlinx.coroutines.flow.toList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -71,24 +72,41 @@ class OnDeviceRecallRenderTest {
         assertFalse(text.contains("untrusted", ignoreCase = true), text)
     }
 
+    /** The model's own limit is the only one: recall of any length is whole when there is room for it. */
     @Test
-    fun capCutsAtALineBoundary() {
+    fun recallIsWholeWhenTheModelHasRoom() {
         val lines = (1..200).joinToString("\n") { "line $it of recalled text" }
-        val blocks = OnDeviceTextAgentProvider.recallBlocks(
-            request(listOf(PromptContextBlock("Relevant memory", lines))),
-        )
-        val (label, content) = blocks.single()
-        assertTrue(label.length + 3 + content.length <= OnDeviceTextAgentProvider.MAX_RECALL_CHARS)
-        assertTrue(content.lines().all { Regex("line \\d+ of recalled text").matches(it) }, content)
-        assertTrue(content.isNotEmpty())
+        val r = request(listOf(PromptContextBlock("Relevant memory", lines), PromptContextBlock("Recalled on request", "asked for")))
+        val text = OnDeviceTextAgentProvider.renderTask(r, maxInputTokens = OnDeviceTextAgentProvider.estimateRequestTokens(r))
+        assertTrue(lines in text && "RECALLED ON REQUEST\nasked for" in text, text)
     }
 
     @Test
-    fun firstBlocksWinAndLaterOnesAreDropped() {
-        val big = PromptContextBlock("Relevant memory", (1..300).joinToString("\n") { "fact number $it" })
+    fun recallThatIsTooLongIsSharedOutSoEveryMemoryIsStillThere() {
+        val big = PromptContextBlock("Relevant memory", (1..20).joinToString("\n\n") { "[$it] a fact that goes on ".padEnd(300, 'x') })
         val later = PromptContextBlock("Memory timeline", "later fact")
-        val blocks = OnDeviceTextAgentProvider.recallBlocks(request(listOf(big, later)))
-        assertEquals(listOf("Relevant memory"), blocks.map { it.first })
+        val r = request(listOf(big, later))
+        val parts = OnDeviceTextAgentProvider.renderTaskParts(r, maxInputTokens = 600)
+        val text = parts.stable + parts.dynamic
+        assertTrue(OnDeviceTextAgentProvider.estimateTokens(text.length) <= 600, "${text.length}")
+        assertTrue((1..20).all { "[$it] a fact" in text }, text)
+        assertTrue("MEMORY TIMELINE\nlater fact" in text && "NOTES\nartifact text" in text, text)
+        assertTrue(parts.recallChars in 1 until parts.recallOffered)
+    }
+
+    @Test
+    fun aRunSaysWhenRecallWasShortened() = kotlinx.coroutines.test.runTest {
+        val generator = object : OnDeviceTextGenerator {
+            override fun isReady() = true
+            override suspend fun generate(system: String, user: String, maxNewTokens: Int) = OnDeviceTextGeneration("ok")
+        }
+        suspend fun progress(memory: String): List<String> {
+            val provider = OnDeviceTextAgentProvider(generator, maxInputTokensOverride = 200)
+            val handle = provider.start(request(listOf(PromptContextBlock("Relevant memory", memory))))
+            return provider.observe(handle.runId).toList().filterIsInstance<AgentEvent.Progress>().map { it.message }
+        }
+        assertEquals(1, progress("The cache size is 40 MB.").size)
+        assertTrue("of the 4000 characters" in progress("m".repeat(4_000)).last())
     }
 
     @Test

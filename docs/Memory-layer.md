@@ -498,10 +498,10 @@ No trial on a device has been recorded for any of it.
   Qwen2.5-0.5B-Instruct (8-bit, 547 MB), pinned by revision, size and SHA-256 (`LiteRtLmModelCatalog`).
 - **Limits.** LiteRT-LM has a 1,280-token context. A generation stops after 120 s, the model is released after two idle minutes, it is not
   loaded below 2 GiB of free memory, and a hot device declines new work.
-- **Recall.** `renderTask` renders the `Memory`, `Relevant memory` and `Memory timeline` blocks after the acceptance criteria and before
-  the artifacts, capped at 2,400 characters in all, cut at a line. The `Memory protocol` text goes right after the role, in the part that
-  does not change between tasks. `Habits` and other blocks are not passed. When the prompt is too long, recall is dropped first and the
-  protocol last.
+- **Recall.** `renderTask` renders the `Memory`, `Recalled on request`, `Relevant memory` and `Memory timeline` blocks after the acceptance criteria
+  and before the artifacts. The model's input limit is the only cap: when the prompt is too long for it, each memory is shortened to its share of the
+  room the task leaves, and the run says so. The `Memory protocol` text goes right after the role, in the part that
+  does not change between tasks. `Habits` and other blocks are not passed. The protocol is dropped last.
 - **Prompt-prefix reuse.** A role's instructions repeat for every task, so the runtime keeps one primed copy of the leading part and reads
   only the rest (`LiteRtLmPrefixReuse`, `OrtPrefixReuse`). The copy is keyed by adapter and text. Any failure runs that call whole and turns
   reuse off for the process; a call never fails because of it. Counts are in `OnDeviceSmallTaskSetting.promptReuse`; no screen shows them.

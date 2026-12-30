@@ -245,33 +245,6 @@ object RoleInstructionProposer {
         return changes.distinctBy { it.line }
     }
 
-    /**
-     * The most characters the lessons section of one role's instructions may hold (its header and every line), so a
-     * role's prompt cannot grow without limit as proposals are adopted over time. A line that would take it past that
-     * is not proposed; the keeper can raise the room by editing the lessons out.
-     */
-    const val MAX_LESSONS_CHARS: Int = 2_000
-
-    /** The characters the lessons section of [base] holds now: from its header to the end, 0 when it has none. */
-    fun lessonsChars(base: String): Int {
-        val at = base.indexOf(LESSONS_HEADER)
-        return if (at < 0) 0 else base.length - at
-    }
-
-    /** The leading part of [lines], in order, that still fits in [MAX_LESSONS_CHARS] after what [base] already holds. */
-    fun fitting(base: String, lines: List<String>): List<String> {
-        var used = lessonsChars(base)
-        if (used == 0 && lines.isNotEmpty()) used = LESSONS_HEADER.length + 1
-        val kept = mutableListOf<String>()
-        for (line in lines) {
-            val cost = "\n- $line".length
-            if (used + cost > MAX_LESSONS_CHARS) break
-            used += cost
-            kept += line
-        }
-        return kept
-    }
-
     /** [base] with [lines] appended under the lessons header, which is added once. */
     fun applyLines(base: String, lines: List<String>): String {
         if (lines.isEmpty()) return base
@@ -413,11 +386,10 @@ class RoleInstructionProposalLedger(
             state.proposals
                 .filter { it.roleId == role.id && it.status == RoleInstructionProposalStatus.Approved }
                 .forEach { approved -> approved.changes.mapTo(decided) { it.line } }
-            val wanted = RoleInstructionProposer.changesFor(role.id, state.observations)
+            // Every lesson the record supports is put to the keeper, however long the section has become: what a model has room for is weighed when
+            // a task is given to it ([com.hereliesaz.geministrator.workflow.estimateTaskInputTokens] counts the role's text), not here.
+            val changes = RoleInstructionProposer.changesFor(role.id, state.observations)
                 .filter { it.line !in decided && it.line !in role.instructions }
-            // Only what still fits in the role's lessons section: instructions do not grow without limit.
-            val room = RoleInstructionProposer.fitting(role.instructions, wanted.map { it.line }).size
-            val changes = wanted.take(room)
             val pending = proposals.firstOrNull { it.roleId == role.id && it.status == RoleInstructionProposalStatus.Pending }
             val unchanged = pending != null &&
                 pending.baseInstructions == role.instructions &&
