@@ -7,6 +7,7 @@ import com.hereliesaz.geministrator.memory.MemoryBankScope
 import com.hereliesaz.geministrator.memory.MemoryPromptContextProvider
 import com.hereliesaz.geministrator.memory.MemoryRuntimeBridge
 import com.hereliesaz.geministrator.memory.MemorySourceKind
+import com.hereliesaz.geministrator.orchestration.ModelReply
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -77,15 +78,15 @@ internal class CollectiveMemoryCapture(
     private val turn = Random.nextLong().toString()
     private val contributions = mutableListOf<MemoryBankRequest>()
 
-    /** One successful returned reply, durably staged with its host-selected participant. */
-    suspend fun record(voice: CollectiveVoice, reply: String) {
+    /** One returned reply, or what a reply had said when it was cut off, durably staged with its host-selected participant. */
+    suspend fun record(voice: CollectiveVoice, reply: String, cutOff: Boolean = false) {
         val text = reply.trim()
         if (text.isBlank()) return
         val source = voice.model.uses.singleOrNull()
         val instance = voice.specialistId ?: "unknown"
         val time = now()
         val provenance = (
-            "Agent advisory reply (unverified); role=${voice.role}; instance=$instance; " +
+            "Agent advisory reply${if (cutOff) ", cut off" else ""} (unverified); role=${voice.role}; instance=$instance; " +
                 "configured Source=${source?.sourceId ?: "unknown or multiple"}; model=${source?.modelId ?: "unknown"}"
         ).take(512)
         val request = MemoryBankRequest(
@@ -149,6 +150,8 @@ internal suspend fun answerCollectively(
     admitRole: suspend (CollectiveVoice) -> Boolean = { true },
     observeCall: suspend (CollectiveVoice, SpecialistCallOutcome) -> Unit = { _, _ -> },
     recordContribution: suspend (CollectiveVoice, String) -> Unit = { _, _ -> },
+    /** What a participant had said when its reply was cut off: kept for memory, and never a contribution to the conversation. */
+    recordCutOff: suspend (CollectiveVoice, String) -> Unit = { _, _ -> },
     directory: List<CollectiveExpertiseMatch> = emptyList(),
     timeBudgetMillis: Long = DEFAULT_DELIBERATION_MILLIS,
     observations: LinkedConversationObservations = LinkedConversationObservations(),
@@ -163,8 +166,9 @@ internal suspend fun answerCollectively(
     suspend fun ask(voice: CollectiveVoice, prompt: String): String? {
         if (!admitRole(voice) || !admit(voice.model, calls)) return null
         calls++
+        val heard = ModelReply()
         val (answer, outcome) = try {
-            val reply = withTimeoutOrNull(60_000L) { voice.model.answer(prompt) }
+            val reply = withTimeoutOrNull(60_000L) { withContext(heard) { voice.model.answer(prompt) } }
             if (reply == null) null to SpecialistCallOutcome.TimedOut
             else {
                 val text = ControlRedaction.scrub(reply).trim()
@@ -176,6 +180,7 @@ internal suspend fun answerCollectively(
         } catch (_: Exception) {
             null to SpecialistCallOutcome.Failed
         }
+        heard.replies.filter { it.cutOff }.forEach { recordCutOff(voice, ControlRedaction.scrub(it.text)) }
         if (answer != null) recordContribution(voice, answer)
         observeCall(voice, outcome)
         return answer?.take(1200)

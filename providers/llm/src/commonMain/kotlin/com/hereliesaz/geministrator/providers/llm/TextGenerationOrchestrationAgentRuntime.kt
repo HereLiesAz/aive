@@ -3,10 +3,12 @@ package com.hereliesaz.geministrator.providers.llm
 import com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime
 import com.hereliesaz.geministrator.orchestration.OrchestrationPacket
 import com.hereliesaz.geministrator.orchestration.OrchestrationPlan
+import com.hereliesaz.geministrator.orchestration.reportCutOffReply
 import com.hereliesaz.geministrator.orchestration.reportLaunchProgress
 import com.hereliesaz.geministrator.orchestration.reportModelReply
 import com.hereliesaz.geministrator.orchestration.validateAgainst
 import com.hereliesaz.geministrator.workflow.MayChangeLines
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 
 /**
@@ -55,8 +57,14 @@ class TextGenerationOrchestrationAgentRuntime(
         return ask(api, prompt + COMPACT_RETRY, PlanOutputBudget.retry(api))
     }
 
-    private suspend fun ask(api: TextGenerationApi, prompt: String, budget: Int?): String =
+    private suspend fun ask(api: TextGenerationApi, prompt: String, budget: Int?): String = try {
         (if (budget != null) api.generateWithBudget(prompt, budget) else api.generate(prompt)).text
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        reportCutOffReply(failure)
+        throw failure
+    }
 
     private fun buildPrompt(instruction: String, packet: OrchestrationPacket): String = buildString {
         append("You are Aive's workflow planner. ")

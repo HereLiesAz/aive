@@ -144,9 +144,23 @@ internal suspend fun ApplicationRuntime.antagonistWatchLocked(state: WorkflowRun
 
 /** One review, and the plea if it asks and may. A missing model, an over-cap spend or a reply that says nothing it was asked for is simply no review. */
 private suspend fun ApplicationRuntime.reviewRunAsAntagonist(run: WorkflowRun, final: Boolean) {
+    val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(listOf(run.id.value), captureWorkflowId = run.id.value)
+    try {
+        reviewRunAsAntagonist(run, final, memory)
+    } finally {
+        memory.flushReplies()
+    }
+}
+
+/** [memory] gives each call its cues and keeps the replies in the run's bank (docs/passive-memory-tag-audit.md). */
+private suspend fun ApplicationRuntime.reviewRunAsAntagonist(run: WorkflowRun, final: Boolean, memory: com.hereliesaz.geministrator.memory.DirectChatMemory) {
     val (models, roles) = trainingModels()
     models ?: return
-    val voice = models.voices[BuiltInRoles.Antagonist.id.value] ?: return
+    val conversation = "antagonist:${run.id.value}"
+    val inEffect = rolesInEffect()
+    val voice = models.voices[BuiltInRoles.Antagonist.id.value]
+        ?.let { memory.configuredVoice(it, BuiltInRoles.Antagonist.id.value, conversation, inEffect) } ?: return
+    val queen = memory.configuredVoice(models.queen, BuiltInRoles.Orchestrator.id.value, conversation, inEffect)
     val refusal = run.takeover?.let { "This run already has its one takeover." }
     val prompt = antagonistReviewPrompt(run, roles, refusal, final, com.hereliesaz.geministrator.workflow.SessionActivityFeeds.Shared.feeds.value)
     val reply = askWithin(voice, prompt, REVIEW_TIMEOUT_MILLIS, models.mayCall)?.let(::parseAntagonistReply) ?: return
@@ -171,13 +185,13 @@ private suspend fun ApplicationRuntime.reviewRunAsAntagonist(run: WorkflowRun, f
         val answer = answerCollectively(
             question = takeoverPleaQuestion(host.name, argued),
             history = "",
-            specialists = listOf(CollectiveVoice(ANTAGONIST_VOICE, voice), CollectiveVoice(QUEEN_VOICE, models.queen)),
-            facilitator = CollectiveVoice("Facilitator", models.queen),
+            specialists = listOf(CollectiveVoice(ANTAGONIST_VOICE, voice), CollectiveVoice(QUEEN_VOICE, queen)),
+            facilitator = CollectiveVoice("Facilitator", queen),
             admit = { _, _ -> models.mayCall() },
             timeBudgetMillis = REVIEW_TIMEOUT_MILLIS,
         )
         // She decides whether it is hers or the keeper's; an unreadable or failed answer goes to the person, never to a grant.
-        val escalate = askWithin(models.queen, queenEscalationPrompt(host.name, argued.case), REVIEW_TIMEOUT_MILLIS, models.mayCall)
+        val escalate = askWithin(queen, queenEscalationPrompt(host.name, argued.case), REVIEW_TIMEOUT_MILLIS, models.mayCall)
             ?.let(::parseEscalation)
         when (takeoverRoute(queenPersuaded(answer, ANTAGONIST_VOICE, QUEEN_VOICE), escalate)) {
             TakeoverRoute.Grant -> antagonistWatch.leaveTakeover(run.id.value, host.id, TakeoverApprover.Queen, argued.case)

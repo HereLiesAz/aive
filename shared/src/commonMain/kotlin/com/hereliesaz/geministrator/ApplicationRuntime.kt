@@ -959,6 +959,11 @@ class ApplicationRuntime private constructor(
                         }
                     }
                 },
+                recordCutOff = { voice, said ->
+                    runCatchingCancellable { capture.record(voice, said, cutOff = true) }.onFailure {
+                        com.hereliesaz.geministrator.log.AppLog.record("memory", "Collective capture unavailable: ${it::class.simpleName}")
+                    }
+                },
                 directory = directory,
                 timeBudgetMillis = timeBudgetMillis,
                 observations = observations,
@@ -1922,18 +1927,25 @@ class ApplicationRuntime private constructor(
             },
             instruction = "Keep every step already in the run and add only the steps the run still needs.",
         )
-        val first = try { planner.plan(packet) } catch (cancellation: CancellationException) { throw cancellation } catch (_: Exception) { return "The planner could not be reached." }
-        val outcome = com.hereliesaz.geministrator.orchestration.reviewUntilApproved(
-            packet = packet,
-            firstPlan = first,
-            planner = planner,
-            reviewer = reviewer,
-            reviewerName = role.name,
-            instructions = role.instructions,
-            pinnedProviderId = role.preferredProviderId?.value,
-            plannerSource = { planner.lastSourceId },
-            reviewGate = { callsSoFar -> reviewGateFor(reviewer, callsSoFar) },
-        )
+        // The same bounded cues and capture as a launch's planning, in the run's own bank (docs/passive-memory-tag-audit.md).
+        val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(listOf(run.id.value), captureWorkflowId = run.id.value)
+        val planning = memory.planner(planner, BuiltInRoles.Planner.id.value)
+        val outcome = try {
+            val first = try { planning.plan(packet) } catch (cancellation: CancellationException) { throw cancellation } catch (_: Exception) { return "The planner could not be reached." }
+            com.hereliesaz.geministrator.orchestration.reviewUntilApproved(
+                packet = packet,
+                firstPlan = first,
+                planner = planning,
+                reviewer = memory.reviewer(reviewer, role.id.value),
+                reviewerName = role.name,
+                instructions = role.instructions,
+                pinnedProviderId = role.preferredProviderId?.value,
+                plannerSource = { planning.lastSourceId },
+                reviewGate = { callsSoFar -> reviewGateFor(reviewer, callsSoFar) },
+            )
+        } finally {
+            memory.flushReplies()
+        }
         return amendRunFromPlan(outcome.plan, outcome)
     }
 
@@ -2832,7 +2844,8 @@ class ApplicationRuntime private constructor(
             val queen = memory.configuredVoice(
                 models.queen, BuiltInRoles.Orchestrator.id.value, "quarantine:$runId:${task.id.value}", rolesInEffect(),
             )
-            parseQuarantineRuling(queen.answer(prompt), nonce)
+            val answer = try { queen.answer(prompt) } finally { memory.flushReplies() }
+            parseQuarantineRuling(answer, nonce)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (failure: Exception) {

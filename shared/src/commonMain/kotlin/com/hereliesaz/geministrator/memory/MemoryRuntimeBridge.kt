@@ -111,6 +111,12 @@ fun interface MemoryPromptContextProvider {
     suspend fun bankRunDirectReplies(workflowId: String, sourceIds: List<String>) {}
 
     /**
+     * Records that the standalone exchange kept in [chatBank] was about [projectId]: from then on the project's collective holds it, and
+     * its runs recall it by heredity. Does nothing for a bank that is not a standalone exchange's or holds nothing.
+     */
+    suspend fun placeDirectChat(chatBank: String, projectId: String) {}
+
+    /**
      * Explicit Keeper import of retained historical utterances into a never-before-registered
      * conversation bank. Null means refused/unavailable; the count is actual queued utterances.
      */

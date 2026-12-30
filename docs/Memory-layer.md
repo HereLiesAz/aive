@@ -198,7 +198,8 @@ Memory is organised like version-control history.
   lineage in both directions, then its project's and repository's banks. That covers the entry recall, cue clouds, the
   triggers in an agent's own text, direct-chat tags, the word counts the memory query is planned from
   and the planner's bisociation candidates. A run records its project, parents and repository at its
-  first prompt. A conversation or inference with no run inherits no bank; a bank outside every
+  first prompt. A conversation or inference with no run inherits no bank. The planning chat of a plan that was started joins the project of its run
+  (`placeDirectChat`); a declined plan's joins none. A bank outside every
   project (an imported chat archive, a role's lesson bank) is reached only from its own lineage.
   Every bank is still retained, nothing is deleted or deduplicated, and explicit searches
   (`MemoryLayerController.recallFor`, the Bisociate action, the memory screens) are not limited.

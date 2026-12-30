@@ -184,8 +184,8 @@ class OpenAiCompatibleChatApi(
             "Compatible chat response did not contain assistant text", null,
             payload.usage?.promptTokens, payload.usage?.completionTokens, payload.usage?.cachedTokens(),
         )
-        requireCompleteFinishReason(choice.finishReason, payload.usage)
         val text = requireNotNull(choice.message).content!!.trim()
+        requireCompleteFinishReason(choice.finishReason, payload.usage, text)
 
         return TextGenerationResult(
             text = text,
@@ -284,7 +284,7 @@ class OpenAiCompatibleChatApi(
         sendWithPictures(PromptImages.inPrompt(prompt)) { images -> send(images) }
         deliver(splitter.finish())
         requireStreamTerminated(done || finishReason != null, "Compatible chat")
-        requireCompleteFinishReason(finishReason, usage)
+        requireCompleteFinishReason(finishReason, usage, text.toString())
         if (text.isBlank()) {
             throw SpentGenerationFailure(
                 "Compatible chat response did not contain assistant text", null,
@@ -302,12 +302,12 @@ class OpenAiCompatibleChatApi(
 }
 
 
-private fun requireCompleteFinishReason(finishReason: String?, usage: CompatibleChatUsage? = null) {
+private fun requireCompleteFinishReason(finishReason: String?, usage: CompatibleChatUsage?, answered: String) {
     if (finishReason.equals("length", ignoreCase = true)) {
         // Still the bare-error type in effect (it is an IllegalStateException): what the provider billed rides on it.
         throw SpentGenerationFailure(
             "Compatible chat response was truncated because the provider reached its output-token limit", null,
-            usage?.promptTokens, usage?.completionTokens, usage?.cachedTokens(),
+            usage?.promptTokens, usage?.completionTokens, usage?.cachedTokens(), partialText = answered,
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.providers.llm
 
+import com.hereliesaz.geministrator.orchestration.CutOffReply
 import com.hereliesaz.geministrator.providers.SpentTokens
 
 /**
@@ -15,7 +16,9 @@ class OutputTruncatedException(
     override val spentInputTokens: Long? = null,
     override val spentOutputTokens: Long? = null,
     override val spentCachedInputTokens: Long? = null,
-) : IllegalStateException(message), SpentTokens
+    /** What it had written when it was stopped. */
+    override val partialText: String? = null,
+) : IllegalStateException(message), SpentTokens, CutOffReply
 
 /**
  * A generation that failed after the provider had already billed it (no usable text in the reply, an
@@ -29,7 +32,9 @@ class SpentGenerationFailure(
     override val spentOutputTokens: Long? = null,
     override val spentCachedInputTokens: Long? = null,
     override val spentCostUsd: Double? = null,
-) : IllegalStateException(message, cause), SpentTokens
+    /** What it had written when it stopped, if anything. */
+    override val partialText: String? = null,
+) : IllegalStateException(message, cause), SpentTokens, CutOffReply
 
 /**
  * How many output tokens a plan or swarm draft may ask for. This is the one place to tune it.

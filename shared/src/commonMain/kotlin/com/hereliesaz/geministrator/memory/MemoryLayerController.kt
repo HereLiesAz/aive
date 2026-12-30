@@ -2494,7 +2494,7 @@ class MemoryLayerController(
         override suspend fun stageRunDirectReply(workflowId: String, request: MemoryBankRequest) =
             collectiveCaptureMutex.withLock {
                 require(!workflowId.startsWith("collective:") && !workflowId.startsWith(ROLE_BANK_PREFIX))
-                val standalone = workflowId.matches(Regex("session:direct:[0-9a-f]{32}"))
+                val standalone = STANDALONE_CHAT.matches(workflowId)
                 if (!standalone && workflowId !in banks.known()) return@withLock
                 require(request.sourceSessionId.startsWith("direct-reply:") &&
                     request.sourceKind == MemorySourceKind.AgentNote && !request.scope.roleId.isNullOrBlank() &&
@@ -2546,6 +2546,10 @@ class MemoryLayerController(
             } finally {
                 drainSoon()
             }
+        }
+
+        override suspend fun placeDirectChat(chatBank: String, projectId: String) {
+            if (STANDALONE_CHAT.matches(chatBank) && chatBank in banks.known()) registerWorkflow(chatBank, projectId)
         }
 
         override suspend fun importCollectiveHistory(conversationId: String, requests: List<MemoryBankRequest>): Int? {
@@ -3505,6 +3509,9 @@ internal fun List<String>.joinInShares(maxChars: Int, separator: String = "\n\n"
         }
     }.joinToString(separator)
 }
+
+/** The bank of a direct exchange that belongs to no run ([DirectChatMemory]). */
+private val STANDALONE_CHAT = Regex("session:direct:[0-9a-f]{32}")
 
 private const val UNREADABLE_BANK_COOLDOWN_MILLIS = 60_000L
 private const val HOLD_POLL_MILLIS = 1_000L

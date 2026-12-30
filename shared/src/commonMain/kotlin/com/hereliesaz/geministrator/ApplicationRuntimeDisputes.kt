@@ -57,6 +57,7 @@ internal suspend fun ApplicationRuntime.raiseDispute(
     val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(
         if (sourceRun != null) listOf(runId) else emptyList(),
         captureWorkflowId = sourceRun?.id?.value,
+        captureStandalone = sourceRun == null,
     )
     return try {
         val roles = rolesInEffect()
