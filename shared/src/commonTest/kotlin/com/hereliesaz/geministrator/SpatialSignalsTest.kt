@@ -18,15 +18,12 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.domain.BuiltInRoles
-import com.hereliesaz.geministrator.events.ProviderUsageRecorded
-import com.hereliesaz.geministrator.events.TaskCompleted
-import com.hereliesaz.geministrator.memory.HiveEpisode
 import com.hereliesaz.geministrator.memory.WebHead
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** The hive's light is read from the run's own records: memory in use, deliveries, a finish, and what a task and a run say to the swarm's clocks (the clocks and the glow are Rust's, `aive_core::live`). */
+/** What a task and a run say to the swarm's clocks, and a creature's notes. What the run's records say to the light is Rust's (`aive_core::signals`; NativeRunSignalsTest crosses to it). */
 class SpatialSignalsTest {
     private val role = BuiltInRoles.ImplementationEngineer
     private val build = TaskDefinitionId("build")
@@ -52,66 +49,20 @@ class SpatialSignalsTest {
         createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L, roleSnapshot = listOf(role), definitionSnapshot = definition,
     )
 
-    private fun report(task: TaskDefinitionId, at: Long, memory: Set<String>? = null, delivered: Set<String>? = emptySet()) =
-        ProviderUsageRecorded(run.id, task, AgentProviderId("p"), ProviderRunId("s-${task.value}"), occurredAtEpochMillis = at,
-            deliveredArtifactIds = delivered, deliveredMemoryAddresses = memory)
-
     @Test
-    fun carriedMemoryOfEveryKindIsActivatedAndAnUnreportedOneIsNot() {
-        val uses = memorySporeUses(run, listOf(report(check, 5_000, memory = setOf("memory-node:tag-1", "memory-node:sum-2")),
-            report(build, 1_000, memory = null)))
-        assertEquals(listOf("node:sum-2", "node:tag-1"), uses.map { it.sporeId })
-        assertEquals("node:x", sporeIdOfAddress("memory-node:x"))
-        assertNull(sporeIdOfAddress("artifact:x"))
-        assertNull(sporeIdOfAddress("memory-node:"))
-    }
-
-    @Test
-    fun aDeliveryIsAPulseFromTheSenderToTheReceiver() {
-        val pulses = transferPulses(run, listOf(report(check, 7_000, delivered = setOf("a-build"))))
-        assertEquals(listOf(TransferPulse(build, check, 7_000)), pulses)
-        assertEquals(emptyList(), transferPulses(run, listOf(report(check, 7_000, delivered = null))))
-        assertEquals(emptyList(), transferPulses(run, listOf(report(check, 7_000, delivered = setOf("unrelated")))))
-    }
-
-    @Test
-    fun aFinishBurstsAndReleasesOnlyTheSporesMadeFromItsOwnWork() {
-        val episode = HiveEpisode("ep-1", taskRunId = "tr-build", queued = false)
-        val other = HiveEpisode("ep-2", taskRunId = "tr-check", queued = false)
-        fun node(id: String, vararg sources: String) = WebHead(id, id, 1L, sources.toList())
-        val nodes = listOf(node("episode:ep-1"), node("node:own", "ep-1 (sess)"), node("node:bare", "ep-1"),
-            node("node:theirs", "ep-2 (sess)"), node("node:stray"))
-        val done = completionBursts(run, listOf(TaskCompleted(run.id, build, 9_000)), listOf(episode, other), nodes)
-        assertEquals(listOf(CompletionBurst(build, 9_000, setOf("episode:ep-1", "node:own", "node:bare"))), done)
-        // No memory episode, no spores, but the finish is still real and still bursts.
-        assertEquals(emptySet(), completionBursts(run, listOf(TaskCompleted(run.id, build, 9_000)), emptyList(), nodes).single().spores)
-        // A completion event for a task the run does not show as completed draws nothing.
-        val running = run.copy(taskRuns = run.taskRuns + (build to taskRun(build, TaskRunStatus.Running)))
-        assertEquals(emptyList(), completionBursts(running, listOf(TaskCompleted(run.id, build, 9_000)), listOf(episode), nodes))
-    }
-
-    @Test
-    fun aFinishedCreatureKeepsPulsingUntilAllItsContextIsParsedAndThenBurstsWithEveryOneOfItsSpores() {
-        val episode = HiveEpisode("ep-1", taskRunId = "tr-build", queued = false)
-        val done = taskRun(build)
-        fun node(id: String, at: Long, vararg sources: String) = WebHead(id, id, at, sources.toList())
-        val nodes = listOf(node("episode:ep-1", 1), node("node:a", 20_000, "ep-1"), node("node:b", 25_000, "ep-1"))
-        val finish = listOf(TaskCompleted(run.id, build, 9_000))
-
-        val waiting = episode.copy(queued = true)
-        // Its episode is still queued: the context is not all parsed, so it does not burst yet (it keeps beating: `aive_core::live::pulse_rate_hz`).
-        assertEquals(ContextParse.Parsing, contextParse(done, listOf(waiting)))
-        assertEquals(emptyList(), completionBursts(run, finish, listOf(waiting), nodes))
-
-        // Parsed: it bursts with all its spores, no earlier than the last of them was recorded.
-        assertEquals(ContextParse.Parsed, contextParse(done, listOf(episode)))
-        val burst = completionBursts(run, finish, listOf(episode), nodes).single()
-        assertEquals(setOf("episode:ep-1", "node:a", "node:b"), burst.spores)
-        assertEquals(25_000L, burst.atEpochMillis)
-
-        // Nothing banked: it does not wait, and bursts at its finish with no spores.
-        assertEquals(ContextParse.Unbanked, contextParse(done, emptyList()))
-        assertEquals(CompletionBurst(build, 9_000, emptySet()), completionBursts(run, finish, emptyList(), nodes).single())
+    fun aCreaturesNotesAreWhatItsWorkReleasedAndWhatItWasGiven() {
+        fun note(id: String) = WebHead(id, "title of $id", 1L, emptyList())
+        val signals = RunSignals.None.copy(
+            uses = listOf(SporeUse(build, "node:given", 1), SporeUse(build, "node:given", 2), SporeUse(build, "node:own", 2), SporeUse(build, "node:unnamed", 2), SporeUse(check, "node:theirs", 1)),
+            released = mapOf(build to setOf("node:own", "episode:ep-1")),
+        )
+        assertEquals(
+            listOf(
+                MemoryNoteRef("episode:ep-1", "title of episode:ep-1", wrote = true), MemoryNoteRef("node:own", "title of node:own", wrote = true),
+                MemoryNoteRef("node:given", "a given note", wrote = false),
+            ),
+            memoryNoteRefs("build", signals, listOf(note("node:own"), note("episode:ep-1")), mapOf("node:given" to "a given note", "node:theirs" to "theirs")),
+        )
     }
 
     @Test

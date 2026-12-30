@@ -693,7 +693,7 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
     LaunchedEffect(swarm) {
         lights = emptyList()
         if (!beating) return@LaunchedEffect
-        val world = SwarmWorld(null, emptyMap(), queen.id, frame, emptyList(), emptyList(), emptyList(), emptyList(), settingUp = true, editingCopy = false, motionScale = 1f)
+        val world = SwarmWorld(null, emptyMap(), queen.id, frame, emptyList(), RunSignals.None, settingUp = true, editingCopy = false, motionScale = 1f)
         var previous = 0L
         while (true) withFrameNanos { now ->
             val elapsed = if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceIn(0f, .1f)

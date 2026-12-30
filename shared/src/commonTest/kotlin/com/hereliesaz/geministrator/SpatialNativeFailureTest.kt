@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.ProjectId
+import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.memory.WebGroup
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,8 +49,23 @@ class SpatialNativeFailureTest {
 
     private val swarmWorld = SwarmWorld(
         null, emptyMap(), "queen", SpatialRenderFrame(listOf(SpatialRenderBody("queen", SpatialPoint.Origin, 1, "Nucleus", "Running", 0f, .42f)), emptyList(), emptyList()),
-        emptyList(), emptyList(), emptyList(), emptyList(), settingUp = false, editingCopy = false, motionScale = 1f,
+        emptyList(), RunSignals.None, settingUp = false, editingCopy = false, motionScale = 1f,
     )
+
+    private val run = WorkflowRun(
+        id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("w"), objective = "o",
+        status = WorkflowRunStatus.Running, taskRuns = emptyMap(), createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+    )
+
+    @Test
+    fun readingTheRunsRecordsReportsTheNamedFailureInsteadOfThrowing() {
+        val result = runSignalsOrNativeFailure(run, emptyList(), emptyList(), null) { _, _, _, _ ->
+            throw NativeCoreUnavailable("the library 'aive_ffi' did not load (no such file)")
+        }
+
+        assertTrue(result.exceptionOrNull() is NativeCoreUnavailable)
+        assertFailsWith<IllegalStateException> { runSignalsOrNativeFailure(run, emptyList(), emptyList(), null) { _, _, _, _ -> error("bug") } }
+    }
 
     private fun swarm(answer: () -> SwarmSnapshot) = object : LiveSwarm {
         override fun step(nowEpochMillis: Long, seconds: Float, reduced: Boolean, world: SwarmWorld): SwarmSnapshot = answer()
