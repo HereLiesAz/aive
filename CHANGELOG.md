@@ -6,6 +6,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Several swarms, learning and remote hosts (2026-12-30)
 
+- **Changed** Android: closing the app pauses its swarms, in every build. They no longer go on in the background, and a swarm asked for from outside waits until you open the app.
 - **Changed** your verdict on a swarm no longer replaces the queen's or changes her marks. It counts as its own score, and she is told it beside her review when she plans.
 - **Added** the queen reviews every swarm that completes, fails or is stopped: she judges it and ranks its creatures, and no two get the same mark. A poor swarm is scored harshly, less so for those who did well. Without her review every creature takes -10; closing the app is not an ending, so a review it cuts off waits for the next opening. Marks show on the creature card, move its reserve, and she reads her reviews when she plans the next swarm. A review is one more model call per swarm.
 - **Changed** the built-in roles no longer play parts: each is told what is put to it, what it may not do and the form to answer in. Your own instructions and the Antagonist are unchanged. A creature's shape is drawn partly from its text, so built-in ones look a little different.

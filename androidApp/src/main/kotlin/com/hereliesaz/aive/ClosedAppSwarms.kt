@@ -66,8 +66,13 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * Nobody is looking, so nothing is answered for the user: a reviewed plan is kept for them and shown when they next open the app, a run
  * waits at its gates, and an MCP tool that would ask is refused.
+ *
+ * Switched off ([ENABLED]): the owner refused the elevated permissions it needs and ruled that closing the app pauses the swarm
+ * (2026-12-30).
  */
 internal object ClosedAppSwarms {
+    const val ENABLED = false
+
     private val mutableWorking = MutableStateFlow(false)
 
     /** True from before the first store is opened until the last one is closed. */

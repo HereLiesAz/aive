@@ -145,6 +145,7 @@ Rules learned from corrections. Quoted words are the owner's.
 - "No. Score the swarm harshly, smaller penalties for well performing creatures." The answer to a blunt penalty was a graded one, not a softer one. Do not propose less punishment where what is missing is telling apart who did what.
 - "Keeper scoring is added to scores. It does not replace. It does not automatically mix." When there are two judges, record both and show both. Never let one overwrite the other or blend them into one number on your own.
 - "If the app closes, the swarm should be paused." / "That's not a swarm ending." A rule that fires when something ends must not fire because the app stopped; only a finish or Stop is an ending.
+- "I said no to the elevated permissions you'd need to run them in the background, so there shouldn't be any reason for you to ask a question like that." A refused permission settles every behaviour that would need it. Do not offer or keep that behaviour, and do not ask about it.
 
 ## Changing built-in text
 

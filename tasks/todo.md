@@ -60,6 +60,7 @@ Az: "Score the swarm harshly, smaller penalties for well performing creatures. F
 - [x] An order, not numbers: marks cannot tie. Good +1 upward; poor -5, -10, -15 …
 - [x] No complete review: -10 each, written once she has been asked.
 - [x] Az: "If the app closes, the swarm should be paused." / "That's not a swarm ending." A cut-off or unaskable review marks nothing and is taken up at the next opening.
+- [x] Az: "I said no to the elevated permissions you'd need to run them in the background." Android closed-app swarms switched off (`ClosedAppSwarms.ENABLED`).
 - [x] Marks move reserve (100 a point); card shows them; planning packet carries her last 8 reviews.
 - [x] Tests (`SwarmReviewTest`, `TrophicTest`), docs.
 

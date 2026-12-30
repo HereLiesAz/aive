@@ -89,7 +89,7 @@ Desktop is part of 1.0.
 Each needs one real run. Write the result in the changelog and delete the line.
 
 **On a phone**
-- Swarms that go on with the app closed (the GitHub build, Remote access or Agent server on): close the app while a swarm works, end the process, turn the phone.
+- Closing the app while a swarm works, ending the process, turning the phone: the swarm waits and goes on when the app is opened.
 - A hive of ten or more creatures: is the force-close gone, and do the lighter creatures and water look right?
 - "Run on this device" for a Store model, on a phone and on a computer ([local GGUF](Local-GGUF.md)).
 - Deep sleep, the idle responsibilities and the mycelial layout, with the second embedder installed.

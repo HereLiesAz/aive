@@ -41,7 +41,7 @@ Notes.
 | Pairing (code, Copy, Share, Reset, revoke) | decision | yes | yes (no Share) | yes (`aive remote code`, `pair-again`, `off`) |
 | A2A server (other agents start workflows here) | decision: same declaration | yes (off by default, loopback only, in the same foreground service) | yes (off by default; loopback, opt-in LAN over HTTPS with an allow list) | yes (`aive serve` with `AIVE_A2A_SERVER=on`, loopback only) |
 | A2A client (connect to an agent by its card) | yes | yes | yes | yes |
-| Launch a workflow over the relay | decision | yes, also with the app closed; a reviewed plan waits for the app (see below) | yes, also with the window closed; a reviewed plan waits for the window (see below) | yes, at once; a reviewed plan waits for `aive desk` |
+| Launch a workflow over the relay | decision | yes; with the app closed it waits for the app (see below) | yes, also with the window closed; a reviewed plan waits for the window (see below) | yes, at once; a reviewed plan waits for `aive desk` |
 
 Notes.
 
@@ -50,7 +50,7 @@ Notes.
 - **Relay host.** The host side (`remote/RelayHostLink.kt`, `RelayHostRouter.kt`) is shared JVM code. Android, the desktop app and `aive serve` run it.
 - **A2A server.** The core is shared (`a2a/A2aServer.kt`); the desktop app, `aive serve` and the Android GitHub build host it. On Android it has no network switch.
 - **CLI pool worker.** `aive serve` joins a pool ([CLI](CLI.md#compute-pool)), but its worker runs work only for repositories linked to a project in the headless store (`aive run --repository` links one).
-- **Workflows with the app closed.** On Android, the foreground service plans and starts a launch itself, and goes on with unfinished swarms, when no screen of The Aive exists ([Remote API](Remote-API.md#workflows-while-the-app-is-closed)). That is the GitHub build with Remote access or Agent server on. With both off, and in the Play build, there is no service: an unfinished swarm stands still until the app is opened. On the desktop, closing the window while Remote access or the agent server is on, or a swarm is working, leaves the app in the system tray, and launches start there as with the window open ([Remote API](Remote-API.md#with-the-window-closed)). Where the system has no tray, as is common on GNOME, closing the window ends the app and with it the relay link and the A2A server. Use `aive serve` there, and on a computer that has to answer with nobody signed in.
+- **Workflows with the app closed.** On Android, closing the app pauses its swarms, and a launch waits until The Aive is opened ([Remote API](Remote-API.md#workflows-while-the-app-is-closed)).
 
 ## Local CLI agents
 

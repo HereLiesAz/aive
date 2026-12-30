@@ -33,7 +33,7 @@ Field details:
 - **Prompts** run in the background, without opening The Aive.
   - With `providerId` set, the prompt uses that provider. Keyless providers (`kilo`, `llm7`, `ovhcloud`, `blockrun`) need no linked key.
   - Without `providerId`, the prompt uses the same provider planning picks. If no provider is linked, the request fails. The service never falls back to a keyless gateway the user hasn't linked, because those gateways may log prompts.
-- **Workflows** run on the runtime that belongs to The Aive's UI, so launching one only adds it to a queue. The client then opens The Aive (its launch intent), or the foreground service takes the queue while the app is closed ([below](#workflows-while-the-app-is-closed)). The Aive starts each queued request as a new run, planned like a goal the keeper fed. If no planning provider is linked, The Aive runs the starter workflow: one generic Worker for repository-free objectives, with the app's bundled documentation for lessons about The Aive. A linked coding starter retains its implementation and approval gates. How its repository steps are done: [Repository services](Repository-Services.md).
+- **Workflows** run on the runtime that belongs to The Aive's UI, so launching one only adds it to a queue. The client then opens The Aive (its launch intent) ([below](#workflows-while-the-app-is-closed)). The Aive starts each queued request as a new run, planned like a goal the keeper fed. If no planning provider is linked, The Aive runs the starter workflow: one generic Worker for repository-free objectives, with the app's bundled documentation for lessons about The Aive. A linked coding starter retains its implementation and approval gates. How its repository steps are done: [Repository services](Repository-Services.md).
   - The objective did not come from the keeper's own typing, so the run marks it as external content: a step that can change something waits at a context-taint gate for a person (docs/THREAT_MODEL.md, Context provenance).
   - A request leaves the queue only when its launch has started or failed; each ends in exactly one `LAUNCH_OUTCOME`. If The Aive closes mid-launch, the request stays queued and is launched again.
   - The queue lives in memory only. It is lost if Android kills The Aive's process, holds at most 10 requests (further requests get `ERROR`), and a request still queued an hour after it arrived expires with a failed `LAUNCH_OUTCOME` instead of launching.
@@ -170,23 +170,12 @@ Android 13 and later ask for the notification permission when Remote access is t
 
 #### Workflows while the app is closed
 
-Prompts run headless, as with the Messenger API. A `launch` is queued in memory (`launched` confirms that), and then:
+Closing the app pauses its swarms. The owner: "If the app closes, the swarm should be paused." Running them closed needs elevated permissions the owner refused, so `ClosedAppSwarms.kt` is switched off (`ENABLED`).
+
+Prompts still run headless, as with the Messenger API. A `launch` is queued in memory (`launched` confirms that), from the relay, the [A2A server](A2A.md#server-on-android) or the bound service:
 
 - **A screen of The Aive exists**, also behind another app: the app's own runtime starts it.
-- **No screen exists:** the service starts it (`ClosedAppSwarms.kt`). It makes the runtime the screen would make, on the same stores, and keeps every live swarm going until none can go on without the keeper, or a screen opens. The screen then takes the runs over where they stand. There is never more than one runtime on the device's databases.
-
-**Swarms that were still going** go on the same way, without a launch: when the last screen is destroyed, and when Android starts the service again after it ended the process. The service first waits three seconds, in case the screen is only being made again. It looks at the stored runs and starts nothing when none of them can go on: a swarm that only waits for the keeper, is frozen, is stopped on spend, or is paused with nothing under way. What a session could not take further is not tried again until a screen opened, a launch arrives or the process starts anew.
-
-The same holds for launches from the [A2A server](A2A.md#server-on-android) and from the bound service, while the foreground service runs. A `watch`ing client gets its `launch_outcome` and `run_status` as they happen.
-
-Nothing is answered for the keeper while the app is closed:
-
-- **A reviewed plan does not start.** It is kept, a notification says a plan is ready, and it comes up when The Aive is opened. The client's `launch_outcome` says that the plan waits and nothing has started. Until it is answered, further launches are refused.
-- **Gates wait.** Approval habits do not answer them. A notification names the swarms that wait, as soon as one does, also while others work. It comes once for each thing that waits, also across a restart of the process.
-- **MCP tools that would ask are refused.** Tools set to always allow work.
-- **Not used:** the installed Gemini app (it needs its own screen) and other devices of the compute pool.
-
-Limits: this needs the foreground service, so Remote access or Agent server must be on; without them, and in the Google Play build, a swarm stands still from the moment its screen is destroyed until The Aive is opened. After Android ends the process the swarms go on when it starts the service again, which it may delay or, after a force stop, not do. A session also ends when nothing is under way and nothing has moved for ten minutes, such as a step whose Source stays unavailable. The service holds no wake lock, so work can pause while the phone sleeps. A request still queued an hour after it arrived expires, as described under Behavior.
+- **No screen exists:** it waits for one. Unfinished swarms stand still until then too, and go on from where they were when The Aive is opened. A request still queued an hour after it arrived expires, as described under Behavior.
 
 #### On the desktop
 
