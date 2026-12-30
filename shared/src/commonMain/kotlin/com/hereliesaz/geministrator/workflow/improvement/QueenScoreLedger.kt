@@ -172,6 +172,16 @@ class QueenScoreLedger(initial: List<QueenScoreEntry> = emptyList()) {
     }
 }
 
+/** How a choice of worker is named in the record: the role, then the provider and the model that did it, as far as known. */
+internal fun workerChoiceKey(roleId: String?, providerId: String?, model: String? = null): String =
+    listOfNotNull(roleId?.let { "role:$it" }, providerId?.let { "provider:$it" }, model?.let { "$MODEL_PART$it" })
+        .joinToString("|").ifEmpty { "worker:unknown" }
+
+private const val MODEL_PART = "model:"
+
+/** The same choice without the model: a Source's model is the keeper's setting, so the app picks between Sources only. */
+private fun withoutModel(choiceKey: String): String = choiceKey.substringBefore("|$MODEL_PART")
+
 /**
  * One task-choice outcome record for the app's side of reward learning
  * (docs/architecture/REWARD_LEARNING.md §"The app's side").
@@ -185,7 +195,27 @@ data class ChoiceOutcomeRecord(
     val retries: Int = 0,
     val costUsd: Double? = null,
     val atEpochMillis: Long,
+    /** This step's earlier successes in [runId] no longer stand (it was tried again, or the keeper ran it again). They stay in the record. */
+    val withdraws: Boolean = false,
 )
+
+/**
+ * The outcomes in [this] as they are believed now, to pick a Source by. Worked out from the whole record at every reading, never
+ * kept: a success that was withdrawn later, or whose run the keeper's latest verdict calls a poor result, stops counting at once,
+ * and counts again if the keeper changes their mind.
+ */
+internal fun QueenScoreState.standingOutcomes(): ChoiceOutcomeLedger {
+    val verdicts = scores.filter { it.approved != null }.associate { it.runId to it.approved }
+    val standing = mutableListOf<ChoiceOutcomeRecord>()
+    for (record in choices) {
+        if (record.withdraws) {
+            standing.removeAll { it.succeeded && it.runId == record.runId && it.taskId == record.taskId }
+        } else {
+            standing += record.copy(choiceKey = withoutModel(record.choiceKey))
+        }
+    }
+    return ChoiceOutcomeLedger(standing.filterNot { it.succeeded && verdicts[it.runId] == false })
+}
 
 /**
  * Joins choices (role, model/provider, procedure, habit) to observed outcomes so the app
@@ -210,13 +240,18 @@ class ChoiceOutcomeLedger(initial: List<ChoiceOutcomeRecord> = emptyList()) {
     }
 
     /**
-     * Ranks [candidates] by observed success rate (unknown candidates keep a neutral 0.5 prior
-     * so they are tried rather than starved). Ties preserve the caller's order.
+     * What is expected of [choiceKey]: its successes among its attempts, a retry counting as an attempt that failed, with one of
+     * each added, so nothing known is an even chance and one lucky success does not outrank a long good record.
      */
-    fun rankedCandidates(candidates: List<String>): List<String> =
-        candidates.withIndex()
-            .sortedByDescending { (_, key) -> successRate(key) ?: UNKNOWN_PRIOR }
-            .map { it.value }
+    private fun expected(choiceKey: String): Double {
+        val matching = mutableRecords.filter { it.choiceKey == choiceKey }
+        val succeeded = matching.count { it.succeeded }
+        val attempts = matching.size + matching.sumOf { it.retries }
+        return (succeeded + 1.0) / (attempts + 2.0)
+    }
+
+    /** Ranks [candidates] by what is [expected] of them. Ties preserve the caller's order. */
+    fun rankedCandidates(candidates: List<String>): List<String> = candidates.sortedByDescending(::expected)
 
     /**
      * Picks the best-ranked candidate when [exploreRoll] >= [epsilon]; otherwise picks an alternative
@@ -235,7 +270,6 @@ class ChoiceOutcomeLedger(initial: List<ChoiceOutcomeRecord> = emptyList()) {
     }
 
     companion object {
-        private const val UNKNOWN_PRIOR: Double = 0.5
         const val DEFAULT_EPSILON: Double = 0.15
     }
 }

@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.queen.quarantineReviewPrompt
 import com.hereliesaz.geministrator.queen.parseQuarantineRuling
 import com.hereliesaz.geministrator.workflow.ruleQuarantine
 import com.hereliesaz.geministrator.workflow.improvement.awaitsVerdict
+import com.hereliesaz.geministrator.workflow.improvement.standingOutcomes
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hive_deleted_description
 import com.hereliesaz.geministrator.resources.hive_deleted_name
@@ -3703,6 +3704,17 @@ class ApplicationRuntime private constructor(
                 localModelLibrary = localModelLibrary,
                 // A Source that fails conclusively (a rejected key, a spent balance) is switched off, and the log says so.
                 bench = com.hereliesaz.geministrator.workflow.ProviderBench(onConclusive = ProviderEnablement::switchOffAfter),
+                // Work left to the app goes mostly to the Source that has done best in the role. Read at every choice, so a result
+                // taken back stops counting; a record that cannot be read leaves the choice to the turn.
+                choiceRecord = {
+                    try {
+                        queenScoreStore?.state()?.standingOutcomes()
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: Exception) {
+                        null
+                    }
+                },
             )
             val collectiveEvidence = com.hereliesaz.geministrator.queen.CollectiveEvidenceLedger(
                 persistence.inferenceSettings, ::nowEpochMillis,

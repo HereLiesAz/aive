@@ -374,6 +374,7 @@ class WorkflowEngine(
                         requiresToolFilter = task.usesHostFileContext || task.contract?.requiresToolFilter() == true || role.toolCeiling.isNotEmpty(),
                         allowsNoTools = task.usesHostFileContext || com.hereliesaz.geministrator.domain.effectiveAllowedTools(task.contract?.takeUnless { it.startingPoint }?.allowedTools, role.toolCeiling)?.isEmpty() == true,
                         habitReplay = replays,
+                        roleId = executor.roleId,
                     )
                     val providerId = sessionGateway.resolveProvider(selection)
                     val builtRequest = buildProviderTaskRequest(
@@ -1178,6 +1179,7 @@ class WorkflowEngine(
             failoverAllowed = isProviderAuto(role, task),
             requiresToolFilter = task.usesHostFileContext || task.contract?.requiresToolFilter() == true || role.toolCeiling.isNotEmpty(),
                         allowsNoTools = task.usesHostFileContext || com.hereliesaz.geministrator.domain.effectiveAllowedTools(task.contract?.takeUnless { it.startingPoint }?.allowedTools, role.toolCeiling)?.isEmpty() == true,
+            roleId = roleId,
         )
     }
 
