@@ -126,7 +126,7 @@ private class CompletingGovernedProvider : AgentProvider {
         assertTrue(request.roleInstructions.contains("versionMinor"))
         assertTrue(request.roleInstructions.contains("request a Glee Audit from the Antagonist"))
         if (request.taskRunId.value.endsWith("-review")) {
-            assertTrue(request.roleInstructions.contains("Review correctness, maintainability, side effects"))
+            assertTrue(request.roleInstructions.contains(com.hereliesaz.geministrator.domain.BuiltInRoles.CodeReviewer.instructions))
             assertTrue(!request.roleInstructions.contains("# You are the Antagonist."))
         }
         // A task run's id is run-<millisecond>-<random tail>-<task>.
