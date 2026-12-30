@@ -133,11 +133,15 @@ pub(crate) fn trainer_limit(reply: &str) -> Option<TrainerLimit> {
         };
         let value = trim(value);
         match trim(key).to_uppercase().as_str() {
-            "LIMIT ROUNDS" => limit.rounds = whole(value),
-            "LIMIT TASKS" => limit.tasks = whole(value),
+            // A line that cannot be read leaves what an earlier one set.
+            "LIMIT ROUNDS" => limit.rounds = whole(value).or(limit.rounds),
+            "LIMIT TASKS" => limit.tasks = whole(value).or(limit.tasks),
             "LIMIT SPEND" => {
                 let sum = trim(value.trim_start_matches('$'));
-                limit.spend_usd = DOUBLE.is_match(sum).then(|| sum.to_owned());
+                // Only a sum with an end is a limit.
+                if DOUBLE.is_match(sum) && number(sum).is_finite() {
+                    limit.spend_usd = Some(sum.to_owned());
+                }
             }
             _ => {}
         }

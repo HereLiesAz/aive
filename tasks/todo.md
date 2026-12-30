@@ -146,8 +146,8 @@ memory planning the engine also uses) are the queen.
       a `condition` so an approval or check may never run, swaps the verifier role, criteria, `validatorId` or role-approval
       authority within one policy kind, or adds a `Distributed` placement. Fixed: each is now refused, or put to the keeper (condition, placement).
 - [x] A training domain with no ASCII letter or digit gives an empty slug: that specialist can never be adopted.
-- [ ] A later unreadable `LIMIT` line from the trainer wipes an earlier valid one of its kind.
-- [ ] `LIMIT SPEND: Infinity` is accepted.
+- [x] A later unreadable `LIMIT` line from the trainer wipes an earlier valid one of its kind.
+- [x] `LIMIT SPEND: Infinity` is accepted.
 - [ ] A bisociation record that starts with "none" counts as `none`, so an anchor like "nonequilibrium" is refused.
 - [ ] `R-structure` says steps depend only on earlier ones; only unknown ids and self-dependency are rejected.
 - [x] After the keeper asks for the other plan size, the planning-call count starts again, so earlier calls escape the limit.
