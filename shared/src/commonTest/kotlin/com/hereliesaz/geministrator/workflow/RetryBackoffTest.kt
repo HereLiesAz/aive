@@ -23,6 +23,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** The first retry waits about this long, and no wait before its jitter is longer than the cap (`aive_core::workflow::backoff`). */
+private const val RETRY_BACKOFF_BASE_MILLIS = 5_000L
+private const val RETRY_BACKOFF_MAX_MILLIS = 60_000L
+
 /** A retry of a provider failure waits, longer each time, and a creature is not started before then. */
 class RetryBackoffTest {
     private val taskId = TaskDefinitionId("work")

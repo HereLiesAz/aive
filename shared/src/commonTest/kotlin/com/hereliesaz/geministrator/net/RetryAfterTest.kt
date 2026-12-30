@@ -4,6 +4,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
+/** The longest wait a server's `Retry-After` is allowed to ask for (`aive_rules`). */
+private const val MAX_RETRY_AFTER_MILLIS = 5 * 60 * 1000L
+
 class RetryAfterTest {
     @Test
     fun theHeaderIsReadAsSecondsAndCapped() {

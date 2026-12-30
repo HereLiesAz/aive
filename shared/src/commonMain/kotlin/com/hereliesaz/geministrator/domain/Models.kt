@@ -283,7 +283,7 @@ data class TaskRun(
     /**
      * Attempts that only restarted work a spend limit had stopped (a role's token budget, a spend
      * cap): [attempt] still moves on for them, but they are not retries of failed work, so they do
-     * not count against the task's retry budget ([com.hereliesaz.geministrator.workflow.FailurePolicyEvaluator]).
+     * not count against the task's retry budget ([com.hereliesaz.geministrator.workflow.failureStep]).
      */
     val heldAttempts: Int = 0,
     /** The active-time clock of the current attempt; null until the queen starts one (docs/Keepers-Room.md). */

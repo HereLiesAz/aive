@@ -1,4 +1,4 @@
-//! The memory network's mycelium: Kotlin `SpatialMeshBuilder.mycelium` (`SpatialHiveMesh.kt`).
+//! The memory network's mycelium.
 //!
 //! A world draws up to 3,000 memory associations. Each is a thin gold tube along its points, a
 //! bead where it bends, and along its length tufts of fine hairs and a few glowing beads; all of
@@ -43,7 +43,7 @@ pub fn blur_scale(value: f32) -> f32 {
     }
 }
 
-/// `spatialMyceliumRadius`: a strand never gets thinner than a few pixels at the overview.
+/// A strand never gets thinner than a few pixels at the overview.
 pub fn radius(width: f32) -> f32 {
     kmax(width * 0.22, MIN_RADIUS)
 }

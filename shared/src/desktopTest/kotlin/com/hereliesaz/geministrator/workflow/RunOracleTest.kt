@@ -42,8 +42,7 @@ import kotlin.test.assertTrue
  * the clock a working creature starts, and the run's status. A run that ended is not cycled again, as
  * `WorkflowRuntimeCoordinator` does not cycle one, so a script stops there. What it leaves out, on purpose: dispatch (Kotlin's `dispatchReadyTasks`
  * builds requests and creates sessions; the machine only asks), the failure policy (`handleFailure`, run by the coordinator after the
- * reconcile, has its own parity test, slice 1), and the wording of a blocking message the machine clears for Kotlin to write
- * (default 23), which is not compared.
+ * reconcile), and the wording of a blocking message the machine clears for Kotlin to write (default 23), which is not compared.
  */
 
 /** What one scripted session answers at one step. */
@@ -168,7 +167,7 @@ internal fun replayOracle(
     )
     val machine = openRunMachine(definition, kotlinRun, roleBudgets = budgets, unavailableExecutors = unavailable)
     machine.use {
-        oracleCompare(script.name, 0, runSnapshotInKotlin(kotlinRun), it.snapshot())?.let { first -> return@runBlocking first }
+        oracleCompare(script.name, 0, runSnapshot(kotlinRun), it.snapshot())?.let { first -> return@runBlocking first }
         var undecided = emptySet<TaskDefinitionId>()
         for ((index, step) in script.steps.withIndex()) {
             if (kotlinRun.status in endedStatuses) break
@@ -199,7 +198,7 @@ internal fun replayOracle(
             undecided = kotlinRun.taskRuns
                 .filter { (id, taskRun) -> taskRun.status == TaskRunStatus.Failed && before.taskRuns[id]?.status != TaskRunStatus.Failed }
                 .keys
-            oracleCompare(script.name, index + 1, runSnapshotInKotlin(kotlinRun, undecided), it.snapshot())?.let { first -> return@runBlocking first }
+            oracleCompare(script.name, index + 1, runSnapshot(kotlinRun, undecided), it.snapshot())?.let { first -> return@runBlocking first }
         }
         null
     }

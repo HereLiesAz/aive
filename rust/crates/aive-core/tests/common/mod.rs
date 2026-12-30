@@ -1,4 +1,4 @@
-//! Shared by the creature parity tests: reading a creature fixture (`RustFixtureTest` writes them) and
+//! Shared by the creature parity tests: reading a creature fixture (frozen: the Kotlin that wrote them is deleted) and
 //! holding sampled vertices to the tolerance of `docs/RUST-FLOAT-PARITY.md` (relative `2e-5`, floor 1).
 
 use aive_core::mesh::VERTEX_FLOATS;

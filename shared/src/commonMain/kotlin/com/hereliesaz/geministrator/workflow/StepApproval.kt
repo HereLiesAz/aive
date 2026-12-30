@@ -5,14 +5,6 @@ import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.anyEffectful
 import com.hereliesaz.geministrator.domain.mutatesConnectedSource
 import com.hereliesaz.geministrator.policy.ApprovalEvidence
-import com.hereliesaz.geministrator.policy.InProcessPolicyDecisionPoint
-import com.hereliesaz.geministrator.policy.PolicyAction
-import com.hereliesaz.geministrator.policy.PolicyContext
-import com.hereliesaz.geministrator.policy.PolicyDecision
-import com.hereliesaz.geministrator.policy.PolicyRequest
-import com.hereliesaz.geministrator.policy.PolicyResource
-import com.hereliesaz.geministrator.policy.PolicySubject
-import com.hereliesaz.geministrator.domain.TaskDefinitionId
 
 /*
  * The approval rule for steps that declare an effect (THREAT_MODEL invariant 15). A step whose contract
@@ -37,21 +29,6 @@ fun stepApprovalEvidence(task: TaskDefinition, hasApprovalAncestor: Boolean, gra
     hasApprovalAncestor -> ApprovalEvidence.Declared
     else -> ApprovalEvidence.None
 }
-
-/** The policy decision for [task] making its declared effect: allowed only with evidence of a person's approval. */
-fun decideStepEffect(taskId: TaskDefinitionId, task: TaskDefinition, evidence: ApprovalEvidence): PolicyDecision =
-    InProcessPolicyDecisionPoint.decide(
-        PolicyRequest(
-            subject = PolicySubject.System,
-            action = PolicyAction.CallTool(
-                tool = task.contract?.allowedTools?.firstOrNull() ?: task.name,
-                mutating = task.isEffectfulStep(),
-                stepEffect = true,
-            ),
-            resource = PolicyResource.task(taskId),
-            context = PolicyContext(taskDefinitionId = taskId, approval = evidence),
-        ),
-    )
 
 /** True when [task] changes a connected source (its tool may be destructive: each call asks even after consent). */
 fun TaskDefinition.changesConnectedSource(): Boolean = contract?.effects?.mutatesConnectedSource() == true

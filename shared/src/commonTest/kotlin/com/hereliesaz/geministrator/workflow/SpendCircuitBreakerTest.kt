@@ -107,13 +107,16 @@ class SpendCircuitBreakerTest {
 
     @Test
     fun beingParkedForASpendLimitDoesNotUseUpATasksRetryBudget() = runTest {
-        val retryPolicy = RetryPolicy(maxAttempts = 2)
-        fun decisionAfterAFailure(taskRun: TaskRun) = FailurePolicyEvaluator.decide(
-            taskRun = taskRun.copy(status = TaskRunStatus.Failed),
-            retryPolicy = retryPolicy,
-            escalationPolicy = EscalationPolicy.FailWorkflow,
-            reason = RetryReason.ProviderFailure,
-        )
+        val budgeted = definition(task(working).copy(retryPolicy = RetryPolicy(maxAttempts = 2), escalationPolicy = EscalationPolicy.FailWorkflow))
+        fun decisionAfterAFailure(taskRun: TaskRun) = failureStep(
+            definition = budgeted,
+            run = run(budgeted, taskRun.copy(status = TaskRunStatus.Failed)),
+            taskDefinitionId = working,
+            retryReason = RetryReason.ProviderFailure,
+            nowEpochMillis = 50L,
+            allowRetry = true,
+            allowReassign = true,
+        ).decision
 
         // Stopped mid-run because its role spent its budget.
         val gateway = UsageGateway()

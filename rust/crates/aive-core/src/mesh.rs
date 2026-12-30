@@ -5,8 +5,8 @@
 //! The Kotlin builder allocates a `SpatialPoint`, a `Sample` and several lists for every vertex,
 //! which is most of the cost of rebuilding the world. Here a vertex is sixteen floats written into
 //! a chunk. The arithmetic follows Kotlin's operation order in `f32`, so the vertices agree with
-//! the Kotlin oracle to within the tolerance in `docs/RUST-FLOAT-PARITY.md` (the one place the two
-//! may differ is `sin`/`cos` of large arguments through `substrate_noise`).
+//! the frozen fixtures recorded from Kotlin to within the tolerance in `docs/RUST-FLOAT-PARITY.md`
+//! (the one place the two may differ is `sin`/`cos` of large arguments through `substrate_noise`).
 
 pub mod agent;
 pub mod agent_body;

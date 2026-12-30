@@ -1,6 +1,6 @@
 //! `aive_core::frame` against Kotlin's `spatialFramePartsInKotlin` and the functions it calls (`drawnMemoryInKotlin`,
 //! `outgoingTissueOrigin`, `spatialHyphaPoints`, `spatialSeed`, `withoutAntagonist`)
-//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it).
+//! (deleted since: the fixture holds what they answered and is frozen).
 //! The counts and indices must be equal, and every float within the tolerance of
 //! `docs/RUST-FLOAT-PARITY.md` (relative `2e-5`, floor 1).
 

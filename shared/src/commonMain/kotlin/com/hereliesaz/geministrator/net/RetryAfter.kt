@@ -15,22 +15,12 @@ class HttpStatusFailure(
     override val retryAfterMillis: Long? = null,
 ) : IllegalStateException(message), RetryAfterHint
 
-/** The longest wait a server's `Retry-After` is allowed to ask for: a clerk is not parked for an hour by one header. */
-const val MAX_RETRY_AFTER_MILLIS: Long = 5 * 60 * 1000L
-
 /**
- * The wait in a `Retry-After` header given as delta-seconds, in milliseconds and capped at [MAX_RETRY_AFTER_MILLIS];
- * null when there is none or it is an HTTP date (a date needs a clock the caller may not have, so it falls back to
- * the caller's own backoff).
+ * The wait in a `Retry-After` header given as delta-seconds, in milliseconds and capped at five minutes (a clerk is not
+ * parked for an hour by one header); null when there is none or it is an HTTP date (a date needs a clock the caller may
+ * not have, so it falls back to the caller's own backoff).
  */
 fun parseRetryAfterMillis(header: String?): Long? = retryAfterHeaderRule(header)
-
-/** The Kotlin rule of [parseRetryAfterMillis]: the oracle for `aive_rules::parse_retry_after_millis`. */
-fun parseRetryAfterMillisInKotlin(header: String?): Long? {
-    val seconds = header?.trim()?.toLongOrNull() ?: return null
-    if (seconds < 0) return null
-    return minOf(seconds, MAX_RETRY_AFTER_MILLIS / 1000L) * 1000L
-}
 
 /** The [RetryAfterHint] on this failure or its cause chain, in milliseconds, or null. */
 fun Throwable.retryAfterHintMillis(): Long? {
@@ -47,7 +37,7 @@ fun Throwable.retryAfterHintMillis(): Long? {
 /**
  * How long to wait before the next attempt after [consecutiveFailures] failures in a row (1 for the first): exponential from
  * [baseMillis], capped at [capMillis], never shorter than the server's [retryAfterMillis] when it gave one (itself capped at
- * [MAX_RETRY_AFTER_MILLIS]).
+ * five minutes).
  */
 fun backoffMillis(
     consecutiveFailures: Int,
@@ -55,16 +45,3 @@ fun backoffMillis(
     baseMillis: Long = 1_000L,
     capMillis: Long = 60_000L,
 ): Long = backoffRule(consecutiveFailures, retryAfterMillis, baseMillis, capMillis)
-
-/** The Kotlin rule of [backoffMillis]: the oracle for `aive_rules::backoff_millis`. */
-fun backoffMillisInKotlin(
-    consecutiveFailures: Int,
-    retryAfterMillis: Long? = null,
-    baseMillis: Long = 1_000L,
-    capMillis: Long = 60_000L,
-): Long {
-    val exponent = (consecutiveFailures - 1).coerceIn(0, 20)
-    val exponential = minOf(baseMillis shl exponent, capMillis)
-    val asked = retryAfterMillis?.coerceIn(0L, MAX_RETRY_AFTER_MILLIS) ?: 0L
-    return maxOf(exponential, asked)
-}

@@ -47,7 +47,7 @@ class SpatialHiveRenderFrameTest {
             val incoming = frame.cords[i * 2 + 1]
             assertTrue(outgoing.startsAtTail)
             assertFalse(incoming.startsAtTail)
-            assertEquals(body.outgoingTissueOrigin(), outgoing.points.first())
+            assertTrue(outgoing.points.first().y < body.position.y)
             assertEquals(queen.position, outgoing.points.last())
             assertEquals(queen.position, incoming.points.first())
             assertEquals(body.position, incoming.points.last())

@@ -90,8 +90,13 @@ class SpatialDesktopShaderTest {
     @Test fun aMyceliumStrandIsAFewPixelsAcrossInTheMemoryOverview() {
         // The thinnest strand a recorded association draws has width .015 (weight 0); the heaviest .063. A pixel at range 20 on a 1600 px screen is 2*focal*20/1600 units.
         val pixel = 2f * SPATIAL_FOCAL_SCALE * 20f / 1600f
-        assertTrue(spatialMyceliumRadius(.015f) == SPATIAL_MYCELIUM_MIN_RADIUS)
-        assertTrue(2f * spatialMyceliumRadius(.015f) / pixel >= 3f, "the thinnest strand is under three pixels across")
-        assertTrue(spatialMyceliumRadius(.063f) > SPATIAL_MYCELIUM_MIN_RADIUS, "a heavier strand keeps its own, larger radius")
+        // The radius of the first ring of a strand's first tube segment, as the native core builds it (a centre, then the radius).
+        fun radius(width: Float): Float {
+            val strand = SpatialRenderCord(listOf(SpatialPoint.Origin, SpatialPoint(2f, 1f, 0f)), width, "Memory")
+            return SpatialMeshBuilder().apply { memoryCords(listOf(strand)) }.myceliumParts().tubes[3]
+        }
+        assertEquals(radius(.001f), radius(.015f), "a thin strand is not drawn under the least radius")
+        assertTrue(2f * radius(.015f) / pixel >= 3f, "the thinnest strand is under three pixels across")
+        assertTrue(radius(.063f) > radius(.015f), "a heavier strand keeps its own, larger radius")
     }
 }

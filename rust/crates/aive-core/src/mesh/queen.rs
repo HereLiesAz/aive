@@ -1,4 +1,4 @@
-//! The queen (the `Nucleus`): Kotlin `SpatialMeshBuilder.queen` (`SpatialHiveMesh.kt`), not a body but a small luminous starburst
+//! The queen (the `Nucleus`): not a body but a small luminous starburst
 //! where the links converge: a hot core, and rays of added light curving out of it with a fine hair of filaments between and a few
 //! lit beads. Some of it is opaque and some translucent (added to what is behind), so it is built into two sinks.
 

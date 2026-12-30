@@ -13,7 +13,6 @@ import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.TaskRunStatus
-import com.hereliesaz.geministrator.domain.isTerminal
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
@@ -133,7 +132,7 @@ object WorkflowRunFactory {
     ): WorkflowRun {
         val definitionsById = definition.tasks.associateBy { it.id }
         // Which blocked tasks their dependencies release, skip or leave waiting: on Android and the desktop one call
-        // into Rust; the Kotlin rule (settleInKotlin) is the oracle the Rust port is tested against.
+        // into Rust.
         val settlements = settleDependencies(definition, run, undecidedFailures)
         val refreshed = run.taskRuns.mapValues { (taskId, taskRun) ->
             if (taskRun.status != TaskRunStatus.Blocked) return@mapValues taskRun
@@ -255,125 +254,4 @@ object WorkflowRunFactory {
             else -> null
         }
     }
-
-    /**
-     * The dependency half of [refreshReadiness], in Kotlin: for every blocked task that its dependencies can still move,
-     * whether its condition is met, can never be met, or is still waiting. A task that is not blocked, is held by an
-     * unavailable executor or a spend breaker, or has no definition has no entry. This is the Kotlin rule and the
-     * oracle `NativeCoreParityTest` tests the Rust port against (`aive_core::workflow::readiness`).
-     */
-    internal fun settleInKotlin(
-        definition: WorkflowDefinition,
-        run: WorkflowRun,
-        undecidedFailures: Set<TaskDefinitionId>,
-    ): Map<TaskDefinitionId, DependencySettlement> {
-        val definitionsById = definition.tasks.associateBy { it.id }
-        val outcomes = if (undecidedFailures.isEmpty()) {
-            run.taskRuns
-        } else {
-            run.taskRuns.mapValues { (id, taskRun) ->
-                if (id in undecidedFailures && taskRun.status == TaskRunStatus.Failed) {
-                    taskRun.copy(status = TaskRunStatus.Running)
-                } else {
-                    taskRun
-                }
-            }
-        }
-        val settled = LinkedHashMap<TaskDefinitionId, DependencySettlement>()
-        for ((taskId, taskRun) in run.taskRuns) {
-            if (taskRun.status != TaskRunStatus.Blocked) continue
-            if (taskRun.blockingReason?.code == EXECUTOR_INTEGRATION_UNAVAILABLE) continue
-            // Held by a spend circuit breaker, not by its dependencies: only that breaker releases it.
-            if (taskRun.blockingReason?.code == ROLE_BUDGET_SPENT) continue
-            if (taskRun.blockingReason?.code == SPEND_CAP_STOP) continue
-            // Waiting on the queen's ruling about an input: only that ruling releases it.
-            if (taskRun.blockingReason?.code == OUTPUT_QUARANTINE_PENDING) continue
-
-            val task = definitionsById[taskId] ?: continue
-            val dependencyRuns = task.dependsOn.mapNotNull(outcomes::get)
-            val allTerminal = dependencyRuns.size == task.dependsOn.size &&
-                dependencyRuns.all { it.status.isTerminal() }
-
-            // A dependency skipped because its own condition was not met is a branch that was not
-            // taken, not a failure: an Always join after it proceeds on the branches that did run.
-            val allCompletedOrSkipped = allTerminal &&
-                dependencyRuns.all { it.status == TaskRunStatus.Completed || it.isSkippedBranch() }
-            // An optional step that was set aside counts as settled for what waits on it: the join goes on without it.
-            val anyCompleted = dependencyRuns.isEmpty() ||
-                dependencyRuns.any { it.status == TaskRunStatus.Completed || it.isSkippedOptional() }
-
-            val conditionTargetRun = when (val c = task.condition) {
-                is TaskCondition.Always -> null
-                is TaskCondition.OnAnyOutcome -> outcomes[c.ofTask]
-                is TaskCondition.OnFailure -> outcomes[c.ofTask]
-            }
-            // A condition reference is a real scheduling edge even when it is not duplicated in
-            // dependsOn. Do not decide the branch until both explicit dependencies and the
-            // condition target have reached terminal state.
-            val conditionSettled = allTerminal &&
-                (conditionTargetRun == null || conditionTargetRun.status.isTerminal())
-            val conditionMet: Boolean = when (task.condition) {
-                is TaskCondition.Always -> allCompletedOrSkipped && anyCompleted
-                is TaskCondition.OnAnyOutcome -> conditionSettled && conditionTargetRun != null
-                is TaskCondition.OnFailure -> conditionSettled && conditionTargetRun != null &&
-                    conditionTargetRun.isFailureOutcome()
-            }
-
-            // Always-conditioned tasks stay Blocked when a dep fails rather than being cancelled:
-            // the happy-path semantics let the workflow continue via failure handlers without
-            // prematurely cancelling tasks that haven't had a chance to run yet. Once every
-            // dependency is Completed or Cancelled, though, nothing can unblock them, so a join
-            // that no completed branch reaches is skipped instead of waiting forever.
-            val conditionUnreachable = if (task.condition is TaskCondition.Always) {
-                allTerminal && !conditionMet &&
-                    dependencyRuns.all { it.status == TaskRunStatus.Completed || it.status == TaskRunStatus.Cancelled || it.isSkippedOptional() }
-            } else {
-                conditionSettled && !conditionMet
-            }
-            settled[taskId] = DependencySettlement(
-                met = conditionMet,
-                unreachable = conditionUnreachable,
-                grantedApprovalAncestor = conditionMet && hasGrantedApprovalAncestor(taskId, definitionsById, run),
-            )
-        }
-        return settled
-    }
-
-    /** Whether a human-approval task upstream of [taskId] (through dependsOn) completed, i.e. was approved. */
-    private fun hasGrantedApprovalAncestor(
-        taskId: TaskDefinitionId,
-        definitionsById: Map<TaskDefinitionId, TaskDefinition>,
-        run: WorkflowRun,
-    ): Boolean {
-        val visited = mutableSetOf<TaskDefinitionId>()
-        fun visit(id: TaskDefinitionId): Boolean {
-            if (!visited.add(id)) return false
-            val task = definitionsById[id] ?: return false
-            return task.dependsOn.any { dependencyId ->
-                val dependency = definitionsById[dependencyId] ?: return@any false
-                (dependency.executor is TaskExecutor.HumanApproval &&
-                    run.taskRuns[dependencyId]?.status == TaskRunStatus.Completed) ||
-                    visit(dependencyId)
-            }
-        }
-        return visit(taskId)
-    }
-
-    /**
-     * Whether a settled task is one an on-failure handler is for: it failed, was escalated, or was
-     * cancelled. A branch that was not taken ([CONDITION_NOT_MET]) and a change nobody approved
-     * ([APPROVAL_NOT_GRANTED]) are cancelled too, but nothing failed there, so there is nothing to handle.
-     */
-    private fun TaskRun.isFailureOutcome() = when (status) {
-        TaskRunStatus.Failed, TaskRunStatus.Escalated -> true
-        TaskRunStatus.Cancelled -> blockingReason?.code.let { it != CONDITION_NOT_MET && it != APPROVAL_NOT_GRANTED }
-        else -> false
-    }
-
-    private fun TaskRun.isSkippedBranch() =
-        (status == TaskRunStatus.Cancelled && blockingReason?.code == CONDITION_NOT_MET) || isSkippedOptional()
-
-    /** An optional creature that failed for good and was set aside (the engine's handleFailure): nothing waits on it. */
-    private fun TaskRun.isSkippedOptional() =
-        status == TaskRunStatus.Failed && blockingReason?.code == OPTIONAL_STEP_SKIPPED
 }

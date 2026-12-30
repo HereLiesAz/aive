@@ -13,7 +13,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 /*
  * The run machine, Kotlin side (docs/RUST-ENGINE-RUNLOOP.md): a machine opened over one run, fed inputs, answering with
  * changes, journal entries and effects. The machine is Rust (`aive_core::workflow::run`, `rust/crates/aive-ffi/src/run_machine.rs`).
- * The app's loop uses it through `WorkflowEngine` and [RunMachineDriver]; `NativeCoreParityTest` checks it against Kotlin's rules.
+ * The app's loop uses it through `WorkflowEngine` and [RunMachineDriver]; `RunOracleTest` runs it beside [WorkflowEngine.reconcile] and `DeadlineReducer`.
  */
 
 /** An input to one step. */
@@ -333,7 +333,11 @@ internal interface RunMachineHandle : AutoCloseable {
      */
     fun step(inputs: List<RunInput>, passes: Int = RunPasses.ALL, reopen: RunReopening? = null): RunStepResult
 
-    /** The canonical snapshot ([runSnapshotInKotlin] is the oracle for it). */
+    /**
+     * The canonical snapshot: `run=<status>` then one
+     * `id:status:attempt:code:message:undecided:tokens:held:timedOut:provider:providerRun:retryNotBefore:estimate:externalRun:clock:artifactIds`
+     * per task, sorted by id, spaces of a message written `_`.
+     */
     fun snapshot(): String
 }
 
@@ -365,43 +369,3 @@ internal fun releaseCheckNeeded(task: TaskDefinition): Boolean {
 
 /** The token allowance a template-made step declares, as the machine takes it (`stepTokenAllowance`). */
 internal fun allowanceOf(task: TaskDefinition?): Long? = stepTokenAllowance(task)
-
-/** The status names the snapshot uses, as Kotlin spells them. */
-private fun dash(text: String?): String = if (text.isNullOrEmpty()) "-" else text
-
-/**
- * The snapshot of [run] as Kotlin renders it, the oracle for the machine's: `run=<status>` then one
- * `id:status:attempt:code:message:undecided:tokens:held:timedOut:provider:providerRun:retryNotBefore:estimate:externalRun:clock:artifactIds` per task, sorted by id, spaces of a message written `_`.
- */
-internal fun runSnapshotInKotlin(run: WorkflowRun, undecidedFailures: Set<TaskDefinitionId> = emptySet()): String =
-    buildString {
-        append("run=").append(run.status.name)
-        run.taskRuns.entries.sortedBy { it.key.value }.forEach { (id, taskRun) ->
-            append(' ').append(id.value).append(':').append(taskRun.status.name).append(':').append(taskRun.attempt)
-                .append(':').append(dash(taskRun.blockingReason?.code))
-                .append(':').append(dash(taskRun.blockingReason?.message?.replace(' ', '_')))
-                .append(':').append(if (id in undecidedFailures) 1 else 0)
-                .append(':').append(taskRun.usage?.totalTokens ?: 0L)
-                .append(':').append(taskRun.heldAttempts)
-                .append(':').append(taskRun.timedOutAttempts)
-                .append(':').append(dash(taskRun.assignedProviderId?.value))
-                .append(':').append(dash(taskRun.providerRunId?.value))
-                .append(':').append(taskRun.retryNotBefore?.toString() ?: "-")
-                .append(':').append(taskRun.estimateForMachine())
-                .append(':').append(dash(taskRun.externalRunId))
-                .append(':').append(clockSnapshot(taskRun.clock))
-                .append(':').append(dash(taskRun.artifacts.joinToString("+") { it.id.value }))
-        }
-    }
-
-/** The estimate the machine keeps for a task: Kotlin sends none at open, so a run opened from the store has none to reserve. */
-private fun com.hereliesaz.geministrator.domain.TaskRun.estimateForMachine(): Long = 0L
-
-/** A clock as the snapshot writes it: its numbers joined by `/`, `-` for none. */
-internal fun clockSnapshot(clock: TaskClock?): String = clock?.let {
-    listOf(
-        it.attempt.toString(), it.startedAtEpochMillis.toString(), it.autoMillis.toString(), it.autoHardMillis.toString(),
-        it.waitedMillis.toString(), it.waitingSinceEpochMillis?.toString() ?: "-", it.lastSeenEpochMillis.toString(),
-        it.progressAtEpochMillis.toString(), it.softAtEpochMillis?.toString() ?: "-", it.activeMillisAtEnd?.toString() ?: "-",
-    ).joinToString("/")
-} ?: "-"

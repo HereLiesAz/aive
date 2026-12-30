@@ -24,7 +24,7 @@ pub struct LayeredMesh {
     pub glass: Arc<MeshChunks>,
 }
 
-/// Builds a memory clerk (`aive_core::mesh::tardigrade`, Kotlin `SpatialMeshBuilder.tardigrade`) in one call: its position,
+/// Builds a memory clerk (`aive_core::mesh::tardigrade`) in one call: its position,
 /// radius, seed and blur scale, whether it is collecting (it carries the spores it is fetching), and the builder's detail
 /// (`keep_every`, 1, 2 or 3). The opaque vertices stay in native memory and are read a chunk at a time.
 #[uniffi::export]
@@ -57,7 +57,7 @@ pub fn build_tardigrade_mesh(
     Ok(finish(sink))
 }
 
-/// Builds the queen (`aive_core::mesh::queen`, Kotlin `SpatialMeshBuilder.queen`), the starburst where the links converge, in one
+/// Builds the queen (`aive_core::mesh::queen`), the starburst where the links converge, in one
 /// call: its position, radius, seed and blur scale, and the builder's detail (`keep_every`, 1, 2 or 3). The opaque core, hairs and
 /// beads and the translucent halo, petals and rays come back as two meshes in native memory.
 #[uniffi::export]
@@ -160,7 +160,7 @@ pub fn build_agent_mesh(
     })
 }
 
-/// Builds the selection marker (`aive_core::mesh::beads::marker`, Kotlin `SpatialMeshBuilder.marker`): three crossed rings about the
+/// Builds the selection marker (`aive_core::mesh::beads::marker`): three crossed rings about the
 /// origin, whose optical anchor is the given position. `keep_every` is the builder's detail (1, 2 or 3).
 #[uniffi::export]
 pub fn build_marker_mesh(
@@ -187,7 +187,7 @@ pub fn build_marker_mesh(
     Ok(finish(sink))
 }
 
-/// Builds a spore bead (`aive_core::mesh::beads::spore_bead`, Kotlin `SpatialMeshBuilder.sporeBead`) of the given colour: the
+/// Builds a spore bead (`aive_core::mesh::beads::spore_bead`) of the given colour: the
 /// opaque bead and its translucent halo.
 #[uniffi::export]
 #[allow(clippy::too_many_arguments)]
@@ -219,7 +219,7 @@ pub fn build_spore_bead_mesh(
     }
 }
 
-/// Builds the tissue between the bodies (`aive_core::mesh::cords`, Kotlin `SpatialMeshBuilder.cord` for every kind but `Memory`) in one
+/// Builds the tissue between the bodies (`aive_core::mesh::cords`, every cord kind but `Memory`) in one
 /// call, in the order given: every cord's points flat (x, y, z) and how many each has, its width, blur scale, kind (Kotlin's string) and
 /// whether it starts at a tail, and the builder's detail (`keep_every`, 1, 2 or 3). All opaque; the vertices stay in native memory and are
 /// read a chunk at a time. A `Memory` cord (the mycelium's) is refused.

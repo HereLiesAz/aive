@@ -1,5 +1,5 @@
 //! `aive_core::mesh::tardigrade` against Kotlin's `SpatialMeshBuilder.tardigrade`
-//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it).
+//! (deleted since: the fixture holds what it answered and is frozen).
 //! The vertex count must be equal, and every sampled vertex within the
 //! tolerance of `docs/RUST-FLOAT-PARITY.md` (relative `2e-5`, floor 1).
 

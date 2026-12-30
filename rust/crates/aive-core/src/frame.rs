@@ -254,7 +254,7 @@ fn radius_of(body: &BodyIn) -> f32 {
     }
 }
 
-/// Kotlin `SpatialRenderBody.outgoingTissueOrigin`: where outgoing tissue leaves a body.
+/// Where outgoing tissue leaves a body.
 pub fn outgoing_tissue_origin(body: &BodyIn, radius: f32) -> P3 {
     if body.form != Form::Creature && body.form != Form::ProgrammaticNeuron {
         return body.position;

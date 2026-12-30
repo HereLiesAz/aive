@@ -205,7 +205,7 @@ fn agent_per_creature() {
     use aive_core::mesh::Detail;
     println!("one agent per model (opaque + translucent), best of 5:");
     println!("model     | detail  | vertices | MB    | ms");
-    // A seed for each model: its slot in Kotlin's `SpatialNeuronModel.forSeed`.
+    // A seed for each model: its slot in `agent::Model::for_seed`.
     for (name, seed) in [
         ("Pear", 0),
         ("Saucer", 1),

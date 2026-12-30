@@ -15,7 +15,7 @@
 //! Not exported (stays Kotlin): the stateful event-cue matcher (`EventHabitCues`), the task builders (`add_proposed_tasks`,
 //! `plan_launch`), which read the app's stores and build workflow tasks.
 //!
-//! Oracles: Kotlin `HabitDecisions.parse`, `ActionBody`, `SlottedActionBody` and `EventCues`; `NativeCoreParityTest` keeps them equal.
+//! The Kotlin oracles of these rules are deleted.
 
 use crate::habits_formation::settings_of;
 use crate::habits_values::ledger_state;

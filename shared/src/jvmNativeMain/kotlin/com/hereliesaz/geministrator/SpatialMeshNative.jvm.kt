@@ -24,9 +24,9 @@ internal actual fun buildMyceliumNative(
     keepEvery: Int,
     cinematic: Boolean,
     sink: (SpatialMycelium) -> Unit,
-): Boolean {
+) {
     // Nothing to build: the boundary is not crossed.
-    if (cords.isEmpty()) return true
+    if (cords.isEmpty()) return
     NativeCore.require()
     // The strands in the order they were given: a run of strands between two spores is one batch (the native core makes their points), a run of
     // strands with points of their own is another.
@@ -49,7 +49,6 @@ internal actual fun buildMyceliumNative(
         }
         from = to
     }
-    return true
 }
 
 private fun floatsOf(bytes: ByteArray): FloatArray =
@@ -94,7 +93,7 @@ internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: In
     drain(mesh, sink)
 }
 
-internal actual fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: FloatChunks): Boolean {
+internal actual fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: FloatChunks) {
     NativeCore.require()
     val mesh = try {
         buildTardigradeMesh(body.position.x, body.position.y, body.position.z, body.radius, body.seed, body.blurScale, collecting, keepEvery.toUInt())
@@ -102,10 +101,9 @@ internal actual fun buildTardigradeNative(body: SpatialRenderBody, collecting: B
         throw NativeCoreUnavailable("the library 'aive_ffi' refused the memory clerk (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
     }
     drain(mesh, sink)
-    return true
 }
 
-internal actual fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, opaque: FloatChunks, glass: FloatChunks): Boolean {
+internal actual fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, opaque: FloatChunks, glass: FloatChunks) {
     NativeCore.require()
     val layers = try {
         buildQueenMesh(body.position.x, body.position.y, body.position.z, body.radius, body.seed, body.blurScale, keepEvery.toUInt())
@@ -114,7 +112,6 @@ internal actual fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, op
     }
     drain(layers.opaque, opaque)
     drain(layers.glass, glass)
-    return true
 }
 
 internal actual fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean, keepEvery: Int, opaque: FloatChunks, glass: FloatChunks) {
@@ -133,7 +130,7 @@ internal actual fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean
     drain(layers.glass, glass)
 }
 
-internal actual fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, sink: FloatChunks): Boolean {
+internal actual fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, sink: FloatChunks) {
     NativeCore.require()
     val mesh = try {
         buildMarkerMesh(body.position.x, body.position.y, body.position.z, body.radius, body.blurScale, keepEvery.toUInt())
@@ -141,18 +138,16 @@ internal actual fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, s
         throw NativeCoreUnavailable("the library 'aive_ffi' refused the selection marker (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
     }
     drain(mesh, sink)
-    return true
 }
 
-internal actual fun buildSporeBeadNative(body: SpatialRenderBody, color: SpatialPoint, opaque: FloatChunks, glass: FloatChunks): Boolean {
+internal actual fun buildSporeBeadNative(body: SpatialRenderBody, color: SpatialPoint, opaque: FloatChunks, glass: FloatChunks) {
     NativeCore.require()
     val layers = buildSporeBeadMesh(body.position.x, body.position.y, body.position.z, body.radius, body.blurScale, color.x, color.y, color.z)
     drain(layers.opaque, opaque)
     drain(layers.glass, glass)
-    return true
 }
 
-internal actual fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepEvery: Int, sink: FloatChunks): Boolean {
+internal actual fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepEvery: Int, sink: FloatChunks) {
     NativeCore.require()
     val points = ArrayList<Float>(cords.sumOf { it.points.size } * 3)
     val counts = ArrayList<UInt>(cords.size)
@@ -170,10 +165,9 @@ internal actual fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepE
         throw NativeCoreUnavailable("the library 'aive_ffi' refused the world's tissue (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
     }
     drain(mesh, sink)
-    return true
 }
 
-internal actual fun substrateLayoutNative(exclusions: List<SpatialPoint>, launchSeed: Int, sink: (List<SubstrateCell>) -> Unit): Boolean {
+internal actual fun substrateLayoutNative(exclusions: List<SpatialPoint>, launchSeed: Int, sink: (List<SubstrateCell>) -> Unit) {
     NativeCore.require()
     val flat = ArrayList<Float>(exclusions.size * 3)
     for (p in exclusions) { flat.add(p.x); flat.add(p.y); flat.add(p.z) }
@@ -187,10 +181,9 @@ internal actual fun substrateLayoutNative(exclusions: List<SpatialPoint>, launch
         val at = i * 6
         SubstrateCell(floats[at].toInt(), SpatialPoint(floats[at + 1], floats[at + 2], floats[at + 3]), floats[at + 4], floats[at + 5].toInt())
     })
-    return true
 }
 
-internal actual fun substrateDeepLayoutNative(exclusions: List<SpatialPoint>, launchSeed: Int, quality: SpatialQuality, sink: (List<SubstrateCell>) -> Unit): Boolean {
+internal actual fun substrateDeepLayoutNative(exclusions: List<SpatialPoint>, launchSeed: Int, quality: SpatialQuality, sink: (List<SubstrateCell>) -> Unit) {
     NativeCore.require()
     val flat = ArrayList<Float>(exclusions.size * 3)
     for (p in exclusions) { flat.add(p.x); flat.add(p.y); flat.add(p.z) }
@@ -204,10 +197,9 @@ internal actual fun substrateDeepLayoutNative(exclusions: List<SpatialPoint>, la
         val at = i * 6
         SubstrateCell(floats[at].toInt(), SpatialPoint(floats[at + 1], floats[at + 2], floats[at + 3]), floats[at + 4], floats[at + 5].toInt())
     })
-    return true
 }
 
-internal actual fun substrateBokehNative(quality: SpatialQuality, launchSeed: Int, sink: (List<SubstrateBokeh>) -> Unit): Boolean {
+internal actual fun substrateBokehNative(quality: SpatialQuality, launchSeed: Int, sink: (List<SubstrateBokeh>) -> Unit) {
     NativeCore.require()
     val floats = try {
         buildSubstrateBokeh(quality.ordinal, launchSeed)
@@ -219,7 +211,6 @@ internal actual fun substrateBokehNative(quality: SpatialQuality, launchSeed: In
         val at = i * 6
         SubstrateBokeh(SpatialPoint(floats[at], floats[at + 1], floats[at + 2]), floats[at + 3], floats[at + 4].toInt(), floats[at + 5])
     })
-    return true
 }
 
 /**

@@ -1,48 +1,28 @@
 package com.hereliesaz.geministrator
 
-import com.hereliesaz.geministrator.chat.CHAT_POST_SERVICE
-import com.hereliesaz.geministrator.domain.ApprovalPolicy
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.BlockingReason
-import com.hereliesaz.geministrator.domain.EscalationPolicy
-import com.hereliesaz.geministrator.domain.RetryPolicy
 import com.hereliesaz.geministrator.domain.RetryReason
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
-import com.hereliesaz.geministrator.domain.StepEffect
-import com.hereliesaz.geministrator.domain.TaskCondition
-import com.hereliesaz.geministrator.domain.TaskContract
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.TaskRunStatus
-import com.hereliesaz.geministrator.domain.TemplateRef
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.events.ChainTip
 import com.hereliesaz.geministrator.events.EventChain
-import com.hereliesaz.geministrator.workflow.OPTIONAL_STEP_SKIPPED
 import com.hereliesaz.geministrator.workflow.ROLE_BUDGET_SPENT
-import com.hereliesaz.geministrator.workflow.SPEND_CAP_STOP
 import com.hereliesaz.geministrator.workflow.TaskRunTransitions
 import com.hereliesaz.geministrator.workflow.WorkflowRunFactory
 import com.hereliesaz.geministrator.workflow.isEffectfulStep
-import com.hereliesaz.geministrator.workflow.cancelledRunView
-import com.hereliesaz.geministrator.workflow.cancelledRunViewInKotlin
-import com.hereliesaz.geministrator.workflow.deriveWorkflowStatus
-import com.hereliesaz.geministrator.workflow.downstreamOf
-import com.hereliesaz.geministrator.workflow.failureStep
-import com.hereliesaz.geministrator.workflow.failureStepInKotlin
-import com.hereliesaz.geministrator.workflow.downstreamOfInKotlin
-import com.hereliesaz.geministrator.workflow.deriveWorkflowStatusInKotlin
-import com.hereliesaz.geministrator.workflow.retryBackoffMillis
-import com.hereliesaz.geministrator.workflow.retryBackoffMillisInKotlin
 import com.hereliesaz.geministrator.workflow.nativeStatus
-import com.hereliesaz.geministrator.workflow.settleDependencies
 import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
 import com.hereliesaz.geministrator.memory.webGraphNatively
 import com.hereliesaz.geministrator.memory.webHiveNatively
@@ -53,7 +33,6 @@ import com.hereliesaz.geministrator.memory.webTitlesNatively
 import com.hereliesaz.geministrator.memory.WebTitle
 import com.hereliesaz.geministrator.memory.webLayoutNatively
 import com.hereliesaz.geministrator.memory.procedural.formSlottedSequencesNatively
-import com.hereliesaz.geministrator.memory.LineageMemoryStore
 import com.hereliesaz.geministrator.memory.MemoryLanguage
 import com.hereliesaz.geministrator.memory.MemoryEdge
 import com.hereliesaz.geministrator.memory.MemoryEdgeId
@@ -62,34 +41,15 @@ import com.hereliesaz.geministrator.memory.MemoryEpisodeId
 import com.hereliesaz.geministrator.memory.MemoryNode
 import com.hereliesaz.geministrator.memory.MemoryNodeId
 import com.hereliesaz.geministrator.memory.MemoryNodeKind
-import com.hereliesaz.geministrator.memory.MemoryQuery
-import com.hereliesaz.geministrator.memory.MemoryQueueEntry
 import com.hereliesaz.geministrator.memory.MemoryQueueId
-import com.hereliesaz.geministrator.memory.MemoryQueueStatus
-import com.hereliesaz.geministrator.memory.MemoryRecallHit
-import com.hereliesaz.geministrator.memory.MemoryTagQuery
-import com.hereliesaz.geministrator.memory.MemoryVectorEmbedder
-import com.hereliesaz.geministrator.memory.NativeBackedMemoryTool
-import com.hereliesaz.geministrator.memory.NativeRecallOptions
-import com.hereliesaz.geministrator.memory.recallLineageNatively
 import com.hereliesaz.geministrator.memory.MemoryRelationKind
-import com.hereliesaz.geministrator.memory.MemoryResolution
-import com.hereliesaz.geministrator.memory.MemorySnapshot
 import com.hereliesaz.geministrator.memory.MemoryStoreMutation
 import com.hereliesaz.geministrator.memory.desktopMemoryBank
-import com.hereliesaz.geministrator.memory.StoredVector
-import com.hereliesaz.geministrator.memory.MemoryVectorStore
-import com.hereliesaz.geministrator.memory.MemorySectionId
-import com.hereliesaz.geministrator.memory.MemorySection
-import com.hereliesaz.geministrator.domain.Project
-import com.hereliesaz.geministrator.events.WorkflowEvent
-import com.hereliesaz.geministrator.events.WorkflowEventSink
 import com.hereliesaz.geministrator.memory.procedural.FormedHabit
 import com.hereliesaz.geministrator.memory.procedural.HabitFormation
 import com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings
 import com.hereliesaz.geministrator.memory.procedural.ProcedureArtifact
 import com.hereliesaz.geministrator.memory.procedural.HabitSettings
-import com.hereliesaz.geministrator.memory.procedural.NativeOfferText
 import com.hereliesaz.geministrator.memory.procedural.ProcedureDeliberationOutcome
 import com.hereliesaz.geministrator.memory.procedural.ProcedureFlagSource
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceDeliberation
@@ -144,12 +104,7 @@ import com.hereliesaz.geministrator.memory.procedural.ProcedureStep
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTrace
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceOutcome
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTracePhase
-import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSink
 import com.hereliesaz.geministrator.memory.procedural.openNativeProcedureStore
-import com.hereliesaz.geministrator.net.backoffMillis
-import com.hereliesaz.geministrator.net.backoffMillisInKotlin
-import com.hereliesaz.geministrator.net.parseRetryAfterMillis
-import com.hereliesaz.geministrator.net.parseRetryAfterMillisInKotlin
 import com.hereliesaz.geministrator.workflow.ProviderFailover
 import com.hereliesaz.geministrator.memory.MemoryConsolidationStage
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
@@ -159,8 +114,6 @@ import com.hereliesaz.geministrator.memory.MemoryWorkPacket
 import com.hereliesaz.geministrator.memory.ProgrammaticMemoryClerks
 import com.hereliesaz.geministrator.memory.consolidateClerkNatively
 import com.hereliesaz.geministrator.memory.consolidateContrastNatively
-import com.hereliesaz.geministrator.memory.WebGroup
-import com.hereliesaz.geministrator.memory.recallBankNatively
 import kotlinx.coroutines.runBlocking
 import kotlin.random.Random
 import com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState
@@ -176,22 +129,15 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * The Rust Echo rule (`aive_core::hygiene::advance_echo`, reached through rust/crates/aive-ffi) must answer exactly as the
- * Kotlin rule it replaced on the JVM targets. [applyEchoStepsInKotlin] is that rule, unchanged, kept as the oracle. Each case
- * is run through both and the whole result maps are compared.
+ * The native core from Kotlin's side: it loads with the expected ABI, its rules answer the cases here through rust/crates/aive-ffi,
+ * and where Kotlin code is still live beside a Rust rule (the task transition table, the event chain's links, the in-memory
+ * procedure store) the two agree.
  */
 class NativeCoreParityTest {
     private fun id(v: String) = RoleDefinitionId(v)
     private fun step(
         time: Long, a: String, b: String, role: String, delta: Int, kind: EchoStepKind, source: String? = null,
     ) = EchoStep(time, a, b, id(role), delta, kind, source?.let(::id))
-
-    private fun same(balances: Map<RoleDefinitionId, Int>, steps: List<EchoStep>): Map<RoleDefinitionId, Int> {
-        val kotlin = applyEchoStepsInKotlin(balances, steps)
-        val rust = applyEchoSteps(balances, steps)
-        assertEquals(kotlin, rust, "Rust and Kotlin disagree for balances=$balances steps=$steps")
-        return rust
-    }
 
     @Test
     fun theNativeCoreLoadsAndReportsTheExpectedAbi() {
@@ -200,92 +146,33 @@ class NativeCoreParityTest {
     }
 
     @Test
-    fun theNativeBiosphereLayoutMatchesTheKotlinOne() {
-        // aive_core::mesh::substrate against substrateLayoutInKotlin: the same cells in the same order, within RUST-FLOAT-PARITY.md's tolerance.
-        val bodies = listOf(SpatialPoint(0f, 0f, 0f), SpatialPoint(3f, 1f, -2f), SpatialPoint(-4f, .5f, 4f))
-        fun near(a: Float, b: Float) = kotlin.math.abs(a - b) <= 2e-5f * maxOf(kotlin.math.abs(b), 1f)
-        for (seed in listOf(0, 1, 7, 65_536, -1, 123_456_789)) for (exclusions in listOf(emptyList(), bodies)) {
-            val kotlin = substrateLayoutInKotlin(exclusions, seed)
-            val rust = substrateLayout(exclusions, seed)
-            assertEquals(kotlin.size, rust.size, "cell count, seed $seed")
-            for ((k, r) in kotlin.zip(rust)) {
-                assertEquals(k.id, r.id)
-                assertEquals(k.hue, r.hue)
-                assertTrue(near(r.position.x, k.position.x) && near(r.position.y, k.position.y) && near(r.position.z, k.position.z) && near(r.size, k.size), "seed $seed cell ${k.id}: $r vs $k")
-            }
-        }
-    }
-
-    @Test
-    fun theNativeDeepWaterAndBokehMatchTheKotlinOnes() {
-        // aive_core::mesh::substrate against substrateDeepLayoutInKotlin and substrateBokehInKotlin: the same cells and discs in the same order, within RUST-FLOAT-PARITY.md's tolerance.
-        val bodies = listOf(SpatialPoint(14f, 2f, 3f), SpatialPoint(-20f, 5f, 12f))
-        fun near(a: Float, b: Float) = kotlin.math.abs(a - b) <= 2e-5f * maxOf(kotlin.math.abs(b), 1f)
-        for (quality in SpatialQuality.entries) for (seed in listOf(0, 5, 65_536, -1, 123_456_789)) {
-            for (exclusions in listOf(emptyList(), bodies)) {
-                val kotlin = substrateDeepLayoutInKotlin(exclusions, seed, quality)
-                val rust = substrateDeepLayout(exclusions, seed, quality)
-                assertEquals(kotlin.size, rust.size, "deep cell count, seed $seed $quality")
-                for ((k, r) in kotlin.zip(rust)) {
-                    assertEquals(k.id, r.id)
-                    assertEquals(k.hue, r.hue)
-                    assertTrue(near(r.position.x, k.position.x) && near(r.position.y, k.position.y) && near(r.position.z, k.position.z) && near(r.size, k.size), "seed $seed cell ${k.id}: $r vs $k")
-                }
-            }
-            val discs = substrateBokehInKotlin(quality, seed)
-            val native = substrateBokeh(quality, seed)
-            assertEquals(discs.size, native.size, "disc count, seed $seed $quality")
-            for ((k, r) in discs.zip(native)) {
-                assertEquals(k.hue, r.hue)
-                assertTrue(near(r.position.x, k.position.x) && near(r.position.y, k.position.y) && near(r.position.z, k.position.z) && near(r.radius, k.radius) && near(r.glow, k.glow), "seed $seed disc: $r vs $k")
-            }
-        }
-    }
-
-    @Test
-    fun theNativeTissueMatchesTheKotlinBuilder() {
-        // aive_core::mesh::cords against SpatialMeshBuilder.cord, kind by kind and at each detail: the same vertex count, every float within RUST-FLOAT-PARITY.md's tolerance.
-        val kinds = listOf("Neural", "Cord", "Dependency", "Transfer", "ConditionalFailure", "ConditionalAny", "Attacked", "Burrowed", "Consultation", "Unknown")
-        val cords = kinds.mapIndexed { i, kind ->
-            SpatialRenderCord(List(12) { k -> SpatialPoint(i * 3f + k * .3f, .2f * kotlin.math.sin(k * .7f + i), .1f * k) }, .04f + .005f * i, kind, 1f + i * .1f, startsAtTail = i % 2 == 0)
-        }
-        for (quality in listOf(SpatialQuality.Balanced, SpatialQuality.Lean)) for (crowded in listOf(false, true)) {
-            val rust = SpatialMeshBuilder(quality, crowded).apply { tissueCords(cords) }.finish()
-            val oracle = SpatialMeshBuilder(quality, crowded).apply { cords.forEach { cord(it) } }.finish()
-            assertEquals(oracle.size, rust.size, "vertex floats, $quality crowded=$crowded")
-            assertTrue(oracle.isNotEmpty())
-            for (i in oracle.indices) assertTrue(kotlin.math.abs(rust[i] - oracle[i]) <= 2e-5f * maxOf(kotlin.math.abs(oracle[i]), 1f), "float $i: ${rust[i]} vs ${oracle[i]}")
-        }
-    }
-
-    @Test
     fun noStepsLeavesBalancesAlone() {
-        assertEquals(mapOf(id("a") to 7, id("b") to 0), same(mapOf(id("a") to 7, id("b") to 0), emptyList()))
-        assertEquals(emptyMap(), same(emptyMap(), emptyList()))
+        assertEquals(mapOf(id("a") to 7, id("b") to 0), applyEchoSteps(mapOf(id("a") to 7, id("b") to 0), emptyList()))
+        assertEquals(emptyMap(), applyEchoSteps(emptyMap(), emptyList()))
     }
 
     @Test
     fun aSelfReadRaisesEchoAndAnUnseenRoleStartsAtZero() {
         // EchoEffectsTest / CreatureNeedsTest: own-role reads give +60 (0.6 of a point).
-        val out = same(mapOf(id("engineer") to 1_000), listOf(step(2, "build", "plan", "engineer", 60, EchoStepKind.Read, "engineer")))
+        val out = applyEchoSteps(mapOf(id("engineer") to 1_000), listOf(step(2, "build", "plan", "engineer", 60, EchoStepKind.Read, "engineer")))
         assertEquals(1_060, out.getValue(id("engineer")))
-        assertEquals(60, same(emptyMap(), listOf(step(2, "build", "plan", "qa", 60, EchoStepKind.Read, "qa"))).getValue(id("qa")))
+        assertEquals(60, applyEchoSteps(emptyMap(), listOf(step(2, "build", "plan", "qa", 60, EchoStepKind.Read, "qa"))).getValue(id("qa")))
     }
 
     @Test
     fun balancesClampAtBothEnds() {
-        assertEquals(10_000, same(mapOf(id("r") to 9_990), listOf(step(1, "a", "b", "r", 60, EchoStepKind.Read))).getValue(id("r")))
-        assertEquals(0, same(mapOf(id("r") to 100), listOf(step(1, "a", "b", "r", -360, EchoStepKind.Read))).getValue(id("r")))
+        assertEquals(10_000, applyEchoSteps(mapOf(id("r") to 9_990), listOf(step(1, "a", "b", "r", 60, EchoStepKind.Read))).getValue(id("r")))
+        assertEquals(0, applyEchoSteps(mapOf(id("r") to 100), listOf(step(1, "a", "b", "r", -360, EchoStepKind.Read))).getValue(id("r")))
     }
 
     @Test
     fun aFeveredCreatureIgnoresCriticismButNotAReadOrALaterSlip() {
         val fevered = mapOf(id("r") to 6_000)
-        assertEquals(6_000, same(fevered, listOf(step(1, "a", "b", "r", -900, EchoStepKind.Criticism))).getValue(id("r")))
-        assertEquals(5_100, same(mapOf(id("r") to 5_999), listOf(step(1, "a", "b", "r", -899, EchoStepKind.Criticism))).getValue(id("r")))
-        assertEquals(4_000, same(fevered, listOf(step(1, "a", "b", "r", -2_000, EchoStepKind.Read))).getValue(id("r")))
+        assertEquals(6_000, applyEchoSteps(fevered, listOf(step(1, "a", "b", "r", -900, EchoStepKind.Criticism))).getValue(id("r")))
+        assertEquals(5_100, applyEchoSteps(mapOf(id("r") to 5_999), listOf(step(1, "a", "b", "r", -899, EchoStepKind.Criticism))).getValue(id("r")))
+        assertEquals(4_000, applyEchoSteps(fevered, listOf(step(1, "a", "b", "r", -2_000, EchoStepKind.Read))).getValue(id("r")))
         // Criticism that arrives after a read has taken it below fevered does count.
-        val twice = same(fevered, listOf(
+        val twice = applyEchoSteps(fevered, listOf(
             step(1, "a", "b", "r", -100, EchoStepKind.Read), step(2, "a", "b", "r", -900, EchoStepKind.Criticism),
         ))
         assertEquals(5_000, twice.getValue(id("r")))
@@ -294,7 +181,7 @@ class NativeCoreParityTest {
     @Test
     fun aSepticProducerInfectsItsReaderOnlyOnAReadOfAnotherRole() {
         val start = mapOf(id("septic") to 8_500, id("reader") to 100, id("healthy") to 8_499, id("r2") to 100)
-        val out = same(start, listOf(
+        val out = applyEchoSteps(start, listOf(
             step(1, "t", "s", "reader", 40, EchoStepKind.Read, "septic"),
             step(2, "t", "s", "r2", 40, EchoStepKind.Read, "healthy"),
             step(3, "t", "s", "septic", 60, EchoStepKind.Read, "septic"),
@@ -315,9 +202,10 @@ class NativeCoreParityTest {
             step(1, "z", "z", "r", 30, EchoStepKind.Read),
         )
         val start = mapOf(id("r") to 6_100)
-        val forward = same(start, steps)
-        assertEquals(forward, same(start, steps.reversed()))
-        assertEquals(forward, same(start, steps.shuffled(Random(7))))
+        val forward = applyEchoSteps(start, steps)
+        assertEquals(730, forward.getValue(id("r")))
+        assertEquals(forward, applyEchoSteps(start, steps.reversed()))
+        assertEquals(forward, applyEchoSteps(start, steps.shuffled(Random(7))))
     }
 
     @Test
@@ -329,7 +217,7 @@ class NativeCoreParityTest {
             step(1, emoji, "b", "r", -900, EchoStepKind.Criticism),
         )
         // Kotlin orders the emoji (0xD83D...) before U+FF5E, so the criticism is ignored while fevered: 6500 - 2000.
-        assertEquals(4_500, same(mapOf(id("r") to 6_500), steps).getValue(id("r")))
+        assertEquals(4_500, applyEchoSteps(mapOf(id("r") to 6_500), steps).getValue(id("r")))
     }
 
     @Test
@@ -339,155 +227,8 @@ class NativeCoreParityTest {
             step(Long.MIN_VALUE, "a", "b", "r", -900, EchoStepKind.Criticism),
             step(0, "a", "b", "r", 10, EchoStepKind.Read),
         )
-        same(mapOf(id("r") to 6_500), steps)
-    }
-
-    @Test
-    fun randomRunsAgreeWithKotlin() {
-        val roles = listOf("engineer", "qa", "antagonist", "ph\u00E9nix", "\uD83D\uDE00", "r5").map(::id)
-        val ids = listOf("t1", "t2", "task-10", "\uFF5E", "\uD83D\uDE00", "", "memory")
-        val deltas = listOf(60, 40, -360, -4 * (90 - 50), -15 * (90 - 10), 0, 300, -2_500, 2_500)
-        val kinds = EchoStepKind.entries
-        var cases = 0
-        var totalSteps = 0
-        for (seed in 1..1_500) {
-            val rng = Random(seed)
-            val start = roles.filter { rng.nextInt(3) > 0 }.associateWith { rng.nextInt(0, 10_001) }
-            val steps = List(rng.nextInt(0, 41)) {
-                step(
-                    time = rng.nextLong(-3, 6), a = ids.random(rng), b = ids.random(rng), role = roles.random(rng).value,
-                    delta = deltas.random(rng), kind = kinds.random(rng),
-                    source = if (rng.nextBoolean()) roles.random(rng).value else null,
-                )
-            }
-            same(start, steps)
-            cases++
-            totalSteps += steps.size
-        }
-        assertEquals(1_500, cases)
-        assertTrue(totalSteps > 20_000, "the fuzz must exercise a lot of steps, got $totalSteps")
-    }
-
-    @Test
-    fun theEchoHistoryTestsStillRunThroughTheNativeCall() {
-        // EchoEffectsTest and CreatureNeedsTest call EchoHistory.advance, which now crosses into Rust; they pass in the same run.
-        // Here: an advance over a settled-run-shaped batch matches the oracle.
-        val steps = (1..60).map { n ->
-            step(n.toLong(), "task-$n", "src", if (n % 2 == 0) "engineer" else "qa", if (n % 3 == 0) -15 * (90 - 40) else 60, EchoStepKind.entries[n % 3], "engineer")
-        }
-        same(mapOf(id("engineer") to 5_000, id("qa") to 100), steps)
-    }
-
-    @Test
-    fun theFailureClassifierAgreesWithKotlinOnEveryBranchAndOnRandomMixes() {
-        // classifyError crosses into aive_rules::classify_error (re-exported as aive_runtime::llm::errors). Fragments cover each branch
-        // of the Kotlin rule (codes, words, the app's own sentences, digits glued to a code) and random joins of them test the branch order.
-        val fragments = listOf(
-            "", "   ", "HTTP 401 Unauthorized", "403 Forbidden", "402 Payment Required", "429 Too Many Requests", "400 Bad Request", "500", "502", "503", "504", "529",
-            "4290", "x400y", "ab400cd1", "1402", "invalid api key", "invalid_api_key", "incorrect api key", "insufficient_quota", "quota_exceeded", "retry in 3600 seconds",
-            "retry_after", "free token allowance", "resource_exhausted", "internal server error", "bad gateway", "service unavailable", "overloaded", "server error",
-            "did not contain assistant text", "invalid_request", "missing required parameter", "insufficient balance", "insufficient credit", "credit balance",
-            "out of credit", "requires credits", "add credits", "need credits", "billing", "billing_address", "authentication", "permission denied", "rate limit",
-            "rate-limit", "ratelimit", "quota", "timeout", "timed out", "deadline exceeded", "did not finish in time", "timed out and was stopped",
-            "Unable to resolve host \"api.openai.com\"", "unknownhost", "unknown host", "connection refused", "failed to connect", "network is unreachable",
-            "no address associated", "offline", "ConnectException", "connection reset", "no route to host", "unreachable", "no agent provider satisfies",
-            "only inside a linked repository", "runs against a linked", "cannot resume without its linked", "is not registered", "truncated at 4096 tokens",
-            "takes at most 500 characters", "maximum context length", "context_length_exceeded", "prompt is too long", "input is too long", "İstanbul KEY", "ÀÉÎ",
-            "\uD83D\uDE00 401 \uD83D\uDE00", "Project could not be loaded", "Task 14290 failed at step 4010",
-        )
-        for (fragment in fragments) {
-            assertEquals(classifyErrorInKotlin(fragment), classifyError(fragment), "Rust and Kotlin disagree for \"$fragment\"")
-        }
-        assertEquals(classifyErrorInKotlin(null), classifyError(null))
-        val seen = mutableSetOf<ErrorKind>()
-        for (seed in 1..3000) {
-            val rng = Random(seed)
-            val text = (0 until rng.nextInt(1, 5)).joinToString(if (rng.nextBoolean()) " " else ": ") { fragments[rng.nextInt(fragments.size)] }
-            val kotlin = classifyErrorInKotlin(text)
-            assertEquals(kotlin, classifyError(text), "Rust and Kotlin disagree for seed $seed: \"$text\"")
-            seen += kotlin
-        }
-        assertTrue(seen.size >= 10, "only ${seen.size} kinds seen: $seen")
-    }
-
-    @Test
-    fun theFailoverRulesAgreeWithKotlinForEveryKind() {
-        // ProviderFailover.shouldFailOver, isConclusive and the kind's own cooldown cross into aive_rules; every kind but NativeCore (decided in Kotlin).
-        for (kind in ErrorKind.entries) {
-            assertEquals(ProviderFailover.shouldFailOverInKotlin(kind), ProviderFailover.shouldFailOver(kind), "shouldFailOver $kind")
-            assertEquals(ProviderFailover.isConclusiveInKotlin(kind), ProviderFailover.isConclusive(kind), "isConclusive $kind")
-            assertEquals(ProviderFailover.cooldownMillisInKotlin(kind, null, 0.0), ProviderFailover.cooldownMillis(kind), "cooldown $kind")
-        }
-        assertEquals(false, ProviderFailover.shouldFailOver(ErrorKind.NativeCore))
-        assertEquals(0L, ProviderFailover.cooldownMillis(ErrorKind.NativeCore, "retry in 90 seconds", 1.0))
-    }
-
-    @Test
-    fun theCooldownAgreesWithKotlinOverFragmentsAndRandomMixes() {
-        // The text the cooldown reads: Retry-After as the transport appends it, a retry_after field, a provider's own sentence, and the
-        // shapes that must not match (a long gap, a missing unit, a glued word, an eighth digit, other scripts).
-        val fragments = listOf(
-            "", "   ", "429 Too Many Requests", "503 Service Unavailable", "retry-after 30s", "Retry-After: 120", "retry_after: 5", "retry after 7", "RETRY AFTER 9",
-            "retryafter 11", "retry after \"\": 4", "retry after       5", "retry after ééé 5", "retry after İİİ 5", "retry after ٣", "retry after 12345678", "retry after 1234567",
-            "retry in 3600 seconds", "retry in 3600 second", "retry in 12 secs", "retry in 12 sec", "retry in 5 s", "retry in 5s", "retry in 5 s5", "retry in 5 seconds5",
-            "Please retry in 90 seconds.", "Retry In 90 Seconds", "retry in  5 s", "retry in 12345678 s", "retry in 5 minutes", "retry in 99999 seconds",
-            "quota", "rate limit", "unable to resolve host", "timeout", "invalid api key",
-        )
-        val jitters = listOf(0.0, 0.25, 0.5, 1.0, -1.0, 2.0, Double.NaN)
-        for (kind in ErrorKind.entries) for (fragment in fragments) for (jitter in jitters) {
-            assertEquals(
-                ProviderFailover.cooldownMillisInKotlin(kind, fragment, jitter), ProviderFailover.cooldownMillis(kind, fragment, jitter),
-                "Rust and Kotlin disagree for $kind \"$fragment\" jitter $jitter",
-            )
-        }
-        for (kind in ErrorKind.entries) assertEquals(ProviderFailover.cooldownMillisInKotlin(kind, null, 0.5), ProviderFailover.cooldownMillis(kind, null, 0.5))
-        val seen = mutableSetOf<Long>()
-        for (seed in 1..3000) {
-            val rng = Random(seed)
-            val kind = ErrorKind.entries[rng.nextInt(ErrorKind.entries.size)]
-            val text = (0 until rng.nextInt(1, 4)).joinToString(if (rng.nextBoolean()) " " else ": ") { fragments[rng.nextInt(fragments.size)] }
-            val jitter = rng.nextDouble()
-            val kotlin = ProviderFailover.cooldownMillisInKotlin(kind, text, jitter)
-            assertEquals(kotlin, ProviderFailover.cooldownMillis(kind, text, jitter), "Rust and Kotlin disagree for seed $seed: $kind \"$text\" jitter $jitter")
-            seen += kotlin
-        }
-        assertTrue(seen.size >= 20, "only ${seen.size} distinct cooldowns seen")
-        // The failover table end to end: the raw text, then the classified kind, as the registry reads it.
-        for (fragment in fragments) {
-            assertEquals(
-                ProviderFailover.shouldFailOverInKotlin(classifyErrorInKotlin(fragment)), ProviderFailover.shouldFailOver(fragment),
-                "shouldFailOver(raw) for \"$fragment\"",
-            )
-        }
-    }
-
-    @Test
-    fun theRetryAfterHeaderAndTheBackoffAgreeWithKotlin() {
-        val headers = listOf(
-            null, "", " ", "0", "1", "30", " 30 ", "\t30\n", "+30", "-1", "-0", "299", "300", "301", "99999", "9223372036854775807", "9223372036854775808", "1.5", "1e3", "0x10",
-            "1_0", "3 0", "Wed, 21 Oct 2026 07:28:00 GMT", "abc", "٣", "٣٠", "30\u001f", "\u001f30", "\u00a030", "３０",
-        )
-        for (header in headers) {
-            assertEquals(parseRetryAfterMillisInKotlin(header), parseRetryAfterMillis(header), "parseRetryAfterMillis for ${header?.let { "\"$it\"" }}")
-        }
-        val hints = listOf<Long?>(null, -5L, 0L, 1L, 20_000L, 300_000L, 300_001L, 9_999_999L, Long.MAX_VALUE)
-        val bases = listOf(0L, 1L, 250L, 1_000L, 5_000L, 1L shl 40, (1L shl 40) + 1, -1L)
-        val caps = listOf(0L, 1L, 30_000L, 60_000L, 1_000_000L, Long.MAX_VALUE, -1L)
-        for (failures in listOf(Int.MIN_VALUE, -3, 0, 1, 2, 3, 6, 21, 22, 40, Int.MAX_VALUE)) for (hint in hints) for (base in bases) for (cap in caps) {
-            assertEquals(
-                backoffMillisInKotlin(failures, hint, base, cap), backoffMillis(failures, hint, base, cap),
-                "backoffMillis($failures, $hint, $base, $cap)",
-            )
-        }
-        for (seed in 1..3000) {
-            val rng = Random(seed)
-            val failures = rng.nextInt(-2, 40)
-            val hint = if (rng.nextBoolean()) null else rng.nextLong(-1_000L, 600_000L)
-            val base = rng.nextLong(0L, 10_000L)
-            val cap = rng.nextLong(0L, 3_600_000L)
-            assertEquals(backoffMillisInKotlin(failures, hint, base, cap), backoffMillis(failures, hint, base, cap), "seed $seed")
-        }
-        assertEquals(backoffMillisInKotlin(3), backoffMillis(3))
+        // The criticism comes first, while fevered, so it is ignored; then +10, then -2000.
+        assertEquals(4_510, applyEchoSteps(mapOf(id("r") to 6_500), steps).getValue(id("r")))
     }
 
     @Test
@@ -495,117 +236,13 @@ class NativeCoreParityTest {
         val message = NativeCoreUnavailable("the library 'aive_ffi' did not load (no such file)").message.orEmpty()
         assertEquals(ErrorKind.NativeCore, classifyError(message))
         assertFailsWith<NativeCoreUnavailable> { throw NativeCoreUnavailable("x") }
-    }
-
-    private fun spore(id: String, weight: Float, x: Float, y: Float = 0f, z: Float = 0f) =
-        SpatialSpore(id, WebGroup.Phrase, "note", weight, SpatialPoint(x, y, z))
-
-    private fun link(id: String, from: String, to: String, weight: Float) =
-        SpatialAssociation(id, from, to, "near", weight, emptyList())
-
-    private fun sameDrawn(
-        spores: List<SpatialSpore>, links: List<SpatialAssociation>, focus: SpatialPoint?, maxSpores: Int, maxLinks: Int,
-    ) {
-        val kotlin = drawnMemoryInKotlin(spores, links, focus, maxSpores, maxLinks)
-        val rust = drawnMemory(spores, links, focus, maxSpores, maxLinks)
-        assertEquals(kotlin, rust, "Rust and Kotlin disagree for ${spores.size} spores, focus=$focus, budget=$maxSpores/$maxLinks")
-    }
-
-    @Test
-    fun drawnMemoryChoosesLikeKotlinAtTheEdges() {
-        val row = (0 until 10).map { spore("s$it", 1f + it, it.toFloat()) }
-        val origin = SpatialPoint(0f, 0f, 0f)
-        sameDrawn(emptyList(), emptyList(), origin, 5, 5)
-        sameDrawn(row, emptyList(), null, 4, 10)
-        sameDrawn(row, emptyList(), origin, 10, 10)
-        sameDrawn(row, emptyList(), origin, 5, 10)
-        sameDrawn(row, emptyList(), origin, 0, 0)
-        // Equal weights and equal distances: only the id decides, UTF-16 order included.
-        val tied = listOf("b", "a", "\uFF5E", "\uD83D\uDE00", "", "c").map { spore(it, 1f, 0f) }
-        sameDrawn(tied, emptyList(), SpatialPoint(2f, 0f, 0f), 3, 10)
-        sameDrawn(tied.reversed(), emptyList(), null, 3, 10)
-        // Weights Kotlin orders unusually: negative zero below zero, NaN above everything.
-        val odd = listOf(spore("z", 0f, 0f), spore("nz", -0f, 0f), spore("n", Float.NaN, 0f), spore("p", Float.POSITIVE_INFINITY, 0f))
-        sameDrawn(odd, emptyList(), null, 4, 10)
-        sameDrawn(odd, emptyList(), SpatialPoint(1f, 0f, 0f), 3, 10)
-    }
-
-    @Test
-    fun drawnMemoryAgreesWithKotlinOnRandomMemories() {
-        val glyphs = listOf("a", "b", "c", "\uFF5E", "\uD83D\uDE00", "x")
-        var cases = 0
-        for (seed in 1..400) {
-            val rng = Random(seed)
-            val n = rng.nextInt(0, 80)
-            val spores = List(n) { i ->
-                // Coarse weights and positions make ties common.
-                spore(glyphs.random(rng) + i, rng.nextInt(0, 6) / 2f, rng.nextInt(-3, 4).toFloat(), rng.nextInt(-2, 3).toFloat(), rng.nextInt(-2, 3).toFloat())
-            }
-            val links = List(rng.nextInt(0, 120)) { k ->
-                val from = if (n == 0) "none" else spores.random(rng).id
-                val to = if (n == 0 || rng.nextInt(10) == 0) "gone" else spores.random(rng).id
-                link(glyphs.random(rng) + k, from, to, rng.nextInt(0, 5) / 2f)
-            }
-            val focus = if (rng.nextBoolean()) null else SpatialPoint(rng.nextInt(-3, 4).toFloat(), 0f, 0f)
-            sameDrawn(spores, links, focus, rng.nextInt(0, 40), rng.nextInt(0, 60))
-            cases++
-        }
-        assertEquals(400, cases)
+        // It is the app's own library, not a provider's failure: no failover, no cooldown, no Source switched off.
+        assertEquals(false, ProviderFailover.shouldFailOver(ErrorKind.NativeCore))
+        assertEquals(false, ProviderFailover.isConclusive(ErrorKind.NativeCore))
+        assertEquals(0L, ProviderFailover.cooldownMillis(ErrorKind.NativeCore, "retry in 90 seconds", 1.0))
     }
 
     private fun definitionOf(tasks: List<TaskDefinition>) = WorkflowDefinition(WorkflowDefinitionId("wf"), "wf", tasks = tasks)
-
-    @Test
-    fun theGraphValidatorAgreesWithKotlinOnRandomDefinitions() {
-        // One id for each task a case can have (nextInt(0, 12) is up to 11 of them).
-        val ids = (0 until 12).map { TaskDefinitionId("t$it") }
-        val operations = listOf("push", "status", "commit", "fetch")
-        var cases = 0
-        var withErrors = 0
-        for (seed in 1..600) {
-            val rng = Random(seed)
-            val n = rng.nextInt(0, 12)
-            val tasks = List(n) { i ->
-                val repeated = rng.nextInt(25) == 0 && i > 0
-                val id = if (repeated) ids[rng.nextInt(i)] else ids[i]
-                val target = TaskDefinitionId("t${rng.nextInt(0, 13)}")
-                val executor: TaskExecutor? = when (rng.nextInt(8)) {
-                    0 -> TaskExecutor.HumanApproval()
-                    1 -> TaskExecutor.RepositoryOperation(operations.random(rng))
-                    2 -> TaskExecutor.ExternalService(CHAT_POST_SERVICE, "post")
-                    3 -> TaskExecutor.TestRunner()
-                    else -> null
-                }
-                TaskDefinition(
-                    id = id,
-                    name = "task $i",
-                    objective = "do $i",
-                    roleId = if (rng.nextInt(10) == 0) null else RoleDefinitionId("role"),
-                    dependsOn = List(rng.nextInt(0, 4)) { ids[rng.nextInt(0, ids.size)] }.toSet(),
-                    condition = when (rng.nextInt(10)) {
-                        0, 1 -> TaskCondition.OnAnyOutcome(target)
-                        2, 3 -> TaskCondition.OnFailure(target)
-                        else -> TaskCondition.Always
-                    },
-                    approvalPolicy = if (rng.nextInt(4) == 0) ApprovalPolicy.HumanApproval else ApprovalPolicy.None,
-                    executor = executor,
-                    contract = if (rng.nextInt(3) != 0) null else TaskContract(
-                        template = TemplateRef("t", 1),
-                        inputs = (0 until rng.nextInt(0, 3)).associate { "p$it" to (if (rng.nextInt(3) == 0) "literal" else "@${ids.random(rng).value}.out") },
-                        effects = if (rng.nextInt(2) == 0) setOf(StepEffect.WritesRepositoryBranch) else setOf(StepEffect.ReadsConnectedSource),
-                    ),
-                )
-            }
-            val definition = definitionOf(tasks)
-            val kotlin = WorkflowGraphValidator.validateInKotlin(definition)
-            val rust = WorkflowGraphValidator.validate(definition)
-            assertEquals(kotlin, rust, "Rust and Kotlin disagree for seed $seed: $tasks")
-            if (kotlin.isNotEmpty()) withErrors++
-            cases++
-        }
-        assertEquals(600, cases)
-        assertTrue(withErrors in 1 until cases, "the cases must include valid and invalid definitions ($withErrors of $cases)")
-    }
 
     @Test
     fun aCycleAndItsMessageSurviveTheCrossing() {
@@ -613,181 +250,6 @@ class NativeCoreParityTest {
         val b = TaskDefinition(TaskDefinitionId("b"), "b", "b", RoleDefinitionId("r"), dependsOn = setOf(TaskDefinitionId("a")))
         val errors = WorkflowGraphValidator.validate(definitionOf(listOf(a, b)))
         assertEquals(listOf(com.hereliesaz.geministrator.workflow.WorkflowValidationError.Cycle(setOf(TaskDefinitionId("a"), TaskDefinitionId("b")))), errors)
-        assertEquals(WorkflowGraphValidator.validateInKotlin(definitionOf(listOf(a, b))), errors)
-    }
-
-    @Test
-    fun theReadinessSettlingAgreesWithKotlinOnRandomRuns() {
-        val codes = listOf(
-            null, "CONTRACT_INPUT_MISSING", WorkflowRunFactory.EXECUTOR_INTEGRATION_UNAVAILABLE, ROLE_BUDGET_SPENT, SPEND_CAP_STOP,
-            WorkflowRunFactory.CONDITION_NOT_MET, WorkflowRunFactory.APPROVAL_NOT_GRANTED, OPTIONAL_STEP_SKIPPED,
-        )
-        val settled = listOf(TaskRunStatus.Completed, TaskRunStatus.Completed, TaskRunStatus.Completed, TaskRunStatus.Failed, TaskRunStatus.Cancelled, TaskRunStatus.Escalated)
-        var cases = 0
-        var met = 0
-        var granted = 0
-        var unreachable = 0
-        var waiting = 0
-        for (seed in 1..800) {
-            val rng = Random(seed)
-            val tame = seed % 2 == 1
-            val n = rng.nextInt(1, 11)
-            val ids = List(n + 4) { TaskDefinitionId("t$it") }
-            val tasks = (0 until n).map { i ->
-                val deps = (0 until rng.nextInt(0, 4)).mapNotNull {
-                    if (tame) (if (i > 0) ids[rng.nextInt(i)] else null) else ids[rng.nextInt(if (rng.nextInt(8) == 0) ids.size else n + 2)]
-                }.toSet()
-                val target = if (tame) ids[if (i == 0) 0 else rng.nextInt(i)] else ids[rng.nextInt(n + 2)]
-                TaskDefinition(
-                    id = ids[i],
-                    name = "task $i",
-                    objective = "do $i",
-                    roleId = RoleDefinitionId("role"),
-                    dependsOn = deps,
-                    condition = when (rng.nextInt(10)) {
-                        0, 1 -> TaskCondition.OnAnyOutcome(target)
-                        2, 3 -> TaskCondition.OnFailure(target)
-                        else -> TaskCondition.Always
-                    },
-                    executor = if ((if (tame) rng.nextInt(3) else rng.nextInt(4)) == 0) TaskExecutor.HumanApproval() else null,
-                )
-            }
-            val taskRuns = LinkedHashMap<TaskDefinitionId, TaskRun>()
-            for (task in tasks) {
-                if (rng.nextInt(if (tame) 25 else 10) == 0) continue
-                val status = if (rng.nextInt(3) == 0) TaskRunStatus.Blocked else if (tame) settled[rng.nextInt(settled.size)] else TaskRunStatus.entries[rng.nextInt(TaskRunStatus.entries.size)]
-                val code = if (rng.nextInt(3) == 0) codes[rng.nextInt(codes.size)] else if (rng.nextInt(4) == 0) WorkflowRunFactory.CONDITION_NOT_MET else null
-                taskRuns[task.id] = TaskRun(
-                    id = TaskRunId("r-${task.id.value}"),
-                    taskDefinitionId = task.id,
-                    status = status,
-                    assignedRoleId = null,
-                    blockingReason = code?.let { BlockingReason(it, "m") },
-                )
-            }
-            // A task the definition does not have but the run does.
-            val withoutDefinition = tasks.filter { rng.nextInt(12) == 0 }.map { it.id }.toSet()
-            val definition = definitionOf(tasks.filterNot { it.id in withoutDefinition })
-            val run = WorkflowRun(
-                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = definition.id, objective = "o",
-                status = WorkflowRunStatus.Running, taskRuns = taskRuns, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
-            )
-            val undecided = tasks.filter { rng.nextInt(6) == 0 }.map { it.id }.toSet()
-            val kotlin = WorkflowRunFactory.settleInKotlin(definition, run, undecided)
-            val rust = settleDependencies(definition, run, undecided)
-            assertEquals(kotlin, rust, "Rust and Kotlin disagree for seed $seed: $definition $run $undecided")
-            for (settlement in kotlin.values) {
-                when {
-                    settlement.met -> met++
-                    settlement.unreachable -> unreachable++
-                    else -> waiting++
-                }
-                if (settlement.grantedApprovalAncestor) granted++
-            }
-            cases++
-        }
-        assertEquals(800, cases)
-        assertTrue(met > 0 && granted > 0 && unreachable > 0 && waiting > 0, "the cases must cover every settlement (met $met, granted $granted, unreachable $unreachable, waiting $waiting)")
-    }
-
-    @Test
-    fun theDerivedWorkflowStatusAgreesWithKotlinOnRandomRuns() {
-        val codes = listOf(null, null, OPTIONAL_STEP_SKIPPED, WorkflowRunFactory.CONDITION_NOT_MET, SPEND_CAP_STOP)
-        val seen = mutableSetOf<WorkflowRunStatus>()
-        for (seed in 1..1500) {
-            val rng = Random(seed)
-            val bias = rng.nextInt(4)
-            val taskRuns = (0 until rng.nextInt(0, 7)).associate { i ->
-                val id = TaskDefinitionId("t$i")
-                val status = when (bias) {
-                    0 -> if (rng.nextInt(2) == 0) TaskRunStatus.Completed else TaskRunStatus.Cancelled
-                    1 -> if (rng.nextInt(5) == 0) TaskRunStatus.Failed else TaskRunStatus.Completed
-                    else -> TaskRunStatus.entries[rng.nextInt(TaskRunStatus.entries.size)]
-                }
-                id to TaskRun(
-                    id = TaskRunId("r$i"), taskDefinitionId = id, status = status, assignedRoleId = null,
-                    blockingReason = codes[rng.nextInt(codes.size)]?.let { BlockingReason(it, "m") },
-                )
-            }
-            val runStatus = if (seed % 3 == 0) WorkflowRunStatus.entries[rng.nextInt(WorkflowRunStatus.entries.size)] else WorkflowRunStatus.entries[rng.nextInt(3)]
-            val run = WorkflowRun(
-                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
-                status = runStatus, taskRuns = taskRuns, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
-            )
-            val kotlin = deriveWorkflowStatusInKotlin(run)
-            assertEquals(kotlin, deriveWorkflowStatus(run), "Rust and Kotlin disagree for seed $seed: $run")
-            seen += kotlin
-        }
-        assertTrue(seen.size >= 5, "the cases must derive every status: $seen")
-    }
-
-    @Test
-    fun theTasksDownstreamOfAFailureAgreeWithKotlinInKotlinsOrder() {
-        var found = 0
-        for (seed in 1..1500) {
-            val rng = Random(seed)
-            val n = if (seed < 20) seed % 5 else rng.nextInt(0, 12)
-            val dag = seed % 2 == 1
-            val tasks = (0 until n).map { i ->
-                val id = if (!dag && i > 0 && rng.nextInt(15) == 0) TaskDefinitionId("t${rng.nextInt(i)}") else TaskDefinitionId("t$i")
-                val deps = if (dag && i == 0) emptySet() else (0 until rng.nextInt(0, 4)).map { TaskDefinitionId("t${if (dag) rng.nextInt(i) else rng.nextInt(n + 2)}") }.toSet()
-                TaskDefinition(id = id, name = "task $i", objective = "do $i", roleId = RoleDefinitionId("role"), dependsOn = deps)
-            }
-            val definition = definitionOf(tasks)
-            val failed = TaskDefinitionId("t${if (dag) rng.nextInt(maxOf(1, n)) else rng.nextInt(n + 2)}")
-            val kotlin = downstreamOfInKotlin(definition, failed)
-            val rust = downstreamOf(definition, failed)
-            assertEquals(kotlin.toList(), rust.toList(), "Rust and Kotlin disagree for seed $seed: $tasks, failed $failed")
-            if (kotlin.isNotEmpty()) found++
-        }
-        assertTrue(found > 300, "only $found cases had anything downstream")
-    }
-
-    @Test
-    fun aCancelledRunViewAgreesWithKotlinOnRandomRuns() {
-        var cancelledTasks = 0
-        var leftAlone = 0
-        for (seed in 1..1200) {
-            val rng = Random(seed)
-            val taskRuns = (0 until rng.nextInt(0, 8)).associate { i ->
-                val id = TaskDefinitionId("t$i")
-                id to TaskRun(id = TaskRunId("r$i"), taskDefinitionId = id, status = TaskRunStatus.entries[rng.nextInt(TaskRunStatus.entries.size)], assignedRoleId = null)
-            }
-            val run = WorkflowRun(
-                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
-                status = WorkflowRunStatus.entries[rng.nextInt(WorkflowRunStatus.entries.size)], taskRuns = taskRuns, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
-            )
-            val kotlin = cancelledRunViewInKotlin(run, 99L)
-            val rust = cancelledRunView(run, 99L)
-            assertEquals(kotlin, rust, "Rust and Kotlin disagree for seed $seed: $run")
-            if (kotlin == run) leftAlone++ else cancelledTasks += kotlin.taskRuns.values.count { it.status == TaskRunStatus.Cancelled }
-        }
-        assertTrue(leftAlone > 100 && cancelledTasks > 500, "left alone $leftAlone, cancelled tasks $cancelledTasks")
-    }
-
-    @Test
-    fun theRetryBackoffAgreesWithKotlinForAnyAttemptAndSeed() {
-        val extremes = listOf(Int.MIN_VALUE, Int.MIN_VALUE + 1, -1000, -1, 0, 1, 2, 11, 12, 100, Int.MAX_VALUE - 1, Int.MAX_VALUE)
-        val distinct = mutableSetOf<Long>()
-        for (seed in 1..2000) {
-            val rng = Random(seed)
-            val attempt = if (seed <= extremes.size * 4) extremes[seed % extremes.size] else if (rng.nextInt(4) == 0) rng.nextInt() else rng.nextInt(1, 15)
-            val text = buildString {
-                repeat(if (rng.nextInt(5) == 0) 0 else rng.nextInt(1, 25)) {
-                    val codePoint = when (rng.nextInt(4)) {
-                        0 -> rng.nextInt(0x20, 0x7f)
-                        1 -> rng.nextInt(0xA0, 0x20A0)
-                        2 -> rng.nextInt(0x4E00, 0x9E00)
-                        else -> rng.nextInt(0x1F300, 0x1F600) // a surrogate pair
-                    }
-                    appendCodePoint(codePoint)
-                }
-            }
-            val kotlin = retryBackoffMillisInKotlin(attempt, text)
-            assertEquals(kotlin, retryBackoffMillis(attempt, text), "Rust and Kotlin disagree for attempt $attempt, seed \"$text\"")
-            distinct += kotlin
-        }
-        assertTrue(distinct.size > 500, "only ${distinct.size} distinct waits")
     }
 
     @Test
@@ -799,73 +261,6 @@ class NativeCoreParityTest {
             if (kotlin) allowed++
         }
         assertTrue(allowed in 20..100, "only $allowed transitions are allowed")
-    }
-
-    @Test
-    fun aTaskFailureIsHandledTheWayKotlinHandlesIt() {
-        var retries = 0
-        var escalations = 0
-        var reassignments = 0
-        var failedRuns = 0
-        var cancelled = 0
-        var refused = 0
-        for (seed in 1..2000) {
-            val rng = Random(seed)
-            val n = 1 + rng.nextInt(6)
-            val reasonOf = { RetryReason.entries[rng.nextInt(RetryReason.entries.size)] }
-            val tasks = (0 until n).map { i ->
-                val deps = (0 until n).filter { it != i && rng.nextInt(4) == 0 }.map { TaskDefinitionId("t$it") }.toSet()
-                TaskDefinition(
-                    id = TaskDefinitionId("t$i"), name = "task $i", objective = "do $i", roleId = RoleDefinitionId("role"), dependsOn = deps,
-                    condition = if (rng.nextInt(5) == 0) TaskCondition.OnAnyOutcome(TaskDefinitionId("t0")) else TaskCondition.Always,
-                    retryPolicy = RetryPolicy(maxAttempts = 1 + rng.nextInt(4), retryOn = RetryReason.entries.filter { rng.nextInt(2) == 0 }.toSet(), includeFailureContext = rng.nextInt(3) != 0),
-                    escalationPolicy = when (rng.nextInt(3)) {
-                        0 -> EscalationPolicy.FailWorkflow
-                        1 -> EscalationPolicy.RequireHumanDecision
-                        else -> EscalationPolicy.Reassign(RoleDefinitionId("role${rng.nextInt(3)}"))
-                    },
-                    optional = rng.nextInt(4) == 0,
-                )
-            }
-            val definition = definitionOf(tasks)
-            // A definition may have a task the run has no run for (it still carries the chain).
-            val withRuns = tasks.filterIndexed { i, _ -> i == 0 || rng.nextInt(8) != 0 }
-            val taskRuns = withRuns.associate { task ->
-                val status = if (task.id.value == "t0" && rng.nextInt(4) != 0) listOf(TaskRunStatus.Running, TaskRunStatus.Verifying)[rng.nextInt(2)] else TaskRunStatus.entries[rng.nextInt(TaskRunStatus.entries.size)]
-                task.id to TaskRun(
-                    id = TaskRunId("r${task.id.value}-$seed"), taskDefinitionId = task.id, status = status, attempt = 1 + rng.nextInt(5), assignedRoleId = null,
-                    failedProviders = List(rng.nextInt(3)) { AgentProviderId("p$it") }, heldAttempts = rng.nextInt(3),
-                )
-            }
-            val run = WorkflowRun(
-                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
-                status = WorkflowRunStatus.Running, taskRuns = taskRuns, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
-            )
-            val reason = reasonOf()
-            val allowRetry = rng.nextInt(5) != 0
-            val allowReassign = rng.nextInt(5) != 0
-            val now = rng.nextLong(0, 1_000_000)
-            val failing = TaskDefinitionId("t0")
-            val kotlin = runCatching { failureStepInKotlin(definition, run, failing, reason, now, allowRetry, allowReassign) }
-            val rust = runCatching { failureStep(definition, run, failing, reason, now, allowRetry, allowReassign) }
-            if (kotlin.isFailure) {
-                assertEquals(kotlin.exceptionOrNull()!!::class, rust.exceptionOrNull()?.let { it::class }, "Rust and Kotlin disagree on the refusal for seed $seed")
-                assertEquals(kotlin.exceptionOrNull()!!.message, rust.exceptionOrNull()?.message, "Rust and Kotlin refuse differently for seed $seed")
-                refused++
-                continue
-            }
-            val step = kotlin.getOrThrow()
-            assertEquals(step, rust.getOrThrow(), "Rust and Kotlin disagree for seed $seed: $run")
-            when (step.decision) {
-                is com.hereliesaz.geministrator.workflow.FailureDecision.Retry -> retries++
-                com.hereliesaz.geministrator.workflow.FailureDecision.RequireHumanDecision -> escalations++
-                is com.hereliesaz.geministrator.workflow.FailureDecision.Reassign -> reassignments++
-                com.hereliesaz.geministrator.workflow.FailureDecision.FailWorkflow -> if (step.runStatus != null) failedRuns++
-            }
-            cancelled += step.cancelled.size
-        }
-        assertTrue(retries > 100 && escalations > 50 && reassignments > 50 && failedRuns > 100 && cancelled > 50 && refused > 100,
-            "the cases must cover every outcome (retries $retries, escalations $escalations, reassignments $reassignments, failed runs $failedRuns, cancelled $cancelled, refused $refused)")
     }
 
     @Test
@@ -893,7 +288,7 @@ class NativeCoreParityTest {
             val before = com.hereliesaz.geministrator.workflow.RunMachineCrossings.count
             val machine = com.hereliesaz.geministrator.workflow.openRunMachine(definitionOf(tasks), run, undecided)
             machine.use {
-                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(run, undecided), it.snapshot(), "Rust and Kotlin snapshot seed $seed differently")
+                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshot(run, undecided), it.snapshot(), "Rust and Kotlin snapshot seed $seed differently")
                 // The first tick settles the run (releases what is Blocked, asks for what is Ready, derives the status);
                 // a second at the same time is the idle one.
                 it.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(5_000L + seed)))
@@ -975,70 +370,6 @@ class NativeCoreParityTest {
     }
 
     @Test
-    fun aRunMachineSettlesBlockedTasksAsKotlinsReadinessRuleDoesToAFixedPoint() {
-        var released = 0
-        var skipped = 0
-        for (seed in 1..600) {
-            val rng = Random(seed)
-            val n = 2 + rng.nextInt(7)
-            val tasks = (0 until n).map { i ->
-                TaskDefinition(
-                    id = TaskDefinitionId("t$i"), name = "task $i", objective = "do $i", roleId = RoleDefinitionId("role"),
-                    dependsOn = (0 until i).filter { rng.nextInt(4) == 0 }.map { TaskDefinitionId("t$it") }.toSet(),
-                    condition = when {
-                        i > 0 && rng.nextInt(5) == 0 -> TaskCondition.OnAnyOutcome(TaskDefinitionId("t${rng.nextInt(i)}"))
-                        i > 0 && rng.nextInt(5) == 0 -> TaskCondition.OnFailure(TaskDefinitionId("t${rng.nextInt(i)}"))
-                        else -> TaskCondition.Always
-                    },
-                )
-            }
-            val definition = definitionOf(tasks)
-            val undecided = tasks.map { it.id }.filter { rng.nextInt(10) == 0 }.toSet()
-            val taskRuns = tasks.associate { task ->
-                val status = if (task.id.value == "t0" || rng.nextInt(3) != 0) {
-                    listOf(TaskRunStatus.Completed, TaskRunStatus.Failed, TaskRunStatus.Running, TaskRunStatus.Cancelled, TaskRunStatus.Blocked)[rng.nextInt(5)]
-                } else {
-                    TaskRunStatus.Blocked
-                }
-                task.id to TaskRun(id = TaskRunId("r${task.id.value}-$seed"), taskDefinitionId = task.id, status = status, assignedRoleId = null)
-            }
-            val run = WorkflowRun(
-                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
-                status = WorkflowRunStatus.Running, taskRuns = taskRuns, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
-            )
-            // The oracle: Kotlin's own settling rule, applied until nothing moves, then its status derivation.
-            var expected = run
-            while (true) {
-                val settled = WorkflowRunFactory.settleInKotlin(definition, expected, undecided)
-                var moved = false
-                val next = expected.taskRuns.mapValues { (id, taskRun) ->
-                    val settlement = settled[id] ?: return@mapValues taskRun
-                    when {
-                        settlement.met -> { moved = true; taskRun.copy(status = TaskRunStatus.Ready, blockingReason = null) }
-                        settlement.unreachable -> {
-                            moved = true
-                            taskRun.copy(status = TaskRunStatus.Cancelled, blockingReason = BlockingReason(code = WorkflowRunFactory.CONDITION_NOT_MET, message = ""))
-                        }
-                        else -> taskRun
-                    }
-                }
-                if (!moved) break
-                expected = expected.copy(taskRuns = next)
-            }
-            expected = expected.copy(status = deriveWorkflowStatusInKotlin(expected))
-            released += expected.taskRuns.count { (id, r) -> r.status == TaskRunStatus.Ready && run.taskRuns[id]?.status == TaskRunStatus.Blocked }
-            skipped += expected.taskRuns.count { (id, r) -> r.status == TaskRunStatus.Cancelled && run.taskRuns[id]?.status == TaskRunStatus.Blocked }
-            com.hereliesaz.geministrator.workflow.openRunMachine(definition, run, undecided).use { machine ->
-                // The settle pass alone, as RunMachineDriver.settle runs it: the other passes also start clocks and ask for sessions.
-                val answer = machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(2_000L + seed)), com.hereliesaz.geministrator.workflow.RunPasses.SETTLE)
-                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(expected, undecided), machine.snapshot(), "Rust and Kotlin settle seed $seed differently")
-                assertEquals(expected != run, answer.persist, "persist for seed $seed")
-            }
-        }
-        assertTrue(released > 100 && skipped > 20, "released $released, skipped $skipped")
-    }
-
-    @Test
     fun aRunMachineReconcilesASessionWithKotlinsBlockingCodesAndTokenArithmetic() {
         val w = com.hereliesaz.geministrator.workflow.ManagedSessionStatus.Running
         val a = TaskDefinitionId("a")
@@ -1112,7 +443,7 @@ class NativeCoreParityTest {
                 assertTrue(rust.isFailure, "Kotlin refused a retry from $status and Rust did not (seed $seed)")
             } else {
                 applied++
-                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(kotlin.getOrThrow()).substringAfter(' '), rust.getOrThrow().substringAfter(' '), "retry from $status, seed $seed")
+                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshot(kotlin.getOrThrow()).substringAfter(' '), rust.getOrThrow().substringAfter(' '), "retry from $status, seed $seed")
             }
         }
         assertTrue(applied in 5..299, "only $applied retries were legal")
@@ -1143,7 +474,7 @@ class NativeCoreParityTest {
             com.hereliesaz.geministrator.workflow.openRunMachine(definitionOf(tasks), stopped, spendStopped = true).use { machine ->
                 // The command with no pass: Kotlin's lift neither starts clocks nor dispatches, which the passes would.
                 machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Keeper(com.hereliesaz.geministrator.workflow.RunCommand.LiftSpend(restores))), 0)
-                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(expected).substringAfter(' '), machine.snapshot().substringAfter(' '), "seed $seed")
+                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshot(expected).substringAfter(' '), machine.snapshot().substringAfter(' '), "seed $seed")
             }
             lifted++
         }
@@ -1193,7 +524,7 @@ class NativeCoreParityTest {
             }
             com.hereliesaz.geministrator.workflow.openRunMachine(definition, run).use { machine ->
                 machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(5L), com.hereliesaz.geministrator.workflow.RunInput.Keeper(com.hereliesaz.geministrator.workflow.RunCommand.Rewind(inputs))))
-                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(expected).substringAfter(' '), machine.snapshot().substringAfter(' '), "seed $seed")
+                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshot(expected).substringAfter(' '), machine.snapshot().substringAfter(' '), "seed $seed")
             }
         }
     }
@@ -1331,7 +662,7 @@ class NativeCoreParityTest {
     }
 
     @Test
-    fun theEventChainFoldAgreesWithKotlinsOwnSha256() {
+    fun theNativeChainFoldAgreesWithTheLinksTheStoreAppends() {
         var longest = 0
         for (seed in 1..400) {
             val rng = Random(seed)
@@ -1349,8 +680,9 @@ class NativeCoreParityTest {
                     }
                 }
             }
-            val kotlin = EventChain.foldInKotlin(payloads)
-            assertEquals(kotlin, EventChain.fold(payloads), "Rust and Kotlin disagree for seed $seed")
+            // The store links each event in Kotlin as it is written (`EventChain.next`) and checks the whole chain with the native fold.
+            val appended = ChainTip(payloads.size, payloads.fold(EventChain.GENESIS) { tip, payload -> EventChain.next(tip, payload) })
+            assertEquals(appended, EventChain.fold(payloads), "Rust and Kotlin disagree for seed $seed")
             longest = maxOf(longest, payloads.maxOfOrNull { it.length } ?: 0)
         }
         assertTrue(longest > 128, "no payload spanned more than two SHA-256 blocks ($longest chars)")

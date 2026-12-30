@@ -2,22 +2,22 @@
 
 Which Kotlin rule each function in `rust/crates/aive-core/src/hygiene.rs` ports, so the two can be compared.
 
-The app uses one of them: `EchoHistory.advance` applies a run's Echo steps through `advance_echo` (`applyEchoSteps`, `aive-ffi`'s `advance_echo_balances`), with `applyEchoStepsInKotlin` as the oracle. Everything else in the table is decided in Kotlin, and the Rust ports serve the simulation (`sim.rs`) and the tests.
+The app uses one of them: `EchoHistory.advance` applies a run's Echo steps through `advance_echo` (`applyEchoSteps`, `aive-ffi`'s `advance_echo_balances`), and has no Kotlin copy of it. Everything else in the table is decided in Kotlin, and the Rust ports serve the simulation (`sim.rs`) and the tests.
 
 ## The rules
 
 The app has no "hygiene flag" or "culling" lifecycle. The same ideas exist as **Echo** (unchallenged, circular, near-clone reasoning), **integrity**, and a **trophic reserve** whose exhaustion retires a role. `docs/Ecology-and-the-Swarm.md` and `docs/Node-Creature-Genome.md` describe them. Units are Kotlin's: Echo and reserve in hundredths of a point, kinship `0..=100`.
 
-| Rule | Kotlin (`CreatureNeeds.kt`, `EchoEffects.kt`, `EchoBalances.kt`, `Trophic.kt`) | Rust |
+| Rule | Kotlin (`CreatureNeeds.kt`, `EchoEffects.kt`, `Trophic.kt`) | Rust |
 |---|---|---|
 | Echo state thresholds 30 / 60 / 85 | `echoStateOf` | `echo_state_of` |
-| Fevered 6000, septic 8500, contagion +300 | `ECHO_*` in `EchoEffects.kt` | `ECHO_*` |
+| Fevered 6000, septic 8500, contagion +300 | `ECHO_SEPTIC` in `EchoEffects.kt`; fevered and contagion are Rust's alone | `ECHO_*` |
 | Kinship: provider 20, model 30, exact instructions 30, contract 20; unknown evidence is `None` | `configurationKinship` | `configuration_kinship` |
 | Near-clone at 95 | `NEAR_CLONE_KINSHIP` | `NEAR_CLONE_KINSHIP` |
 | Read rates: own role +60, near-clone +40, stranger below 85 gives `-4*(90-k)`, 85..94 neutral, reflex source scores 0 | `EchoHistory.advance` | `read_delta` |
 | Memory the role wrote itself: +60, one step per task | `memoryEchoSteps` | `ECHO_SELF_READ`, `EchoStepKind::Memory` |
 | Returned criticism: `-15*max(0, 90-k)`; nothing for a near-clone reviewer | `criticismEchoSteps` | `criticism_delta` |
-| Step order `(time, a, b, kind)`; fevered ignores criticism; septic producer adds +300 to a read; clamp `0..=10000` | `applyEchoStepsInKotlin` | `advance_echo` |
+| Step order `(time, a, b, kind)`; fevered ignores criticism; septic producer adds +300 to a read; clamp `0..=10000` | Rust's alone | `advance_echo` |
 | Inherited Echo at hatching: solo copies, near-clone pair sums (capped), other hybrids take `sum/(n*4)`, either pair adds 1.5 for each point of match over 60, extra parents add nothing | `EchoBirthSeed.inherited` | `EchoBirthSeed::inherited` |
 | Echo exposure: percent of delivered voices that are near-clones | `creatureNeeds` | `echo_exposure_percent` |
 | Integrity: `100 - 15*(attempt-1) - 40 if failed - 2*septic - 2*synapse excess`, clamped | `creatureNeeds` | `integrity` |

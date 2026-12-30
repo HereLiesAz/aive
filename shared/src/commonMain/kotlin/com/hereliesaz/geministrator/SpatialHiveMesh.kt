@@ -4,11 +4,9 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlin.random.Random
 
 /** Portable vertex: XYZ, normal, RGB, optical anchor XYZ, blur multiplier, roughness, transmission, emission. */
 internal const val SPATIAL_VERTEX_FLOATS = 16
@@ -18,104 +16,6 @@ internal const val SPATIAL_VERTEX_FLOATS = 16
  * the camera farther back and flattens perspective rather than cropping the world.
  */
 internal const val SPATIAL_FOCAL_SCALE = .24f
-
-/** The portrait roster. Additional forms use reserved slots within their closest families. */
-internal enum class SpatialNeuronModel {
-    Pear, Saucer, Cluster, TwinEye, Eyestalk, ManyEye, Plumed, Sail, Fan;
-
-    companion object {
-        fun forSeed(seed: Int): SpatialNeuronModel {
-            val slot = (seed.toUInt() % 32u).toInt()
-            return when (slot) {
-                21 -> Sail
-                22 -> Fan
-                else -> legacySlot(slot % 16)
-            }
-        }
-
-        private fun legacySlot(slot: Int): SpatialNeuronModel = when (slot) {
-            13 -> Eyestalk
-            14 -> ManyEye
-            15 -> Plumed
-            else -> entries[slot % 4]
-        }
-    }
-}
-
-private fun SpatialNeuronModel.bulbTop(): Float = when (this) {
-    SpatialNeuronModel.Pear -> .79f
-    SpatialNeuronModel.Saucer -> .35f
-    SpatialNeuronModel.Cluster -> 1.68f
-    SpatialNeuronModel.TwinEye -> 2.05f
-    SpatialNeuronModel.Eyestalk -> .60f
-    SpatialNeuronModel.ManyEye -> 1.33f
-    SpatialNeuronModel.Plumed -> 0f
-    SpatialNeuronModel.Sail -> 1.39f
-    SpatialNeuronModel.Fan -> 1.08f
-}
-
-private fun SpatialNeuronModel.bulbHeight(): Float = when (this) {
-    SpatialNeuronModel.Pear -> 1.52f
-    SpatialNeuronModel.Saucer -> .72f
-    SpatialNeuronModel.Cluster -> 3.18f
-    SpatialNeuronModel.TwinEye -> 3.27f
-    SpatialNeuronModel.Eyestalk -> 1.58f
-    SpatialNeuronModel.ManyEye -> 2.46f
-    SpatialNeuronModel.Plumed -> 0f
-    SpatialNeuronModel.Sail -> 2.80f
-    SpatialNeuronModel.Fan -> 2.42f
-}
-
-/**
- * How much of its old reach a creature's tail keeps. The tail is not the creature's: it is the root of the connecting tissue, which spans
- * from here to the queen and the others. The body keeps only this stub (a neck that tapers where the tissue emerges), and the tissue itself
- * is the cord, drawn between the two creatures' anchors.
- */
-internal const val SPATIAL_TAIL_STUB = .14f
-
-private data class NeuronTail(val length: Float, val bendX: Float, val bendZ: Float, val model: SpatialNeuronModel) {
-    fun offset(radius: Float, s: Float): SpatialPoint {
-        val pi = PI.toFloat()
-        val shape = when (model) {
-            SpatialNeuronModel.ManyEye -> SpatialPoint(-.83f * sin(2f * pi * s) - .52f * s, -length * s, .41f * sin(pi * s))
-            SpatialNeuronModel.Plumed -> SpatialPoint(-.74f * s, -3.10f * s, .36f * s)
-            SpatialNeuronModel.Sail -> SpatialPoint(-1.90f * s + .40f * sin(pi * s), -length * s, -.62f * sin(pi * s))
-            SpatialNeuronModel.Fan -> {
-                val curl = ((s - .58f) / .42f).coerceIn(0f, 1f)
-                val turn = curl * pi * 1.85f
-                val hook = sin(curl * pi * .81f)
-                SpatialPoint(1.04f * s - .77f * sin(s * pi * 1.4f) + .76f * hook * (cos(turn) - 1f),
-                    -length * s + .70f * hook * sin(turn), .62f * sin(s * pi * 2.3f) * sin(pi * s))
-            }
-            else -> SpatialPoint(bendX * sin(s * pi * 1.7f) * s * 1.6f, -length * s, bendZ * sin(s * pi * 1.2f) * s * 1.2f)
-        }
-        return shape * radius
-    }
-}
-
-private fun SpatialRenderBody.neuronTail(model: SpatialNeuronModel): NeuronTail {
-    val rng = Random(genome?.tailSeed ?: seed)
-    val tailModel = genome?.let { SpatialNeuronModel.forSeed(it.tailSeed) } ?: model
-    val manyEyed = tailModel == SpatialNeuronModel.ManyEye
-    val length = (if (manyEyed) 3.25f else 2.4f) + 2.2f * rng.nextFloat()
-    return NeuronTail(length, (rng.nextFloat() - .5f) * 2.2f, (rng.nextFloat() - .5f) * 2f, tailModel)
-}
-
-/** Outgoing tissue emerges from the end of the creature's short tail stub, never from the end of a long limb. */
-internal fun SpatialRenderBody.outgoingTissueOrigin(): SpatialPoint {
-    if (form != "Creature" && form != "ProgrammaticNeuron") return position
-    val r = radius * 1.5f
-    val model = SpatialNeuronModel.forSeed(seed)
-    return when (model) {
-        SpatialNeuronModel.Plumed -> neuronTail(model).let { tail ->
-            if (tail.model == SpatialNeuronModel.Plumed) position + SpatialPoint(-.34f, -2.16f, .18f) * r
-            else position + tail.offset(r, SPATIAL_TAIL_STUB)
-        }
-        SpatialNeuronModel.Eyestalk, SpatialNeuronModel.ManyEye, SpatialNeuronModel.Sail, SpatialNeuronModel.Fan -> position +
-            SpatialPoint(0f, (model.bulbTop() - model.bulbHeight()) * r, 0f) + neuronTail(model).offset(r, SPATIAL_TAIL_STUB)
-        else -> position
-    }
-}
 
 /**
  * Whether an agent of this seed carries a honeycomb patch of pores on its flank: about a quarter of them, rolled apart from the body kind
@@ -231,20 +131,25 @@ internal class SpatialWorldMesh(parts: List<WorldSegment>, val glassFloats: Int,
 
 /**
  * The memory network's mycelium for [cords] (all of kind `Memory`), built in one batch by the native core (`aive_core::mesh::mycelium`
- * through `rust/crates/aive-ffi`) as instances, not vertices (see [SpatialMycelium]), and handed to [sink] once. Returns true. If the native
- * library cannot be loaded it throws [NativeCoreUnavailable]; there is no Kotlin fallback on Android or the desktop.
- * [keepEvery] is the builder's detail
- * (1, 2 or 3) and [cinematic] the quality's spacing.
+ * through `rust/crates/aive-ffi`) as instances, not vertices (see [SpatialMycelium]), and handed to [sink] once. If the native library cannot
+ * be loaded it throws [NativeCoreUnavailable]. [keepEvery] is the builder's detail (1, 2 or 3) and [cinematic] the quality's spacing.
+ *
+ * After the keeper's references: thin orange-gold hyphae that follow each real association (so the web has the shape of the data), beaded
+ * where they bend, with a violet-pink fuzz of fine hairs along them and a few glowing beads that sit in the background. No spore is drawn in
+ * it. Added light, never solid.
  */
-internal expect fun buildMyceliumNative(cords: List<SpatialRenderCord>, keepEvery: Int, cinematic: Boolean, sink: (SpatialMycelium) -> Unit): Boolean
+internal expect fun buildMyceliumNative(cords: List<SpatialRenderCord>, keepEvery: Int, cinematic: Boolean, sink: (SpatialMycelium) -> Unit)
 
 /**
  * The tissue between the bodies, every cord of [cords] (none of kind `Memory`) in order, built in one batch by the native core
- * (`aive_core::mesh::cords` through `rust/crates/aive-ffi`, Kotlin's [SpatialMeshBuilder.cord] for these kinds) and handed to [sink] a chunk at
- * a time as opaque vertices. Returns true. If the native library cannot be loaded it throws [NativeCoreUnavailable]; there is no Kotlin
- * fallback on Android or the desktop. [keepEvery] is the builder's detail (1, 2 or 3).
+ * (`aive_core::mesh::cords` through `rust/crates/aive-ffi`) and handed to [sink] a chunk at a time as opaque vertices. If the native library
+ * cannot be loaded it throws [NativeCoreUnavailable]. [keepEvery] is the builder's detail (1, 2 or 3).
+ *
+ * A functional link is a stalk, like the ones the creatures hang from in the keeper's references: one thin, seamless tube that flares into a
+ * funnel where it joins each creature, thins to a thread between them, and runs from teal at the dependency's start to orange at its end (a
+ * transfer, which carries something, is orange throughout). Nothing is wrapped around it.
  */
-internal expect fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepEvery: Int, sink: FloatChunks): Boolean
+internal expect fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepEvery: Int, sink: FloatChunks)
 
 /**
  * What the memory network's strands are, as instances of three small templates the renderer holds once ([SpatialInstances]): [tubes] and
@@ -253,42 +158,15 @@ internal expect fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepE
  */
 internal class SpatialMycelium(val tubes: FloatArray, val tufts: FloatArray, val beads: FloatArray)
 
-/** Floats in a tube segment: two rings, each a centre and radius, a right and an up, as six `vec4`s (the shader's `iSeg0` to `iSeg5`). */
+/**
+ * Floats in a tube segment: two rings, each a centre and radius, a right and an up, as six `vec4`s (the shader's `iSeg0` to `iSeg5`). The
+ * native core writes one for each pair of neighbouring rings of a decorative tube (`aive_core::mesh::tube_segments`); the shader puts each
+ * vertex of the prism template on its ring, at `centre + (right * cos a + up * sin a) * radius`.
+ */
 internal const val SPATIAL_SEGMENT_FLOATS = 24
 
 /** Sides of the tube a segment is a piece of: the template is a three-sided prism. */
 internal const val SPATIAL_SEGMENT_SIDES = 3
-
-/**
- * A decorative tube as segments, [SPATIAL_SEGMENT_FLOATS] floats for each pair of neighbouring rings pushed onto [out]: the same rings
- * `SpatialMeshBuilder.tube` would build (the points it keeps, the frame it carries along them), as a centre, a radius
- * (`width * profile(u)`), and the right and up its points run along. The shader puts each vertex of the prism template on its ring, at
- * `centre + (right * cos a + up * sin a) * radius`, which is the vertex the tube would have had. Mirrored by `aive_core::mesh::tube_segments`.
- */
-internal fun spatialTubeSegments(points: List<SpatialPoint>, width: Float, keepEvery: Int, out: FloatList, profile: (Float) -> Float = { 1f }) {
-    if (width <= 0f || !width.isFinite()) return
-    val thin = keepEvery > 1
-    val source = if (thin && points.size > 8) points.filterIndexed { i, _ -> i % keepEvery == 0 || i == points.lastIndex } else points
-    val path = ArrayList<SpatialPoint>(source.size)
-    for (p in source) if (p.finite() && (path.isEmpty() || (p - path.last()).length() > .00001f)) path += p
-    if (path.size < 2) return
-    val last = path.lastIndex
-    var right = SpatialPoint.Origin
-    // The previous ring's, kept to write a segment when the next is known.
-    var before: FloatArray? = null
-    for ((i, p) in path.withIndex()) {
-        val incoming = if (i > 0) (p - path[i - 1]).unit() else SpatialPoint.Origin
-        val outgoing = if (i < last) (path[i + 1] - p).unit() else SpatialPoint.Origin
-        val tangent = (incoming + outgoing).unit().takeUnless { it == SpatialPoint.Origin } ?: outgoing
-        val projected = (right - tangent * (right.x * tangent.x + right.y * tangent.y + right.z * tangent.z)).unit()
-        right = if (projected != SpatialPoint.Origin) projected else tangent.cross(
-            if (abs(tangent.y) > .9f) SpatialPoint(1f, 0f, 0f) else SpatialPoint(0f, 1f, 0f)).unit()
-        val up = right.cross(tangent)
-        val ring = floatArrayOf(p.x, p.y, p.z, width * profile(i.toFloat() / last) * 1f, right.x, right.y, right.z, 0f, up.x, up.y, up.z, 0f)
-        before?.let { out.add(it); out.add(ring) }
-        before = ring
-    }
-}
 
 /**
  * The Antagonist [body] built by the native core (`aive_core::mesh::antagonist`, the only builder of it), opaque, written into [sink] (the
@@ -298,14 +176,14 @@ internal fun spatialTubeSegments(points: List<SpatialPoint>, width: Float, keepE
 internal expect fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: Int, sink: FloatChunks)
 
 /**
- * The memory clerk [body] built by the native core (`aive_core::mesh::tardigrade`), opaque, in the order [SpatialMeshBuilder.tardigrade] would
- * have built it, written into [sink]. [collecting] is whether it carries spores. Throws [NativeCoreUnavailable] where the library
- * cannot be loaded.
+ * The memory clerk [body], a six-legged gummy creature with a soft belly, a blunt muzzle and neon-orange fuzz, built by the native core
+ * (`aive_core::mesh::tardigrade`), opaque, written into [sink]. [collecting] is whether it carries spores. Throws [NativeCoreUnavailable]
+ * where the library cannot be loaded.
  */
-internal expect fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: FloatChunks): Boolean
+internal expect fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: FloatChunks)
 
 /** The selection marker [body] (three crossed rings) built by the native core. */
-internal expect fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, sink: FloatChunks): Boolean
+internal expect fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, sink: FloatChunks)
 
 /**
  * The agent [body] (every model, plumed or not) built by the native core (`aive_core::mesh::agent`, the only builder of it): the opaque
@@ -316,17 +194,21 @@ internal expect fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, s
 internal expect fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean, keepEvery: Int, opaque: FloatChunks, glass: FloatChunks)
 
 /**
- * The spore bead [body] of [color] built by the native core (`aive_core::mesh::beads`), in the order [SpatialMeshBuilder.sporeBead] would have
- * built it: the bead to [opaque], its halo to [glass]. Throws [NativeCoreUnavailable] where the library cannot be loaded.
+ * The spore bead [body] of [color], a single small, wet, glowing bead of light with a faint halo (drawn only while it is flying or being
+ * pulled from), built by the native core (`aive_core::mesh::beads`): the bead to [opaque], its halo to [glass]. Throws
+ * [NativeCoreUnavailable] where the library cannot be loaded.
  */
-internal expect fun buildSporeBeadNative(body: SpatialRenderBody, color: SpatialPoint, opaque: FloatChunks, glass: FloatChunks): Boolean
+internal expect fun buildSporeBeadNative(body: SpatialRenderBody, color: SpatialPoint, opaque: FloatChunks, glass: FloatChunks)
 
 /**
- * The queen [body] built by the native core (`aive_core::mesh::queen`), in the order [SpatialMeshBuilder.queen] would have built it: the opaque
- * vertices to [opaque], the translucent ones to [glass], each a chunk at a time. Throws [NativeCoreUnavailable] where the library cannot be
- * loaded.
+ * The queen [body] built by the native core (`aive_core::mesh::queen`): the opaque vertices to [opaque], the translucent ones to [glass],
+ * each a chunk at a time. Throws [NativeCoreUnavailable] where the library cannot be loaded.
+ *
+ * After the keeper's workspace mockups she is not a body but a small luminous starburst where the links converge: a hot white-orange core,
+ * and rays of added light that curve out from it, orange at the root and pink then violet at the tips, with a fine hair of filaments between
+ * them and a few lit beads on the rays. Nothing is wrapped round her.
  */
-internal expect fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, opaque: FloatChunks, glass: FloatChunks): Boolean
+internal expect fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, opaque: FloatChunks, glass: FloatChunks)
 
 /**
  * The far water's cells are many but of few shapes, so each shape is built once and drawn at every place it is wanted, instead of once
@@ -335,7 +217,7 @@ internal expect fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, op
  * its scale), grouped by shape in [table]'s order; [table] is three ints a shape: its first vertex, how many vertices it has, and how many
  * instances. The vertex shader puts each vertex at `vertex * size + place` ([SPATIAL_VERTEX_SHADER], attribute `iPlace`).
  * The shapes from [glassFrom] on are translucent (the mycelium): a renderer draws them in the glass pass, after the opaque ones. Those from
- * [segmentFrom] on are not placed by a point and a size but are tube segments ([SPATIAL_SEGMENT_FLOATS] floats an instance, [spatialTubeSegments]):
+ * [segmentFrom] on are not placed by a point and a size but are tube segments ([SPATIAL_SEGMENT_FLOATS] floats an instance, built by the native core):
  * their template is a prism whose vertices are (0 or 1 for the near or far ring, cos a, sin a), and the vertex shader, told so by `segmentMode`,
  * puts each on its ring.
  */
@@ -443,13 +325,9 @@ internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
     val baseline = spatialBaselineDetail(quality, sparse)
     val cells = SpatialCellInstances(quality, sparse)
     val builder = SpatialMeshBuilder(quality, sparse).apply {
-        // The memory network's strands are most of the world's vertices, and all translucent: they are built together (natively where there is a
-        // core), first of the translucent range as they always were; the rest of the cords are opaque and built in order. A strand built
-        // apart still leaves the builder as it was left, so what comes after reads the same state.
+        // The memory network's strands are all translucent and built together, as instances; the rest of the cords are opaque and built in order.
         memoryCords(cords.filter { it.kind == "Memory" })
         tissueCords(cords.filter { it.kind != "Memory" })
-        // The builder is left holding what the last cord left it (its optics and material), however the cords were built.
-        cords.lastOrNull()?.let { beginCord(it) }
         (bodies + spores).forEach { body -> detail = details[body.id] ?: baseline; organism(body) }
         substrateSeed?.let { seed ->
             val at = (bodies + spores).map { it.position }
@@ -506,19 +384,12 @@ internal class FloatList {
     private var array = FloatArray(0)
     private var size = 0
 
-    fun add(a: Float, b: Float, c: Float, d: Float) {
-        grow(4)
-        array[size++] = a; array[size++] = b; array[size++] = c; array[size++] = d
-    }
-
     fun add(floats: FloatArray) { grow(floats.size); floats.copyInto(array, size); size += floats.size }
 
     private fun grow(by: Int) { if (size + by > array.size) array = array.copyOf(maxOf(size + by, array.size * 2, 64)) }
 
     fun toArray(): FloatArray = array.copyOf(size)
 }
-
-private val warmGlow = rgb(1.12f, .82f, .025f)
 
 private val bodyPalette = listOf(rgb(.12f,.62f,.57f),rgb(.28f,.42f,.85f),rgb(.55f,.24f,.75f),rgb(.12f,.67f,.83f),rgb(.8f,.39f,.2f))
 
@@ -552,25 +423,6 @@ private fun bodyTint(b: SpatialRenderBody): SpatialPoint = when {
     else -> bodyPalette[(b.seed.toUInt() % bodyPalette.size.toUInt()).toInt()]
 }
 
-private fun cordTint(kind: String): SpatialPoint = when (kind) {
-    "Neural" -> rgb(.15f,.54f,.62f)
-    "Exploratory" -> rgb(.2f,.48f,.37f)
-    "Reticulate" -> rgb(.32f,.3f,.62f)
-    "Cord" -> rgb(.7f,.27f,.16f)
-    "Memory" -> rgb(.28f,.58f,.34f)
-    "Dependency" -> rgb(.18f,.36f,.5f)
-    "Transfer" -> rgb(1f,.55f,.18f)
-    // Tissue under attack by the Antagonist: inflamed; and burrowed into: swollen and dark.
-    // A tether that waits for failure, or for any outcome, rather than success.
-    "ConditionalFailure" -> rgb(.82f,.25f,.25f)
-    "ConditionalAny" -> rgb(.95f,.8f,.25f)
-    // One agent consulted another: no dependency, so a colour no tether has.
-    "Consultation" -> rgb(.58f,.4f,.9f)
-    "Attacked" -> rgb(.62f,.1f,.1f)
-    "Burrowed" -> rgb(.3f,.03f,.09f)
-    else -> rgb(.15f,.5f,.46f)
-}
-
 internal const val SPATIAL_HAIR_ROUGHNESS = .38f
 private const val NEURON_SKIN_ROUGHNESS = .17f
 private const val SAIL_SKIN_ROUGHNESS = .158f
@@ -580,15 +432,6 @@ private const val CLERK_GEL_ROUGHNESS = .19f
 private const val PLUMED_SKIN_ROUGHNESS = .86f
 private const val VEIL_ROUGHNESS = .21f
 private const val QUEEN_HALO_ROUGHNESS = .95f
-
-/**
- * The least radius of a mycelium strand, in world units: about 4 px across in the memory overview (a pixel there is about 2 * SPATIAL_FOCAL_SCALE * range / height
- * = .006 units at 20 from a 1600 px screen). A strand's own radius is a fraction of its weight (.003 to .014), which is a pixel or less at that distance,
- * and a faint additive line that thin does not read on a phone while the spores beside it (a tenth of a unit across and more) do.
- */
-internal const val SPATIAL_MYCELIUM_MIN_RADIUS = .012f
-
-internal fun spatialMyceliumRadius(width: Float): Float = maxOf(width * .22f, SPATIAL_MYCELIUM_MIN_RADIUS)
 
 /** The mycelium's roughness, distinct from every other material's by more than the shader's .002 tolerance: the glass shader marks its pixels sharp by it. */
 internal const val SPATIAL_MYCELIUM_ROUGHNESS = .805f
@@ -625,8 +468,6 @@ internal object SpatialMaterials {
     val Transfer = SpatialMaterial(.28f,.28f,.85f)
     /** The mycelium's faint glow. */
     val Mycelium = SpatialMaterial(SPATIAL_MYCELIUM_ROUGHNESS,0f,.05f)
-    /** The bright highlight on a glassy eye. */
-    val Catchlight = SpatialMaterial(.1f,0f,1.6f)
     /** The sky: one huge dome behind everything, which the shader paints with the water's haze instead of lighting. */
     val Sky = SpatialMaterial(.97f,0f,0f)
     /** A hitchhiker's shell: hard, dark and a little wet. */
@@ -664,7 +505,7 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
 
     /**
      * The prism a tube segment is an instance of, in [color]: for each of [SPATIAL_SEGMENT_SIDES] sides, two triangles between the near ring (x 0)
-     * and the far (x 1), in the order `tube` writes them. A vertex is (ring, cos a, sin a) of its angle, not a place: the shader (`segmentMode`)
+     * and the far (x 1), in the order [tube] writes a tube's. A vertex is (ring, cos a, sin a) of its angle, not a place: the shader (`segmentMode`)
      * turns it into `centre + (right * cos a + up * sin a) * radius` of that ring, and the normal into the direction in the parentheses.
      */
     fun segmentTemplate(color: SpatialPoint) {
@@ -674,11 +515,6 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
             val a = corner(0, j); val b = corner(1, j); val c = corner(1, k); val d = corner(0, k)
             triangle(a, b, c, color, SpatialMaterials.Mycelium); triangle(a, c, d, color, SpatialMaterials.Mycelium)
         }
-    }
-
-    /** A decorative tube built as vertices, the way `tube` writes it: what [spatialTubeSegments] and [segmentTemplate] must reproduce. */
-    internal fun plainTube(points: List<SpatialPoint>, width: Float, color: SpatialPoint, profile: (Float) -> Float = { 1f }) {
-        tube(points, width, color, SPATIAL_SEGMENT_SIDES, SpatialMaterials.Mycelium, profile = profile)
     }
 
     /** Translucent geometry (shells, haze, motes) is kept apart and joined after the opaque, so a surface can draw it last, glowing and unwritten to depth. */
@@ -722,32 +558,21 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
         return SpatialWorldMesh(segments, glassFloats, instances)
     }
 
-    /**
-     * The memory network's strands ([cords] must all be [SpatialRenderCord.kind] `Memory`), built all at once: by the native core where
-     * there is one ([buildMyceliumNative], which throws [NativeCoreUnavailable] rather than fall back); [cord] is the Kotlin builder the native one is held to.
-     */
+    /** The memory network's strands ([cords] must all be [SpatialRenderCord.kind] `Memory`), built all at once by [buildMyceliumNative]. */
     fun memoryCords(cords: List<SpatialRenderCord>) {
         if (cords.isEmpty()) return
         require(cords.all { it.kind == "Memory" })
-        if (!buildMyceliumNative(cords, keepEvery, quality == SpatialQuality.Cinematic) { made ->
-                tubeSegments.add(made.tubes); tuftSegments.add(made.tufts); beadPlaces.add(made.beads)
-            }) {
-            cords.forEach { cord(it) }
+        buildMyceliumNative(cords, keepEvery, quality == SpatialQuality.Cinematic) { made ->
+            tubeSegments.add(made.tubes); tuftSegments.add(made.tufts); beadPlaces.add(made.beads)
         }
     }
 
-    /**
-     * The tissue ([cords] must none be [SpatialRenderCord.kind] `Memory`), built all at once, in order: by the native core where there is one
-     * ([buildTissueCordsNative], which throws [NativeCoreUnavailable] rather than fall back); [cord] is the Kotlin builder the native one is held to.
-     */
+    /** The tissue ([cords] must none be [SpatialRenderCord.kind] `Memory`), built all at once, in order, by [buildTissueCordsNative]. */
     fun tissueCords(cords: List<SpatialRenderCord>) {
         if (cords.isEmpty()) return
         require(cords.none { it.kind == "Memory" })
-        if (!buildTissueCordsNative(cords, keepEvery, chunks)) cords.forEach { cord(it) }
+        buildTissueCordsNative(cords, keepEvery, chunks)
     }
-
-    /** Builds [block] into the translucent range: added to what is behind, never written to depth. */
-    private inline fun glassly(block: () -> Unit) { val before = glass; glass = true; block(); glass = before }
 
     /** How many vertices have been built so far. */
     fun vertexCount(): Int = chunks.size / SPATIAL_VERTEX_FLOATS
@@ -1025,63 +850,6 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
         }
     }
 
-    /**
-     * A functional link as a stalk, like the ones the creatures hang from in the keeper's references: one thin, seamless tube that flares
-     * into a funnel where it joins each creature, thins to a thread between them, and runs from teal at the dependency's start to orange
-     * at its end (a transfer, which carries something, is orange throughout). Nothing is wrapped around it.
-     */
-    private fun axon(c: SpatialRenderCord) {
-        val phase = (c.points.firstOrNull()?.let { it.x*2f+it.z*3f } ?: 0f)
-        val teal = rgb(.12f,.55f,.54f); val warm = rgb(.78f,.30f,.14f)
-        val transfer = c.kind == "Transfer"
-        tube(c.points,c.width,cordTint(c.kind),12,if (transfer) SpatialMaterials.Transfer else SpatialMaterials.Membrane,{ u ->
-            when {
-                transfer -> mix(warm, rgb(1f, .55f, .18f), u)
-                c.startsAtTail -> mix(warm, teal, sin(pi * u))
-                else -> mix(teal, warm, ease(.35f, 1f, u))
-            }
-        }) { u ->
-            val ends = (1f - sin(pi*u).coerceAtLeast(0f).pow(.5f))
-            val flare = if (c.startsAtTail) ease(.45f, 1f, u) else 1f
-            .42f + 2.6f * ends * ends * flare + .08f * sin(u * 9f + phase)
-        }
-    }
-
-    /**
-     * The memory network, after the keeper's references: thin orange-gold hyphae that follow each real association (so the web has the
-     * shape of the data), beaded where they bend, with a violet-pink fuzz of fine hairs along them and a few glowing beads that sit in the
-     * background. No spore is drawn in it. Added light, never solid.
-     */
-    private fun mycelium(c: SpatialRenderCord) {
-        if (c.points.size < 2) return
-        spatialTubeSegments(c.points, spatialMyceliumRadius(c.width), keepEvery, tubeSegments)
-        val cinematic = quality == SpatialQuality.Cinematic
-        val every = if (cinematic) .4f else .7f
-        val seed = (c.points.first().x * 977f + c.points.first().z * 131f).toInt()
-        // Beaded joints, where the hypha bends.
-        for (p in c.points.drop(1).dropLast(1)) beadPlaces.add(p.x, p.y, p.z, .012f + c.width * .1f)
-        var carried = (substrateNoise(seed) * every)
-        var count = 0
-        for ((a, b) in c.points.zipWithNext()) {
-            val span = (b - a).length()
-            var at = every - carried
-            while (at < span) {
-                val k = at / span
-                val n = (seed + (at * 100f).toInt())
-                val here = a + (b - a) * k
-                // A tuft of fine violet-pink hairs leaning off the strand, on every other stop.
-                if (count++ % 6 == 0) {
-                    val d = SpatialPoint(substrateNoise(n) - .5f, substrateNoise(n + 1) - .5f, substrateNoise(n + 2) - .5f).unit()
-                    spatialTubeSegments(listOf(here, here + d * .07f + SpatialPoint(0f, .02f, 0f), here + d * .13f), c.width * .05f, keepEvery, tuftSegments) { 1f - it * .8f }
-                } else if (substrateNoise(n + 4) > .93f) {
-                    beadPlaces.add(here.x, here.y, here.z, .008f + c.width * .07f)
-                }
-                at += every * (.6f + .8f * substrateNoise(n + 3))
-            }
-            carried = (carried + span) % every
-        }
-    }
-
     /** A single small octahedron of light. */
     internal fun speck(c: SpatialPoint, r: Float, color: SpatialPoint) {
         val top = Sample(c + SpatialPoint(0f,r,0f), SpatialPoint(0f,1f,0f)); val bottom = Sample(c + SpatialPoint(0f,-r,0f), SpatialPoint(0f,-1f,0f))
@@ -1089,221 +857,6 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
         for (k in 0 until 4) {
             val a = ring[k]; val b = ring[(k + 1) % 4]
             triangle(top, a, b, color, SpatialMaterials.Mycelium); triangle(bottom, b, a, color, SpatialMaterials.Mycelium)
-        }
-    }
-
-    /**
-     * What a cord leaves the builder holding (its optics and material) before it adds a vertex. A strand built apart by [memoryCords]
-     * still sets it, so whatever is built next, a queen who reads the material, finds what it always did.
-     */
-    fun beginCord(c: SpatialRenderCord) {
-        opticalAnchor = null
-        opticalMultiplier = spatialBlurScale(c.blurScale)
-        surfaceMaterial = when(c.kind) {
-            "Transfer" -> SpatialMaterials.Transfer
-            "Dependency", "Memory" -> SpatialMaterials.Solid
-            "Attacked", "Burrowed" -> SpatialMaterials.Membrane
-            else -> SpatialMaterials.Tissue
-        }
-    }
-
-    /** Decorative tissue is sculpted independently of logical dependency and transfer overlays. */
-    fun cord(c: SpatialRenderCord) {
-        beginCord(c)
-        if (c.kind == "Memory") {
-            mycelium(c)
-            return
-        }
-        if (c.kind == "Dependency" || c.kind == "Transfer") {
-            axon(c)
-            return
-        }
-        if (c.kind == "ConditionalFailure" || c.kind == "ConditionalAny") {
-            // Dashed: every other stretch of the strand, in the colour of what it waits for.
-            for (i in 0 until c.points.size - 1 step 2) tube(listOf(c.points[i], c.points[i + 1]), c.width * 1.15f, cordTint(c.kind), 6)
-            return
-        }
-        if (c.kind == "Attacked") {
-            // Inflamed: thicker, uneven where it has been bitten.
-            tube(c.points,c.width*2.4f,cordTint(c.kind),10) { u -> 1f+.35f*sin(pi*u*5f)*sin(pi*u) }
-            return
-        }
-        if (c.kind == "Burrowed") {
-            // Swollen where the Antagonist lies inside it.
-            tube(c.points,c.width*2.6f,cordTint(c.kind),12) { u -> 1f+1.1f*sin(pi*u)*sin(pi*u) }
-            return
-        }
-        val phase = (c.points.firstOrNull()?.let { it.x*2f+it.z*3f } ?: 0f)
-        tube(c.points,c.width*2.1f,cordTint(c.kind),9) { spatialNeuriteProfile(it,phase) }
-        if (c.points.size < 3) return
-        for (strand in 0..1) {
-            val path = c.points.mapIndexed { i,p ->
-                val t = i.toFloat()/c.points.lastIndex
-                val envelope = sin(pi*t)*c.width*.65f
-                p+SpatialPoint(cos(t*19f+phase+strand*pi),sin(t*19f+phase+strand*pi),0f)*envelope
-            }
-            tube(path,c.width*.18f,if (strand==0) rgb(.72f,.22f,.09f) else rgb(.22f,.36f,.88f),5) { spatialNeuriteProfile(it,phase) }
-        }
-    }
-
-    private fun direction(rng: Random): SpatialPoint {
-        val y = rng.nextFloat()*2f-1f
-        val angle = rng.nextFloat()*2f*pi
-        val radial = sqrt((1f-y*y).coerceAtLeast(0f))
-        return SpatialPoint(cos(angle)*radial,y,sin(angle)*radial)
-    }
-
-    private fun mix(a: SpatialPoint, b: SpatialPoint, t: Float) = a + (b - a) * t.coerceIn(0f, 1f)
-    private fun ease(a: Float, b: Float, x: Float): Float { val t = ((x - a) / (b - a)).coerceIn(0f, 1f); return t * t * (3f - 2f * t) }
-
-    /** Three crossed rings about the origin, in the selection yellow; a mover sets them on the selected creature. */
-    private fun marker(b: SpatialRenderBody) {
-        val r = b.radius
-        val yellow = rgb(.94f,.83f,.16f)
-        for (axis in 0..2) {
-            val ring = List(33) { i ->
-                val a = 2f * pi * i / 32f
-                when (axis) {
-                    0 -> SpatialPoint(cos(a) * r, sin(a) * r, 0f)
-                    1 -> SpatialPoint(cos(a) * r, 0f, sin(a) * r)
-                    else -> SpatialPoint(0f, cos(a) * r, sin(a) * r)
-                }
-            }
-            tube(ring, .022f, yellow, 5, SpatialMaterials.Organelle)
-        }
-    }
-
-    /**
-     * The queen, after the keeper's workspace mockups: not a body but a small luminous starburst where the links converge. A hot white-orange
-     * core, and rays of added light that curve out from it, orange at the root and pink then violet at the tips, with a fine hair of
-     * filaments between them and a few lit beads on the rays. Nothing is wrapped round it.
-     */
-    private fun queen(b: SpatialRenderBody) {
-        val r = b.radius; val c = b.position
-        val rng = Random(b.seed)
-        // A warm bias keeps the starburst golden against the teal water.
-        val gold = rgb(1.16f, .48f, .018f)
-        val hot = gold * .65f
-        val dim = gold * .24f
-        val violet = rgb(.42f, .105f, .88f)
-        val orchid = rgb(.65f, .13f, .77f)
-        sphere(c, r * .42f, rgb(1.08f, .58f, .12f), b.seed, "Eye", 14, SpatialMaterials.QueenCore)
-        val rays = 52
-        glassly {
-            sphere(c, r * 4.8f, gold, b.seed, "Eye", 20, SpatialMaterials.QueenHalo)
-            // Short petals fade in away from the center, where several of them overlap.
-            repeat(16) {
-                val d = direction(rng)
-                val side = d.cross(if (abs(d.y) > .9f) SpatialPoint(1f, 0f, 0f) else SpatialPoint(0f, 1f, 0f)).unit()
-                val path = (0..6).map { k -> val t = k / 6f; c + d * (r * .2f + r * 1.0f * t) + side * (r * .25f * t * sin(it + t * 3f)) }
-                tube(path, r * .105f, hot, 6, SpatialMaterials.Membrane, { t -> mix(dim, hot, ease(0f, .8f, t)) }) { t -> 1f - .85f * t }
-            }
-            repeat(rays) { i ->
-                val d = direction(rng)
-                val side = d.cross(if (abs(d.y) > .9f) SpatialPoint(1f, 0f, 0f) else SpatialPoint(0f, 1f, 0f)).unit()
-                val reach = r * (1.1f + 2.1f * rng.nextFloat() * rng.nextFloat() + (if (i % 9 == 0) 1.2f else 0f))
-                val curl = (rng.nextFloat() - .5f) * 1.4f; val phase = rng.nextFloat() * 2f * pi
-                val path = (0..12).map { k ->
-                    val t = k / 12f
-                    c + d * (r * .22f + reach * t) + side * (reach * curl * .3f * t * sin(phase + t * 3f)) + SpatialPoint(0f, -reach * .08f * t * t, 0f)
-                }
-                val tail = if (i % 3 == 0) violet else orchid
-                tube(path, r * (.045f + .038f * rng.nextFloat()), hot, 5, SpatialMaterials.QueenRay,
-                    { t -> mix(mix(dim, hot, ease(.08f, .38f, t)), tail, ease(.34f, .92f, t)) }) { t -> 1f - .85f * t }
-            }
-        }
-        // Fine hairs between the rays, and a few lit beads strung on some of them.
-        repeat(46) {
-            val d = direction(rng)
-            val reach = r * (.8f + 1.3f * rng.nextFloat())
-            val bend = direction(rng) * (reach * .25f)
-            val path = (0..7).map { k -> val t = k / 7f; c + d * (r * .25f + reach * t) + bend * (t * t) }
-            val rootTint = mix(hot, dim, rng.nextFloat())
-            tube(path, r * .012f, rootTint, 3, SpatialMaterials.Hair,
-                { t -> mix(rootTint, violet, ease(.40f, 1f, t)) }) { t -> 1f - .85f * t }
-        }
-        repeat(9) {
-            val d = direction(rng)
-            sphere(c + d * (r * (.55f + .9f * rng.nextFloat())), r * .06f, dim, b.seed + it, "Eye", 7, SpatialMaterials.Organelle)
-        }
-    }
-
-    /** A single small, wet, glowing spore: a bead of light with a faint halo. Drawn only while it is flying or being pulled from. */
-    private fun sporeBead(b: SpatialRenderBody, color: SpatialPoint) {
-        sphere(b.position, b.radius, color, b.seed, "Eye", 9, SpatialMaterials.Organelle)
-        glassly { sphere(b.position, b.radius * 2.4f, color * .35f, b.seed + 1, "Eye", 8, SpatialMaterials.Membrane) }
-    }
-
-    /** A six-legged gummy memory clerk with a soft belly, a blunt muzzle and neon-orange fuzz. */
-    private fun tardigrade(b: SpatialRenderBody) {
-        val r = b.radius
-        val c = b.position
-        val rng = Random(b.seed)
-        val gel = rgb(.025f, .95f, .83f)
-        val face = rgb(.018f, 1.03f, .93f)
-        val paw = rgb(1.22f, .025f, .49f)
-        fun at(x: Float, y: Float, z: Float) = c + SpatialPoint(x, y, z) * r
-        fun gummy(x: Float, y: Float, z: Float, sx: Float, sy: Float, sz: Float, tint: SpatialPoint, detail: Int = 16) {
-            sphere(at(x, y, z), r, tint, b.seed, TARDIGRADE_FORM, detail, SpatialMaterials.ClerkGel,
-                stretch = SpatialPoint(sx, sy, sz))
-        }
-
-        val back = SpatialPoint(-.46f, .03f, 0f)
-        val neck = SpatialPoint(.79f, .23f, 0f)
-        val head = SpatialPoint(1.45f, .18f, 0f)
-        val backShape = SpatialPoint(1.66f, 1.10f, 1.03f)
-        val neckShape = SpatialPoint(.87f, .89f, .87f)
-        val headShape = SpatialPoint(.67f, .60f, .62f)
-        gummy(back.x, back.y, back.z, backShape.x, backShape.y, backShape.z, gel, 22)
-        gummy(neck.x, neck.y, neck.z, neckShape.x, neckShape.y, neckShape.z, gel, 20)
-        gummy(head.x, head.y, head.z, headShape.x, headShape.y, headShape.z, face, 20)
-        gummy(1.93f, .04f, 0f, .34f, .29f, .40f, face, 16)
-        for (side in listOf(-1f, 1f)) {
-            for (x in listOf(-1.34f, -.28f, .83f)) {
-                val shoulder = at(x, -.43f, side * .60f)
-                val ankle = at(x + .13f, -1.13f, side * .91f)
-                val leg = List(9) { i ->
-                    val t = i / 8f
-                    mix(shoulder, ankle, t) + SpatialPoint(-.13f, 0f, side * .10f) * (r * sin(pi * t))
-                }
-                tube(leg, r * .29f, paw, 12, SpatialMaterials.ClerkGel) { t -> 1f - .77f * t }
-                for (toe in -1..1) {
-                    val root = ankle + SpatialPoint(toe * .047f, .015f, 0f) * r
-                    val knuckle = root + SpatialPoint(.035f + toe * .025f, -.083f, side * .055f) * r
-                    val tip = knuckle + SpatialPoint(.045f, -.020f, side * .032f) * r
-                    tube(listOf(root, knuckle, tip), r * .023f, rgb(1.08f, .48f, .63f), 5, SpatialMaterials.ClerkGel) {
-                        1f - .91f * it
-                    }
-                }
-            }
-            val eye = at(1.78f, .38f, side * .50f)
-            sphere(eye, r * .105f, rgb(.014f, .035f, .069f), b.seed, "Eye", 10, SpatialMaterials.Cornea)
-            sphere(eye + SpatialPoint(.04f, .045f, side * .078f) * r, r * .026f,
-                rgb(.21f, .85f, 1f), b.seed, "Eye", 6, SpatialMaterials.Catchlight)
-        }
-        sphere(at(2.25f, .15f, 0f), r * .135f, rgb(.23f, .055f, .15f), b.seed, "Eye", 10, SpatialMaterials.Cornea,
-            stretch = SpatialPoint(.72f, .77f, 1.45f))
-
-        // Sample the same ellipsoids as the skin so the coat follows the back, neck and crown.
-        fun coat(center: SpatialPoint, shape: SpatialPoint, count: Int, coverage: Float) {
-            repeat(count) {
-                val longitudinal = (rng.nextFloat() * 2f - 1f) * coverage
-                val angle = (rng.nextFloat() - .5f) * 2.65f
-                val ring = sqrt(1f - longitudinal * longitudinal)
-                val local = SpatialPoint(longitudinal, ring * cos(angle), ring * sin(angle))
-                val root = c + (center + SpatialPoint(local.x * shape.x, local.y * shape.y, local.z * shape.z)) * r
-                val length = r * (.115f + .19f * rng.nextFloat())
-                val tip = root + SpatialPoint(-.22f, cos(angle), sin(angle)) * length
-                tube(listOf(root, tip), r * .0085f, warmGlow, 3, SpatialMaterials.EmberFuzz) { 1f - .72f * it }
-            }
-        }
-        coat(back, backShape, 1700, .889f)
-        coat(neck, neckShape, 490, .94f)
-        coat(head, headShape, 550, .98f)
-        // A clerk collecting carries the spores it is fetching: a small glowing bundle on its back.
-        if (b.state == ClerkState.Collecting.name) repeat(5) { k ->
-            val at = c + SpatialPoint(r * (.4f + .45f * k), r * (1.15f + .22f * (k % 2)), r * .22f * (k - 2))
-            sphere(at, r * .2f, rgb(1.1f,.85f,.3f), b.seed + 31 * k, "Eye", 7, SpatialMaterials.Organelle)
         }
     }
 
@@ -1362,25 +915,7 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
         surfaceMaterial = saved
     }
 
-    /** [sporeBead] by the native core where there is one, else here. */
-    private fun sporeBeadOf(b: SpatialRenderBody, color: SpatialPoint) {
-        if (!buildSporeBeadNative(b, color, chunks, glassChunks)) sporeBead(b, color)
-    }
-
     private fun sporeBeadTint(form: String): SpatialPoint = if (form == RELEASED_SPORE_FORM) rgb(1.1f,.8f,.3f) else rgb(.3f,.55f,1.3f)
-
-    /** A queen, a clerk, the selection marker or a spore bead by the Kotlin builder: the oracle the native ones are held to (`RustFixtureTest`). */
-    internal fun organismInKotlin(b: SpatialRenderBody) {
-        opticalAnchor = b.position
-        opticalMultiplier = spatialBlurScale(b.blurScale)
-        when (b.form) {
-            SpatialForm.Nucleus.name -> queen(b)
-            TARDIGRADE_FORM -> { surfaceMaterial = SpatialMaterials.Membrane; tardigrade(b) }
-            SELECTION_MARKER_FORM -> marker(b)
-            RELEASED_SPORE_FORM, BLUE_BEAD_FORM -> sporeBead(b, sporeBeadTint(b.form))
-            else -> error("no Kotlin builder of ${b.form}")
-        }
-    }
 
     fun organism(b: SpatialRenderBody) {
         opticalAnchor = b.position
@@ -1392,17 +927,14 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
         }
         if (b.form == TARDIGRADE_FORM) {
             surfaceMaterial = SpatialMaterials.Membrane
-            if (!buildTardigradeNative(b, b.state == ClerkState.Collecting.name, keepEvery, chunks)) tardigrade(b)
+            buildTardigradeNative(b, b.state == ClerkState.Collecting.name, keepEvery, chunks)
             return
         }
-        if (b.form == SELECTION_MARKER_FORM) {
-            if (!buildMarkerNative(b, keepEvery, chunks)) marker(b)
-            return
-        }
-        if (b.form == RELEASED_SPORE_FORM || b.form == BLUE_BEAD_FORM) { sporeBeadOf(b, sporeBeadTint(b.form)); return }
+        if (b.form == SELECTION_MARKER_FORM) { buildMarkerNative(b, keepEvery, chunks); return }
+        if (b.form == RELEASED_SPORE_FORM || b.form == BLUE_BEAD_FORM) { buildSporeBeadNative(b, sporeBeadTint(b.form), chunks, glassChunks); return }
         if (b.marks.isNotEmpty()) marks(b)
         if (b.form == "Nucleus") {
-            if (!buildQueenNative(b, keepEvery, chunks, glassChunks)) queen(b)
+            buildQueenNative(b, keepEvery, chunks, glassChunks)
             return
         }
         val c = b.position; val color = bodyTint(b); val r = b.radius
@@ -1418,7 +950,7 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
             return
         }
         if(!organic) {
-            // A spore is not drawn: the mycelium is a cloud of faint strands (see [mycelium]); only a spore being collected is seen, on its clerk.
+            // A spore is not drawn: the mycelium is a cloud of faint strands (see [memoryCords]); only a spore being collected is seen, on its clerk.
             if(b.form=="Spore") return
             sphere(c,r,color,b.seed,b.form,18)
             return

@@ -25,14 +25,8 @@ internal data class EchoStep(
     val delta: Int, val kind: EchoStepKind, val source: RoleDefinitionId?,
 )
 
-/** Fevered: it stops responding to criticism (60 and up, in hundredths). */
-internal const val ECHO_FEVERED = 6_000
-
 /** Insane, and so septic: its output reaches its readers uncontested (85 and up). */
 internal const val ECHO_SEPTIC = 8_500
-
-/** A reader of a septic producer's work takes +3 Echo (the documented rate), on top of what the read itself rates. */
-internal const val ECHO_SEPTIC_CONTAGION = 300
 
 /**
  * Reading memory its own role wrote is feedback from the self, at the rate of reading its own output (+0.6). One step
