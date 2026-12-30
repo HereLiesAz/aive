@@ -1200,8 +1200,11 @@ fun App(
                     repositories = pickableRepositorySources(availableRepositorySources, connectedRepositoryServiceIds, onPickLocalRepository != null)
                         .takeIf { it.isNotEmpty() }?.let { RepositoryPicker(it, onSearchRepositories, onPickLocalRepository) },
                     runtimeState = runtimeState,
-                    // The saved hives that could not be opened: open them again, or (damaged data only, after a yes) erase them and start fresh.
+                    // The saved hives that could not be opened: open them again, or (damaged data only) save it to a file, or after a yes erase it and start fresh.
                     onRetryStore = { runtimeGeneration += 1 },
+                    onSaveDamaged = (workflowPersistence as? com.hereliesaz.geministrator.persistence.DurableWorkflowPersistence)?.let { durable ->
+                        projectFileService?.takeIf { it.canSaveJson }?.let { files -> suspend { saveDamagedData(files, durable) } }
+                    },
                     onStartFresh = (workflowPersistence as? com.hereliesaz.geministrator.persistence.DurableWorkflowPersistence)?.let { durable ->
                         {
                             scope.launch {

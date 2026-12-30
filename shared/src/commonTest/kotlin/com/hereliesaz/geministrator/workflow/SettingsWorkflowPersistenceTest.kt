@@ -399,6 +399,7 @@ class SettingsWorkflowPersistenceTest {
         // The snapshot is only ever stored chunked (plain values are no longer read), so the damaged text is written the way the store writes it.
         ChunkedStringSettings(backing, setOf(SettingsWorkflowPersistence.DEFAULT_STORAGE_KEY)).putString(SettingsWorkflowPersistence.DEFAULT_STORAGE_KEY, "{not json")
         val store = SettingsWorkflowPersistence(backing)
+        assertTrue("{not json" in checkNotNull(store.exportDamaged()))
 
         assertTrue(store.recoverFromCorruption())
 

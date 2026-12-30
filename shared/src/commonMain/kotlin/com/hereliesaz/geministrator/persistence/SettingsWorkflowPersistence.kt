@@ -401,6 +401,12 @@ class SettingsWorkflowPersistence(
         throw failure
     }
 
+    override suspend fun exportDamaged(): String? = settingsWorkflowPersistenceMutex.withLock {
+        // A snapshot with missing chunks cannot be read at all.
+        val raw = runCatching { snapshotSettings.getStringOrNull(storageKey) }.getOrNull()
+        damagedDataFile(listOfNotNull(raw?.let { "Snapshot" to it }), unreadable = emptyList())
+    }
+
     override suspend fun recoverFromCorruption(): Boolean {
         val hadData = settingsWorkflowPersistenceMutex.withLock {
             // Clearing is for damaged data. What a newer build saved is not damaged, and is kept.

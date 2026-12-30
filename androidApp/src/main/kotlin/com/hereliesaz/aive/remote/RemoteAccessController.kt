@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +11,7 @@ import android.os.PersistableBundle
 import android.widget.Toast
 import com.hereliesaz.aive.R
 import com.hereliesaz.aive.REMOTE_ACCESS_AVAILABLE
+import com.hereliesaz.aive.shareText
 
 /**
  * What the Remote access settings do. Turning it on creates a pairing and starts
@@ -68,13 +68,7 @@ internal class RemoteAccessController(context: Context) {
         }, CLIPBOARD_CLEAR_MILLIS)
     }
 
-    fun share(code: String) {
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, code)
-        context.startActivity(
-            Intent.createChooser(send, context.getString(R.string.remote_access_share_title))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-    }
+    fun share(code: String) = context.shareText(code, context.getString(R.string.remote_access_share_title))
 
     private fun attempt(fallback: String, block: () -> Unit): String? =
         try {

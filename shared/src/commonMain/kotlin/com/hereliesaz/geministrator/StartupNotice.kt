@@ -29,6 +29,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.hereliesaz.geministrator.log.AppLog
+import com.hereliesaz.geministrator.persistence.DurableWorkflowPersistence
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
+import com.hereliesaz.geministrator.resources.startup_save_damaged
+import com.hereliesaz.geministrator.resources.startup_damaged_unreadable
+import com.hereliesaz.geministrator.resources.startup_damaged_not_saved
+import com.hereliesaz.geministrator.resources.app_setup_saved_to
+import com.hereliesaz.geministrator.resources.app_setup_nothing_saved
 
 /** What the world says while the saved hives are opened, or when they could not be. */
 internal sealed interface StartupNotice {
@@ -49,6 +63,19 @@ internal fun startupNoticeOf(state: ApplicationRuntimeState): StartupNotice? = w
     else -> null
 }
 
+/** Saves what [store] holds, readable or not, where the keeper chooses, and says what happened. */
+internal suspend fun saveDamagedData(files: ProjectFileService, store: DurableWorkflowPersistence): String = try {
+    val content = store.exportDamaged()
+    if (content == null) getString(Res.string.startup_damaged_unreadable)
+    else files.saveJsonAs("aive-damaged-data", content)?.let { getString(Res.string.app_setup_saved_to, it.displayName) }
+        ?: getString(Res.string.app_setup_nothing_saved)
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Exception) {
+    AppLog.record("App", "Saving the damaged data failed: ${failure.message ?: failure::class.simpleName}")
+    getString(Res.string.startup_damaged_not_saved)
+}
+
 /** The first line of [message], trimmed and cut to [STARTUP_REASON_MAX] characters; empty when it says nothing. */
 internal fun startupReason(message: String): String {
     val line = message.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return ""
@@ -57,7 +84,7 @@ internal fun startupReason(message: String): String {
 
 /**
  * The card in the world's glass that says the saved hives are being opened, or could not be: with Try again, and (only for damaged data)
- * Start fresh, which asks before it erases anything. Draws nothing when the store opened.
+ * Save a copy of the data as it stands, and Start fresh, which asks before it erases anything. Draws nothing when the store opened.
  */
 @Composable
 internal fun StartupNoticeCard(
@@ -65,10 +92,15 @@ internal fun StartupNoticeCard(
     onRetry: () -> Unit,
     /** Erases the damaged saved hives and opens again; null where the platform cannot. */
     onStartFresh: (() -> Unit)?,
+    /** Saves the damaged data where the keeper chooses and says what happened; null where the platform cannot. */
+    onSaveDamaged: (suspend () -> String)?,
     modifier: Modifier = Modifier,
 ) {
     val notice = startupNoticeOf(state) ?: return
     var confirming by remember(notice) { mutableStateOf(false) }
+    var saving by remember(notice) { mutableStateOf(false) }
+    var said by remember(notice) { mutableStateOf<String?>(null) }
+    val scope = rememberLoggedScope()
     Box(modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
         HudCard(Modifier.widthIn(max = DialogWidths.Startup)) {
             when (notice) {
@@ -91,10 +123,18 @@ internal fun StartupNoticeCard(
                     if (notice.reason.isNotEmpty()) {
                         Text(plainFailureLine(notice.reason), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudDim))
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         HudAction(stringResource(Res.string.startup_try_again), onRetry, tag = "startup-retry")
+                        if (notice.canReset && onSaveDamaged != null) HudAction(stringResource(Res.string.startup_save_damaged), {
+                            if (!saving) {
+                                saving = true
+                                said = null
+                                scope.launch { try { said = onSaveDamaged() } finally { saving = false } }
+                            }
+                        }, enabled = !saving, tag = "startup-save-damaged")
                         if (notice.canReset && onStartFresh != null) HudAction(stringResource(Res.string.startup_start_fresh), { confirming = true }, tag = "startup-reset")
                     }
+                    said?.let { Text(it, style = deviceDim, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 }
             }
         }

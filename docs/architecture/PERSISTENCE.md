@@ -11,7 +11,7 @@ A workflow must survive Android process death, a desktop restart, or a provider 
 
 One writer works at a time, and a change to several rows is one transaction. A decision on an escalated failure updates the gate, the run and the event together, so they cannot come back in a split state.
 
-**Damaged rows.** A row that cannot be decoded is set aside, not treated as a damaged store. Reads skip it, its payload is kept in the `meta` table under a `quarantine:` key, and `quarantinedRecords` lists it. One bad row therefore never leads to `recoverFromCorruption()`, which clears every record.
+**Damaged rows.** A row that cannot be decoded is set aside, not treated as a damaged store. Reads skip it, its payload is kept in the `meta` table under a `quarantine:` key, and `quarantinedRecords` lists it. One bad row therefore never leads to `recoverFromCorruption()`, which clears every record. Where the store itself cannot be read, the startup card offers **Try again**, **Save a copy** (`exportDamaged()`: every record that can be read, as raw text, in one JSON file the keeper places; it is not sealed) and **Start fresh**.
 
 **The JSON format.** Rows hold the JSON defined with `SettingsWorkflowPersistence`, and whole-store snapshots and `.ive` files use the same (`PersistenceSnapshots.kt`). `SettingsWorkflowPersistence` is also a complete store, one snapshot in platform settings with a journal of events for each run. The apps do not use it as their store.
 

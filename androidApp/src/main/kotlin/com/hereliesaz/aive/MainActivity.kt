@@ -608,6 +608,7 @@ class MainActivity : ComponentActivity() {
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
                         // Only the Play build has the Report link on AI output (Play's AI-generated content policy); see AiOutputReporting.
                         com.hereliesaz.geministrator.LocalAiOutputReport provides AiOutputReporting.handler(this@MainActivity),
+                        com.hereliesaz.geministrator.LocalShareText provides { text: String -> this@MainActivity.shareText(text, getString(R.string.share_text_title)) },
                     ) {
                     App(
                         platformAsks = platformAsks,

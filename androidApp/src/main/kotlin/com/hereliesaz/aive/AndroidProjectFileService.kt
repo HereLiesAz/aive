@@ -25,6 +25,7 @@ import com.hereliesaz.geministrator.memory.MEMORY_BACKUP_MIME_TYPE
 import com.hereliesaz.geministrator.memory.asMemoryBackupFileName
 import com.hereliesaz.geministrator.asSetupFileName
 import com.hereliesaz.geministrator.asIveFileName
+import com.hereliesaz.geministrator.asJsonFileName
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +42,7 @@ internal class AndroidProjectFileService(
     private var pendingCreate: CompletableDeferred<Uri?>? = null
     private var pendingSetupCreate: CompletableDeferred<Uri?>? = null
     private var pendingMemoryCreate: CompletableDeferred<Uri?>? = null
+    private var pendingJsonCreate: CompletableDeferred<Uri?>? = null
 
     private val openLauncher = activity.registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -68,6 +70,13 @@ internal class AndroidProjectFileService(
     ) { uri ->
         pendingMemoryCreate?.complete(uri)
         pendingMemoryCreate = null
+    }
+
+    private val createJsonLauncher = activity.registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        pendingJsonCreate?.complete(uri)
+        pendingJsonCreate = null
     }
 
     private var pendingAttachments: CompletableDeferred<List<Uri>>? = null
@@ -280,6 +289,22 @@ internal class AndroidProjectFileService(
         val uri = deferred.await() ?: return null
         return withContext(Dispatchers.IO) {
             writeNewDocument(uri, content, "memory backup")
+            descriptorForUri(uri)
+        }
+    }
+
+    override val canSaveJson: Boolean get() = true
+
+    override suspend fun saveJsonAs(fileName: String, content: String): ProjectFileDescriptor? {
+        check(pendingJsonCreate == null) { "A save picker is already open" }
+        val deferred = CompletableDeferred<Uri?>()
+        pendingJsonCreate = deferred
+        withContext(Dispatchers.Main.immediate) {
+            createJsonLauncher.launch(fileName.asJsonFileName())
+        }
+        val uri = deferred.await() ?: return null
+        return withContext(Dispatchers.IO) {
+            writeNewDocument(uri, content, "file")
             descriptorForUri(uri)
         }
     }
