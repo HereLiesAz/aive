@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import com.hereliesaz.geministrator.A2aServerSetting
 import com.hereliesaz.geministrator.A2aServerStatus
 import com.hereliesaz.geministrator.App
+import com.hereliesaz.geministrator.ApplicationRuntime
 import com.hereliesaz.geministrator.ApplicationRuntimeState
 import com.hereliesaz.geministrator.PlatformAsk
 import com.hereliesaz.geministrator.PlatformAskAction
@@ -394,7 +395,9 @@ class MainActivity : ComponentActivity() {
                         InstalledGeminiTextGenerationApi(this, fallback)
                     }
                 }
-                val remoteEventWatchers by AiveRemoteBridge.eventWatchers.collectAsState()
+                // The remote surface follows every live swarm of the app's runtime, not only the one on show.
+                var followedRuntime by remember { mutableStateOf<ApplicationRuntime?>(null) }
+                LaunchedEffect(followedRuntime) { followedRuntime?.let { AiveRemoteBridge.follow(it) } }
                 val onDeviceSmallTaskPreference = remember { OnDeviceSmallTaskPreference() }
                 var onDeviceSmallTasksEnabled by remember { mutableStateOf(onDeviceSmallTaskPreference.enabled) }
                 // The vendor CLIs the keeper turned on (Keeper's room › Local agents), run in the app's hidden Linux runtime
@@ -623,15 +626,16 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         onRuntimeStateChanged = { state ->
-                            AiveRemoteBridge.publish(state)
                             agentServer?.let { server ->
                                 val shown = (state as? ApplicationRuntimeState.Live)?.presentation?.run?.id?.value
                                 uiScope.launch { server.core.runtimeShowsRun(shown) }
                             }
                         },
-                        onRuntimeAvailable = { active -> agentServer?.attachRuntime(active) },
+                        onRuntimeAvailable = { active ->
+                            followedRuntime = active
+                            agentServer?.attachRuntime(active)
+                        },
                         a2aServerSetting = agentServerSetting,
-                        onRunTimelineChanged = if (remoteEventWatchers > 0) AiveRemoteBridge::publishTimeline else null,
                         setupSecretStore = object : SetupSecretStore {
                             override fun read(): SetupSecrets = SetupSecrets(
                                 providerCredentials = providerCredentialStore.readAll(),

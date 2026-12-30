@@ -9,7 +9,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,10 +30,10 @@ import kotlinx.serialization.json.put
  * for one relay client id to the socket. Frames that fail any check are dropped without a reply,
  * so a stranger learns nothing. Protocol: docs/Remote-API.md, "Sealed frames and messages".
  *
- * A `watch` with `"events": true` also streams [runEvents] to that client, in order and each once,
+ * A `watch` with `"events": true` also streams [runEvents] to that client, each run's in order and each once,
  * batched into `run_events` messages so a backlog does not trip the relay's frame-rate limit.
  * While any client here watches events, the router holds [holdEventWatch] (released when it has
- * none left or its [scope] ends), which is what makes the UI publish the run's timeline.
+ * none left or its [scope] ends), which is what makes the host publish the runs' timelines.
  */
 class RelayHostRouter(
     private val room: String,
@@ -42,12 +41,12 @@ class RelayHostRouter(
     private val actions: RemoteActions,
     private val scope: CoroutineScope,
     private val send: suspend (clientId: String, data: String) -> Unit,
-    private val runStatus: StateFlow<RemoteRunStatus?>,
+    private val runStatuses: StateFlow<List<RemoteRunStatus>>,
     private val outcomes: Flow<RemoteLaunchOutcome>,
     private val clock: () -> Long = System::currentTimeMillis,
     random: SecureRandom = SecureRandom(),
     private val guard: RelayReplayGuard = RelayReplayGuard(clock = clock),
-    private val runEvents: StateFlow<RemoteRunEventLog> = MutableStateFlow(RemoteRunEventLog.EMPTY),
+    private val runEvents: StateFlow<List<RemoteRunEventLog>> = MutableStateFlow(emptyList()),
     private val holdEventWatch: () -> (() -> Unit) = { {} },
 ) {
     private val cipher = RelayFrameCipher(key, room, random)
@@ -74,7 +73,7 @@ class RelayHostRouter(
     /** Starts fanning run status and launch outcomes out to the clients that sent `watch`. */
     fun start() {
         scope.launch {
-            runStatus.filterNotNull().collect { status -> fanOut { putRunStatus(status) } }
+            runStatuses.changedStatuses().collect { status -> fanOut { putRunStatus(status) } }
         }
         scope.launch {
             outcomes.collect { outcome ->
@@ -87,9 +86,9 @@ class RelayHostRouter(
             }
         }
         scope.launch {
-            runEvents.collect { log ->
+            runEvents.collect { logs ->
                 eventLock.withLock {
-                    eventCursors.toList().forEach { (clientId, cursor) -> sendEvents(clientId, cursor.take(log)) }
+                    eventCursors.toList().forEach { (clientId, cursor) -> sendEvents(clientId, cursor.take(logs)) }
                 }
             }
         }
@@ -157,7 +156,7 @@ class RelayHostRouter(
             }
             updateEventHoldLocked()
         }
-        runStatus.value?.let { status -> deliver(clientId) { putRunStatus(status) } }
+        runStatuses.value.forEach { status -> deliver(clientId) { putRunStatus(status) } }
         if (wantsEvents) {
             eventLock.withLock {
                 eventCursors[clientId]?.let { cursor -> sendEvents(clientId, cursor.take(runEvents.value)) }
@@ -277,6 +276,7 @@ class RelayHostRouter(
         put("tasksTotal", status.tasksTotal)
         put("tasksDone", status.tasksDone)
         status.progressMessage?.let { put("progressMessage", it) }
+        put("shown", status.shown)
     }
 
     /**

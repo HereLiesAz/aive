@@ -14,13 +14,13 @@ import com.hereliesaz.aive.remote.AiveRemoteProtocol as P
 import com.hereliesaz.geministrator.loggingExceptionHandler
 import com.hereliesaz.geministrator.remote.RemoteRunEvent
 import com.hereliesaz.geministrator.remote.RemoteRunEventCursor
+import com.hereliesaz.geministrator.remote.changedStatuses
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -105,7 +105,7 @@ class AiveRemoteService : Service() {
     }
 
     /**
-     * Streams [AiveRemoteBridge.runStatus] and launch outcomes, plus [AiveRemoteBridge.runEvents]
+     * Streams [AiveRemoteBridge.runStatuses] and launch outcomes, plus [AiveRemoteBridge.runEvents]
      * when the client asks with [P.KEY_EVENTS], until the client's binder dies, it watches again,
      * or every client unbinds.
      */
@@ -114,7 +114,7 @@ class AiveRemoteService : Service() {
         stopWatching(binder)
         val job = Job(scope.coroutineContext[Job])
         scope.launch(job) {
-            AiveRemoteBridge.runStatus.filterNotNull().collect { status ->
+            AiveRemoteBridge.runStatuses.changedStatuses().collect { status ->
                 val delivered = reply(replyTo, P.MSG_RUN_STATUS, requestId) {
                     putString(P.KEY_RUN_ID, status.runId)
                     putString(P.KEY_OBJECTIVE, status.objective)
@@ -122,6 +122,7 @@ class AiveRemoteService : Service() {
                     putInt(P.KEY_TASKS_TOTAL, status.tasksTotal)
                     putInt(P.KEY_TASKS_DONE, status.tasksDone)
                     putString(P.KEY_PROGRESS_MESSAGE, status.progressMessage)
+                    putBoolean(P.KEY_SHOWN, status.shown)
                 }
                 if (!delivered) job.cancel()
             }
@@ -142,8 +143,8 @@ class AiveRemoteService : Service() {
                 resumeAfterSeq = data.getLong(P.KEY_AFTER_SEQ, 0L),
             )
             scope.launch(job) {
-                AiveRemoteBridge.runEvents.collect { log ->
-                    for (event in cursor.take(log)) {
+                AiveRemoteBridge.runEvents.collect { logs ->
+                    for (event in cursor.take(logs)) {
                         if (!reply(replyTo, P.MSG_RUN_EVENT, requestId) { putRunEvent(event) }) {
                             job.cancel()
                             return@collect
