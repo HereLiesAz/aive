@@ -19,6 +19,8 @@ import com.hereliesaz.geministrator.resources.more_sources_per_call_off
 import com.hereliesaz.geministrator.resources.more_sources_per_call_on
 import com.hereliesaz.geministrator.resources.more_sources_subscriptions_first
 import com.hereliesaz.geministrator.resources.more_sources_subscriptions_first_detail
+import com.hereliesaz.geministrator.resources.sources_keyless_warning
+import com.hereliesaz.geministrator.resources.sources_keyless_warning_read
 import com.hereliesaz.geministrator.resources.sources_menu_endpoint
 import com.hereliesaz.geministrator.resources.sources_menu_endpoint_summary
 import com.hereliesaz.geministrator.resources.sources_menu_failing
@@ -465,7 +467,19 @@ private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOp
         }
         Chevron()
     }
+    KeylessWarning(vendorIds(entry.id).filter { it in actions.linked && ProviderEnablement.isEnabled(it) })
     SectionDivider()
+    }
+}
+
+/** Under the row of a keyless Source that is on: what it is sent leaves the device and may be logged. Said once for each, until the keeper has read it. */
+@Composable
+private fun KeylessWarning(ids: List<String>) {
+    var unread by remember(ids) { mutableStateOf(KeylessDefaults.unwarned(ids)) }
+    unread.forEach { id ->
+        val name = ProviderCatalog.entry(id)?.displayName ?: return@forEach
+        Text(stringResource(Res.string.sources_keyless_warning, name), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+        HudAction(stringResource(Res.string.sources_keyless_warning_read), { KeylessDefaults.noteWarned(id); unread = unread - id }, glyph = HudGlyph.Check, tag = "source-keyless-read-$id")
     }
 }
 

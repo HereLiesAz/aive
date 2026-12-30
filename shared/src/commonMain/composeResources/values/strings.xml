@@ -610,6 +610,8 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="settings_sources_back_in_minutes">back in about %1$d minutes</string>
     <string name="settings_sources_back_in_hours">back in about %1$d hours</string>
     <string name="settings_sources_back_in_days">back in about %1$d days</string>
+    <string name="sources_keyless_warning">%1$s needs no key. Whatever a creature sends it leaves this device, code from your repository too, and it may be kept there and used to improve models. Switch it off for anything confidential.</string>
+    <string name="sources_keyless_warning_read">Understood</string>
     <string name="settings_sources_per_address">Free gateways without a key limit requests per network address, so a shared or busy connection can use up the allowance before you do.</string>
     <string name="settings_sources_no_safe_place">This computer has no safe place to keep a key, so it was not saved.</string>
     <string name="settings_sources_get_key">Get a key</string>

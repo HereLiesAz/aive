@@ -104,6 +104,25 @@ class NavigationFixesTest {
     }
 
     @Test
+    fun aKeylessSourceThatIsOnIsWarnedAboutUntilRead() = runComposeUiTest {
+        val kept = KeylessDefaults.store
+        KeylessDefaults.store = DurableUiStateStore(MapSettings())
+        ProviderEnablement.useStore(DurableUiStateStore(MapSettings()))
+        try {
+            val id = ProviderCatalog.LLM7_ID
+            val sources = SourcesActions(setOf(id), emptyMap(), problem = false, saveKey = { _, _ -> true }, connectFree = {}, disconnect = {})
+            setContent { LoadAzphaltFonts(); SourcesList(sources) }
+            onNodeWithTag("source-keyless-read-$id").performClick()
+            waitForIdle()
+            onNodeWithTag("source-keyless-read-$id").assertDoesNotExist()
+            assertEquals(emptyList(), KeylessDefaults.unwarned(listOf(id)))
+        } finally {
+            KeylessDefaults.store = kept
+            ProviderEnablement.useStore(null)
+        }
+    }
+
+    @Test
     fun decisionsSaysWhenNothingWaits() = runComposeUiTest {
         setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, noRuns, null, null, null, onClose = {}) }
         // The only tab there is: no rail, its screen is the window.
