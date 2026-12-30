@@ -80,13 +80,21 @@ object BridgeConfig {
 
 fun main(args: Array<String>) {
     val server = McpServer(BridgeConfig.load(), serverVersion = "1")
-    httpPortFrom(args, System.getenv())?.let { port ->
-        // Streamable HTTP, on this computer only (docs/MCP.md). The token is its own, kept in a file of the user's; it is never printed.
+    val opening = try {
+        httpOpeningFrom(args, System.getenv())
+    } catch (refused: IllegalArgumentException) {
+        System.err.println("aive-mcp: ${refused.message}")
+        kotlin.system.exitProcess(2)
+    }
+    opening?.let { open ->
+        // Streamable HTTP, on this computer only unless the user opened it (docs/MCP.md). The token is its own, kept in a file of the user's; it is never printed.
         val tokenFile = System.getenv("AIVE_MCP_HTTP_TOKEN_FILE")?.takeIf(String::isNotBlank)?.let(::File)
             ?: File(System.getProperty("user.home"), ".aive/control/mcp-http-token")
-        val http = StreamableHttpServer(server, System.getenv("AIVE_MCP_HTTP_TOKEN")?.takeIf { it.length >= 16 } ?: StreamableHttpServer.tokenFrom(tokenFile), port)
+        val http = StreamableHttpServer(
+            server, open.ownToken?.takeIf { it.length >= 16 } ?: StreamableHttpServer.tokenFrom(tokenFile), open.port, listen = open.listen, publicUrl = open.publicUrl,
+        )
         http.start()
-        System.err.println("aive-mcp: Streamable HTTP on http://127.0.0.1:${http.boundPort}/mcp (bearer token in ${tokenFile.path}, or AIVE_MCP_HTTP_TOKEN)")
+        System.err.println("aive-mcp: Streamable HTTP on http://${open.listen}:${http.boundPort}/mcp${open.publicUrl?.let { ", published by you at $it/mcp" }.orEmpty()} (bearer token in ${tokenFile.path}, or AIVE_MCP_HTTP_TOKEN)")
         Thread.currentThread().join()
         return
     }

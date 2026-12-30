@@ -59,10 +59,27 @@ This is separate from [A2A](A2A.md), which lets agents hand The Aive a workflow 
 
 `aive-mcp --http` (or `AIVE_MCP_HTTP=1`) serves the same server over the MCP Streamable HTTP transport (revision 2025-06-18) instead of stdio: `POST http://127.0.0.1:41245/mcp` (`--port N` or `AIVE_MCP_HTTP_PORT` to change it). It is the same tools and the same one-to-one route mapping; nothing new is reachable and nothing approves.
 
-- **Loopback only**: it binds 127.0.0.1 and refuses a `Host` that is not this computer. A request with an `Origin` header is refused (a browser is never the client).
+- **Loopback only, unless you open it** (below): it binds 127.0.0.1 and refuses a `Host` that is not this computer. A request with an `Origin` header is refused (a browser is never the client).
 - **Its own bearer token**, separate from the control API's: `AIVE_MCP_HTTP_TOKEN` (16 characters or more), else a token made once and kept in `AIVE_MCP_HTTP_TOKEN_FILE` (default `~/.aive/control/mcp-http-token`, mode 0600 where the platform allows). It is compared in constant time and never printed. Send `Authorization: Bearer <token>`.
 - **One JSON-RPC message per POST**, answered as `application/json` (a notification gets 202 and no body); batches are refused; body at most 1 MB; `MCP-Protocol-Version`, when sent, must be a revision this server speaks. `GET` and `DELETE` answer 405: no event stream, no session.
-- This is not a public host. ChatGPT and other remote-only clients still need a hosted, authenticated endpoint, which is the owner's decision ([Host plugins](Host-Plugins.md)). None exists.
+
+### A public address, for ChatGPT
+
+ChatGPT reaches only a server at a public https address. You can publish your own; the app hosts nothing for you. You need a public name with a certificate and a reverse proxy or tunnel that you run, and a token you choose.
+
+~~~
+AIVE_MCP_HTTP_TOKEN=<your own, 32 characters or more> aive-mcp --http --public-url https://aive.example.com
+~~~
+
+- **It does not open by accident.** `--public-url` (or `AIVE_MCP_HTTP_PUBLIC_URL`) and `--listen` (or `AIVE_MCP_HTTP_LISTEN`) are refused unless you set the token yourself, in `AIVE_MCP_HTTP_TOKEN` or in a file named by `AIVE_MCP_HTTP_TOKEN_FILE`. The token the program makes for itself is not enough.
+- **Where it listens.** Still 127.0.0.1, which is right when the proxy or tunnel runs on the same computer. `--listen <address>` is for a proxy on another machine and also needs `--public-url`. The program speaks plain HTTP, so the token crosses that link unprotected: use a network only you control.
+- **What your proxy must forward:** `/mcp`, `/authorize`, `/token` and `/.well-known/`. Pass the public `Host`, or let the proxy send the address it connects to.
+- **Signing in.** ChatGPT cannot be given a bearer token; it offers OAuth. Add the server in ChatGPT with the address `https://aive.example.com/mcp` and OAuth. ChatGPT opens a page from your own `aive-mcp`; type the token there. ChatGPT gets a token of its own, good for an hour and renewed for up to 30 days. Only ChatGPT's published client id and return address are accepted (`PublicSignIn`).
+- **Ending it.** Stop the program. Sign-ins are kept in memory only, so starting it again asks you to sign in again; change the token if it may have leaked.
+- **Other clients** that can send a header use `Authorization: Bearer <your token>` at the same address.
+- **What it opens.** Everything in the table below, to whoever holds the token: they can read your hives, runs and results and ask for new runs, which can spend money. Nothing there approves. What a tool returns goes to OpenAI when ChatGPT asks for it.
+
+This was written from OpenAI's documentation (December 2026) and has not been run against ChatGPT. Which ChatGPT plans can add a server is OpenAI's decision.
 
 ## The Aive CLI
 
