@@ -12,6 +12,7 @@ mod evidence;
 mod improvement;
 mod lifecycle;
 mod nanny;
+mod plan;
 mod planning;
 mod review;
 mod revision;
@@ -32,6 +33,7 @@ pub fn call(op: &str, json: &str) -> Result<String, String> {
         Some(("nanny", name)) => nanny::call(name, json),
         Some(("review", name)) => review::call(name, json),
         Some(("training", name)) => training::call(name, json),
+        Some(("plan", name)) => plan::call(name, json),
         _ => Err(unknown(op)),
     }
 }

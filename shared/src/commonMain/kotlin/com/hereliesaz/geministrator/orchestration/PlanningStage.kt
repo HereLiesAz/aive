@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.orchestration
 
 import com.hereliesaz.geministrator.domain.RoleDefinition
+import com.hereliesaz.geministrator.queen.askQueenRules
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
@@ -61,4 +62,5 @@ suspend fun reportPlanningStage(stage: PlanningStage) {
 }
 
 /** The step a plan begins with: the first with nothing before it. */
-fun OrchestrationPlan.firstStep(): OrchestrationPlanStep? = steps.firstOrNull { it.dependsOn.isEmpty() } ?: steps.firstOrNull()
+fun OrchestrationPlan.firstStep(): OrchestrationPlanStep? =
+    askQueenRules<List<List<String>>, Int?>("plan.firstStep", steps.map { it.dependsOn })?.let(steps::get)

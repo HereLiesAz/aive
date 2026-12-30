@@ -5,7 +5,7 @@ use crate::{read, unknown, write};
 
 mod gate;
 pub(crate) mod keeper;
-mod missing;
+pub(crate) mod missing;
 mod record;
 mod wiring;
 

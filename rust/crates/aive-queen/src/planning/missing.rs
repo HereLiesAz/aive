@@ -91,9 +91,9 @@ impl Missing {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PlanningAsk {
-    linked_source_ids: Vec<String>,
-    planner_pin: Option<String>,
-    reviewer_pin: Option<String>,
+    pub(crate) linked_source_ids: Vec<String>,
+    pub(crate) planner_pin: Option<String>,
+    pub(crate) reviewer_pin: Option<String>,
 }
 
 /// What is missing for her to plan and review (no model needed): no linked Source at all, or a planner and reviewer that

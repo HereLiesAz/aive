@@ -10,7 +10,7 @@ use serde::Deserialize;
 use crate::{read, unknown, write};
 
 /// A link: a web address up to the next ASCII space or line break.
-static LINK: LazyLock<Regex> = LazyLock::new(|| {
+pub(crate) static LINK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?:[Hh][Tt][Tt][Pp][Ss]?://|[Ww]{3}\.)[^ \t\n\x0B\x0C\r]+")
         .expect("the link pattern is fixed and valid")
 });
