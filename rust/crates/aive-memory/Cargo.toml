@@ -46,3 +46,8 @@ harness = false
 [[bench]]
 name = "utf8_hash"
 harness = false
+
+# How large a bank is and how long it takes to ask it (`cargo bench -p aive-memory --bench bank_size`).
+[[bench]]
+name = "bank_size"
+harness = false

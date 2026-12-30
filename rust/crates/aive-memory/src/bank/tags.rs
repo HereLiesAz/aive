@@ -58,8 +58,17 @@ fn is_tag(kind: MemoryNodeKind) -> bool {
     matches!(kind, MemoryNodeKind::NounTag | MemoryNodeKind::VerbTag)
 }
 
+/// Eight numbers at a time, which a processor adds at once: linking a tag compares it with every other.
 fn dot(a: &[f32], b: &[f32]) -> f32 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
+    let ((a, a_rest), (b, b_rest)) = (a.as_chunks::<8>(), b.as_chunks::<8>());
+    let mut sums = [0f32; 8];
+    for (x, y) in a.iter().zip(b) {
+        for (sum, (x, y)) in sums.iter_mut().zip(x.iter().zip(y)) {
+            *sum += x * y;
+        }
+    }
+    let rest: f32 = a_rest.iter().zip(b_rest).map(|(x, y)| x * y).sum();
+    sums.iter().sum::<f32>() + rest
 }
 
 /// Links two tags unless a third is nearer to both (see the module's own account). Tags are numbers from 0 in the order they were added.
