@@ -1178,7 +1178,7 @@ fun App(
         }
     }
     // A swarm in the background asks here too: its agents' questions as they are, anything else through the swarm itself.
-    val liveSwarms by remember(runtime) { runtime?.liveSwarms ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }.collectAsState()
+    val liveSwarms by remember(runtime) { runtime?.liveSwarms ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList<LiveWorkflowPresentation>()) }.collectAsState()
     val background = liveSwarms.filter { it.run.id != live?.run?.id }
     val backgroundAsks = background.filter(::waitsBesidesQuestions).map { swarm ->
         backgroundWaitAsk(swarm) { scope.launch { runtime?.switchToRun(swarm.run.id) } }
