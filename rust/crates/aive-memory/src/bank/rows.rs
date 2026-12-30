@@ -296,8 +296,6 @@ struct NodeRow {
 pub(crate) struct Light {
     pub episodes: Vec<Name>,
     pub sections: Vec<Name>,
-    pub salience: f32,
-    pub confidence: f32,
     pub created_at: i64,
     pub valid_from: i64,
     metadata: PackedMetadata,
@@ -309,8 +307,6 @@ impl Light {
         Ok(Self {
             episodes: row.episodes,
             sections: row.sections,
-            salience: row.salience,
-            confidence: row.confidence,
             created_at: row.created_at,
             valid_from: row.valid_from.unwrap_or(row.created_at),
             metadata: row.metadata,

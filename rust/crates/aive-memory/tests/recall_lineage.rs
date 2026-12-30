@@ -89,6 +89,57 @@ fn a_memory_that_says_all_of_the_question_is_not_crowded_out_by_those_that_share
     assert!(scores(&found).contains_key("m60"));
 }
 
+/// Forty memories that say "gradle" alike, and a digest that only the last of them leads to.
+fn forty_and_a_digest(first: MemoryNodeKind, link: MemoryRelationKind) -> Arc<SqlMemoryStore> {
+    let mut nodes: Vec<MemoryNode> = (0..40)
+        .map(|i| node(&format!("m{i:02}"), first, &format!("gradle {i:02}"), 100))
+        .collect();
+    nodes.push(node(
+        "digest",
+        MemoryNodeKind::Summary,
+        "monthly report",
+        100,
+    ));
+    let edge = MemoryEdge::new("e", "digest", "m39", link, 100).unwrap();
+    bank(nodes, vec![edge])
+}
+
+#[test]
+fn no_memory_is_left_out_before_the_ranking_has_seen_it() {
+    // Asked for one summary: a list of seeds cut short never comes to the memory that leads to it.
+    let by_words = forty_and_a_digest(MemoryNodeKind::Context, MemoryRelationKind::Summarizes);
+    let mut q = MemoryQuery::new("gradle").unwrap();
+    q.resolution = MemoryResolution::Summary;
+    q.max_results = 1;
+    let found = lineage(&[&by_words]).grip(&q).unwrap();
+    assert!(scores(&found).contains_key("digest"));
+
+    let by_tag = forty_and_a_digest(MemoryNodeKind::Category, MemoryRelationKind::AssociatedWith);
+    let mut q = MemoryTagQuery::new(&["gradle"]).unwrap();
+    q.resolution = MemoryResolution::Summary;
+    q.max_results = 1;
+    let found = lineage(&[&by_tag]).grip_tags(&q).unwrap();
+    assert!(scores(&found).contains_key("digest"));
+}
+
+#[test]
+fn what_a_memory_was_judged_worth_does_not_move_it() {
+    let mut slight = node("a", MemoryNodeKind::Context, "gradle build daemon", 100);
+    (slight.salience, slight.confidence) = (0.01, 0.01);
+    let mut weighty = node("b", MemoryNodeKind::Context, "gradle build daemon", 100);
+    (weighty.salience, weighty.confidence) = (1.0, 1.0);
+    let store = bank(vec![weighty, slight], vec![]);
+    let mut q = MemoryQuery::new("gradle daemon").unwrap();
+    q.resolution = MemoryResolution::Context;
+    let found = lineage(&[&store]).grip(&q).unwrap();
+    let order: Vec<&str> = found
+        .hits
+        .iter()
+        .map(|h| h.node.id.value.as_str())
+        .collect();
+    assert_eq!(order, ["a", "b"], "alike in all else, they come by id");
+}
+
 #[test]
 fn a_lineage_scores_as_one_merged_bank_does_and_a_consolidated_member_is_recalled() {
     let all = corpus();
