@@ -1,6 +1,6 @@
 # `aive-runtime`: processes, MCP servers and model streams
 
-**Status: current**, with the unbuilt parts named. `rust/crates/aive-runtime` has a process supervisor, an effect loop, an MCP stdio client and a hosted-model stream client. Kotlin reaches two of them through `aive-ffi` (section 3b): the MCP client is live on the desktop, and the stream client is wired to the end but switched off until the owner decides ("What the owner decides"). Everything else in section 1 runs in Kotlin.
+**Status: current**, with the unbuilt parts named. `rust/crates/aive-runtime` has a process supervisor, an effect loop, an MCP stdio client and a hosted-model stream client. Kotlin reaches two of them through `aive-ffi` (section 3b): the MCP client is live on the desktop, and the stream client is wired to the end but switched off: the owner keeps Ktor for now ("What the owner decides"). Everything else in section 1 runs in Kotlin.
 
 ## 1. The Kotlin behaviour to match
 
@@ -167,13 +167,15 @@ The boundary is `rust/crates/aive-ffi/src/async_runtime.rs`. Three objects cross
 |---|---|---|
 | Local MCP servers, desktop | Rust | Needs no TLS |
 | Local MCP servers, Android | nowhere | Android has never offered them: `MainActivity` gives `McpHost` no launcher |
-| Hosted models, streamed answers | Kotlin (Ktor); Rust is ready | Waits for the owner, below |
+| Hosted models, streamed answers | Kotlin (Ktor); Rust is ready | Stays on Ktor for now (the owner, 2026-12-30), below |
 | Hosted models, one-shot and tool calls (`generate`, `converse`) | Kotlin | Not streams: `aive-runtime` has no client for them |
 | MCP over HTTP | Kotlin | Not ported |
 
 **Not exported: the supervisor, the effect executor and `RuntimeLoop`.** The run loop is `aive_core::workflow::run` behind `NativeRunMachine`: it returns effects as data and Kotlin's adapters carry them out. `RuntimeLoop` drives the older swarm `State`, which nothing in Kotlin feeds. `run_process` returns only the tail of the output when the program ends, while the CLI agents (`CliAgentProvider`) need each line as it comes. Exporting them would add surface with no caller. When the CLI agents move, they need a line stream shaped like `NativeLlmStream`.
 
 ### What the owner decides
+
+**Decided 2026-12-30:** Ktor stays for now ("It can stay for now").
 
 `HOSTED_STREAM_TRANSPORT` in `providers/llm/.../HostedStreamTransport.kt` is the one switch, and is `Ktor`. Each API also takes it as an argument (`streamTransport`), which is how the tests use the Rust path. Setting it to `Native` moves every hosted model's streamed answers, on Android and the desktop. What changes with it:
 

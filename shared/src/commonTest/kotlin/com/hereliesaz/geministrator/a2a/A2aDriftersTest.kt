@@ -1,6 +1,5 @@
 package com.hereliesaz.geministrator.a2a
 
-import com.hereliesaz.geministrator.CreatureRigMapping
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.aiveBuiltInRoles
 import com.hereliesaz.geministrator.domain.requireStarterRoleCoverage
@@ -106,15 +105,6 @@ class A2aDriftersTest {
         val drifter = A2aDrifters.read("https://agent.example", client { HttpStatusCode.OK to wide })
         assertEquals(DrifterTrouble.NotACard, drifter.trouble)
         assertEquals("too large", drifter.detail)
-    }
-
-    @Test
-    fun theSameCardIsAlwaysTheSameCreature() {
-        val one = A2aDrifters.creatureFor("https://agent.example/.well-known/agent-card.json")
-        assertEquals(one, A2aDrifters.creatureFor("https://AGENT.example/.well-known/agent-card.json"))
-        assertTrue(one in CreatureRigMapping.bySlugKind.values)
-        val many = (1..40).map { A2aDrifters.creatureFor("https://agent$it.example/") }.toSet()
-        assertTrue(many.size > 1, "different agents are not all one creature")
     }
 
     @Test

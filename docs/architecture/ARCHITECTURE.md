@@ -92,7 +92,7 @@ The packages under `commonMain/.../geministrator/`:
 | `azphalt`, `addons`, `template` | Azphalt packages, add-ons, step templates |
 | `tour`, `intro` | the tutorial and the check-ins |
 | `scheduling`, `share`, `update` | which on-device model work goes first, sharing with the maintainer, app updates |
-| `policy`, `net`, `telemetry`, `prompts`, `puppet`, `agentui` | policy decisions, network safety, trace export, prompt history, puppet rigs, agent questions |
+| `policy`, `net`, `telemetry`, `prompts`, `agentui` | policy decisions, network safety, trace export, prompt history, agent questions |
 | (package root) | `App`, the world and its HUD (`Spatial*`, `World*`, `Creature*`), `ApplicationRuntime*`, settings sections, stores |
 
 ## Work, roles and executors
@@ -178,8 +178,6 @@ There are three ways to interact:
 Selecting a creature opens its card (Overview, Steps, Role, Memory). A run has a timeline that can be scrubbed and forked.
 
 [The keeper's decisions](../Keepers-Room.md) describes each part and the rulings behind it. [The navigation map](../Navigation-Map.md) lists everything that can be reached.
-
-The app still contains the painted 2D creatures, breeds and a breed shop. They are an old design that is to be deleted.
 
 ## Storage
 

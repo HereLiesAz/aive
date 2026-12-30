@@ -32,7 +32,7 @@ A live swarm is the hive (`SpatialHiveScreen.kt`, `SpatialHiveField.kt`): creatu
 - **The creature card** (`CreatureCard.kt`). Tapping a creature opens its card: at the side on a wide window, a sheet above the rail on a phone or tablet, as tall as its content and scrolling when there is not room. Header (name, the task it holds), then side tabs.
   - **Overview:** its description, State (the run's own status in words), Focus (its last progress message, only while it has one), Collaboration (how many are linked), and **Capabilities**: Integrity, Echo, Reserve and Budget left, each shown only when the run reported it (a measure nobody took is left out, never shown as zero), then the role's Authority, Needs, Tools and Prefers lines. **Run again from here** on a completed or failed step in a finished run (`rerunFromTask`: a new run that keeps the other steps' results). **Assign work** while its step's session is live: a field whose words go to that session (a provider that takes no follow-up, such as a local CLI, refuses them and the app says so).
   - **Steps**, once the step has something to say: attempt, tokens, artifacts.
-  - **Role**, for an agent role the keeper can edit: the keeper's standing instructions and the preferred Source (applies to runs that start after), and the body chooser (`BodyChooser`, the breeds' 2D bodies).
+  - **Role**, for an agent role the keeper can edit: the keeper's standing instructions and the preferred Source (applies to runs that start after).
   - **Memory**, only when the creature is linked to notes the memory network holds: the notes its finish released (**WROTE**) and the notes delivered to its model as the provider reported them (**READ**), by the run's own records and nothing inferred; tapping one opens it and takes the camera to it.
   - Under every tab, **Alert** with Approve, Reject, Try again or Stop it when it waits on the keeper.
 - **Before the first feeding** the HUD is the wordmark, the breadcrumb, a hint at the camera controls, and the rail (which holds Settings, where the platform has any).
@@ -123,7 +123,7 @@ Memory is a network of spores and hyphae. Small tardigrade clerks tend it: they 
 
 ## Not built
 
-The world's creatures wear the nine 3D bodies; a breed's body is drawn only in the Evolve picker and on the card's Role tab (the breeds and their shop are due to be removed). There is no fling when a drag ends. Memory backs up to a file only, not to Google Drive, Dropbox or a server. Schedules have no offsets or triggers, Entire has no Clone, and a swarm has no share or import.
+The world's creatures wear the nine 3D bodies. There is no fling when a drag ends. Memory backs up to a file only, not to Google Drive, Dropbox or a server. Schedules have no offsets or triggers, Entire has no Clone, and a swarm has no share or import.
 
 ## HUD concept plates
 

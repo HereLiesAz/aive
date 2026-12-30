@@ -64,7 +64,7 @@ class HatcheryTest {
     }
 
     @Test
-    fun aClearedRunRecombinesItsMostRelatedViableContributors() {
+    fun aClearedRunRecombinesTheTwoThatDidTheMostWork() {
         val compatible = qa.copy(instructions = engineer.instructions, keeperInstructions = engineer.keeperInstructions)
         val roster = listOf(engineer, compatible)
         val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to engineer, "c" to compatible), roster)
@@ -159,13 +159,7 @@ class HatcheryTest {
     }
 
     @Test
-    fun fertilityRequiresTheDocumentedThresholdsAndKnownEvidence() {
-        assertFalse(fertilityAllowsPair(74, false, 3, 2))
-        kotlin.test.assertTrue(fertilityAllowsPair(75, false, 2, 1))
-        kotlin.test.assertTrue(fertilityAllowsPair(60, true, 3, 1))
-        kotlin.test.assertTrue(fertilityAllowsPair(60, false, 4, 1))
-        assertFalse(fertilityAllowsPair(59, true, 4, 2))
-        kotlin.test.assertTrue(fertilityAllowsPair(59, false, 3, 3))
+    fun aPairNeedsKnownEvidenceAndPartsThatCanCombine() {
         val clone = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("clone"))
         val roster = listOf(engineer, clone)
         val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to clone), roster)
@@ -174,9 +168,6 @@ class HatcheryTest {
         assertEquals(engineer.instructions, child.instructions) // identical inherited instructions are not doubled
         assertNull(hatchFromRun(source, roster))
         assertNull(hatchFromRun(source, roster, reports = reports.dropLast(1)))
-        val incompatible = clone.copy(instructions = "Different instructions")
-        val changed = source.copy(roleSnapshot = listOf(engineer, incompatible))
-        assertNull(hatchFromRun(changed, changed.roleSnapshot, reports = reports))
         val a = engineer.copy(toolCeiling = listOf("read"))
         val b = clone.copy(toolCeiling = listOf("search"))
         val disjoint = source.copy(roleSnapshot = listOf(a,b))
@@ -184,22 +175,23 @@ class HatcheryTest {
     }
 
     @Test
-    fun lowKinshipRequiresThreeActualComparableGenera() {
-        val second = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("second"),
-            instructions = "Second approach")
-        val third = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("third"),
-            instructions = "Third approach")
-        val roster = listOf(engineer, second, third)
-        val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to second, "c" to third), roster)
+    fun unlikeParentsAreNeverRefusedAndLikenessDoesNotChooseThePair() {
+        val unlike = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("unlike"),
+            instructions = "Another approach")
+        val clone = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("zz-clone"))
+        val two = listOf(engineer, unlike)
+        val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to unlike), two)
         val reports = evidence(source).map { it.copy(model = "model-${it.taskDefinitionId.value}") }
-        assertEquals(setOf(40), hatchKinships(source, roster, reports).values.toSet())
-        assertNull(hatchFromRun(source, roster, reports = reports))
-        val genera = mapOf(engineer.id to "genus-one", second.id to "genus-two", third.id to "genus-three")
-        val hybrid = assertNotNull(hatchFromRun(source, roster, reports = reports, genera = genera))
-        assertEquals(listOf(engineer.id, second.id), hybrid.parents)
+        assertEquals(setOf(40), hatchKinships(source, two, reports).values.toSet())
+        val hybrid = assertNotNull(hatchFromRun(source, two, reports = reports))
+        assertEquals(setOf(engineer.id, unlike.id), hybrid.parents.toSet())
         assertFalse(hybrid.enabled)
-        assertNull(hatchFromRun(source, roster, reports = reports.dropLast(1), genera = genera))
-        assertNull(hatchFromRun(source, roster, reports = reports, genera = genera + (third.id to "genus-two")))
+        // The clone is the engineer's nearest kin, but the unlike one did more of the work.
+        val three = listOf(engineer, unlike, clone)
+        val busy = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to engineer, "c" to engineer,
+            "d" to unlike, "e" to unlike, "f" to clone), three)
+        val pair = assertNotNull(hatchFromRun(busy, three, reports = evidence(busy), extraParents = false))
+        assertEquals(listOf(engineer.id, unlike.id), pair.parents)
     }
 
     @Test
@@ -283,24 +275,22 @@ class HatcheryTest {
     fun cosmeticLociUseWholeParentPartsAndIncrementFromTheDeepestParent() {
         val anatomy = com.hereliesaz.geministrator.domain.CreatureAnatomy(21, 13, 14, generation = 4)
         val parent = engineer.copy(inheritedAnatomy = anatomy)
-        val stable = Stable(starter = "starter")
         val child = assertNotNull(hatchFromRun(run(WorkflowRunStatus.Completed, "a" to parent), listOf(parent)))
-            .withInheritedAnatomy(mapOf(parent.id to parent), stable)
+            .withInheritedAnatomy(mapOf(parent.id to parent))
         assertEquals(anatomy.copy(generation = 5), child.inheritedAnatomy)
-        assertEquals(listOf("starter"), stable.keys)
-        assertEquals(21, assertNotNull(spatialAgentGenome(child, stable)).bodySeed)
+        assertEquals(21, assertNotNull(spatialAgentGenome(child)).bodySeed)
 
         val second = qa.copy(inheritedAnatomy = anatomy.copy(tendrils = 8, generation = 1))
         val third = qa.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("third"),
             inheritedAnatomy = anatomy.copy(tail = 7, generation = 9))
         val hybrid = child.copy(parents = listOf(parent.id, second.id, third.id), inheritedAnatomy = null)
         val roster = listOf(parent, second, third).associateBy { it.id }
-        val mixed = hybrid.withInheritedAnatomy(roster, stable)
+        val mixed = hybrid.withInheritedAnatomy(roster)
         assertEquals(anatomy.copy(tendrils = 8, tail = 7, generation = 10), mixed.inheritedAnatomy)
-        assertEquals(spatialAgentGenome(mixed, stable), spatialLineageGenomes(roster + (hybrid.id to hybrid), stable)[hybrid.id])
+        assertEquals(spatialAgentGenome(mixed), spatialLineageGenomes(roster + (hybrid.id to hybrid))[hybrid.id])
     }
 
-    /** Kinship 80 with the engineer: viable, and not a near-clone (provider, model and instructions agree; the contract differs). */
+    /** Kinship 80 with the engineer: not a near-clone (provider, model and instructions agree; the contract differs). */
     private val partner = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("partner"),
         capabilitiesRequired = engineer.capabilitiesRequired + AgentCapability.Testing)
     private val extra = engineer.copy(
@@ -311,10 +301,11 @@ class HatcheryTest {
         preferredProviderId = AgentProviderId("z"),
     )
 
-    /** engineer and partner are the closest pair; [third] also did completed work in the same run. */
+    /** engineer and partner did the most work; [third] also did completed work in the same run. */
     private fun withThird(n: Int, third: RoleDefinition): Pair<WorkflowRun, List<RoleDefinition>> {
         val roster = listOf(engineer, partner, third)
-        val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to partner, "c" to third), roster)
+        val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to partner, "c" to third,
+            "d" to engineer, "e" to partner), roster)
             .copy(id = WorkflowRunId("r$n"))
         return source to roster
     }
@@ -387,7 +378,7 @@ class HatcheryTest {
         // Alone, it hatches nothing.
         assertNull(hatchFromRun(run(WorkflowRunStatus.Completed, "a" to antagonist), listOf(antagonist)))
         assertNull(hatchFromRun(run(WorkflowRunStatus.Completed, "a" to renamed), listOf(renamed)))
-        // Beside others, it is not a contributor: not a pair member, a bridge or a count of genera.
+        // Beside others, it is not a contributor: so never a pair member.
         val roster = listOf(engineer, partner, antagonist)
         val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to partner, "c" to antagonist), roster)
         assertEquals(listOf(engineer.id, partner.id), hatchContributors(source, roster).map { it.id })

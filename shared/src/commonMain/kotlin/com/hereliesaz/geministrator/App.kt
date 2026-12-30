@@ -36,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.hereliesaz.geministrator.azphalt.AzphaltPackageImportRequest
 import com.hereliesaz.geministrator.azphalt.AzphaltStoreService
-import com.hereliesaz.geministrator.domain.keeperName
 import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.ContextProvenance
@@ -122,8 +121,6 @@ fun App(
     platformNotes: List<PlatformNote> = emptyList(),
     /** Whether the update check has given a definite answer (an offer, or none): until then no update notice leaves the message log. */
     updateSettled: Boolean = false,
-    /** Buying breeds from the platform store; null where there is none (prices show, Buy doesn't). */
-    breedPurchases: BreedPurchases? = null,
     /** Entire on the desktop (docs/Entire.md); null elsewhere. */
     entire: EntireIntegration? = null,
     providers: Collection<AgentProvider>,
@@ -384,39 +381,16 @@ fun App(
         }
     }
 
-    // The keeper's stable (docs/Node-Creature-Genome.md, Breeds): which creature each agent wears.
-    val stableHost = remember { StableHost() }
-    LaunchedEffect(stableHost, breedPurchases) {
-        // Breeds paid for while the app was closed join the stable now, once the catalog is known.
-        if (!stableHost.load() || breedPurchases == null) return@LaunchedEffect
-        val paid = try {
-            breedPurchases.unclaimed()
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (failure: Exception) {
-            com.hereliesaz.geministrator.log.AppLog.record("App", "Unclaimed breed purchases could not be read: ${failure.message ?: failure::class.simpleName}")
-            emptyList()
-        }
-        stableHost.claim(breedPurchases, paid)
-    }
-
     // Breeding (docs/Node-Creature-Genome.md "Birth"): when the live run clears, it hatches one config from the
     // agents that did its work, kept unadopted in the roster. The child's id is the run's, so a
     // run hatches once however often this effect runs.
     val liveRun = (runtimeState as? ApplicationRuntimeState.Live)?.presentation
     LaunchedEffect(liveRun?.run?.id, liveRun?.run?.status) {
         val presentation = liveRun ?: return@LaunchedEffect
-        // Each cleared run counts toward the stable's next generation (counted once per run).
-        stableHost.runCleared(presentation.run)
         if (presentation.run.status != com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed) return@LaunchedEffect
         val target = runtime ?: return@LaunchedEffect
         try {
-            // Catalog genera are evidence of assigned breed lineage, never inferred from agent names or hue.
-            val genera = presentation.roles.mapNotNull { role ->
-                val key = stableHost.stable.creatureOf(role.id) ?: return@mapNotNull null
-                stableHost.catalog[key]?.genus?.let { role.id to it }
-            }.toMap()
-            val child = target.hatchWithEcho(presentation.run, presentation.roles, genera, stableHost.stable) ?: return@LaunchedEffect
+            val child = target.hatchWithEcho(presentation.run, presentation.roles) ?: return@LaunchedEffect
             if (target.persistence.roles.all().none { it.id == child.id }) target.saveRole(child)
         } catch (failure: CancellationException) {
             throw failure
@@ -456,7 +430,7 @@ fun App(
         val target = runtime ?: return@LaunchedEffect
         try {
             val known = target.persistence.roles.all().mapTo(mutableSetOf()) { it.id }
-            target.pollinatedChildren(presentation.run.workflowDefinitionId, stableHost.stable).filter { it.id !in known }.forEach { target.saveRole(it) }
+            target.pollinatedChildren(presentation.run.workflowDefinitionId).filter { it.id !in known }.forEach { target.saveRole(it) }
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
@@ -1093,15 +1067,6 @@ fun App(
             appLog("Improvement", "Cycle ${run.id.value} was read from the run history.")
         }
     }
-    // The mascots are labelled with the keeper-facing name (the orchestrator reads Queen), so the rig lookup
-    // knows both that and the stored name.
-    val rolesByName = (liveRun?.roles.orEmpty() + BuiltInRoles.all)
-        .flatMap { listOf(it.keeperName() to it.id, it.name to it.id) }
-        .toMap()
-    // A role that runs a script or an action rather than an agent is programmatic work: it wears the neuron, never a kept creature.
-    val programmaticRoles = (liveRun?.roles.orEmpty() + BuiltInRoles.all)
-        .filter { it.executionSource != com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
-        .flatMapTo(hashSetOf()) { listOf(it.name, it.keeperName()) }
     // What the improvement loop proposes is adopted, dismissed and put back through one decider; its hives and roles are read from the library.
     val libraryHost = remember(workflowPersistence, runtime) {
         WorkflowLibraryHost(
@@ -1186,14 +1151,6 @@ fun App(
     } else null
     GeministratorTheme {
         CompositionLocalProvider(
-            LocalStableHost provides stableHost,
-            LocalStable provides remember(stableHost) {
-                StableActions(
-                    stable = { stableHost.stable }, catalog = { stableHost.catalog },
-                    chooseStarter = stableHost::chooseStarter,
-                    assign = { roleId, key -> stableHost.assign(com.hereliesaz.geministrator.domain.RoleDefinitionId(roleId), key) },
-                )
-            },
             LocalRoleEditor provides runtime?.let { active ->
                 RoleEditActions(
                     providers = active.providerRegistry.providerIds.map { it.value to (ProviderCatalog.entry(it.value)?.displayName ?: it.value) },
@@ -1206,9 +1163,6 @@ fun App(
                         }
                     },
                 )
-            },
-            LocalCreatureRig provides { label ->
-                if (label in programmaticRoles) CreatureRigMapping.PROGRAMMATIC_RIG else stableHost.rigFor(rolesByName[label])
             },
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -1290,8 +1244,6 @@ fun App(
                                         launchHive(definition, objective, existing)
                                     }
                                 },
-                                hatching = { stableHost.stable.lastHatching?.let { hatchingParts(it, stableHost.catalog) } },
-                                dismissHatching = { stableHost.dismissHatching() },
                                 children = { evolveChildrenOf(active.persistence.roles.all()) },
                                 proposalChanges = improvementStore.changes,
                                 proposals = {

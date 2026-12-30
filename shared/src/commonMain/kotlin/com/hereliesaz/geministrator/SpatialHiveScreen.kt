@@ -80,9 +80,8 @@ internal fun SpatialHiveScreen(
     val releaseCreature = LocalReleaseCreature.current ?: onTaskSelected
     val layoutStore = remember { SettingsTerrariumLayoutStore.createDefault() }
     val positions = remember(run.workflowDefinitionId) { layoutStore.load(run.workflowDefinitionId) }
-    val stable = LocalStableHost.current?.stable
-    val projection = remember(definition, run, roles, positions, stable) {
-        projectWorkflowTerrarium(definition = definition, run = run, roles = roles, persistedPositions = positions, stable = stable)
+    val projection = remember(definition, run, roles, positions) {
+        projectWorkflowTerrarium(definition = definition, run = run, roles = roles, persistedPositions = positions)
     }
     val modelReports = LocalModelUsageReports.current
     val cumulativeEcho = LocalCumulativeEcho.current

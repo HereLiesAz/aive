@@ -316,7 +316,7 @@ internal fun SpatialWorld(
     LaunchedEffect(placeState.open) { if (placeState.open != HudPlace.Swarm) returnToOrchestrate = false }
     // One dialog at a time: a place's opens over Settings' and shuts it.
     LaunchedEffect(placeState.open) { if (placeState.open != null) settingsOpen = false }
-    // Children hatched and proposals made: with the stable's own, what waits in Evolve's Decisions (the rail badges it).
+    // Children hatched and proposals made: what waits in Evolve's Decisions (the rail badges it).
     val proposalChanges = places?.proposalChanges?.collectAsState()?.value
     val offered by produceState(0 to emptyList<ProposalRow>(), places, liveWorkflow?.run?.id, liveWorkflow?.run?.status, placeState.revision, placeState.open, proposalChanges) {
         value = try {
@@ -328,10 +328,7 @@ internal fun SpatialWorld(
         }
     }
     val trainTarget = remember(liveWorkflow, selectedTaskId) { liveWorkflow?.let { trainTargetOf(it, selectedTaskId) } }
-    // What the stable hatched and the keeper has not seen (read here so the rail follows the stable, which is state).
-    val hatchingNow = places?.hatching?.invoke()
-    val stableNow = LocalStable.current
-    val decisionsNow = if (places == null) 0 else decisionsWaiting(offered.first, offered.second, stableNow?.let { needsStarter(it.stable(), it.catalog()) } == true, hatchingNow != null)
+    val decisionsNow = if (places == null) 0 else decisionsWaiting(offered.first, offered.second)
     val availablePlaces = buildSet {
         // The swarm's dialog always has something to do: the hives that come with the app can be started by name, and what was run can be opened.
         add(HudPlace.Swarm)

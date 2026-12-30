@@ -280,9 +280,9 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="queen_title_stopped">The swarm stopped</string>
     <string name="queen_title_tutorial_done">The tour is over</string>
     <string name="queen_say_missing_no_source">I have no Source to plan or review with, so I could not ask a planner or a reviewer. Connect a Source and I will use it. Until then I check only what I can check myself.</string>
-    <string name="queen_say_missing_no_planner">My planner, %1$s, is switched off, so I have no one to break the hive into steps. Switch it on in Breeds.</string>
-    <string name="queen_say_missing_no_reviewer">My reviewer, %1$s, is switched off, so no one checks the plan against what you asked. Switch it on in Breeds.</string>
-    <string name="queen_say_missing_pair_broken">My planner and my reviewer cannot work as a pair: %1$s. Change a role in Breeds.</string>
+    <string name="queen_say_missing_no_planner">My planner, %1$s, is switched off, so I have no one to break the hive into steps.</string>
+    <string name="queen_say_missing_no_reviewer">My reviewer, %1$s, is switched off, so no one checks the plan against what you asked.</string>
+    <string name="queen_say_missing_pair_broken">My planner and my reviewer cannot work as a pair: %1$s.</string>
     <string name="queen_say_missing_same_source">My planner and my reviewer are on the same Source. That still catches what a checklist finds, but a second Source would give a truer second opinion.</string>
     <string name="queen_say_dispute_needs_you">Two creatures, %1$s and %2$s, disagree, and they did not both agree to how I would settle it, even after I changed my approach once. I have not acted. It is yours to decide.</string>
     <string name="queen_say_dispute_needs_you_queen_away">Two creatures, %1$s and %2$s, disagree, and I could not reach a model to settle it. I have not acted. It is yours to decide.</string>
@@ -426,7 +426,6 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="world_evolve_dismiss">Dismiss</string>
     <string name="world_evolve_revert">Undo</string>
     <string name="world_evolve_use">Use this generation</string>
-    <string name="world_evolve_seen">Seen</string>
     <string name="tutorial_offer_title">New here?</string>
     <string name="tutorial_offer_text">The hive can show you how this works: a swarm that teaches you, one step ahead of you, with a ring round the real controls. It is asked once.</string>
     <string name="tutorial_offer_yes">Show me</string>

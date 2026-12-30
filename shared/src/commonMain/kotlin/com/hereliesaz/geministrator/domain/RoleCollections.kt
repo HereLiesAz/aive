@@ -7,7 +7,7 @@ fun isRoleCollectionMarkerId(id: String): Boolean = id == ROLE_COLLECTION_MARKER
 
 /**
  * Built-in roster exposed by the app, including governance roles defined outside [BuiltInRoles] and the 29 new starting
- * role templates ([RoleStartingTemplates]), so Breeds, the tray and Add creature list them with no screen of their own.
+ * role templates ([RoleStartingTemplates]), so the tray and Add creature list them with no screen of their own.
  */
 val aiveBuiltInRoles: List<RoleDefinition>
     get() = BuiltInRoles.all + HallMonitorRole.definition + RoleStartingTemplates.roles

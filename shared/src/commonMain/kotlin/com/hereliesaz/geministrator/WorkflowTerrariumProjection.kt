@@ -59,11 +59,10 @@ internal fun projectWorkflowTerrarium(
     run: WorkflowRun,
     roles: Collection<RoleDefinition>,
     persistedPositions: Map<String, H2g2TerrariumPosition> = emptyMap(),
-    stable: Stable? = null,
 ): WorkflowTerrariumProjection {
     val tasksById = definition.tasks.associateBy(TaskDefinition::id)
     val rolesById = roles.associateBy(RoleDefinition::id)
-    val genomesByRole = spatialLineageGenomes(rolesById, stable)
+    val genomesByRole = spatialLineageGenomes(rolesById)
     val agentTasks = definition.tasks.filter { it.effectiveExecutor().isTerrariumCreature() }
     val agentIds = agentTasks.mapTo(linkedSetOf(), TaskDefinition::id)
 
@@ -291,7 +290,7 @@ private fun TaskExecutor.dependencyAdornmentManifestation(): H2g2DependencyManif
 /**
  * Whether this executor gets its own creature node in the terrarium. True for agent-driven work
  * and for every programmatic executor, local or remote, rendered as the neuron
- * ([CreatureRigMapping.PROGRAMMATIC_RIG]) rather than an agent mascot. Only
+ * rather than an agent's body. Only
  * [TaskExecutor.HumanApproval] stays worn (clothing): a person's sign-off is not a step the swarm runs.
  */
 internal fun TaskExecutor.isTerrariumCreature(): Boolean = when (this) {
