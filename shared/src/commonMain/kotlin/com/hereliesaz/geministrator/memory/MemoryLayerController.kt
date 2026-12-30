@@ -1440,7 +1440,7 @@ class MemoryLayerController(
     suspend fun exportJson(): String =
         MemoryPersistence.defaultJson.encodeToString(MemorySnapshot.serializer(), requireSelectedOwnStore().read())
 
-    // ---- the keeper's controls over everything held (Settings > Memory) ---------------------------------
+    // ---- the keeper's controls over everything held (the Memory place) ---------------------------------
 
     /** Every swarm with a memory bank, read now (unlike [knownBanks], which is as last published). */
     suspend fun heldBanks(): List<String> = banks.known()

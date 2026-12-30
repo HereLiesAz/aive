@@ -7,6 +7,7 @@ import org.jetbrains.compose.resources.getString
 import com.hereliesaz.geministrator.agentui.AgentUi
 import com.hereliesaz.geministrator.agentui.awaitsKeeperAnswer
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.providers.ProviderActionResult
 import com.hereliesaz.geministrator.workflow.ManagedSessionHandle
 
@@ -38,7 +39,7 @@ suspend fun ApplicationRuntime.messageTask(
 }
 
 /**
- * Sends the keeper's [answer] to the question the agent behind [taskDefinitionId] is waiting on
+ * Sends the keeper's [answer] to the question the agent behind [taskDefinitionId] of [runId] is waiting on, on show or not
  * (docs/Agent-UI.md), through the same session messaging as any message to it. Once the session
  * accepts it, the question is marked answered and the wait ends on the next cycle.
  *
@@ -46,6 +47,7 @@ suspend fun ApplicationRuntime.messageTask(
  * is no longer open is refused, so a stale form cannot answer a newer question.
  */
 suspend fun ApplicationRuntime.answerKeeperQuestion(
+    runId: WorkflowRunId,
     taskDefinitionId: TaskDefinitionId,
     questionKey: String,
     answer: String,
@@ -53,9 +55,10 @@ suspend fun ApplicationRuntime.answerKeeperQuestion(
     val cleanAnswer = answer.trim()
     require(cleanAnswer.isNotEmpty()) { "Answer must not be blank" }
 
-    val live = state.value as? ApplicationRuntimeState.Live
+    val run = (liveSwarms.value + listOfNotNull((state.value as? ApplicationRuntimeState.Live)?.presentation))
+        .firstOrNull { it.run.id == runId }?.run
         ?: error("There is no live workflow to answer")
-    val taskRun = live.presentation.run.taskRuns[taskDefinitionId]
+    val taskRun = run.taskRuns[taskDefinitionId]
         ?: error("Task ${taskDefinitionId.value} is not part of the live run")
     val question = taskRun.keeperQuestion?.takeIf { taskRun.awaitsKeeperAnswer() }
         ?: return ProviderActionResult.Rejected(getString(Res.string.rt_task_not_waiting, taskDefinitionId.value))

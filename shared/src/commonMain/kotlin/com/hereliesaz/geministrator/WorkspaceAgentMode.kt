@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -7,8 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * Whether the workspace agent (the coding agent that works a linked local repository) may change files. Off by
  * default: it plans, applies its change in an isolated worktree and commits a checkpoint, as it always has. While
- * read-only is on it still reads the repository and plans, and stops before anything is written or committed.
- * The state is shown in the Keeper's room under Local agents.
+ * read-only is on it still reads the repository and plans, and stops before anything is written or committed. The switch is in
+ * Evolve › Local agents, where the platform has this agent ([LocalWorkspaceAgentMode]).
  */
 object WorkspaceAgentMode {
     const val READ_ONLY_KEY: String = "aive.workspace-agent.read-only.v1"
@@ -28,3 +29,6 @@ object WorkspaceAgentMode {
         }
     }
 }
+
+/** The mode of the platform's workspace agent, or null where there is none (Android): the switch is offered only where it does something. */
+val LocalWorkspaceAgentMode = staticCompositionLocalOf<WorkspaceAgentMode?> { null }

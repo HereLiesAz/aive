@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/* Settings > Memory: Bisociate a note or goal (docs/Bisociation.md): type it, see the unlinked memory pairs it touches, and choose how many. */
+/* The Memory place: Bisociate a note or goal (docs/Bisociation.md): type it, see the unlinked memory pairs it touches, and choose how many. */
 
 private fun reachLabel(reach: BisociationReach): StringResource = when (reach) {
     BisociationReach.Near -> Res.string.bisociate_reach_near

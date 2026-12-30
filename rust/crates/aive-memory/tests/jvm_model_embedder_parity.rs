@@ -1,5 +1,5 @@
-//! `ModelTextEmbedder` (`memory/ModelTextEmbedder.kt`) against the real Kotlin jar driven from Java
-//! (`scripts/gen-jvm-memory-model-embedder-fixture.java`): 300 scenarios of two to seven embed calls over a scripted model (right width, wrong
+//! `ModelTextEmbedder` (`memory/ModelTextEmbedder.kt`) against the app's Kotlin
+//! (`RustFixtureTest`, desktop tests): 300 scenarios of two to seven embed calls over a scripted model (right width, wrong
 //! count, a width that changes, an exception) with `BuiltInTextEmbedder(64)` behind it, and a retry of 0 ms or an hour. After every call: the space
 //! (`id`, `version`, `dimension`), whether the model answers, how many times it was asked (blank texts are never sent) and every vector's bits.
 //! Then the wrapper's clock: a failed model is tried again only after `retry_after`.
@@ -22,7 +22,7 @@ fn dec(h: &str) -> String {
     String::from_utf8(bytes).unwrap()
 }
 
-/// Java's `String.hashCode`: the scripted model of the generator is made from it.
+/// Java's `String.hashCode`: the scripted model is made from it.
 fn java_hash(text: &str) -> i32 {
     text.encode_utf16().fold(0i32, |hash, unit| {
         hash.wrapping_mul(31).wrapping_add(i32::from(unit))
@@ -33,7 +33,7 @@ fn model_value(text: &str, j: usize) -> f32 {
     (((java_hash(text).wrapping_mul(31).wrapping_add(j as i32)) % 17) - 8) as f32 / 4.0
 }
 
-/// The generator's scripted model.
+/// `RustFixtureTest`'s scripted model.
 fn scripted(mode: Arc<Mutex<String>>, calls: Arc<AtomicUsize>) -> EmbedModel {
     let width_uses = Arc::new(AtomicUsize::new(0));
     Box::new(move |asked: &[String]| {

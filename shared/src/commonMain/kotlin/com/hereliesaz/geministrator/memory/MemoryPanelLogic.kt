@@ -1,7 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
 /*
- * The pure parts of Settings > Memory: what an imported setup file would change in where memory work
+ * The pure parts of the Memory place: what an imported setup file would change in where memory work
  * is done. The screen (SettingsMemory.kt) only draws these.
  */
 

@@ -12,7 +12,7 @@ It exists to answer questions such as:
 
 It does **not** answer whether a claim is true, false, correct, contradictory, preferable, or worthy of belief.
 
-That boundary is intentional. Genealogy governance describes information ancestry. Epistemic judgment remains with the active reasoning/orchestration layer. Memory retains the existing human-like behavior described in `MEMORY_BANKING_AND_ATTENTION.md`: related traces remain available, associations surface them into active reasoning, and conscious reasoning handles disagreement before any resulting experience is banked again.
+That boundary is intentional. Genealogy governance describes information ancestry. Epistemic judgment remains with the active reasoning/orchestration layer. How memory treats traces that disagree is in [compound inference](COMPOUND_INFERENCE.md#architectural-invariant-memory-remains-human-like-and-non-epistemic).
 
 ## Runtime model
 
@@ -77,19 +77,11 @@ Genealogy governance must never:
 - rewrite recalled content,
 - convert structural independence into an epistemic verdict.
 
-Conflicting memories continue to be handled by The Aive's existing human-like architecture: preserve traces, associate them, surface them to conscious reasoning, reason about the discrepancy, and bank the resulting experience. Memory's own `Diverges` marker is a deterministic structural fact (two memories share a frame and differ in filler), advisory only, never a selection of a winner. A contrast is folded only by a later memory that says both sides (the agent's own words, banked as chat); the pair and that memory become history, and no side is picked.
+Memory's own `Diverges` marker is a deterministic structural fact (two memories share a frame and differ in filler), advisory only, never a selection of a winner. A contrast is folded only by a later memory that says both sides (the agent's own words, banked as chat); the pair and that memory become history, and no side is picked.
 
 ## Centralized MoA integration
 
-Centralized MoA ([COMPOUND_INFERENCE.md](COMPOUND_INFERENCE.md#centralized-mixture-of-agents)) is the primary consumer of this governance layer:
-
-~~~text
-objective
-   |
-   +--> proposer A --+
-   +--> proposer B --+--> genealogy check --> aggregator --> verifier
-   +--> proposer C --+
-~~~
+Centralized MoA ([COMPOUND_INFERENCE.md](COMPOUND_INFERENCE.md#centralized-mixture-of-agents)) is the primary consumer of this governance layer.
 
 The check blocks missing or circular lineage. Common ancestry and insufficient independence are passed on as advice, so the aggregator can combine the candidates without presenting their agreement as independent corroboration.
 

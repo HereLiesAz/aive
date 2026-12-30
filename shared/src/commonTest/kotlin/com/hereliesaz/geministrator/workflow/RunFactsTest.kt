@@ -1,11 +1,13 @@
 package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.domain.AgentProviderId
+import com.hereliesaz.geministrator.domain.ApprovalGateId
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.ProviderRunId
+import com.hereliesaz.geministrator.domain.SpendCapKind
 import com.hereliesaz.geministrator.domain.TaskClock
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
@@ -16,10 +18,13 @@ import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.TestDesignPolicy
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowGlobalPause
+import com.hereliesaz.geministrator.domain.WorkflowGlobalPauseKind
 import com.hereliesaz.geministrator.domain.WorkflowKeeperPause
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.domain.WorkflowSpendPause
 import com.hereliesaz.geministrator.providers.ProviderActionResult
 import com.hereliesaz.geministrator.providers.ProviderArtifact
 import kotlinx.coroutines.runBlocking
@@ -71,6 +76,8 @@ class RunFactsTest {
         val running = run(taskRun(a, TaskRunStatus.Running))
         assertEquals(RunInput.Flags(paused = false, spendStopped = false), runFlagsInput(running))
         assertEquals(RunInput.Flags(paused = true, spendStopped = false), runFlagsInput(running.copy(keeperPause = WorkflowKeeperPause(5L))))
+        val capped = WorkflowSpendPause(SpendCapKind.RunCost, "cap", 1.0, 1.0, emptyList(), 0)
+        assertEquals(RunInput.Flags(paused = false, spendStopped = true), runFlagsInput(running.copy(spendPause = capped)))
     }
 
     @Test
@@ -119,6 +126,15 @@ class RunFactsTest {
         val inputs = runClockInputs(definition, verifying, { null }, { _, _ -> Allowance.None })
         assertEquals(1, inputs.size)
         assertEquals(verifying.taskRuns.getValue(a).let { com.hereliesaz.geministrator.creatureNeedsYou(it) }, inputs.single().awaits)
+        // A run the Nanny froze counts for nobody, whatever its creatures are doing.
+        val freeze = WorkflowGlobalPause(
+            kind = WorkflowGlobalPauseKind.HallMonitorReview, reason = "Nanny report passed.",
+            reportArtifactId = ArtifactId("report"), antagonistReviewArtifactId = ArtifactId("review"),
+            orchestratorGateId = ApprovalGateId("o"), humanGateId = ApprovalGateId("h"),
+            taskSnapshots = emptyList(), pausedAtEpochMillis = 0,
+        )
+        val frozen = run(taskRun(a, TaskRunStatus.Running)).copy(globalPause = freeze)
+        assertTrue(runClockInputs(definition, frozen, { null }, { _, _ -> Allowance.None }).single().awaits)
     }
 
     @Test

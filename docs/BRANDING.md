@@ -1,12 +1,12 @@
 # The Aive branding
 
-The current Aive mark is defined by the source assets in `branding/`.
+The Aive mark is defined by the source assets in `branding/`.
 
 ## Canonical assets
 
-- `branding/aive_logo.png` — current color logo, icon source: the creature (a rose starburst round a ringed red pupil, with small lavender rings drifting round it), on transparency. The pupil's centre is the exact centre of the canvas.
-- `branding/aive_monochrome.png` — the same shape in white on transparency (the Android 13+ themed layer, the remote-access notification icon come from it)
-- `branding/aive_logo_source.png` — the keeper's original art, 336 x 672, from which both were cut (background noise cleared, the creature lifted out of its black, the pupil located at 171.6, 231.7). Re-cut from this file, not from the logo.
+- `branding/aive_logo.png`: the color logo and icon source: the creature (a rose starburst round a ringed red pupil, with small lavender rings drifting round it), on transparency. The pupil's centre is the exact centre of the canvas.
+- `branding/aive_monochrome.png`: the same shape in white on transparency (the Android 13+ themed layer, the remote-access notification icon come from it)
+- `branding/aive_logo_source.png`: the keeper's original art, 336 x 672, from which both were cut (background noise cleared, the creature lifted out of its black, the pupil located at 171.6, 231.7). Re-cut from this file, not from the logo.
 
 Desktop `.png`, `.ico`, and `.icns` package icons are generated deterministically from `aive_logo.png` during the build (`buildSrc/.../BrandAssets.kt`). They are not checked in. They are not the bare logo: the creature sits on the same black as Android's launcher icons, in a rounded square (`BrandAssets.plate`).
 
@@ -32,30 +32,9 @@ Technical/project shorthand: **Aive** / `aive`
 
 Android application ID and namespace: `com.hereliesaz.aive` (Google Play). The GitHub-release flavor uses the same application ID and namespace.
 
-## Colour rule: content colour is derived from its surface
+## Colour rule
 
-Scope: any surface drawn in the Azphalt palette (`AzphaltUi.kt`, `AzphaltContrast.kt`). The HUD is the exception, and every surface in the world is the HUD: it draws on its own dark glass with a fixed ink (see "The HUD" below). Every piece of text, icon or glyph is drawn in the exact opposite of the surface it sits on: pure
-black on a light surface, pure white on a dark one, whichever has the higher WCAG contrast. That
-holds for every ground, pill, card, button, chip, well, sheet and text field, including
-nested and translucent surfaces. Nothing hard-codes a text colour, and nothing relies on a theme
-default that might not match the surface it lands on.
-
-- One helper owns the rule: `oppositeOf(background)` / `Color.onOpposite()` in
-  `shared/.../AzphaltContrast.kt`. It returns black or white, never the background or a near match,
-  and is at least 4.58:1 for any opaque surface (so 4.5:1 for text and 3:1 for large or bold text,
-  icons and glyphs). A translucent background is composited over the surface beneath it first.
-- Disabled, placeholder and other de-emphasised content uses `mutedOnOpposite()`: the opposite
-  blended toward the surface as far as it can go while staying at 3:1 or better.
-- Every container that paints a background publishes it with `AzphaltSurface(background)`
-  (the Material colour scheme is built from the surface with `azphaltColorScheme`). Content then reads
-  `LocalContentColor`. A record's well is its own Ink surface, so text in it
-  is white on every ground; it never takes the page's text colour.
-- Where a Material component sets its own container colour, it must also be given the matching
-  content colour (`contentColor`).
-- Yellow is an accent for fills, never a foreground on a light surface (1.11:1 on Mustard); the
-  label on a Yellow fill is black.
-- `AzphaltContrastTest` enumerates every palette token (ground pages and folds, hues, caps, Ink,
-  Yellow, White) and fails if any surface yields an on-colour below the thresholds.
+The HUD draws on its own glass with a fixed ink (below). Only a Material component that sets no colour of its own takes the theme's, and there content is the exact opposite of its surface: `oppositeOf(background)` / `Color.onOpposite()` in `shared/.../AzphaltContrast.kt` returns black or white, whichever has the higher WCAG contrast (at least 4.58:1 on any opaque surface; a translucent one is composited over what is beneath it first), and `mutedOnOpposite()` softens it to no less than 3:1. `azphaltColorScheme` builds the theme's colours from those, on the saved page colour (`Azphalt.currentGround`, which nothing in the world lets the keeper choose). `AzphaltContrastTest` holds the thresholds for every palette colour.
 
 ## The HUD
 
@@ -65,9 +44,5 @@ The world is the only screen, and its chrome is the HUD (`WorldHud.kt`, `WorldCo
 - **Glass.** Panels are a frosted "HUD glass": the world behind them blurred (`Modifier.frosted`, `FrostedGlass.kt`) under a dark teal tint (`FrostTint`, 20%; `FrostTintFlat`, 70%, only where the world cannot be sampled) with a hairline edge (`0x33FFFFFF`); the rules are in [UI conventions](UI-Conventions.md#one-dialog-style). Cards are `HudCard`; a verb is a `HudAction`, a field a `HudField`, a switch a `HudSwitch`, a caption a `HudCaption`.
 - **Ink.** Text and glyphs are a fixed cream (`HudInk`, `0xFFE9F1EF`), de-emphasised text a dimmer sage (`HudDim`, `0xFF9DB3AF`). They do not derive from the surface; `GlassContrastTest` holds their contrast on the glass.
 - **Glyphs.** Thin line glyphs drawn by hand in a 24 x 24 box (`HudGlyph`); no icon font and no filled shapes.
-- **Colour means something.** Hues belong to living things, the creatures and the tissue. Controls are cream line work; the one warm colour on the chrome is the Ember dot on the mailbox while a creature waits on the keeper. A creature's state colour (`hudStateColor`) appears only as the dot beside State.
+- **Colour means something.** Hues belong to living things, the creatures and the tissue. Controls are cream line work; the one warm colour on the chrome is the Ember count on the mailbox while something waits on the keeper. A creature's state colour (`hudStateColor`) appears only as the dot beside State.
 - **Touch targets.** The rail's places are 72dp tall; the glyph buttons (`IconButton`, `HudIconButton`) are at least 48dp square. Buttons carry roles and descriptions for a screen reader.
-
-## Ground
-
-The "ground" (Mustard, Maroon, Navy, Cerulean, Teal, Pink) is the Azphalt surfaces' page colour. Nothing in the world lets the keeper choose it: `Azphalt.currentGround` keeps its persisted value or its default, and the world's own background is the teal water of the 3D scene.

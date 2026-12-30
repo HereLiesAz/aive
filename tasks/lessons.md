@@ -21,6 +21,8 @@ Rules learned from corrections. Quoted words are the owner's.
 - "Waits on data" is not a reason not to build. Build a default version, make it observable, and write down what result would show it is wrong.
 - An audit is reported before it is acted on: "Fix everything in the audit" still means findings first, then the work.
 - A brief to an agent carries the owner's words verbatim.
+- Before building a roadmap line, find the owner's own words asking for it and check that nothing later replaced it. With none, list it as a question; do not build it. A gap found while building is reported, not added as work.
+- "See, the document approving itself is a good example of Echo." A document's own label ("current", "built", "approved", "checked") is no evidence. Check it against the code, the owner's words and git history, and delete what fails.
 - An audit's "delete" is a lead, not a decision. Delete only what was superseded, and show both the old thing and the newer one that does its job. List anything else uncalled as "unwired, decide?": uncalled is not obsolete.
 - There are no other users. No compatibility shims, migrations or legacy keys; remove them in the same change without asking per item. This does not cover validation of untrusted imports, refusing data from a newer build, crash recovery of the current version's own state, or protocols with outside hosts.
 - Measure a rule before shipping it. When real code scores lower than the experiment, suspect the experiment.
@@ -58,6 +60,15 @@ Rules learned from corrections. Quoted words are the owner's.
 - "If two sentences are being summarized, it should use text from both." "It would be no longer than a little less than the two of them."
 - "Overlapping memories which are just text are merged together using the words found in both. So it's two sentences being merged into one. The new sentence must say what both of them said using only the words found in those two sentences." Never pick one, drop a word that says something, or add a word.
 - The word is consolidation, in code, docs and chat.
+
+## The ecosystem and prompts
+
+- "I DONT want for the agents used to be playing parts." Never design or write a prompt that gives an agent a character, a temperament or a quality to aim for (be a skeptic, be bold, hallucinate). Agents engage each other by argument, as themselves. The ecology decides who is put before whom, about what and when; it does not say how well to do it. Ecological names describe what happened and never appear in a prompt. The look is neurological and fungal, not savannah.
+- Do not build a design on one image the owner used in passing, or treat a run's outcome as final. Scoring is retroactive: "The difference between real life results and the results of a game is that the game ends."
+- When the code and docs state a rule, check it against what the rule is for before repeating it as the design.
+- Do not add guards that stop the ecosystem from failing (discounting clones, refusing a pairing, forbidding a repeat). "We have to LET bad things happen or the ecosystem can't know what went wrong or why it's doing something." Record it and let it run. Permissions, approvals and spend caps are not part of this.
+- A method the owner offers is something for the app to be able to *try*, kept if it scores better. Do not turn it into a rule applied every time.
+- Keep three things apart in the ecosystem: genes (what mutates), echo (a risk about who was talking to whom) and the work (scored on what becomes of it). Echo lowers confidence in a result, not the result's score, and work is never "a mutation".
 
 ## State and failure
 
@@ -99,7 +110,7 @@ Rules learned from corrections. Quoted words are the owner's.
 
 ## Git and merging
 
-- "When you merge to main, which I will tell you to do, is when ci runs." Branch commits carry `[skip ci]`, the PR stays a draft, and the squash message leaves the marker out.
+- "merge to main when you present a PR. All the tests that need to happen should happen there." CI runs on that merge, not with every change: branch commits carry `[skip ci]`, the PR stays a draft until it is presented, and the squash message leaves the marker out.
 - Every merge to main starts a full run: batch fixes, then read the result.
 - Resolve a conflict by keeping both sides only in `CHANGELOG.md` and `docs/*.md`. For code, read both versions.
 - Do not open a second PR that rewrites the same file while the first is unmerged.
@@ -113,20 +124,7 @@ Rules learned from corrections. Quoted words are the owner's.
 - Do not hand-edit registry manifests. Marking an entry `retired` makes the sync delete the target's file.
 - Read `.github/workflows/README.md`, then the latest archived `logs.zip`, before reporting CI. Report the first real error of the first step that failed; a job that fails in seconds is a configuration failure.
 - One Play service account serves every app, at the repository level of `HereLiesAz/workflows`.
-
-## Read every document before touching a shared system (2026-12-29)
-
-"You need to read all the docs and follow all rules and procedures."
-
-- Before proposing or changing anything in `HereLiesAz/workflows`, read its README, everything in `docs/`, and its `tasks/lessons.md` in full. A switch was proposed for behaviour the docs already describe as deliberate: a sync named by hand also starts missed push workflows.
+- "You need to read all the docs and follow all rules and procedures." Before proposing or changing anything in `HereLiesAz/workflows`, read its README, everything in `docs/`, and its `tasks/lessons.md` in full.
+- A sync named by hand also starts missed push workflows, on purpose.
 - A central run that has not appeared may be held, not lost. Look at the controller's queued runs before calling it missing, and never sync or dispatch while one is held: it would start twice.
 - Catch-up looks only at the newest commit on main. A release pushes a version commit, so its own status is then on an older one and a sync starts that release again. Sync before a release or after it finishes, and check what started.
-
-"I DONT want for the agents used to be playing parts." (2026-12-30)
-
-- Never design or write a prompt that gives an agent a character, a temperament or a quality to aim for (be a skeptic, be bold, hallucinate). Agents engage each other by argument, as themselves. The ecology decides who is put before whom, about what and when; it does not say how well to do it. Ecological names describe what happened and never appear in a prompt. The look is neurological and fungal, not savannah.
-- Do not build a design on one image Az used in passing (predator and prey), or treat a run's outcome as final. Scoring is retroactive: "The difference between real life results and the results of a game is that the game ends."
-- When the code and docs state a rule, check it against what the rule is for before repeating it as the design. The hatchery favoured close relatives and refused strangers; that was reported as a side effect when it was a fault.
-- Do not add guards that stop the ecosystem from failing (discounting clones, refusing a pairing, forbidding a repeat). "We have to LET bad things happen or the ecosystem can't know what went wrong or why it's doing something." Record it and let it run. Permissions, approvals and spend caps are not part of this.
-- A method Az offers is something for the app to be able to *try*, kept if it scores better. Do not turn it into a rule applied every time. (Redundancy, 2026-12-30.)
-- Keep three things apart in the ecosystem: genes (what mutates), echo (a risk about who was talking to whom) and the work (scored on what becomes of it). Echo lowers confidence in a result, not the result's score, and work is never "a mutation".

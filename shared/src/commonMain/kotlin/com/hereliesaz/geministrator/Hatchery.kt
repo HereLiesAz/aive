@@ -40,6 +40,7 @@ internal fun hatchFromRun(
     val contributors = hatchContributors(run, roles)
     val first = contributors.firstOrNull() ?: return null
     val childId = RoleDefinitionId("hatch-${run.id.value}")
+    val ids = contributors.map { it.id }.toSet()
     if (contributors.size == 1) return mutateHatchedGenome(run, first.copy(
         id = childId,
         name = "${first.name} · clone",
@@ -50,7 +51,7 @@ internal fun hatchFromRun(
         tokenBudget = null,
         geneticTokenCap = first.effectiveTokenBudget(),
         hatchedFromRunId = run.id.value,
-    ), echo, reports, configuredModels)
+    ), EchoBirthSeed(run.id, ids, echo, emptyMap()), reports, configuredModels)
     // Kinship is not inferred from the currently edited roster or provider names.
     if (run.roleSnapshot.isEmpty()) return null
     val kinships = hatchKinships(run, contributors, reports)
@@ -83,7 +84,7 @@ internal fun hatchFromRun(
     )
     val grown = if (extraParents) withExtraParents(run, pairChild, contributors.filter { it.id != a.id && it.id != b.id })
     else pairChild
-    return mutateHatchedGenome(run, grown, echo, reports, configuredModels)
+    return mutateHatchedGenome(run, grown, EchoBirthSeed(run.id, ids, echo, kinships), reports, configuredModels)
 }
 
 /** A child has at most this many parents, the same bound a pollinated child has. */
@@ -207,14 +208,13 @@ internal fun hatchKinships(
 
 /**
  * First functional mutation locus: change how the child approaches work, never what it may do.
- * The documented 2% base rises to 8% between Echo 30 and 60, capped there until higher rates
- * have a defined policy. Unknown parent balances supply no multiplier. The run-ID draw makes
- * retrying a hatch reproducible. Only the new disabled configuration is changed.
+ * The chance is the generator's amount plus what the child's Echo adds ([mutationDraw]). The run-ID draw
+ * makes retrying a hatch reproducible. Only the new disabled configuration is changed.
  */
 private fun mutateHatchedInstructions(
-    run: WorkflowRun, child: RoleDefinition, echo: Map<RoleDefinitionId, Int>,
+    run: WorkflowRun, child: RoleDefinition, echo: Int,
 ): RoleDefinition {
-    if (!mutationDraw(run, child, echo, "instruction")) return child
+    if (!mutationDraw(run, echo, "instruction")) return child
     val variants = listOf(
         "Within the assigned scope, compare plausible explanations against the available evidence before choosing an approach.",
         "Within the assigned scope, prefer a small falsifiable check of a material assumption before committing to an approach.",
@@ -228,10 +228,15 @@ private fun mutateHatchedInstructions(
     )
 }
 
+/** The amount of mutation the generator applies, in hundredths of a percent. A fixed stand-in until the generator exists. */
+private const val GENERATOR_MUTATION = 200
+
+/** The chance of a mutation, in hundredths of a percent: the generator's amount, and what the child's own [echo] adds, up to 6% at Echo 60. */
+internal fun mutationChance(echo: Int): Int = GENERATOR_MUTATION + echo.coerceIn(0, 6_000) / 10
+
 /** Each functional locus has its own stable, independently keyed draw. */
-private fun mutationDraw(run: WorkflowRun, child: RoleDefinition, echo: Map<RoleDefinitionId, Int>, locus: String): Boolean {
-    val highest = child.parents.mapNotNull(echo::get).maxOrNull() ?: 0
-    val chance = 200 + (highest.coerceIn(3_000, 6_000) - 3_000) * 600 / 3_000
+private fun mutationDraw(run: WorkflowRun, echo: Int, locus: String): Boolean {
+    val chance = mutationChance(echo)
     return ("${run.id.value}:$locus-mutation-v1").hashCode().toUInt() % 10_000u < chance.toUInt()
 }
 
@@ -242,17 +247,18 @@ private fun mutationDraw(run: WorkflowRun, child: RoleDefinition, echo: Map<Role
  * capability is invented. The regular provider selection and approval checks still govern work.
  */
 private fun mutateHatchedGenome(
-    run: WorkflowRun, child: RoleDefinition, echo: Map<RoleDefinitionId, Int>,
+    run: WorkflowRun, child: RoleDefinition, seed: EchoBirthSeed,
     reports: List<ProviderUsageRecorded>, configuredModels: Map<AgentProviderId, String>,
 ): RoleDefinition {
+    val echo = seed.atBirth(child.parents)
     var variant = mutateHatchedInstructions(run, child, echo)
     val ceiling = child.toolCeiling.distinct().sorted()
-    if (ceiling.size > 1 && mutationDraw(run, child, echo, "tool")) {
+    if (ceiling.size > 1 && mutationDraw(run, echo, "tool")) {
         val index = (("${run.id.value}:tool-variant-v1").hashCode().toUInt() % ceiling.size.toUInt()).toInt()
         variant = variant.copy(toolCeiling = ceiling.filterIndexed { i, _ -> i != index })
     }
     val parent = child.parents.singleOrNull()
-    if (parent != null && mutationDraw(run, child, echo, "source")) {
+    if (parent != null && mutationDraw(run, echo, "source")) {
         val models = reportedSessionModels(run, reports)
         val observed = run.taskRuns.values.filter { it.assignedRoleId == parent &&
             it.status == TaskRunStatus.Completed && it.byAgent }.mapNotNull { task ->

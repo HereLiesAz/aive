@@ -15,13 +15,6 @@ class SpatialOrganismMorphologyTest {
         assertTrue(spatialMorphology(2).shape.y > 2f*spatialMorphology(2).shape.x)
     }
 
-    @Test fun tissueHasWideRootsAndNarrowAsymmetricNeck() {
-        assertEquals(1f,spatialNeuriteProfile(0f,1f),.0001f)
-        assertEquals(1f,spatialNeuriteProfile(1f,1f),.0001f)
-        assertTrue(spatialNeuriteProfile(.5f,1f) < .4f)
-        assertNotEquals(spatialNeuriteProfile(.2f,1f),spatialNeuriteProfile(.8f,1f))
-    }
-
     @Test fun liveMeshConsumesTheMorphologyAndRemainsDeterministic() {
         fun mesh(seed: Int): FloatArray {
             val b=SpatialRenderBody("creature",SpatialPoint.Origin,seed,"Creature","Pending",0f,1f)

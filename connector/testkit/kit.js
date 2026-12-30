@@ -88,6 +88,7 @@ class FakeDevice {
     this.pairing = pairing;
     this.online = true;
     this.runStatus = null;
+    this.otherRunStatuses = [];
     this.events = [];
     this.launches = [];
     this.sid = randomBytes(8).toString("hex");
@@ -115,6 +116,7 @@ class FakeDevice {
     this.requests.push(m);
     const out = [];
     if (m.t === "watch") {
+      for (const other of this.otherRunStatuses) out.push(await this.reply({ t: "run_status", ...other, shown: false }, m.sid));
       if (this.runStatus) out.push(await this.reply({ t: "run_status", ...this.runStatus }, m.sid));
       for (const l of this.launches) out.push(await this.reply({ t: "launch_outcome", ...l }, m.sid));
       if (m.events) {

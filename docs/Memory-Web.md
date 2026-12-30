@@ -1,6 +1,6 @@
 # The Memory Web
 
-**As built**, but for the last section. The whole memory layer, drawn as a network in the 3D world and readable as linked notes, the way Obsidian reads a folder of markdown. It reads the shown run's bank (its own records and what it inherits); nothing in it is a second copy.
+**As built.** The whole memory layer, drawn as a network in the 3D world and readable as linked notes, the way Obsidian reads a folder of markdown. It reads the shown run's bank (its own records and what it inherits); nothing in it is a second copy.
 
 ## What the keeper sees
 
@@ -21,8 +21,8 @@ The bank's notes; the world draws the strongest and the export writes every one.
 | Summary | Summaries and the summary tree's outlines |
 | Category | Category and subject tags |
 | Generalization | A memory consolidated from others (what it was `ConsolidatedFrom` is its links) |
-| Contrast | Frames, variants (and the deliberations in banks from older releases) |
-| Keeper | Memories the keeper wrote, and the episodes they came from |
+| Contrast | Frames and variants |
+| Yours | Memories the keeper wrote, and the episodes they came from |
 | Habit | Habits and sequences the swarm's runs formed |
 | Procedure | Procedures |
 
@@ -44,8 +44,8 @@ While a pointer or finger is down on a bridge card, focus is anywhere in it, or 
 
 - **The list and the map.** The Memory place › Banks and history has **Every note** (the shown swarm's notes, the heaviest first) and **Map of the notes** (the heaviest 1,200 and the 3,000 strongest links between them, laid flat by the same layout the world uses: drag, pinch, tap). Both open the same note as the network and hold no copy (`MemoryWebPages.kt`).
 - **Titles.** A note's title is the head of its words: the first non-blank line without its list or heading mark, cut at its first sentence end, never blank (the kind when there is nothing). It is also the note's file name in the Obsidian export, so it stays file-safe and unique.
-- **Writing a memory.** `MemoryLayerController.bankKeeperMemory` banks the keeper's own text into the selected bank through the same queue and consolidation as a session, ahead of the backlog, so it becomes an ordinary memory (recalled and consolidated like any other; memories stay add-only). The world chat log banks what Settings › Log commits to it through it (`SpatialWorld`); Settings > Memory has a field and **Remember this** that bank text you write by hand through it (`SettingsMemoryWrite.kt`); it needs a swarm's bank to be selected, and says so when there is none.
-- **Export to Obsidian.** `MemoryWebExport` (over the markdown Rust makes, `web_note_files`: `notes` and `markdown` in aive-memory `web`) writes the web as a folder of markdown notes: one `<title>.md` per memory with front matter (id, group, kind, size, sources), `[[links]]` and backlinks, into a new subfolder `Memory Web <UTC date and time>` of a folder chosen once (the artifact-folder service, kept under the key `memory-web`). It is a read-only copy: the bank stays the source of truth. It is offered as **Export as notes** in Settings › Memory; it is not offered on the web, which has no folder service.
+- **Writing a memory.** `MemoryLayerController.bankKeeperMemory` banks the keeper's own text into the selected bank through the same queue and consolidation as a session, ahead of the backlog, so it becomes an ordinary memory (recalled and consolidated like any other; memories stay add-only). The world chat log banks what Settings › Log commits to it through it (`SpatialWorld`); the Memory place › Write and import has a field and **Remember this** that bank text you write by hand through it (`SettingsMemoryWrite.kt`); it needs a swarm's bank to be selected, and says so when there is none.
+- **Export to Obsidian.** `MemoryWebExport` (over the markdown Rust makes, `web_note_files`: `notes` and `markdown` in aive-memory `web`) writes the web as a folder of markdown notes: one `<title>.md` per memory with front matter (id, group, kind, size, sources), `[[links]]` and backlinks, into a new subfolder `Memory Web <UTC date and time>` of a folder chosen once (the artifact-folder service, kept under the key `memory-web`). It is a read-only copy: the bank stays the source of truth. It is offered as **Export as notes** in the Memory place › Export and backup.
 
 ## Code
 

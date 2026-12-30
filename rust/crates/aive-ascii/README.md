@@ -17,13 +17,13 @@ snapshot-tested as UTF-8.
 | Cells | `frame`, `render` | `Cell{ch, fg_rgb, flags}` in a curr/prev `FrameBuffer`; `FrameBuffer::plain_text` for non-TTY dumps. |
 | Output | `ansi` | `DiffWriter`: dirty-run merging, one `ESC[row;colH` per run, pen tracking, one reused `Vec<u8>`. `ColorMode::{TrueColor, Ansi256, Mono}` from the same cells (`ColorMode::detect` honours `NO_COLOR`/`COLORTERM`). |
 
-```rust
+~~~rust
 let mut r = Renderer::new(RenderConfig::default());
 let mut fb = FrameBuffer::new(100, 30);
 let mut out = DiffWriter::new();
 r.render(&snapshot, &Camera::default(), Layer::All, &mut fb);
 let bytes: &[u8] = out.encode(&mut fb, ColorMode::TrueColor); // caller writes them
-```
+~~~
 
 Layers: `All`, `Filaments`, `Waves`, `Culling` (CLI keys 1-4).
 

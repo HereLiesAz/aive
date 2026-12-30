@@ -87,4 +87,12 @@ class ControlRedactionTest {
         assertEquals("data: {\"a\":\"token=${ControlRedaction.MASK}\"}\n\n", out)
         assertEquals("data: [DONE]\n\n", ControlRedaction.scrubDocument("data: [DONE]\n\n"))
     }
+
+    @Test
+    fun aReferenceToAKeptSecretIsNotASecret() {
+        val reference = "The key is {{secret:DEPLOY_KEY}}."
+        assertEquals(reference, ControlRedaction.scrub(reference))
+        assertEquals("secret:${ControlRedaction.MASK}", ControlRedaction.scrub("secret:hunter22"))
+        assertEquals("{{secret:${ControlRedaction.MASK}", ControlRedaction.scrub("{{secret:hunter22"))
+    }
 }

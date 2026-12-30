@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactKind
@@ -145,6 +146,44 @@ class LocalWorkspaceAgentProviderTest {
         val branch = codeChange.metadata.getValue("branch")
         assertEquals("approved", git(root, "show", "$branch:README.md").trim())
         assertEquals("initial\n", root.resolve("README.md").readText())
+    }
+
+    @Test
+    fun readOnlyMakesThePlanAndChangesNothing() = withGitRepository { root ->
+        val before = WorkspaceAgentMode.readOnly.value
+        WorkspaceAgentMode.setReadOnly(true)
+        try {
+            val api = QueueTextApi(TextGenerationResult(text = "Update the README.\nFILES:\nREADME.md", inputTokens = 1, outputTokens = 1))
+            val provider = LocalWorkspaceAgentProvider(AgentProviderId("read-only-test"), "Read-only test", api)
+            assertFalse(AgentCapability.RepositoryWrite in runBlocking { provider.capabilities() }.supported)
+
+            val handle = runBlocking { provider.start(request(root, TaskRunId("read-only"))) }
+            val events = runBlocking { provider.observe(handle.providerRunId).toList() }
+
+            assertEquals(listOf(ArtifactKind.TaskPlan), events.filterIsInstance<AgentEvent.ArtifactProduced>().map { it.artifact.kind }.distinct())
+            assertTrue("read-only" in events.filterIsInstance<AgentEvent.Failed>().single().reason)
+            assertEquals("initial\n", root.resolve("README.md").readText())
+            assertTrue(git(root, "branch", "--list", "aive/*").isBlank())
+        } finally {
+            WorkspaceAgentMode.setReadOnly(before)
+        }
+    }
+
+    @Test
+    fun aStepThatCanCommitIsHeldForAnApprovedPlanWhateverItsRoleAsks() = withGitRepository { root ->
+        val provider = LocalWorkspaceAgentProvider(
+            id = AgentProviderId("local-workspace-gate-test"),
+            displayName = "Local workspace gate test",
+            api = QueueTextApi(),
+        )
+        val step = request(root = root, taskRunId = TaskRunId("gated"), requirePlanApproval = false)
+
+        runBlocking {
+            assertTrue(provider.requiresApprovedPlanFor(step))
+            assertTrue(provider.requiresApprovedPlanFor(step.copy(requiredArtifacts = setOf(ArtifactKind.CodeChange))))
+            assertFalse(provider.requiresApprovedPlanFor(step.copy(requiredArtifacts = setOf(ArtifactKind.AcceptanceTestPlan))), "writes text only")
+            assertFalse(provider.requiresApprovedPlanFor(step.copy(repository = null)))
+        }
     }
 
     @Test

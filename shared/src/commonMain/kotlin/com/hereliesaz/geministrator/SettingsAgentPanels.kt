@@ -58,8 +58,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Settings > Memory > Agents' notes: claims the agents sent one another. Evolve > Specialists: the specialists behind them (docs/roadmap.md, shared working memory
- * and evidence ledger). Read-only except forgetting a claim and giving a specialist a name. Labels are the sender's own, never a verdict.
+ * The Memory place > Agents' notes: claims the agents sent one another. Evolve > Specialists: the specialists behind them. Read-only except forgetting a claim and giving a specialist a name. Labels are the sender's own, never a verdict.
  */
 
 /** Where the claims panel reads and erases; null where no workflow runtime is at hand. */

@@ -38,7 +38,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Settings > Memory: import one swarm's exported memory (importJson), next to the export in MemoryKeeperPanel. It adds to one
+ * The Memory place: import one swarm's exported memory (importJson), next to the export in MemoryKeeperPanel. It adds to one
  * swarm's own records (nothing is removed), so the swarm is chosen here (the shown one, selectBank), named, and asked about once
  * first. The controller refuses a file that is not a whole graph or holds another swarm's memories.
  */

@@ -1,5 +1,5 @@
 //! `deriveWorkflowStatus` against Kotlin's `deriveWorkflowStatusInKotlin`
-//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it): 1,500 random
+//! (deleted since: the fixture holds what it answered and is frozen): 1,500 random
 //! runs (every run and task status, optional creatures set aside, empty runs). Every case must derive Kotlin's status.
 
 use aive_core::workflow::readiness::RunStatus;

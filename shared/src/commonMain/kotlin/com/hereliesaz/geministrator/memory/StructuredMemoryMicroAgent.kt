@@ -145,6 +145,8 @@ private fun MicroAgentProposal.toMutationBatch(
     require(nodes.map(MicroNodeDraft::key).distinct().size == nodes.size)
 
     val workItems = (packet.items + packet.neighborhood).associateBy(MemoryWorkItem::id)
+    // Before any node is left out: an answer that names a source it was not given is refused whole.
+    require(nodes.all { node -> node.sourceIds.all { it in workItems } })
     // A tag or a category is words of the chat: one that is not in its sources is not a tag of them.
     val foreign = nodes.filter { it.kind in LITERAL_KINDS && !it.isLiteral(workItems) }.mapTo(hashSetOf()) { it.key }
     val nodes = nodes.filter { it.key !in foreign }
@@ -172,7 +174,6 @@ private fun MicroAgentProposal.toMutationBatch(
     }.toMap()
 
     val builtNodes = nodes.map { draft ->
-        require(draft.sourceIds.all { it in packetIds })
         val kind = runCatching { MemoryNodeKind.valueOf(draft.kind) }
             .getOrElse { error("Unknown memory node kind ${draft.kind}") }
         require(kind.isClerkMemory) { "A memory clerk may not write ${kind.name} nodes" }

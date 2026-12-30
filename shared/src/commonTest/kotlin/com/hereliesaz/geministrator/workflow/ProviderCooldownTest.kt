@@ -10,6 +10,9 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** The longest a provider is passed over, whatever it asked for (`aive_rules`): an hour. */
+private const val MAX_COOLDOWN_MILLIS = 60 * 60_000L
+
 /** Honest classification and cooldown for the free Sources: real replies seen from LLM7, OVHcloud and BlockRun on 2026-12-15. */
 class ProviderCooldownTest {
     private val blockrun = "Unable to generate compatible chat response: HTTP 429: " +
@@ -53,9 +56,9 @@ class ProviderCooldownTest {
         // Asked for less than the floor: the floor holds.
         assertEquals(60_000L, ProviderFailover.cooldownMillis(ErrorKind.RateLimited, blockrun))
         // Asked for an hour: an hour.
-        assertEquals(ProviderFailover.MAX_COOLDOWN_MILLIS, ProviderFailover.cooldownMillis(ErrorKind.RateLimited, llm7))
+        assertEquals(MAX_COOLDOWN_MILLIS, ProviderFailover.cooldownMillis(ErrorKind.RateLimited, llm7))
         // Asked for more than an hour: still an hour.
-        assertEquals(ProviderFailover.MAX_COOLDOWN_MILLIS, ProviderFailover.cooldownMillis(ErrorKind.RateLimited, "429 retry-after 999999s"))
+        assertEquals(MAX_COOLDOWN_MILLIS, ProviderFailover.cooldownMillis(ErrorKind.RateLimited, "429 retry-after 999999s"))
         // A bad request is not benched at all, whatever the text says.
         assertEquals(0L, ProviderFailover.cooldownMillis(ErrorKind.BadRequest, "HTTP 400 retry in 100 seconds"))
     }

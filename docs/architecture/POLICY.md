@@ -44,7 +44,7 @@ The eligibility filters that pick a role for a stage (for example `authority in 
 Deny and require-approval decisions made with a workflow run in their context are appended to the run's event log as `PolicyDecisionRecorded` (effect, code, action, subject, resource, reason) and appear on the run timeline. Allow decisions are not recorded. The following are recorded:
 
 - a gate decider refused (`ApprovalGateCoordinator.requireDecider`);
-- a plan gate opened (`RequireApproval`, alongside the existing `ApprovalRequired`);
+- a plan gate opened (`RequireApproval`, alongside `ApprovalRequired`);
 - a repository mutation cancelled for want of a granted approval (`WorkflowEngine.refreshReadiness`, used by the engine and the runtime coordinator; plan repair records the same event itself);
 - a step that declares an effect, held for want of a granted approval (`WorkflowRunFactory.refreshReadiness`, `STEP_EFFECT_WITHOUT_APPROVAL`);
 - a habit replayed in a run (action `InvokeHabit`, written by the replay observer in `rust/crates/aive-memory/src/habits/observers.rs`).

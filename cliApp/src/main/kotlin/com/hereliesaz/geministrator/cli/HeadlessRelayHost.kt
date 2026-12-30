@@ -1,10 +1,8 @@
 package com.hereliesaz.geministrator.cli
 
 import com.hereliesaz.geministrator.ApplicationRuntime
-import com.hereliesaz.geministrator.ApplicationRuntimeState
 import com.hereliesaz.geministrator.DesktopDistributedComputeCredentialStore
 import com.hereliesaz.geministrator.StoredSecret
-import com.hereliesaz.geministrator.log.AppLog
 import com.hereliesaz.geministrator.providers.llm.TextGenerationApi
 import com.hereliesaz.geministrator.remote.RelayHostLink
 import com.hereliesaz.geministrator.remote.RelayProtocol
@@ -24,13 +22,11 @@ import java.nio.channels.OverlappingFileLockException
 import java.nio.file.StandardOpenOption
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -117,13 +113,7 @@ internal class HeadlessRelayHost private constructor(
     private val closed = AtomicBoolean(false)
 
     init {
-        scope.launch { runtime.state.collect { bridge.publish(it) } }
-        scope.launch {
-            // The run's journal is read only while somebody watches it.
-            combine(runtime.state, bridge.eventWatchers) { state, watchers -> state to watchers }.collect { (state, watchers) ->
-                if (state is ApplicationRuntimeState.Live && watchers > 0) publishTimeline(runtime)
-            }
-        }
+        scope.launch { bridge.follow(runtime) }
         scope.launch {
             while (true) {
                 bridge.pruneExpired()
@@ -134,16 +124,6 @@ internal class HeadlessRelayHost private constructor(
         scope.launch {
             replaced?.let { deleteRelayRoom(client, it) }
             RelayHostLink(pairing, HeadlessRemoteActions(bridge, textApi), client, bridge, ::status).run()
-        }
-    }
-
-    private suspend fun publishTimeline(runtime: ApplicationRuntime) {
-        try {
-            bridge.publishTimeline(runtime.loadRunTimeline())
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            AppLog.record("relay", "The run timeline could not be loaded: ${failure.message ?: failure::class.simpleName}")
         }
     }
 

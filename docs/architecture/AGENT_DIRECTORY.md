@@ -44,6 +44,6 @@ No credential, prompt, artifact or list of connected agents is sent. SearchA2A s
 
 ## Extending
 
-A new `AgentDirectorySource` may supply candidates and report failures. It cannot write connections or steer routing. Verified names would need explicit identity bindings with renewal and revocation. Failover between endpoints would need its own rules for origin and credentials, and must not move a pinned role to another operator without permission. Neither is built.
+A new `AgentDirectorySource` may supply candidates and report failures. It cannot write connections or steer routing.
 
 Tests: `AgentDirectoryTest`, `A2aDriftersTest`, `A2aAgentConnectionsTest`, `A2aAgentProviderTest`. SearchA2A's response format is in [its API reference](https://github.com/HereLiesAz/searcha2a/blob/main/docs/API.md).

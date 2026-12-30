@@ -35,13 +35,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -194,6 +198,39 @@ class ParallelRunsTest {
         assertEquals(setOf(a, b), fixture.runtime.liveRunIds())
         assertEquals(WorkflowRunStatus.Running, fixture.status(b))
         assertEquals(emptyList(), fixture.provider.cancelled)
+    }
+
+    @Test
+    fun everyLiveRunIsFollowedTheOneOnShowFirst() = withTwoRuns { fixture ->
+        val swarms = fixture.runtime.liveSwarms
+        assertEquals(listOf(a, b), swarms.value.map { it.run.id })
+
+        fixture.runtime.switchToRun(b)
+        assertEquals(listOf(b, a), swarms.value.map { it.run.id })
+
+        // One in the background that ends is let go.
+        fixture.provider.finish("session-run-a")
+        withTimeout(15_000L) { swarms.first { live -> live.map { it.run.id } == listOf(b) } }
+        assertEquals(WorkflowRunStatus.Completed, fixture.status(a))
+        assertEquals(b, fixture.shown().id)
+    }
+
+    @Test
+    fun anAnswerReachesTheRunItIsFor() = withTwoRuns { fixture ->
+        val missing = TaskDefinitionId("missing")
+        suspend fun refusal(id: WorkflowRunId) =
+            assertFailsWith<IllegalStateException> { fixture.runtime.answerKeeperQuestion(id, missing, "key", "yes") }.message
+        // On show or not, the run is found by its id and only then its step is missed; an unknown run is not mistaken for the one on show.
+        for (id in listOf(a, b)) assertEquals("Task missing is not part of the live run", refusal(id))
+        assertEquals("There is no live workflow to answer", refusal(WorkflowRunId("gone")))
+    }
+
+    @Test
+    fun theStoreTellsWhichRunsWouldGoOnWithoutARuntime() = withTwoRuns { fixture ->
+        fixture.scope.coroutineContext.job.cancelAndJoin()
+        assertEquals(setOf(a, b), unfinishedStoredRuns(fixture.persistence).mapTo(mutableSetOf()) { it.id })
+        fixture.persistence.runs.put(run(b, updatedAt = 200L).copy(status = WorkflowRunStatus.Completed))
+        assertEquals(listOf(a), unfinishedStoredRuns(fixture.persistence).map { it.id })
     }
 
     @Test

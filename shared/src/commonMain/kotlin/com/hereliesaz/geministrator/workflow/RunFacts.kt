@@ -70,9 +70,9 @@ internal fun runSpendingInput(run: WorkflowRun, caps: SpendCaps, hourly: HourlyS
 private val workingStatuses = setOf(TaskRunStatus.Planning, TaskRunStatus.Running, TaskRunStatus.Verifying)
 
 /**
- * One `Clock` input per working creature ([DeadlineReducer.reduce]'s reads): its last sign of life, the queen's allowance for a
+ * One `Clock` input per working creature (what the deadline pass reads): its last sign of life, the queen's allowance for a
  * creature with no clock for this attempt (asked only then), and whether it waits on the keeper ([creatureNeedsYou], or the run is
- * frozen by a global pause). A creature whose task is not in the definition is judged by nothing, as [DeadlineReducer] leaves it.
+ * frozen by a global pause). A creature whose task is not in the definition is judged by nothing.
  */
 internal fun runClockInputs(
     definition: WorkflowDefinition,
@@ -98,7 +98,7 @@ internal fun runClockInputs(
 
 /**
  * One `Availability` input per system-executor task: whether this runtime has its integration. [remoteOwns] leaves out a task that
- * something other than an integration polls (default 35).
+ * something other than an integration polls.
  */
 internal fun runAvailabilityInputs(
     project: Project,

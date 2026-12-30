@@ -6,7 +6,12 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Several swarms, learning and remote hosts (2026-12-30)
 
+- **Changed** the Kotlin copies of rules that Rust had taken over are gone, with the tests that compared the two. The frozen Rust fixtures stay.
 - **Added** several swarms can run at the same time. Starting, forking, opening or stopping one no longer touches another, and after a restart every one that was live goes on. A swarm left behind now goes on spending; hourly caps are shared and per-swarm caps still hold.
+- **Added** a swarm in the background that waits for you is now in Messages and counts in the badge. An agent's question can be answered there; for anything else, "Show it" puts that swarm on show.
+- **Added** Android, GitHub version: with Remote access or Agent server on, swarms that were still going when you closed the app go on, also after Android ended the process. A notification names each swarm that waits for you, once.
+- **Changed** remote access on the phone and in `aive serve` reports every live swarm, with `shown` on the one on show (Remote API version 4). The Claude connector lists the others as `otherRuns`.
+- **Changed** `aive run` and `aive resume` follow every live swarm until none goes on. In the console of `aive serve`, `approve <run-id> <task-id>` names the swarm when several wait.
 - **Added** two swarms on the same linked folder take turns with Git steps that use its checkout.
 - **Changed** past hives lists unfinished swarms first; open one to switch to it. A schedule waits only for its own hive. In a chat bot, `/stop <run id>` stops the swarm you name.
 - **Added** the app also picks roles, models, procedures and habits by how they have done before, and still tries others now and then. It never swaps a role or model you chose.
@@ -16,7 +21,27 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - **Changed** "Keep training examples" also keeps steps that a test or a reviewer accepted or turned back. It is off unless you turn it on, and examples leave the device only in a file you save.
 - **Added** training and packaging steps for a small model made from those examples (`tools/refinement_training`). No model has been trained.
 - **Added** the desktop app can be reached from your own paired app: Settings › This device › Remote access. Off until you turn it on, and only while the app is open.
+- **Added** closing the desktop app's window while Remote access or the Agent server is on, or a swarm is working, keeps The Aive in the system tray. Swarms go on and new ones can start. The tray menu opens the window or quits, and a notification says when a plan or a swarm waits for you. Where the system has no tray (common on GNOME), closing the window still quits. Not yet tried on a real desktop.
+- **Changed** starting the desktop app again shows the window that is already open, or in the tray, instead of opening a second copy on the same data. On macOS the Dock icon does this too.
+- **Changed** agents whose parents are more than 60% alike are born with more Echo, and more often with a mutation, the closer the match. A new agent's own Echo now sets how much is added to its chance of mutating, from the first point instead of from 30.
+- **Fixed** the live Android check now lets the verifier's output in at both steps that wait for it, as a person would. It passed for the first time (2026-12-30).
+- **Fixed** a swarm that ended in the background was kept live for good when no model could give the Antagonist's last review.
+- **Fixed** the memory setting for how alike two memories must be did nothing. It now decides which memories are merged for their likeness alone, and starts at 75 percent, the number that was used all along. A value set before is not carried over.
+- **Added** desktop: Evolve › Local agents › Agent for a local folder › Read only. The app's own coding agent then reads and plans, and changes nothing. The mode existed without a switch.
+- **Changed** the threat model covers the reports shared with the maintainer, and the third-party notices name the libraries that were missing.
+- **Fixed** Cmd-Q on macOS ended the app without finishing the memory work that was left. It now quits as the tray's Quit does.
 - **Added** Android, GitHub version: other agents on the phone can call The Aive once Agent server is on. With it or Remote access on, a swarm asked for from outside starts even when the app is closed, and a notification tells you when its plan needs your yes.
+- **Fixed** Android: switching Agent server off and straight on again could say that its port was taken.
+- **Fixed** a step given to the desktop's Local Git agent could write its new branch before anyone approved its plan, when its role did not ask to write. It now waits, as with every other coding agent.
+- **Changed** the documents were checked against the code. Outdated text is gone, and the privacy policy now names the agent directory search, kept prompt pictures, the relay's device list and the desktop's two switches for other programs.
+- **Added** the Codex and Gemini CLI plugins keep memory the way the Claude Code plugin does: each session is saved, encrypted, to the repository's own memory branch, and related memories are added to what you type. Codex runs hooks only after you trust them in `/hooks`. `/remindme` works in both; in Codex, type a space before it. Antigravity is not covered.
+- **Added** `scripts/measure-prompt-hook.py` measures how long memory adds to each prompt.
+- **Fixed** the Rust client called a server with an untrusted certificate "refused or unreachable". It now says that a secure connection could not be made.
+- **Fixed** the name of a kept secret (`{{secret:NAME}}`) in an agent's answer was blanked out as if it were the secret.
+- **Fixed** a settings file that a plugin was added to could have `1.50` rewritten as `1.5`. Numbers now stay as written.
+- **Fixed** a memory answer that names a source it was not given is refused again, also when its words would have been left out anyway.
+- **Fixed** a command-line agent that was stopped could still be listed as running for a while.
+- **Fixed** the live Android check had no Rust library in its test app.
 - **Fixed** Rust memory tests that expected older names, scores or counts, and Kotlin tests that did not compile.
 
 ## What the swarm shows (2026-12-30)
@@ -47,6 +72,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - **Added** on the desktop you can add the newest crash to the report you share with the maintainer.
 - **Added** you can keep training examples from refinement work, save them to a file and train with the new notebook. It is off unless you turn it on.
 - **Fixed** new screens that called a swarm a run, a step a job or a neighborhood a project.
+- **Fixed** installing LFM3-VL-2B failed, because the app could not read how its package describes the images it takes.
 
 ## Smaller memory banks (2026-12-30)
 

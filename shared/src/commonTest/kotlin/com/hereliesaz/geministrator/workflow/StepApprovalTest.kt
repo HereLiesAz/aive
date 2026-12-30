@@ -11,11 +11,9 @@ import com.hereliesaz.geministrator.domain.TemplateRef
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.policy.ApprovalEvidence
-import com.hereliesaz.geministrator.policy.PolicyDecision
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class StepApprovalTest {
@@ -64,13 +62,6 @@ class StepApprovalTest {
     fun aStepThatOnlyReadsNeedsNoApproval() {
         assertTrue(WorkflowGraphValidator.validate(workflow(step("a", setOf(StepEffect.ReadsConnectedSource)))).isEmpty())
         assertTrue(WorkflowGraphValidator.validate(workflow(step("a", setOf(StepEffect.None)))).isEmpty())
-    }
-
-    @Test
-    fun theDecisionNeedsEvidence() {
-        val task = step("a", setOf(StepEffect.MutatesConnectedSource))
-        assertIs<PolicyDecision.RequireApproval>(decideStepEffect(task.id, task, ApprovalEvidence.None))
-        assertTrue(decideStepEffect(task.id, task, ApprovalEvidence.Granted) is PolicyDecision.Allow)
     }
 
     @Test

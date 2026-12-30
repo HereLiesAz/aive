@@ -192,7 +192,7 @@ internal fun interactiveConsole(console: Console? = System.console()): Console? 
 private suspend fun serveKeeperConsole(engine: HeadlessEngine, terminal: Console) {
     val keeper = KeeperConsole { prompt -> terminal.readLine("%s", prompt) }
     val foreground = HeadlessForeground(engine, keeper, System.out)
-    println("Keeper commands: status, approvals, approve <task-id>, quit")
+    println("Keeper commands: status, approvals, approve [run-id] <task-id>, quit")
     while (true) {
         val input = terminal.readLine("aive> ")?.trim() ?: return
         when {

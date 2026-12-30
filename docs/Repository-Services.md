@@ -74,20 +74,6 @@ On Desktop, The Aive can link a local Git working tree without a repository-serv
 
 On Desktop, with the `entire` command installed, The Aive signs in to Entire, opens Trails and mirrors repositories, records Local Git runs as Entire checkpoints, and gives a run's agent the repository's recent checkpoints as context. See [Entire](Entire.md).
 
-## Orchestration artifacts
-
-Repository operations emit normal workflow artifacts. The run overview consumes their metadata to show, when available:
-
-- repository source and URL/path
-- branch
-- HEAD commit
-- Local Git dirty-file count
-- latest repository operation
-- pull request or merge request
-- release activity
-
-Remote repository hosts do not report Local Git working-tree cleanliness, so The Aive does not label a remote repository clean or dirty based on host state.
-
 ## Failure behavior
 
 Authentication, API, and repository-operation failures are normalized into failed workflow tasks. They therefore use the workflow's ordinary retry and escalation policy instead of failing the application runtime itself.

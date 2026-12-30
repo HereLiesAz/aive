@@ -59,6 +59,9 @@
     <!-- The chat narrowed to one role (WorldLog.kt): a line at the top says so; one tap shows everything. -->
     <!-- An agent's question to you (AgentQuestionCards.kt). -->
     <string name="agent_question_asks">%1$s asks</string>
+    <string name="agent_question_swarm">In the swarm: %1$s</string>
+    <string name="background_wait_title">Another swarm is waiting for you</string>
+    <string name="background_wait_show">Show it</string>
     <string name="agent_question_your_answer">Your answer</string>
     <string name="agent_question_answer_to">Answer to %1$s</string>
     <string name="agent_question_send">Send answer</string>
@@ -483,7 +486,7 @@
     <string name="memmodel_policy_attempts">Tries before a memory is set aside: %1$d</string>
     <string name="memmodel_policy_packet_items">Items per packet: %1$d</string>
     <string name="memmodel_policy_packet_chars">Characters per packet: %1$d</string>
-    <string name="memmodel_policy_similarity">Similarity needed to consolidate: %1$d percent</string>
+    <string name="memmodel_policy_similarity">Likeness that merges two memories by itself: %1$d percent</string>
     <string name="memmodel_less">Less</string>
     <string name="memmodel_more">More</string>
     <string name="memmodel_attention_title">How readily memory comes to mind</string>
@@ -496,7 +499,7 @@
     <string name="memmodel_attention_agents_none">No agent is working.</string>
     <string name="memmodel_attention_hold">Hold back for a while</string>
     <string name="memmodel_attention_held">Held back. Memory comes to mind again as the agent works.</string>
-    <string name="habits_lead">What your swarms keep doing the same way. Approve one to be replayed, or put your own words on it. Nothing here hides or blocks a habit.</string>
+    <string name="habits_lead">What your swarms keep doing the same way. You can put your own words on any of them. Nothing here hides or blocks a habit.</string>
     <string name="habits_none">No habit has formed yet.</string>
     <string name="habits_stats">%1$s habits, %2$s offered, %3$s uses, %4$s failed.</string>
     <string name="habits_find_label">Find a habit</string>
@@ -575,7 +578,7 @@
     <string name="habits_import_failed">That file is not a valid export of procedures.</string>
     <string name="habits_failed">That did not work.</string>
     <string name="habits_unread">These could not be read. %1$s</string>
-    <!-- Settings > Memory: consolidation queue, bank choice, inspection, import (mempanel_) -->
+    <!-- The Memory place: consolidation queue, bank choice, inspection, import (mempanel_) -->
     <string name="mempanel_queue_title">Consolidation</string>
     <string name="mempanel_queue_working">Working on step %1$d of %2$d.</string>
     <string name="mempanel_queue_waiting">%1$d waiting their turn.</string>
@@ -1394,6 +1397,11 @@
     <string name="agents_none">No remote agents yet.</string>
     <string name="agents_remove_body">Its address and token are forgotten.</string>
     <string name="local_menu_agents">Command-line agents</string>
+    <string name="local_menu_folder">Agent for a local folder</string>
+    <string name="local_menu_folder_reads">Reads only</string>
+    <string name="local_menu_folder_writes">May change files, on a branch of its own</string>
+    <string name="local_folder_read_only">Read only</string>
+    <string name="local_folder_read_only_detail">It reads the folder and writes a plan. It changes and commits nothing, and a step that needs a change stops or goes to another agent. The command-line agents are not affected.</string>
     <string name="local_menu_agents_summary">Install, sign in and test</string>
     <string name="local_menu_rolekit_summary">Write a role into your agents</string>
     <string name="local_menu_plugin_summary">Copy skills, agents and commands from one</string>

@@ -15,7 +15,7 @@ import kotlinx.serialization.json.put
  * What a command from the paired keeper does. It holds only a [ControlHost]: the same host the control API drives, with the
  * same validation, refusals and context-taint marking ([ControlHost.startRun] marks the objective as external content, so
  * a step that can change something still waits at a gate). The host has no member that decides a gate, so none can be
- * reached from here. A run started from chat stops at its plan approval, in the app.
+ * reached from here. A run started from chat stops at the gates its steps have, in the app.
  */
 class ChatCommandHandler(
     private val host: ControlHost,
@@ -63,7 +63,7 @@ class ChatCommandHandler(
         "/status  how things are",
         "/hives  the hives you can run",
         "/runs  recent runs",
-        "/run <hive> <objective>  start a run (it still stops at its plan approval in the app)",
+        "/run <hive> <objective>  start a run (what needs your approval still waits in the app)",
         "/stop  or /stop <run id>, then /stop confirm within 60 seconds",
         APPROVE_IN_APP,
     ).joinToString("\n")
@@ -112,7 +112,7 @@ class ChatCommandHandler(
                 put("projectName", "Chat: " + ChatText.clip(c.hive, 40))
             },
         )
-        return "Started run ${started.text("id") ?: ""}. It waits at its plan approval: open The Aive to approve."
+        return "Started run ${started.text("id") ?: ""}. If a step needs your approval, it waits: open The Aive to approve."
     }
 
     private suspend fun liveRuns(): List<JsonObject> =

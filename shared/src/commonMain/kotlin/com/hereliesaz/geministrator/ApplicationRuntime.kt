@@ -1140,6 +1140,14 @@ class ApplicationRuntime private constructor(
     private var viewingRun: ViewingRun? = null
     val state: StateFlow<ApplicationRuntimeState> = publisher.state
 
+    private val swarmsNow = MutableStateFlow<List<LiveWorkflowPresentation>>(emptyList())
+
+    /**
+     * Every live run as it stands, the one on show first (when there is one). [state] says what the screen shows; this is what to
+     * follow when no run may be missed.
+     */
+    val liveSwarms: StateFlow<List<LiveWorkflowPresentation>> = swarmsNow.asStateFlow()
+
     private fun liveRun(id: WorkflowRunId): LiveRun? = liveRuns.value.firstOrNull { it.id == id }
 
     /** The runs that are live now: going on, or ended and still on show. */
@@ -1291,12 +1299,14 @@ class ApplicationRuntime private constructor(
         shown = null
         viewingRun = null
         saveLiveBook()
+        publishSwarms()
         publisher.publish(state)
     }
 
     private suspend fun showFailure(failure: Throwable) = runtimeMutex.withLock {
         shown = null
         viewingRun = null
+        publishSwarms()
         publishFailure(failure)
     }
 
@@ -2554,6 +2564,7 @@ class ApplicationRuntime private constructor(
         shown = null
         viewingRun = null
         liveRuns.value = emptyList()
+        swarmsNow.value = emptyList()
     }
 
     /** What the screen showed before a load that was cancelled half way published Loading. */
@@ -2604,6 +2615,7 @@ class ApplicationRuntime private constructor(
         linkedFolders.release(run.id)
         if (run === shown) shown = null
         saveLiveBook()
+        publishSwarms()
     }
 
     /**
@@ -3335,8 +3347,12 @@ class ApplicationRuntime private constructor(
                 throw cancellation
             } catch (_: Exception) {
                 // It is tried again next cycle; the ended run is as it was persisted.
+                return
             }
-        } else if (run !== shown && quarantineReviews.none { it.startsWith("${ended.id.value}:") }) {
+        }
+        // A review stays "due" when no model can give one, so what holds the run is work in hand, not work owed.
+        if (run !== shown && quarantineReviews.none { it.startsWith("${ended.id.value}:") } &&
+            !takeoverPleas.containsKey(ended.id.value) && !antagonistWatch.hasWork(ended.id.value)) {
             letGo(run)
         }
     }
@@ -3350,10 +3366,22 @@ class ApplicationRuntime private constructor(
         }
         val (project, definition, state) = live.current
         scoreAsItHappens(definition, state.run)
-        refreshBlockers(definition, state.run)
         saveArtifactsAsMade(project, definition, state.run)
+        // The queen's notes in it also bring what blocks the run up to date.
+        publishSwarms(live)
         if (state.run.status.isTerminal()) endedUnseen.tryEmit(state.run)
     }
+
+    /** Brings [liveSwarms] up to date with which runs are live and which is on show; [changed] is read again. The caller holds [runtimeMutex]. */
+    private fun publishSwarms(changed: LiveRun? = null) {
+        val before = swarmsNow.value.associateBy { it.run.id }
+        swarmsNow.value = liveRuns.value.sortedByDescending { it === shown }.map { live ->
+            before[live.id]?.takeIf { live !== changed } ?: live.current.let { presentationOf(it.project, it.definition, it.state.run) }
+        }
+    }
+
+    private fun presentationOf(project: Project, definition: WorkflowDefinition, run: WorkflowRun) =
+        LiveWorkflowPresentation(project = project, definition = definition, run = run, roles = roles, queen = queenNotesFor(definition, run))
 
     private fun publishCurrent() {
         val snapshot = current
@@ -3361,20 +3389,11 @@ class ApplicationRuntime private constructor(
             scoreAsItHappens(snapshot.definition, snapshot.state.run)
             saveArtifactsAsMade(snapshot.project, snapshot.definition, snapshot.state.run)
         }
-        val viewing = viewingRun
-            ?: snapshot?.let { ViewingRun(it.project, it.definition, it.state.run) }
+        publishSwarms(shown)
+        val presentation = viewingRun?.let { presentationOf(it.project, it.definition, it.run) }
+            ?: snapshot?.let { onShow -> swarmsNow.value.firstOrNull { it.run.id == onShow.state.run.id } }
             ?: return
-        publisher.publish(
-            ApplicationRuntimeState.Live(
-                LiveWorkflowPresentation(
-                    project = viewing.project,
-                    definition = viewing.definition,
-                    run = viewing.run,
-                    roles = roles,
-                    queen = queenNotesFor(viewing.definition, viewing.run),
-                ),
-            ),
-        )
+        publisher.publish(ApplicationRuntimeState.Live(presentation))
     }
 
     /**
@@ -3561,6 +3580,9 @@ class ApplicationRuntime private constructor(
         } ?: return emptyList()
         return persistence.events.forRun(runId)
     }
+
+    /** The journal of the run [runId], on show or not. */
+    suspend fun loadRunTimeline(runId: WorkflowRunId): List<WorkflowEvent> = persistence.events.forRun(runId)
 
     /**
      * Rebuild the shown run's starting Echo from settled earlier runs and their own journals.

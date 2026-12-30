@@ -43,28 +43,10 @@ object ProviderFailover {
      * ([ErrorKind.OutputTooLong]): another model may have a larger window. [ErrorKind.Other] is NOT: a malformed request, a refusal of this prompt's content
      * or any error we cannot place would fail the same way on every provider, and a retry elsewhere
      * would only spend the same content on a second service. [ErrorKind.NoAgent] is not a failure of
-     * a provider at all (nothing connected can do the job).
+     * a provider at all (nothing connected can do the job), and [ErrorKind.NativeCore] is the app's own
+     * library: another provider would hit the same missing one.
      */
-    fun shouldFailOver(kind: ErrorKind): Boolean =
-        if (kind == ErrorKind.NativeCore) shouldFailOverInKotlin(kind) else failOverRule(kind)
-
-    /** The Kotlin rule of [shouldFailOver]: the oracle the Rust port (`aive_rules::should_fail_over`) is tested against. */
-    fun shouldFailOverInKotlin(kind: ErrorKind): Boolean = when (kind) {
-        ErrorKind.KeyRejected,
-        ErrorKind.OutOfCredit,
-        ErrorKind.RateLimited,
-        ErrorKind.Offline,
-        ErrorKind.TimedOut,
-        ErrorKind.ServerError,
-        ErrorKind.Blocked,
-        ErrorKind.OutputTooLong,
-        // A request longer than this source takes: another source may take it.
-        ErrorKind.InputTooLong,
-        -> true
-        // A malformed request fails the same way on every provider, exactly as Other did before it was told apart.
-        // The app's own native core, not a provider: another provider would hit the same missing library.
-        ErrorKind.NoAgent, ErrorKind.BadRequest, ErrorKind.NativeCore, ErrorKind.Other -> false
-    }
+    fun shouldFailOver(kind: ErrorKind): Boolean = kind != ErrorKind.NativeCore && failOverRule(kind)
 
     fun shouldFailOver(raw: String?): Boolean = shouldFailOver(classifyError(raw))
 
@@ -74,30 +56,12 @@ object ProviderFailover {
      */
     fun isConclusive(kind: ErrorKind): Boolean = if (kind == ErrorKind.NativeCore) false else conclusiveRule(kind)
 
-    /** The Kotlin rule of [isConclusive]: the oracle for `aive_rules::is_conclusive`. */
-    fun isConclusiveInKotlin(kind: ErrorKind): Boolean = kind == ErrorKind.KeyRejected || kind == ErrorKind.OutOfCredit
-
     /**
      * How long a provider that failed this way is passed over while another one can do the work.
      * A spent balance or a rejected key stays that way until the keeper acts, so those wait longest;
      * a rate limit or a provider-side hiccup clears on its own.
      */
     fun cooldownMillis(kind: ErrorKind): Long = cooldownMillis(kind, null, 0.0)
-
-    /** The Kotlin rule of the kind's own cooldown, the part of [cooldownMillisInKotlin] that needs no text. */
-    private fun kindCooldownMillis(kind: ErrorKind): Long = when (kind) {
-        ErrorKind.OutOfCredit, ErrorKind.KeyRejected -> 30 * MINUTE
-        ErrorKind.ServerError -> 2 * MINUTE
-        ErrorKind.Blocked -> 5 * MINUTE
-        ErrorKind.RateLimited, ErrorKind.TimedOut, ErrorKind.Offline -> MINUTE
-        // The provider is healthy; this prompt was just too big for its window. No benching.
-        ErrorKind.NoAgent, ErrorKind.OutputTooLong, ErrorKind.InputTooLong, ErrorKind.BadRequest, ErrorKind.NativeCore, ErrorKind.Other -> 0L
-    }
-
-    private const val MINUTE = 60_000L
-
-    /** The longest a provider is passed over, whatever it asked for: an hour. */
-    const val MAX_COOLDOWN_MILLIS = 60 * MINUTE
 
     private val retryAfterSeconds = Regex("""retry[ _-]?after\D{0,6}(\d{1,7})""", RegexOption.IGNORE_CASE)
     private val retryInSeconds = Regex("""retry in (\d{1,7}) ?(?:seconds?|secs?|s)\b""", RegexOption.IGNORE_CASE)
@@ -115,20 +79,11 @@ object ProviderFailover {
 
     /**
      * How long to pass a provider over after it failed with [raw] as a [kind] failure: the cooldown its kind earns, stretched to
-     * what the provider asked for when it said (a rate limit or an outage only; capped at [MAX_COOLDOWN_MILLIS]), plus up to a
+     * what the provider asked for when it said (a rate limit or an outage only; capped at an hour), plus up to a
      * quarter more by [jitter] (0..1) so several clients do not come back in the same second. Zero stays zero. Pure.
      */
     fun cooldownMillis(kind: ErrorKind, raw: String?, jitter: Double = 0.0): Long =
         if (kind == ErrorKind.NativeCore) 0L else cooldownRule(kind, raw, jitter)
-
-    /** The Kotlin rule of [cooldownMillis]: the oracle for `aive_rules::cooldown_millis`. */
-    fun cooldownMillisInKotlin(kind: ErrorKind, raw: String?, jitter: Double = 0.0): Long {
-        val base = kindCooldownMillis(kind)
-        if (base <= 0L) return 0L
-        val asked = if (kind == ErrorKind.RateLimited || kind == ErrorKind.ServerError) retryAfterMillisIn(raw) else null
-        val wait = minOf(maxOf(base, asked ?: 0L), MAX_COOLDOWN_MILLIS)
-        return wait + (wait * 0.25 * jitter.coerceIn(0.0, 1.0)).toLong()
-    }
 
     fun failureOf(providerId: String, providerName: String, raw: String?): ProviderFailure =
         ProviderFailure(providerId, providerName, classifyKeyless(providerId, raw), raw)

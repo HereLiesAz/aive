@@ -6,14 +6,14 @@ simulation, and `aive-cli mcp` serves a running app to an MCP client
 (`docs/MCP.md`). The `aive` command that works with real workflows is the
 Kotlin CLI (`docs/CLI.md`).
 
-```sh
+~~~sh
 aive-cli                                   # run hygiene_cascade interactively
 aive-cli --scenario hygiene_cascade --seed 424242 --record run.aive-replay.jsonl
 aive-cli --replay run.aive-replay.jsonl --verify --headless
 aive-cli --replay run.aive-replay.jsonl --from-tick 116
 aive-cli mcp                               # MCP over stdin and stdout, for a client that starts it
 aive-cli --help
-```
+~~~
 
 ## Exit codes
 
@@ -62,12 +62,12 @@ working), `?` help, `q`/`Esc`/`Ctrl-C` quit.
 
 ## Termux build notes
 
-```sh
+~~~sh
 pkg install rust          # provides cargo and rustc
 cd rust
 cargo build --release -p aive-cli
 ./target/release/aive-cli --help
-```
+~~~
 
 - Nothing needs OpenSSL or ncurses.
 - Termux has no `/tmp`; `TMPDIR` and `PREFIX` are honoured instead.

@@ -144,9 +144,9 @@ Every call passes the price, spend, Source and pacing gates. Conversations are k
 
 ### Changing how the swarm decides
 
-`queen/DecisionRules.kt`. A dispute takes at most two rounds before it goes to the keeper. How each dispute ended is kept. When at least three, and at least half, of the disputes under the rounds in force ended without agreement, one more round (up to four) is proposed in the improvement list. The self-improvement loop may propose the same change. Nothing changes until the keeper adopts it, and Revert puts the old number back.
+`queen/DecisionRules.kt`. A dispute takes at most two rounds before it goes to the keeper. How each dispute ended is kept. When at least three, and at least half, of the disputes under the rounds in force ended without agreement, one more round (up to four) is proposed in the improvement list. The self-improvement loop may propose the same change. Nothing changes until the keeper adopts it, and **Undo** puts the old number back.
 
-Dispute handling, [genealogy governance](GENEALOGY_GOVERNANCE.md) and plan review keep their own gates; none of them is an epistemic judge here. The Queen may frame, synthesize, request clarification or facilitate revision. She cannot manufacture facts, override dissent, alter locked permissions or declare an external effect approved.
+Dispute handling, [genealogy governance](GENEALOGY_GOVERNANCE.md) and plan review keep their own gates; none of them is an epistemic judge here.
 
 ## 7. From thought to action
 
@@ -165,24 +165,11 @@ The control server exposes the conversation as one model: `POST /v1/chat/complet
 - **Counts.** Each instance's answered, empty, failed and timed-out calls are kept (128 instances). They describe availability, not quality or truth.
 - **What is banked.** The Keeper's question once, as theirs (a joined program's question once, as that program's), and each reply whole, as an unverified agent note. Deleting a conversation does not delete what was banked from it.
 
-## 9. Procedural intelligence and Hermes adoption
+## 9. Procedural intelligence
 
-Adopt useful Hermes-Agent patterns as capabilities, not an imported second orchestration system. Evaluate upstream implementation/licensing and adapt through existing interfaces.
+A procedure is remembered experience of how to do something. Repeated useful experiences become habits. Which of them replay without asking is [the rule for habits](HABITS_AS_MEMORY.md#approval-of-a-proposed-or-replayed-step). Strength affects recall; policy determines what executes. Preserve version, provenance, inputs, expected outputs, limits, observed outcomes, failure modes and correction history. Mutations remain ordinary gated steps. No autonomous privilege increase, self-modification, silent code installation or model training merely because a skill performed well.
 
-| Adoption target | Aive integration |
-| --- | --- |
-| Persistent specialist profiles and reusable skills | Specialist catalog, existing role configurations and procedural memory |
-| Delegated independent subagents and background work | Governed advisory recruitment and scheduler; isolated sessions, cancellation, bounded budgets |
-| Durable task/message collaboration | Mailbox, correlation, causal graph, work and evidence references; no task board as cognitive authority |
-| Programmatic tool sequences | Existing tool contracts, script sandbox and validated procedural bindings; no arbitrary recalled code execution |
-| Session search, context compression and recall | Existing memory association, context packer, source-backed summaries |
-| Scheduled responsibilities and consolidation | Existing schedules, explicit consent, idle admission and budgets |
-| Isolated execution environments and worktrees | Existing workspace/executor isolation and approval policies. On a computer, each step of a specialist gets a worktree and branch of its own and goes on from its finished work ([Local CLI agents](../Local-CLI-Agents.md)); the folder itself is not kept between steps |
-| Unified messaging gateway | Existing managed session and duplex transports, with permission-aware identity and scope |
-
-A procedure is remembered experience of how to do something. Repeated useful experiences become habits; low-cost, reliable, approved habits may replay through existing mechanisms. Keep the original distinction: formation through repetition/consolidation is not a permission promotion. Strength affects recall; policy determines what executes. Preserve version, provenance, inputs, expected outputs, limits, observed outcomes, failure modes and correction history. Only a Keeper-approved current version can execute through the existing habit replay policy; mutations remain ordinary gated steps. No autonomous privilege increase, self-modification, silent code installation or model training merely because a skill performed well.
-
-A reflex is the cheapest bounded safe response to a recognized condition, not permission to act outside policy. Unexpected input, changed permissions, version drift, failure, disagreement or uncertainty return the task to deliberate reasoning. Tests must be independently derived, and learned behavior must be reversible. Reuse the existing [procedural memory](PROCEDURAL_MEMORY.md), [habit formation](HABITS_AS_MEMORY.md), and [self-improvement](SELF_IMPROVEMENT.md) contracts.
+Unexpected input, changed permissions, version drift, failure, disagreement or uncertainty return the task to deliberate reasoning. Tests must be independently derived, and learned behavior must be reversible. Reuse the existing [procedural memory](PROCEDURAL_MEMORY.md), [habit formation](HABITS_AS_MEMORY.md), and [self-improvement](SELF_IMPROVEMENT.md) contracts.
 
 ## 10. Idle cognition and consolidation
 
@@ -196,29 +183,20 @@ The world depicts the living collective, not an animated workflow masquerading a
 
 Cognitive links and workflow dependency edges must be visually and semantically distinct. A cognitive link is caused by actual communication/evidence events; a workflow dependency still describes execution order. Show queued vs delivered vs answered, uncertainty vs agreement, and waiting vs active inference. Provider thinking is not the same as deliberate peer speech. Respect private reasoning and redaction. Do not fabricate events to keep creatures moving. Existing idle animation remains decorative only.
 
-Semantic zoom: whole collective, active conversation/working group, specialist, message/evidence inspection, workflow execution. The Keeper can inspect and govern without operating a flowchart for ordinary interaction. Explicit workflow authoring and rehearsal are a target, not a present surface (the rehearsal frames in `Rehearsal.kt` are drawn nowhere). When they come, rehearsal must be identified as simulation, not cognition or actual work.
+Semantic zoom: whole collective, active conversation/working group, specialist, message/evidence inspection, workflow execution. The Keeper can inspect and govern without operating a flowchart for ordinary interaction. The hive editor is where a workflow is authored and rehearsed. Rehearsal must be identified as simulation, not cognition or actual work.
 
 ## 12. Acceptance
 
-A phase is done only when a real caller and automated coverage exist; a class, a mock or a prompt change is not delivery. Preserve old workflows and stored data.
+A part is done only when a real caller and automated coverage exist; a class, a mock or a prompt change is not delivery. Preserve old workflows and stored data.
 
-| Phase | Acceptance evidence |
-| --- | --- |
-| A. Identity and mailbox | Stable specialist after restart/provider replacement; authenticated correlated messages; queue, expiry, cancellation, delivery and privacy tests; no duplicate unsafe dispatch; migration of old role/run data |
-| B. Attention and recruitment | Live specialist initiates a consultation, eligible peer receives it, replies, sender resumes; bounded wake and admission; absent/revoked peer and caps tested; no Queen-created DAG needed for a purely advisory exchange |
-| C. Deliberation | Independent proposals precede facilitation; multi-party evidence/provenance and genealogy; unresolved dissent visible; missing replies cannot approve; effects still gated |
-| D. Governed action | Collective-generated and revised plans pass existing validation; effect, tool, isolation, cancellation, restart and metering tests; real execution and verification distinguish results from claims |
-| E. One voice | Keeper sends an ordinary prompt and receives a coherent answer with warranted uncertainty and actual work status; continuity, concurrent turns, streaming and approval behavior tested |
-| F. Skills and continuity | Receipt-backed procedure/habit formation and versioned authorized replay; failure returns to reasoning; bounded idle maintenance respects memory rules and retention |
-| G. UI and API | Actual events drive field/inspection; conversation and workflow views coexist; OpenAI-compatible client tests, authentication, usage, streaming, cancellation and external-input policy tests |
-| H. Live acceptance | End-to-end supported-platform tests, interrupted delivery, revocation, budget exhaustion, conflicting evidence, correlated consensus, provider failure, recovery, and Keeper-visible verified results |
+Live acceptance is still to do: end-to-end tests on each supported platform, interrupted delivery, revocation, budget exhaustion, conflicting evidence, correlated consensus, provider failure, recovery, and verified results the Keeper can see.
 
 ## 13. What no screen reaches
 
 The engine for these exists, but the app draws no control for them ([Architecture](ARCHITECTURE.md#the-world) says what the world shows):
 
 - the conversation with The Aive (Ask The Aive), its history and its time budget: only the control server and joined sessions reach it
-- the evidence ledger: recording, linking, verifying and retracting, and the two evidence permissions, so both stay off
+- the evidence ledger: recording, linking, verifying and retracting, and the two evidence permissions, so both stay off. The Memory place only lists what agents claimed and can forget a claim
 - granting cross-run routes and dormant or paid activation, so `WAKE`, `WAKE-PAID` and cross-run mail cannot happen
 
-Not built at all: several specialists per role, independent background thought beyond the reconsideration above, consent to exchange across providers or projects, and model-family independence checks. None of this has been accepted on live providers.
+Not built at all: several specialists per role, independent background thought beyond the reconsideration above, consent to exchange across providers or projects, and model-family independence checks.

@@ -1,7 +1,7 @@
 //! The dependency half of `refreshReadiness` against Kotlin's `WorkflowRunFactory.settleInKotlin`
-//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it): 800 random runs (every status, every blocking code the loop reads, undecided
+//! (deleted since: the fixture holds what it answered and is frozen): 800 random runs (every status, every blocking code the loop reads, undecided
 //! failures, tasks with a run and no definition or the reverse, missing dependencies and condition targets, approvals
-//! upstream). Every blocked task must settle the way Kotlin's loop decides it.
+//! upstream). Every blocked task must settle the way Kotlin's loop decided it.
 
 use aive_core::workflow::graph::Condition;
 use aive_core::workflow::readiness::{

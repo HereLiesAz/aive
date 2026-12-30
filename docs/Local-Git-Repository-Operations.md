@@ -28,7 +28,7 @@ Desktop command operations are parsed into fixed `ProcessBuilder` argument lists
 
 **Two runs never work in the linked folder at once.** `pull`, `add-all`, `push`, `checkout`, `create-branch`, `commit`, `entire-trail` and an `export` of the current branch use the folder's own checkout, and each goes on from what the last one left. So the first live run to reach one of them keeps the folder until that run ends (`LinkedFolderTurns`; kept across a restart), and such steps of any other run on the same folder wait, saying so. The other operations, and agents, which work in worktrees of their own, do not wait. A nested run works in its parent's turn. Test steps that run in the linked folder itself run one after another.
 
-Each operation emits a `CommandOutput` artifact carrying repository metadata used by the orchestration UI:
+Each operation emits a `CommandOutput` artifact carrying repository metadata:
 
 - repository source
 - operation
@@ -55,6 +55,8 @@ Aive-Task-Run: <task run id>
 - A task whose patch leaves the repository unchanged makes no commit and no checkpoint; its `CommandOutput` artifact carries the unchanged `headCommit`, so later tasks continue from it.
 - The task's `CodeChange` artifact records `checkpointCommit` (the commit's sha), `headCommit`, `branch`, and, inside a workflow run, `workflowRunId` and `taskName`. No screen shows the sha and branch: the creature card's Steps tab lists only the attempt, the tokens and how many artifacts the step made.
 - With Entire recording on, each task's commit is attached as its own Entire checkpoint ([Entire](Entire.md)).
+
+Evolve › Local agents › **Agent for a local folder** › **Read only** stops this agent before it writes: it reads the repository and plans, and makes no worktree, branch or commit.
 
 Nothing is pushed. The Local Git workspace agent is Desktop only, so Android makes no checkpoints.
 

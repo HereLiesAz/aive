@@ -2,7 +2,7 @@
 
 What a habit is, how it forms, how it is corrected and how it is overcome. [PROCEDURAL_MEMORY.md](PROCEDURAL_MEMORY.md) section 11 says how one replays; [Memory-layer.md](../Memory-layer.md) has the memory rules this relies on. The code is `aive_memory::habits` (Rust), with the Kotlin callers in `memory/procedural/` and `workflow/`.
 
-The surface is Settings > Memory > Habits (`MemoryHabitsPanel.kt`): the counts, each habit's facts, **Propose a task**, the keeper's own words (flag, stands, replace, override), Approve and Revoke for replay, the formation settings and the procedure library.
+The surface is the Memory place > Habits (`MemoryHabitsPanel.kt`): the counts, each habit's facts, **Propose a task**, the keeper's own words (flag, stands, replace, override), Approve and Revoke for replay, the formation settings and the procedure library.
 
 ## 1. The principle
 
@@ -16,7 +16,7 @@ The owner's ruling on what an agent's call may hold (2026-12-30): "Secrets that 
 
 ## 2. Formation
 
-A habit forms by repetition, with no promotion event.
+A habit forms by repetition.
 
 ~~~text
 run 1 receipt ─┐
@@ -125,7 +125,7 @@ There is no pointer from a task's result back to the habit that produced it.
 
 ## 7. No lifecycle
 
-There is no candidate, validated or active state, no promotion ladder and no quarantine. A version's identity is its digest. The only gate is policy at run time.
+A habit has no states to pass through. A version's identity is its digest. The only gate is policy at run time.
 
 ## 8. Proposing and replaying
 
@@ -159,8 +159,12 @@ Every other step is added with no approval task, a deployment or a GitHub Action
 - An alternative to a habit consolidates after **three** knowing passes, the same number, because the alternative is just a new habit (`HabitSettings`).
 - A verification is a receipt beside the original, never a rewrite of it.
 - Flags and facts are informational: none becomes a required acknowledgement or a block, and the habit can always be chosen. Which steps wait for an approval is [the rule above](#approval-of-a-proposed-or-replayed-step).
-- **A decline restarts the count; it never disqualifies for good (owner ruling, 2026-12-20).** For an effect habit to be eligible it needs 3 uses a reviewing task approved *since the last decline*, no recent failure and no open contrast. An override informs: it is shown with the habit and does not make it ineligible. The open contrast is read the same way (owner ruling, 2026-12-20: "contrasts count since the last decline"): only uses after the newest decline can form one, so a contrast that exists only between uses up to the decline is history (`contrastsBeforeDecline`), shown in the offer as "Contrast before the last decline" and no longer blocking; a new contrast formed from uses after the decline blocks as before. A `Stands` or `Overrides` decision keeps its meaning. Any rejection of a use, whether a reviewing task turned the result back or the keeper declined the habit's approval task, restarts the count from zero; a rejected use is itself not a verified use; after a restart the same threshold is met again from scratch. There is no permanent rejected flag and no quarantine (the owner extended the ruling to quarantine): a text habit a replayed result was turned back for replays again after the minimum of new accepted runs, with no keeper act. Nothing is deleted, and the offer states the counts before and since the last decline without judging words. The only standing stops are the keeper's own explicit acts: **Revoke** on a text habit and turning off continued use on an effect habit.
-- **The promotion ladder is retired (owner ruling).** No rungs, no `approve`/`promote`/`demote`.
+- **A decline restarts the count; it never disqualifies for good (owner ruling, 2026-12-20).**
+  - Any rejection of a use is a decline, whether a reviewing task turned the result back or the keeper declined the habit's approval task. The rejected use is itself not a verified use, and the same threshold is met again from scratch.
+  - An effect habit needs 3 uses a reviewing task approved since the last decline, no recent failure and no open contrast. An override informs: it is shown with the habit and does not make it ineligible.
+  - The open contrast is read the same way (owner ruling, 2026-12-20: "contrasts count since the last decline"). One that exists only between uses up to the decline is history (`contrastsBeforeDecline`), shown in the offer as "Contrast before the last decline", and does not block. One formed after it blocks until a `Stands` answers it.
+  - A text habit whose replayed result was turned back replays again after the minimum of new accepted runs, with no keeper act.
+  - Nothing is deleted, and the offer states the counts before and since the last decline without judging words. The only standing stops are the keeper's own explicit acts: **Revoke** on a text habit and turning off continued use on an effect habit.
 - **Text habit formation is not limited by role capability (owner ruling).** Any reviewer-approved, effect-free, untrusted-free single text output can be a source; the minimum of runs (3), the skeleton share (40%) and the runs a template is built from (8) are the keeper's settings, with those defaults.
 
 ## 10. Actions in memory

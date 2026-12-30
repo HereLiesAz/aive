@@ -76,6 +76,26 @@ test("get_swarm_status round-trips sealed frames through the fake relay", async 
   assert.equal(w.device.requests.at(-1).id, 2);
 });
 
+test("swarms in the background are reported beside the one on show, and a Story is one swarm's", async () => {
+  const w = await makeWorld();
+  const status = (runId) => ({ runId, objective: runId, runStatus: "Running", tasksTotal: 1, tasksDone: 0 });
+  w.device.otherRunStatuses = [status("back")];
+  w.device.runStatus = { ...status("front"), shown: true };
+  w.device.events = [
+    { type: "task", runId: "back", eventSeq: 1, at: 1, taskId: "b", change: "started" },
+    { type: "task", runId: "front", eventSeq: 1, at: 1, taskId: "f", change: "started" },
+  ];
+  const { tokens } = await getTokens(w);
+  const now = (await call(w, tokens.access_token, "get_swarm_status")).structuredContent;
+  assert.equal(now.run.runId, "front");
+  assert.deepEqual(now.otherRuns.map((r) => r.runId), ["back"]);
+  const front = (await call(w, tokens.access_token, "get_story")).structuredContent;
+  assert.deepEqual(front.events.map((e) => e.taskId), ["f"]);
+  const back = (await call(w, tokens.access_token, "get_story", { run_id: "back" })).structuredContent;
+  assert.equal(back.run.runId, "back");
+  assert.deepEqual(back.events.map((e) => e.taskId), ["b"]);
+});
+
 test("get_swarm_status says so when no swarm is showing", async () => {
   const w = await makeWorld();
   const { tokens } = await getTokens(w);

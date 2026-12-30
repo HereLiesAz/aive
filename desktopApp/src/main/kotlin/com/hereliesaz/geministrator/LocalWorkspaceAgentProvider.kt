@@ -133,6 +133,13 @@ internal class LocalWorkspaceAgentProvider(
         ),
     )
 
+    /**
+     * A step that can commit to the linked repository is held at the plan gate whatever the role asks for, as every other workspace agent
+     * holds it (THREAT_MODEL invariant 4). A specification step writes text only, so its own policy decides.
+     */
+    override suspend fun requiresApprovedPlanFor(request: AgentTaskRequest): Boolean =
+        request.repository != null && taskMode(request) == TaskMode.Mutate
+
     override suspend fun supportsRepository(repository: RepositoryRef?): Boolean =
         repository?.source == RepositorySource.Local && !repository.localPath.isNullOrBlank()
 
@@ -341,7 +348,7 @@ internal class LocalWorkspaceAgentProvider(
                     AgentEvent.Failed(
                         runId,
                         "$displayName workspace agent is read-only, so it made no change. " +
-                            "Turn read-only off under Evolve › Local agents to let it write.",
+                            "Turn read-only off under Evolve › Local agents › Agent for a local folder to let it write.",
                     ),
                 )
                 return@flow

@@ -96,7 +96,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Settings > Memory > on-device models, the engine of each stage, the consolidation settings, the default attention level and raw history
+ * The Memory place > on-device models, the engine of each stage, the consolidation settings, the default attention level and raw history
  * per neighborhood (docs/Memory-layer.md "Engines", docs/architecture/VECTOR_STORES.md "Embedders"). The rules are in memory/MemoryModelsLogic.kt.
  * Only what this platform can do is offered: with no model manager (the web) there is no model list and no on-device engine.
  */
@@ -104,7 +104,7 @@ import org.jetbrains.compose.resources.stringResource
 /** One line of feedback, kept as a resource and its arguments so it is worded when drawn. */
 private class Told(val res: StringResource, val args: List<Any> = emptyList())
 
-/** Settings > Memory > Models: the on-device models and whether each is installed. The page's own header names it. */
+/** The Memory place > Models: the on-device models and whether each is installed. The page's own header names it. */
 @Composable
 internal fun MemoryModelsList(controller: MemoryLayerController) {
     val scope = rememberLoggedScope()
@@ -151,7 +151,7 @@ internal fun MemoryModelsList(controller: MemoryLayerController) {
     }
 }
 
-/** Settings > Memory > Engines: which engine does each stage (plain code, an installed model, or a hosted model). */
+/** The Memory place > Engines: which engine does each stage (plain code, an installed model, or a hosted model). */
 @Composable
 internal fun MemoryEnginesList(controller: MemoryLayerController, settings: MemoryLayerSettings) {
     val scope = rememberLoggedScope()
@@ -198,7 +198,7 @@ internal fun MemoryConsolidationControls(controller: MemoryLayerController, sett
                     MemoryPolicyField.Attempts -> stringResource(Res.string.memmodel_policy_attempts, value.toInt())
                     MemoryPolicyField.PacketItems -> stringResource(Res.string.memmodel_policy_packet_items, value.toInt())
                     MemoryPolicyField.PacketChars -> stringResource(Res.string.memmodel_policy_packet_chars, value.toInt())
-                    MemoryPolicyField.Similarity -> stringResource(Res.string.memmodel_policy_similarity, (value * 100f).toInt())
+                    MemoryPolicyField.Similarity -> stringResource(Res.string.memmodel_policy_similarity, kotlin.math.round(value * 100f).toInt())
                 },
                 style = deviceDim,
             )

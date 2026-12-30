@@ -9,15 +9,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Notification
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.isTraySupported
+import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.distributed.ComputeNodeDescriptor
 import com.hereliesaz.geministrator.distributed.DistributedComputeUiState
 import com.hereliesaz.geministrator.distributed.SettingsDistributedComputeConfigurationStore
+import com.hereliesaz.geministrator.log.AppLog
 import com.hereliesaz.geministrator.memory.OrtLoraAdapter
 import com.hereliesaz.geministrator.providers.AgentProvider
 import com.hereliesaz.geministrator.providers.onDeviceTextProviderOrNull
@@ -53,9 +57,12 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.websocket.WebSockets
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
+import java.awt.desktop.AppReopenedListener
+import java.awt.desktop.QuitResponse
 import java.util.UUID
 import javax.swing.JFileChooser
 import javax.swing.UIManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
@@ -77,14 +84,22 @@ import com.hereliesaz.geministrator.memory.MemoryMicroAgentPlatform
 import com.hereliesaz.geministrator.memory.desktopSqlMemoryBanks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 
 fun main() {
+    // Before anything opens a credential store, a database or a port: a copy already open on this data shows its window, and this one ends.
+    val instance = DesktopInstance()
+    val start = instance.start()
+    if (start is DesktopInstance.Start.AlreadyOpen) return
     com.hereliesaz.geministrator.telemetry.TraceHeaderVaults.installed = DesktopTraceHeaderVault(DesktopChatBotCredentialStore())
     // A crash leaves a note on this computer (~/.aive/crash.log); it is sent only if the keeper adds it to a report they share.
     DesktopCrashLog.install()
+    if (start is DesktopInstance.Start.NoLock) {
+        AppLog.record("DesktopInstance", "Started without the lock that keeps a second copy off this data: ${DesktopCrashLog.redactPaths(start.reason)}")
+    }
     // File choosers are Swing; without this they draw in Swing's own Metal theme instead of the
     // operating system's, which clashes with both the app and the desktop.
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
@@ -324,39 +339,131 @@ fun main() {
     DesktopIcons.applyToTaskbar()
     try {
         application {
-            // Deep REM (docs/architecture/SLEEP.md): closing the window with processing left does not end the process. The window hides, a tray icon
+            // Deep REM (docs/architecture/SLEEP.md): quitting with processing left does not end the process. The window hides, a tray icon
             // stays, and the memory layer finishes the work as if the app were closed; then the process exits. "Quit now" in the tray ends it at once.
             var finishingUp by remember { mutableStateOf(false) }
+            // The window is closed and the app goes on in the tray, for Remote access, the agent server or a swarm at work. The window is
+            // hidden, not disposed: App holds the runtime, and its loops go on. A hidden window gets no frames, so nothing in it recomposes:
+            // what must follow a change while it is hidden belongs in a loop, as for a stopped Android screen, or in the effect below.
+            var inTray by remember { mutableStateOf(false) }
+            val windowState = rememberWindowState(width = 1180.dp, height = 760.dp)
             val closeScope = rememberCoroutineScope()
+            // Quitting takes a moment, or as long as the memory work does; opening the app again in that time calls it off.
+            var quitting by remember { mutableStateOf(false) }
+            // [mac] is the system's own request to quit (Cmd-Q, the Dock, logging out), which must be answered.
+            val quit: (mac: QuitResponse?) -> Unit = { mac ->
+                quitting = true
+                closeScope.launch {
+                    // Asked again while it finishes up: now, as "Quit now" in the tray.
+                    val pending = if (finishingUp) null else runCatching { memoryLayer.pendingSleepWork() }.getOrNull()
+                    if (!quitting) {
+                        mac?.cancelQuit()
+                    } else if (pending == null || !pending.any) {
+                        if (mac != null) mac.performQuit() else exitApplication()
+                    } else {
+                        mac?.cancelQuit()
+                        finishingUp = true
+                        memoryLayer.setAppRunning(false)
+                        runCatching { memoryLayer.drain() }
+                        if (quitting) exitApplication()
+                    }
+                }
+            }
+            val appWindow = remember { java.util.concurrent.atomic.AtomicReference<java.awt.Window?>(null) }
+            val openAgain: () -> Unit = {
+                quitting = false
+                if (finishingUp) {
+                    finishingUp = false
+                    memoryLayer.setAppRunning(true)
+                }
+                windowState.isMinimized = false
+                inTray = false
+                // A window that was open all along, behind others. A hidden one comes to the front as it is shown.
+                appWindow.get()?.toFront()
+            }
+            // Another copy was started on this data and ended: it asked for this window.
+            LaunchedEffect(Unit) {
+                while (true) {
+                    if (withContext(Dispatchers.IO) { instance.askedToShow() }) openAgain()
+                    delay(DesktopInstance.SHOW_LOOK_MILLIS)
+                }
+            }
+            // macOS starts no second copy: a press on the Dock icon asks the open one. Cmd-Q is the tray's Quit. No other system has either.
+            LaunchedEffect(Unit) {
+                if (!java.awt.Desktop.isDesktopSupported()) return@LaunchedEffect
+                val desktop = java.awt.Desktop.getDesktop()
+                if (desktop.isSupported(java.awt.Desktop.Action.APP_EVENT_REOPENED)) {
+                    desktop.addAppEventListener(AppReopenedListener { openAgain() })
+                }
+                if (desktop.isSupported(java.awt.Desktop.Action.APP_QUIT_HANDLER)) {
+                    desktop.setQuitHandler { _, response -> quit(response) }
+                }
+            }
+            // A tray icon must have a picture; without the app's own, a plain one, so the hidden window never leaves a process nobody can see.
+            val trayIcon = DesktopIcons.painter ?: androidx.compose.ui.graphics.painter.ColorPainter(androidx.compose.ui.graphics.Color.Black)
+            val words = trayWords()
+            val trayState = rememberTrayState()
             if (finishingUp) {
                 Tray(
-                    // A tray icon must have a picture; without the app's own, a plain one, so the hidden window never leaves a process nobody can see.
-                    icon = DesktopIcons.painter ?: androidx.compose.ui.graphics.painter.ColorPainter(androidx.compose.ui.graphics.Color.Black),
-                    tooltip = "The Aive is finishing what it was learning",
-                    menu = { Item("Quit now", onClick = ::exitApplication) },
+                    icon = trayIcon,
+                    tooltip = words.finishing,
+                    menu = { Item(words.quitNow, onClick = ::exitApplication) },
                 )
+            } else if (inTray) {
+                Tray(
+                    icon = trayIcon,
+                    state = trayState,
+                    tooltip = words.stillOn,
+                    // Also a press on a notification, where the system reports one.
+                    onAction = openAgain,
+                    menu = {
+                        Item(words.open, onClick = openAgain)
+                        Item(words.quit, onClick = { quit(null) })
+                    },
+                )
+                // Nothing is answered while nobody looks: a plan and a gate wait as they do on the screen, and a notification says so.
+                LaunchedEffect(Unit) {
+                    val planStore = appPlanStore()
+                    suspend fun waits(): List<ClosedWindowWait> {
+                        val plan = withContext(Dispatchers.IO) { planStore.pending(System.currentTimeMillis()) }
+                        return closedWindowWaits(
+                            toolQuestions = listOfNotNull(mcpConsent.pending.value, mcpElicitation.pending.value),
+                            plan = plan,
+                            runs = controlRuntime.get()?.unfinishedRuns().orEmpty(),
+                        )
+                    }
+                    val news = ClosedWindowNews(waits())
+                    while (true) {
+                        delay(TRAY_LOOK_MILLIS)
+                        news.next(waits())?.let { trayState.sendNotification(Notification(it.title(), it.text())) }
+                    }
+                }
             }
             Window(
-                visible = !finishingUp,
+                visible = !finishingUp && !inTray,
                 onCloseRequest = {
-                    closeScope.launch {
-                        val pending = runCatching { memoryLayer.pendingSleepWork() }.getOrNull()
-                        if (pending == null || !pending.any) {
-                            exitApplication()
-                        } else {
-                            finishingUp = true
-                            memoryLayer.setAppRunning(false)
-                            runCatching { memoryLayer.drain() }
-                            exitApplication()
-                        }
+                    if (
+                        closingKeepsApp(
+                            traySupported = isTraySupported,
+                            remoteAccessOn = relayHost.state.value.enabled,
+                            agentServerOn = a2aServer.enabledPreference,
+                            unfinishedRuns = controlRuntime.get()?.unfinishedRuns(),
+                        )
+                    ) {
+                        inTray = true
+                    } else {
+                        quit(null)
                     }
                 },
                 title = "The Aive",
                 icon = DesktopIcons.painter,
-                state = rememberWindowState(width = 1180.dp, height = 760.dp),
+                state = windowState,
             ) {
                 // Every size, so the title bar, the taskbar and alt-tab each take the one that suits them.
-                LaunchedEffect(Unit) { window.iconImages = DesktopIcons.images }
+                LaunchedEffect(Unit) {
+                    window.iconImages = DesktopIcons.images
+                    appWindow.set(window)
+                }
                 // A newer build on GitHub is said once in the message box, looked for every six hours; it is downloaded and opened on the keeper's press only.
                 val update by updates.state.collectAsState()
                 var updateChecked by remember { mutableStateOf(false) }
@@ -661,7 +768,8 @@ fun main() {
                 // The paired app's launches and other agents' go to the one runtime through one queue.
                 val outsideLaunches = remember { joinLaunchQueues(uiScope, relayHost.bridge.pendingLaunches, a2aServer.core.pendingLaunches) }
                 val relayState by relayHost.state.collectAsState()
-                val relayEventWatchers by relayHost.bridge.eventWatchers.collectAsState()
+                // The paired app follows every live swarm. Launched here, not in an effect: a hidden window gets no recomposition to start one.
+                val relayFollowing = remember { java.util.concurrent.atomic.AtomicReference<Job?>(null) }
                 val a2aServerSetting = A2aServerSetting(
                     enabled = a2aEnabled,
                     agentCardUrl = a2aServer.agentCardUrl.takeIf { a2aStatus is A2aServerStatus.Listening },
@@ -738,6 +846,7 @@ fun main() {
 
                 androidx.compose.runtime.CompositionLocalProvider(
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
+                        LocalWorkspaceAgentMode provides WorkspaceAgentMode,
                         com.hereliesaz.geministrator.hostbridge.LocalHostDesk provides hostBridge,
                         com.hereliesaz.geministrator.hostbridge.LocalRemoteJoin provides remoteJoin,
                         com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost provides remember { com.hereliesaz.geministrator.DesktopRoleKits.host() },
@@ -886,15 +995,14 @@ fun main() {
                                 },
                             )
                         },
-                        onRunTimelineChanged = if (relayEventWatchers > 0) relayHost.bridge::publishTimeline else null,
                         onRuntimeStateChanged = { state ->
-                            relayHost.bridge.publish(state)
                             val shown = (state as? ApplicationRuntimeState.Live)?.presentation?.run?.id?.value
                             uiScope.launch { a2aServer.core.runtimeShowsRun(shown) }
                         },
                         onRuntimeAvailable = { active ->
                             a2aServer.attachRuntime(active)
                             controlRuntime.set(active)
+                            relayFollowing.getAndSet(active?.let { uiScope.launch { relayHost.bridge.follow(it) } })?.cancel()
                         },
                         onSwarmDrafterAvailable = { drafter -> controlDrafter.set(drafter) },
                         localOrchestrationSpecialistSetting = localOrchestrationSetting,
@@ -973,6 +1081,9 @@ fun main() {
         downloadClient.close()
     }
 }
+
+/** How often the tray looks for something new that waits for the person. */
+private const val TRAY_LOOK_MILLIS = 5_000L
 
 internal fun configuredDesktopProviders(
     credentials: Map<String, String>,

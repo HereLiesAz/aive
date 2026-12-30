@@ -71,27 +71,11 @@ Resource-aware selection is deliberately conservative. It considers task complex
 
 ## Genealogy-based governance
 
-Genealogy records information ancestry. It does not decide truth.
+Genealogy records information ancestry. It does not decide truth. What is checked, what a finding means and how the graph is kept are in [genealogy governance](GENEALOGY_GOVERNANCE.md).
 
 Each concrete model invocation has an invocation identity plus ancestry such as producing task runs, upstream artifacts, upstream inference invocations, recalled memory addresses, tool-evidence identifiers, and optional prompt/configuration fingerprints.
 
 `WorkflowEngine` supplies real project, workflow-run, workflow-definition, task, and role coordinates before provider dispatch. Dependency artifacts contribute producing task-run IDs, artifact IDs, and, when present, the exact inference invocation IDs that produced those artifacts.
-
-`GovernedCompoundInferenceFabric` registers every prepared concrete provider invocation in `InferenceGenealogyGovernanceRuntime` before provider execution. The deterministic evaluator can report:
-
-- missing genealogy
-- missing evidence when policy requires evidence
-- common direct or transitive ancestry
-- circular derivation
-- pairwise structural independence
-- insufficient independent members for a consensus claim
-- unsupported consensus
-
-The evaluator does not rank candidate quality, label claims true or false, resolve conflicting memories, or rewrite worker output. Its reports are structural provenance evidence only.
-
-A critical distinction applies to MoA: multiple legitimate proposers normally receive the same authorized task inputs. Shared source ancestry therefore means their agreement is **not independent evidence**, but it does not make their candidate analyses unusable. MoA governance blocks missing or circular lineage. Shared ancestry, insufficient independence, and unsupported-consensus findings remain visible to the aggregator and verifier as advisory provenance so agreement cannot be mistaken for proof.
-
-The production genealogy graph is durable. `SettingsInferenceGenealogyGraph` persists structural ancestry with a versioned schema, and `AgentProviderRegistry` wires it into the default governance runtime. Persistence stores derivation coordinates only; it does not persist truth, confidence, contradiction resolution, or model conclusions.
 
 ## Blueprint inference infrastructure
 
@@ -256,14 +240,6 @@ The Aive task contract
 
 Small models should be optimized against the exact structured function they perform. Optimization must preserve role authority boundaries. A Completion Gate may be optimized to demand explicit evidence; a memory clerk may not be optimized into deciding truth or contradiction.
 
-## Experimental phase: ternary models and BITCOS
-
-BitNet b1.58 and other ternary families remain experimental backend/model-family directions, not drop-in post-training quantization flags for existing Qwen artifacts.
-
-The BITCOS storage and decode engine is in `native/bitcos` and documented in [BITCOS.md](BITCOS.md). The Aive can losslessly pack already-ternary tensors into the versioned HBCS container, inspect/unpack them, decode through Rust on Android/Desktop, and capability-gate `bitcos-v1` artifacts in `LocalModelLibrary`. Existing runtimes cannot select BITCOS unless they explicitly advertise that weight encoding.
-
-No ternary model is in use. Adoption requires a verified released ternary checkpoint, tokenizer/transformer execution, optimized architecture-specific kernels, and benchmarking against the existing specialist family for task accuracy, latency, RAM, energy/thermals, startup time, supported hardware, and runtime portability.
-
 ## Skeleton-of-Thought
 
 Skeleton-of-Thought is implemented as another governed workflow subgraph:
@@ -314,4 +290,4 @@ Procedures captured as procedural memory fit the same shape: the coarse levels a
 
 - Whether the ladder's gates save money has not been measured.
 - No released specialist for an orchestration utility, and no DSPy-optimized release (`tools/specialist_optimization` produces one offline; nothing trains, registers or loads it).
-- No ternary model family: no tokenizer or transformer execution, no fused BITCOS kernels, and no same-machine comparison with the Qwen family.
+- No ternary model family ([BITCOS](BITCOS.md)).

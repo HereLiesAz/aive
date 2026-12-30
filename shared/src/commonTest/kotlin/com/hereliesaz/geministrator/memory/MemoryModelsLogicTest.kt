@@ -6,7 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The rules behind Settings > Memory > Models and engines: the list, the offered engines, what an install does, and the policy bounds. */
+/** The rules behind the Memory place > Models and engines: the list, the offered engines, what an install does, and the policy bounds. */
 class MemoryModelsLogicTest {
     private val embedder = MemoryMicroAgentRole.AssociationLinker
 
@@ -90,7 +90,8 @@ class MemoryModelsLogicTest {
         val base = MemoryConsolidationPolicy()
         assertEquals(base.copy(maxAttempts = 4), MemoryPolicyField.Attempts.nudge(base, +1))
         assertEquals(base.copy(maxPacketItems = 20), MemoryPolicyField.PacketItems.nudge(base, -1))
-        assertEquals(0.84f, MemoryPolicyField.Similarity.nudge(base, +1).minimumSimilarityWeight, 0.0001f)
+        assertEquals(0.75f, base.likenessThreshold)
+        assertEquals(0.77f, MemoryPolicyField.Similarity.nudge(base, +1).likenessThreshold, 0.0001f)
     }
 
     @Test

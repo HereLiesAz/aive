@@ -211,6 +211,15 @@ pub fn advance_echo(balances: &mut BTreeMap<u32, i32>, steps: &[EchoStep]) {
     }
 }
 
+/// Above this match between its parents a child is inbred. `INBREEDING_KINSHIP`.
+pub const INBREEDING_KINSHIP: i32 = 60;
+
+/// Echo a child gets from its parents being alike: none up to 60, then 1.5
+/// points for each point of match. `inbreedingEcho` in `CreatureNeeds.kt`.
+pub fn inbreeding_echo(kinship: i32) -> i32 {
+    (kinship - INBREEDING_KINSHIP).clamp(0, 100 - INBREEDING_KINSHIP) * 150
+}
+
 /// Settlement evidence for a hatched lineage. `CreatureNeeds.kt:222-245`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct EchoBirthSeed {
@@ -225,7 +234,7 @@ pub struct EchoBirthSeed {
 impl EchoBirthSeed {
     /// Echo a child inherits: a solo child copies its parent; a near-clone pair
     /// sums (capped); any other hybrid takes a quarter of the contributors' mean.
-    /// `None` wherever evidence is missing. Later parents beyond the first two
+    /// A pair adds its [`inbreeding_echo`]. `None` wherever evidence is missing. Later parents beyond the first two
     /// add nothing.
     pub fn inherited(&self, parents: &[u32]) -> Option<i32> {
         let unique: BTreeSet<u32> = parents.iter().copied().collect();
@@ -247,13 +256,14 @@ impl EchoBirthSeed {
         if kinship >= NEAR_CLONE_KINSHIP {
             let a = *self.balances.get(&parents[0])?;
             let b = *self.balances.get(&parents[1])?;
-            return Some((a + b).min(ECHO_MAX));
+            return Some((a + b + inbreeding_echo(kinship)).min(ECHO_MAX));
         }
         let mut sum = 0;
         for c in &self.contributors {
             sum += *self.balances.get(c)?;
         }
-        Some(sum / (self.contributors.len() as i32 * 4))
+        let mean = sum / (self.contributors.len() as i32 * 4);
+        Some((mean + inbreeding_echo(kinship)).min(ECHO_MAX))
     }
 }
 

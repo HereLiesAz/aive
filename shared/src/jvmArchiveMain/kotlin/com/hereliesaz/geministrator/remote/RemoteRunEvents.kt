@@ -35,8 +35,8 @@ import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.events.WorkflowFailed
 
 /**
- * The typed event stream a remote client can watch (protocol version 3): what happened in the
- * run The Aive is showing, in order, shaped after AG-UI's event categories (run lifecycle, task
+ * The typed event stream a remote client can watch (protocol version 3): what happened in every
+ * live run, in order, shaped after AG-UI's event categories (run lifecycle, task
  * steps, gates, artifacts, usage) while keeping the remote API's flat field format. Each event
  * comes from one [WorkflowEvent] of the run's timeline, and [eventSeq] is that event's 1-based
  * position in the timeline, so it only grows within a run and a client can resume after it.
@@ -281,8 +281,8 @@ object RemoteRunEventLimits {
 }
 
 /**
- * The newest [RemoteRunEventLimits.RETAINED_EVENTS] events of the run The Aive shows, in order.
- * [generation] changes whenever the numbering starts over: another run is shown, or the run's
+ * The newest [RemoteRunEventLimits.RETAINED_EVENTS] events of one live run, in order.
+ * [generation] changes whenever the numbering starts over: it is given another run, or the run's
  * timeline got shorter (it was restored or re-imported), so a watcher knows to start again.
  */
 data class RemoteRunEventLog(
@@ -292,7 +292,7 @@ data class RemoteRunEventLog(
     val events: List<RemoteRunEvent>,
 ) {
     /**
-     * This log brought up to [timeline], the shown [run]'s whole event timeline in order. Only
+     * This log brought up to [timeline], [run]'s whole event timeline in order. Only
      * events past [timelineSize] are mapped; earlier ones are already here.
      */
     fun advance(run: WorkflowRun, definition: WorkflowDefinition, timeline: List<WorkflowEvent>): RemoteRunEventLog {
@@ -320,7 +320,7 @@ data class RemoteRunEventLog(
 }
 
 /**
- * One watcher's place in the [RemoteRunEventLog]: [take] returns the events it has not been sent
+ * One watcher's place in each run's [RemoteRunEventLog]: [take] returns the events it has not been sent
  * yet, oldest first, each exactly once. A client resuming a run it saw before passes that run's
  * id and the last [RemoteRunEvent.eventSeq] it received; anything else starts from the oldest
  * retained event.
@@ -329,19 +329,25 @@ class RemoteRunEventCursor(
     private val resumeRunId: String? = null,
     private val resumeAfterSeq: Long = 0,
 ) {
-    private var generation: Long? = null
-    private var afterSeq = 0L
+    private class Place(val generation: Long, val afterSeq: Long)
+
+    private val places = mutableMapOf<String, Place>()
 
     fun take(log: RemoteRunEventLog): List<RemoteRunEvent> {
         val runId = log.runId ?: return emptyList()
-        if (generation != log.generation) {
-            afterSeq = if (generation == null && runId == resumeRunId) resumeAfterSeq.coerceAtLeast(0) else 0
-            generation = log.generation
+        val place = places[runId]
+        val afterSeq = when {
+            place == null -> if (runId == resumeRunId) resumeAfterSeq.coerceAtLeast(0) else 0L
+            place.generation == log.generation -> place.afterSeq
+            else -> 0L
         }
         val fresh = log.events.filter { it.eventSeq > afterSeq }
-        fresh.lastOrNull()?.let { afterSeq = it.eventSeq }
+        places[runId] = Place(log.generation, fresh.lastOrNull()?.eventSeq ?: afterSeq)
         return fresh
     }
+
+    /** What is new in each of [logs], one run after the other. */
+    fun take(logs: List<RemoteRunEventLog>): List<RemoteRunEvent> = logs.flatMap { take(it) }
 }
 
 /** [this] as a client-facing event, or null when it has nothing to tell a client. */

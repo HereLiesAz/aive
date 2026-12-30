@@ -171,16 +171,9 @@ class WorkflowGovernanceTest {
 
     @Test
     fun exhaustedRetryUsesEscalationPolicy() {
-        val taskRun = TaskRun(
-            id = TaskRunId("run"),
-            taskDefinitionId = TaskDefinitionId("task"),
-            status = TaskRunStatus.Failed,
-            attempt = 2,
-            assignedRoleId = BuiltInRoles.ImplementationEngineer.id,
-        )
-
-        val decision = FailurePolicyEvaluator.decide(
-            taskRun = taskRun,
+        val id = TaskDefinitionId("task")
+        val task = TaskDefinition(
+            id, "Task", "Do the task", BuiltInRoles.ImplementationEngineer.id,
             retryPolicy = RetryPolicy(
                 maxAttempts = 2,
                 retryOn = setOf(RetryReason.ProviderFailure),
@@ -188,8 +181,27 @@ class WorkflowGovernanceTest {
             escalationPolicy = com.hereliesaz.geministrator.domain.EscalationPolicy.Reassign(
                 BuiltInRoles.RecoveryEngineer.id,
             ),
-            reason = RetryReason.ProviderFailure,
         )
+        val definition = WorkflowDefinition(WorkflowDefinitionId("wf"), "Workflow", tasks = listOf(task))
+        val taskRun = TaskRun(
+            id = TaskRunId("run"),
+            taskDefinitionId = id,
+            status = TaskRunStatus.Failed,
+            attempt = 2,
+            assignedRoleId = BuiltInRoles.ImplementationEngineer.id,
+        )
+        val run = com.hereliesaz.geministrator.domain.WorkflowRun(
+            id = WorkflowRunId("workflow-run"),
+            projectId = com.hereliesaz.geministrator.domain.ProjectId("project"),
+            workflowDefinitionId = definition.id,
+            objective = "Objective",
+            status = com.hereliesaz.geministrator.domain.WorkflowRunStatus.Running,
+            taskRuns = mapOf(id to taskRun),
+            createdAtEpochMillis = 1L,
+            updatedAtEpochMillis = 1L,
+        )
+
+        val decision = failureStep(definition, run, id, RetryReason.ProviderFailure, 2L, allowRetry = true, allowReassign = true).decision
 
         val reassignment = assertIs<FailureDecision.Reassign>(decision)
         assertEquals(BuiltInRoles.RecoveryEngineer.id, reassignment.roleId)

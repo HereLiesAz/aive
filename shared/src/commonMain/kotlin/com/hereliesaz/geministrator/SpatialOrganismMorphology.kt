@@ -12,7 +12,6 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.sqrt
 import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -48,17 +47,6 @@ private val morphologySequence = listOf(
 /** Negative seeds retain the prototype's mathematical modulo convention. */
 internal fun spatialMorphology(seed: Int): SpatialMorphology =
     morphologySequence[((seed % morphologySequence.size) + morphologySequence.size) % morphologySequence.size]
-
-/** Broad rooted ends and an asymmetric, irregular, narrow midsection. */
-internal fun spatialNeuriteProfile(fraction: Float, phase: Float): Float {
-    val t = fraction.coerceIn(0f,1f)
-    val a = .14f + .045f*sin(phase)
-    val b = .16f + .055f*cos(phase+1.3f)
-    val left = exp(-(t/a).pow(1.7f))
-    val right = exp(-((1f-t)/b).pow(1.7f))
-    val neck = .19f+.10f*(.5f+.5f*sin(phase*1.7f))
-    return (neck+(1f-neck)*maxOf(left,right))*(1f+.18f*sin(PI.toFloat()*t)*sin(phase+t*11f))
-}
 
 /** Nonplanar asymmetric eyelid opening: radial extent and axial height. */
 internal fun spatialEyelidProfile(angle: Float, phase: Float): Pair<Float,Float> =

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.azphalt
 
+import com.hereliesaz.geministrator.providers.lfm.LfmModelProfile
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.serialization.json.Json
@@ -103,5 +104,14 @@ class Lfm3PackagesTest {
         assertNotNull(vision)
         assertEquals(listOf("text", "image"), vision.getValue("modalities").jsonArray.map { it.jsonPrimitive.content })
         assertEquals("litert-lm", manifest("lfm3-vl-2b").assets.orEmpty().single().requirements?.jsonObject?.getValue("runtime")?.jsonPrimitive?.content)
+    }
+
+    /** Installing a package reads this profile; a manifest it cannot read rolls the install back. */
+    @Test
+    fun theAppCanReadTheProfileOfEachPackage() {
+        for (slug in listOf("lfm3-1-7b", "lfm3-vl-2b", "lfm3-1-7b-gguf-q4km", "lfm3-1-7b-gguf-qad-q4")) {
+            val profile = assertNotNull(LfmModelProfile.fromAsset(manifest(slug).assets.orEmpty().single()), slug)
+            assertEquals(slug == "lfm3-vl-2b", profile.imageInput, slug)
+        }
     }
 }

@@ -123,7 +123,7 @@ class RelayHostLink(
                 actions = actions,
                 scope = scope,
                 send = { clientId, data -> socket.outgoing.send(Frame.Text(relayFrameJson(clientId, data))) },
-                runStatus = bridge.runStatus,
+                runStatuses = bridge.runStatuses,
                 outcomes = bridge.outcomes,
                 guard = replayGuard,
                 runEvents = bridge.runEvents,

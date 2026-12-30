@@ -42,8 +42,7 @@ import kotlin.test.assertTrue
  * the clock a working creature starts, and the run's status. A run that ended is not cycled again, as
  * `WorkflowRuntimeCoordinator` does not cycle one, so a script stops there. What it leaves out, on purpose: dispatch (Kotlin's `dispatchReadyTasks`
  * builds requests and creates sessions; the machine only asks), the failure policy (`handleFailure`, run by the coordinator after the
- * reconcile, has its own parity test, slice 1), and the wording of a blocking message the machine clears for Kotlin to write
- * (default 23), which is not compared.
+ * reconcile), and the wording of a blocking message the machine clears for Kotlin to write (default 23), which is not compared.
  */
 
 /** What one scripted session answers at one step. */
@@ -143,6 +142,8 @@ internal fun oracleCompare(script: String, step: Int, kotlin: String, machine: S
         if (kf[0] != mf[0]) return OracleDivergence(script, step, kf[0], "id", kf[0], mf[0])
         for (field in 1 until minOf(kf.size, mf.size)) {
             if (snapshotFields[field - 1] == "message" && kf[3] in kotlinWordedCodes) continue
+            // The creature clock is the machine's alone (its own tests in `aive_core::workflow::run`): the engine keeps none.
+            if (snapshotFields[field - 1] == "clock") continue
             if (kf[field] != mf[field]) return OracleDivergence(script, step, kf[0], snapshotFields[field - 1], kf[field], mf[field])
         }
     }
@@ -168,7 +169,7 @@ internal fun replayOracle(
     )
     val machine = openRunMachine(definition, kotlinRun, roleBudgets = budgets, unavailableExecutors = unavailable)
     machine.use {
-        oracleCompare(script.name, 0, runSnapshotInKotlin(kotlinRun), it.snapshot())?.let { first -> return@runBlocking first }
+        oracleCompare(script.name, 0, runSnapshot(kotlinRun), it.snapshot())?.let { first -> return@runBlocking first }
         var undecided = emptySet<TaskDefinitionId>()
         for ((index, step) in script.steps.withIndex()) {
             if (kotlinRun.status in endedStatuses) break
@@ -193,13 +194,12 @@ internal fun replayOracle(
             inputs += RunInput.Tick(step.now)
             it.step(inputs)
 
-            // The oracle: the engine's reconcile, then the deadline pass; what failed this pass has no decision yet.
-            val reconciled = engine.reconcile(definition, before, handles, step.now, idFactory)
-            kotlinRun = DeadlineReducer.reduce(definition, reconciled, step.now, progressAt = { null }, autoFor = { _, _ -> Allowance.None }).run
+            // The oracle: the engine's reconcile; what failed this pass has no decision yet. No script gives an allowance, so no deadline fires.
+            kotlinRun = engine.reconcile(definition, before, handles, step.now, idFactory)
             undecided = kotlinRun.taskRuns
                 .filter { (id, taskRun) -> taskRun.status == TaskRunStatus.Failed && before.taskRuns[id]?.status != TaskRunStatus.Failed }
                 .keys
-            oracleCompare(script.name, index + 1, runSnapshotInKotlin(kotlinRun, undecided), it.snapshot())?.let { first -> return@runBlocking first }
+            oracleCompare(script.name, index + 1, runSnapshot(kotlinRun, undecided), it.snapshot())?.let { first -> return@runBlocking first }
         }
         null
     }

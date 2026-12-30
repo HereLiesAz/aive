@@ -401,7 +401,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="queen_say_update_desktop">The Aive %1$s is available. I can download its installer from GitHub (%2$s) and check the file against the SHA-256 GitHub gives for it. Nothing is installed until you open it.</string>
     <string name="queen_say_update_desktop_page">The Aive %1$s is available on GitHub. I cannot download an installer for this computer that I can check, so open the release page to get it.</string>
     <string name="queen_say_update_desktop_downloading">Downloading The Aive %1$s: %2$s%.</string>
-    <string name="queen_say_update_desktop_ready">The Aive %1$s is downloaded and matches the SHA-256 on GitHub. Open the installer when it suits you, and close The Aive if the installer asks.</string>
+    <string name="queen_say_update_desktop_ready">The Aive %1$s is downloaded and matches the SHA-256 on GitHub. Open the installer when it suits you, and quit The Aive if the installer asks.</string>
     <string name="queen_say_update_desktop_failed">The Aive %1$s was not installed: %2$s</string>
     <string name="update_action_download">Download the update</string>
     <string name="update_action_open_installer">Open the installer</string>
@@ -667,4 +667,15 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="files_copy">Copy</string>
     <string name="files_open_link">Open link</string>
     <string name="files_shown_in_part">Only the start is shown. Copy takes all of it.</string>
+    <string name="tray_open">Open The Aive</string>
+    <string name="tray_quit">Quit The Aive</string>
+    <string name="tray_quit_now">Quit now</string>
+    <string name="tray_still_on">The Aive is still on</string>
+    <string name="tray_finishing">The Aive is finishing what it was learning</string>
+    <string name="tray_plan_title">A plan is ready</string>
+    <string name="tray_plan_text">%1$s. Open The Aive to start it or turn it down.</string>
+    <string name="tray_swarm_title">A swarm is waiting for you</string>
+    <string name="tray_swarm_text">%1$s. Open The Aive to answer.</string>
+    <string name="tray_tool_title">An agent's tool is waiting for you</string>
+    <string name="tray_tool_text">Open The Aive to answer.</string>
 </resources>

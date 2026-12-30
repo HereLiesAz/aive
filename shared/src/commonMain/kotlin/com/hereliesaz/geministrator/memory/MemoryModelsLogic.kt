@@ -3,7 +3,7 @@ package com.hereliesaz.geministrator.memory
 import kotlin.math.round
 
 /*
- * The pure rules behind Settings > Memory > Models and engines (MemoryModelsPanel.kt): which on-device models are listed and in what
+ * The pure rules behind the Memory place > Models and engines (MemoryModelsPanel.kt): which on-device models are listed and in what
  * state, which engines a stage may be given, what an install or removal does to the stage's engine, the bounds of the consolidation
  * policy fields, and the default attention levels. Nothing here draws or touches a platform.
  */
@@ -111,7 +111,7 @@ enum class MemoryPolicyField(val min: Float, val max: Float, val step: Float) {
         Attempts -> policy.maxAttempts.toFloat()
         PacketItems -> policy.maxPacketItems.toFloat()
         PacketChars -> policy.maxPacketChars.toFloat()
-        Similarity -> policy.minimumSimilarityWeight
+        Similarity -> policy.likenessThreshold
     }
 
     /** [policy] with this field set to [value], held inside the bounds. */
@@ -121,7 +121,7 @@ enum class MemoryPolicyField(val min: Float, val max: Float, val step: Float) {
             Attempts -> policy.copy(maxAttempts = v.toInt())
             PacketItems -> policy.copy(maxPacketItems = v.toInt())
             PacketChars -> policy.copy(maxPacketChars = v.toInt())
-            Similarity -> policy.copy(minimumSimilarityWeight = round(v * 100f) / 100f)
+            Similarity -> policy.copy(likenessThreshold = round(v * 100f) / 100f)
         }
     }
 

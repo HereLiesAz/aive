@@ -103,7 +103,7 @@ The executors are: a role's agent, a GitHub Action, a script, a test runner, a d
 
 `TaskRun` keeps the resolved executor apart from `assignedRoleId`, `assignedProviderId`, `providerRunId` and `externalRunId`.
 
-Roles are data: identity, instructions, capabilities, authority and a budget class. The roster (`aiveBuiltInRoles`) is the built-in roles, the Hall Monitor and the [starting role templates](../Step-Templates.md#starting-roles-and-budget-classes). The Antagonist is always enabled, like the Queen. Different providers can staff a role without changing its meaning. In the world the keeper changes two things about a role, on the **Role** tab of the creature's card: the standing instructions and the preferred Source.
+Roles are data: identity, instructions, capabilities, authority and a budget class. The roster (`aiveBuiltInRoles`) is the built-in roles, the Hall Monitor and the [starting role templates](../Step-Templates.md#starting-roles-and-budget-classes). The Antagonist is always enabled, like the Queen. Different providers can staff a role without changing its meaning. In the world the keeper changes a role on the **Role** tab of the creature's card: its standing instructions, preferred Source, [how its work is done, what it can read and write](ROLE_EXECUTION_SOURCES.md), and its budget.
 
 The saved role collection is what new workflows are built from. Starter steps and the test and environment steps the app adds find their role by authority, not by a fixed role ID. A removed role is kept as a disabled definition, so an old or running workflow can still resolve it.
 
@@ -185,7 +185,7 @@ Workflow state is in SQLite on Android and desktop, memory in one database per r
 
 ## Delivery
 
-A pull request is checked by Android CI, Build and Deploy and, when Rust changes, the Rust workspace. A push to `main` also builds and publishes:
+A pull request is checked by Android CI, Build and Deploy and, when their code changes, the Rust workspace and the BITCOS engine. A push to `main` also builds and publishes:
 
 - `multiplatform.yml` (Build and Deploy) takes the four-part version from the central action, tests, builds the signed GitHub APK, the Play bundle and the Linux, Windows and macOS installers, and publishes the APK and installers as a release. Native libraries are checked for 16 KB alignment. It also deploys the Pages site, including the privacy and terms pages generated from `docs/`.
 - Google Play is published by the central `android-play-release.yml` run in `HereLiesAz/workflows`, not from this repository.

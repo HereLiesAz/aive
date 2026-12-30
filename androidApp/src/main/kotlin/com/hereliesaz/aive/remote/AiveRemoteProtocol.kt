@@ -11,16 +11,17 @@ object AiveRemoteProtocol {
     /**
      * 2 added [KEY_LAUNCH_ID] and [MSG_LAUNCH_OUTCOME]; 3 added run events ([KEY_EVENTS],
      * [MSG_RUN_EVENT]). Older clients keep working: they never ask for events, so never get any.
+     * 4 reports every live run instead of only the one on show, which [KEY_SHOWN] marks.
      */
-    const val VERSION = 3
+    const val VERSION = 4
 
     /** Bind with this action and the target package set. */
     const val ACTION_BIND = "com.hereliesaz.aive.action.REMOTE"
 
     /**
-     * Signature permission guarding the service; clients declare `uses-permission`. Both flavors
-     * declare this same name, which Android allows only because both are signed with one key;
-     * see docs/Remote-API.md before signing either flavor differently.
+     * Signature permission guarding the service; clients declare `uses-permission`. The Play and
+     * GitHub builds share one application id, and a client can bind only when it is signed with the same key as the
+     * installed build; see docs/Remote-API.md.
      */
     const val PERMISSION = "com.hereliesaz.aive.permission.REMOTE"
 
@@ -33,9 +34,9 @@ object AiveRemoteProtocol {
      */
     const val MSG_LAUNCH_WORKFLOW = 2
     /**
-     * Stream the status of the workflow run Aive is showing until the client unbinds. With
-     * [KEY_EVENTS] true it also streams that run's events ([MSG_RUN_EVENT]); [KEY_RUN_ID] and
-     * [KEY_AFTER_SEQ] resume after the last event a client saw.
+     * Stream the status of every live workflow run until the client unbinds; [KEY_SHOWN] marks the
+     * one Aive is showing. With [KEY_EVENTS] true it also streams their events ([MSG_RUN_EVENT]);
+     * [KEY_RUN_ID] and [KEY_AFTER_SEQ] resume one run after the last event of it a client saw.
      */
     const val MSG_WATCH_RUN = 3
 
@@ -75,6 +76,8 @@ object AiveRemoteProtocol {
     const val KEY_TASKS_TOTAL = "tasksTotal"
     const val KEY_TASKS_DONE = "tasksDone"
     const val KEY_PROGRESS_MESSAGE = "progressMessage"
+    /** Boolean on [MSG_RUN_STATUS]: whether this is the run Aive is showing; the others go on in the background. */
+    const val KEY_SHOWN = "shown"
     /** Boolean on [MSG_WATCH_RUN]: also stream run events. Absent (version 1 and 2 clients) is false. */
     const val KEY_EVENTS = "events"
     /** Long on [MSG_WATCH_RUN]: with [KEY_RUN_ID], send only that run's events after this `eventSeq`. */

@@ -18,8 +18,6 @@ enum class PieceState { Ok, Changed, Missing }
  * Everything else in the file keeps its value and its order, though a JSON file is laid out again. A TOML piece is one or more tables at the end.
  */
 object KitPieces {
-    private val json = Json { prettyPrint = true }
-
     fun add(kind: KitFileKind, text: String, piece: String): String? = if (kind == KitFileKind.TomlPiece) addToml(text, piece) else addJson(text, piece)
     fun remove(kind: KitFileKind, text: String, piece: String): String? = if (kind == KitFileKind.TomlPiece) removeToml(text, piece) else removeJson(text, piece)
 
@@ -57,7 +55,22 @@ object KitPieces {
     }
 
     private fun parsed(text: String): JsonObject? = if (text.isBlank()) JsonObject(emptyMap()) else runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
-    private fun written(whole: JsonObject): String = json.encodeToString(JsonObject.serializer(), whole) + "\n"
+    private fun written(whole: JsonObject): String = buildString { lay(whole, 0) } + "\n"
+
+    /** [element] over lines, four spaces a level. Not the library's own writer: that one reads a number and writes `1.50` back as `1.5`. */
+    private fun StringBuilder.lay(element: JsonElement, level: Int) {
+        fun <T> inside(open: Char, close: Char, items: Collection<T>, each: (T) -> Unit) {
+            append(open)
+            items.forEachIndexed { index, item -> append(if (index == 0) "\n" else ",\n").append("    ".repeat(level + 1)); each(item) }
+            if (items.isNotEmpty()) append('\n').append("    ".repeat(level))
+            append(close)
+        }
+        when (element) {
+            is JsonObject -> inside('{', '}', element.entries) { (key, value) -> append(JsonPrimitive(key).toString()).append(": "); lay(value, level + 1) }
+            is JsonArray -> inside('[', ']', element) { lay(it, level + 1) }
+            is JsonPrimitive -> append(element.toString())
+        }
+    }
 
     private fun holds(there: JsonElement?, value: JsonElement): Boolean = if (value is JsonArray) there is JsonArray && there.containsAll(value) else there == value
 

@@ -5,8 +5,8 @@ import kotlinx.serialization.json.JsonObject
 /*
  * The control API's wire vocabulary (docs/MCP.md). The control API is how the standalone MCP
  * bridge (the `mcpBridge` module) reads and steers the running desktop app. It listens on loopback
- * only and every call carries a per-install bearer token. Nothing in it can approve or reject a
- * gate: approvals are read-only here and are decided in the app (THREAT_MODEL, Control API).
+ * only and every call carries a per-install bearer token. It approves only where the
+ * owner set `AIVE_ALLOW_REMOTE_APPROVAL=1`; nothing here rejects or releases a gate (THREAT_MODEL, Control API).
  */
 
 /** Why a control call failed. [wire] is the stable string an MCP client sees as the error code. */

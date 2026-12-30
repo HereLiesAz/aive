@@ -18,7 +18,7 @@ pub mod passes {
     pub const BUDGET_HOLDS: u32 = 1;
     /// `stopRolesOverBudget` and `stopStepsOverAllowance`.
     pub const STOPS: u32 = 2;
-    /// `DeadlineReducer.reduce`.
+    /// Creature clocks and their deadlines.
     pub const DEADLINES: u32 = 4;
     /// The spend breakers.
     pub const SPEND: u32 = 8;
@@ -1523,7 +1523,7 @@ impl RunMachine {
         effects.push(Effect::SpendStop(reached));
     }
 
-    /// `DeadlineReducer.reduce`: every working creature's clock is stepped, a soft point is marked once, a hard stop fails it.
+    /// Every working creature's clock is stepped, a soft point is marked once, a hard stop fails it.
     fn deadlines(&mut self, effects: &mut Vec<Effect>) {
         let now = self.now;
         for at in 0..self.entries.len() {
@@ -2366,13 +2366,14 @@ const AWAY_AFTER_MILLIS: i64 = 2 * 60_000;
 /// The heartbeat is rewritten at most this often.
 const HEARTBEAT_MILLIS: i64 = 60_000;
 
+#[derive(Debug, PartialEq, Eq)]
 enum Verdict2 {
     Ok,
     Soft,
     Hard,
 }
 
-/// `ActiveClock.begin`.
+/// A new clock for an attempt.
 fn begin(attempt: u32, now: i64, auto_millis: i64, auto_hard_millis: i64) -> Clock {
     Clock {
         attempt,
@@ -2394,7 +2395,7 @@ fn active(clock: &Clock, now: i64) -> i64 {
     (now - clock.started_at - clock.waited_millis - open).max(0)
 }
 
-/// `ActiveClock.step`.
+/// Moves a clock to `now`: waits and time away do not count, and the heartbeat is written at most once a minute.
 fn step_clock(clock: Clock, now: i64, counting: bool, progress_at: Option<i64>) -> Clock {
     let at = now.max(clock.last_seen);
     let mut next = clock;
@@ -2446,7 +2447,7 @@ fn allowance(limit: TimeLimit, clock: &Clock) -> (i64, i64) {
     }
 }
 
-/// `DeadlineReducer.verdict`.
+/// What a clock means now: nothing, the soft point passed, or a hard stop (the ceiling, or past the allowance and silent).
 fn verdict(
     clock: &Clock,
     allowed: i64,
@@ -2685,6 +2686,180 @@ mod tests {
                 allowance: None,
             },
         }
+    }
+
+    const MIN: i64 = 60_000;
+
+    /// A clock for attempt 1 begun at `now` with eight minutes of allowance and sixteen to the hard stop.
+    fn auto8(now: i64) -> Clock {
+        begin(1, now, 8 * MIN, 16 * MIN)
+    }
+
+    fn judge(clock: &Clock, now: i64, limit: TimeLimit, progress: Option<i64>) -> Verdict2 {
+        let (allowed, hard) = allowance(limit, clock);
+        verdict(clock, allowed, hard, now, true, progress)
+    }
+
+    #[test]
+    fn a_wait_opens_and_closes_and_does_not_count() {
+        let c = step_clock(auto8(0), MIN, true, None);
+        let c = step_clock(c, 2 * MIN, false, None);
+        assert_eq!(c.waiting_since, Some(2 * MIN));
+        assert_eq!(active(&c, 100 * MIN), 2 * MIN);
+        let c = step_clock(c, 30 * MIN, true, None);
+        assert_eq!(c.waiting_since, None);
+        assert_eq!(c.waited_millis, 28 * MIN);
+        assert_eq!(active(&c, 30 * MIN), 2 * MIN);
+    }
+
+    #[test]
+    fn a_gap_over_two_minutes_is_away_not_active() {
+        let c = step_clock(auto8(0), MIN, true, None);
+        let c = step_clock(c, 61 * MIN, true, None);
+        assert_eq!(active(&c, 61 * MIN), MIN);
+    }
+
+    #[test]
+    fn a_clock_stepped_backwards_never_goes_negative_or_moves() {
+        let c = auto8(10 * MIN);
+        assert_eq!(active(&c, 5 * MIN), 0);
+        assert_eq!(step_clock(c, 5 * MIN, true, None), c);
+    }
+
+    #[test]
+    fn the_heartbeat_is_written_at_most_once_a_minute() {
+        let c = auto8(0);
+        assert_eq!(step_clock(c, 30_000, true, None), c);
+        let beat = step_clock(c, MIN, true, None);
+        assert_eq!(beat.last_seen, MIN);
+        assert_eq!(step_clock(beat, MIN + 30_000, true, None), beat);
+    }
+
+    #[test]
+    fn the_soft_point_is_marked_once_at_the_allowance() {
+        let mut c = auto8(0);
+        assert_eq!(judge(&c, 7 * MIN, TimeLimit::Auto, None), Verdict2::Ok);
+        assert_eq!(judge(&c, 8 * MIN, TimeLimit::Auto, None), Verdict2::Soft);
+        c.soft_at = Some(8 * MIN);
+        assert_eq!(judge(&c, 9 * MIN, TimeLimit::Auto, None), Verdict2::Ok);
+    }
+
+    #[test]
+    fn no_limit_never_stops_and_the_keepers_minutes_win() {
+        assert_eq!(
+            judge(&auto8(0), 500 * MIN, TimeLimit::Off, None),
+            Verdict2::Ok
+        );
+        let none = begin(1, 0, 0, 0);
+        assert_eq!(judge(&none, 500 * MIN, TimeLimit::Auto, None), Verdict2::Ok);
+        assert_eq!(
+            judge(&auto8(0), 20 * MIN, TimeLimit::Minutes(60), None),
+            Verdict2::Ok
+        );
+    }
+
+    #[test]
+    fn past_the_allowance_silence_stops_and_a_sign_of_life_runs_to_the_ceiling() {
+        assert_eq!(
+            judge(&auto8(0), 16 * MIN, TimeLimit::Auto, None),
+            Verdict2::Hard
+        );
+        assert_eq!(
+            judge(&auto8(0), 11 * MIN, TimeLimit::Auto, Some(0)),
+            Verdict2::Hard
+        );
+        // Silence alone, before the allowance, never stops.
+        assert_eq!(
+            judge(&auto8(0), 7 * MIN, TimeLimit::Auto, Some(0)),
+            Verdict2::Ok
+        );
+        // A Source that shows no sign of life is judged by the ceiling alone.
+        assert_eq!(
+            judge(&auto8(0), 12 * MIN, TimeLimit::Auto, None),
+            Verdict2::Soft
+        );
+        let mut alive = auto8(0);
+        alive.soft_at = Some(8 * MIN);
+        assert_eq!(
+            judge(&alive, 12 * MIN, TimeLimit::Auto, Some(11 * MIN)),
+            Verdict2::Ok
+        );
+        assert_eq!(
+            judge(&alive, 16 * MIN, TimeLimit::Auto, Some(15 * MIN)),
+            Verdict2::Hard
+        );
+    }
+
+    /// One running task under the queen's allowance, last looked at at `seen`.
+    fn clocked(seen: i64) -> RunMachine {
+        let mut running = entry("a", RunStatus::Running);
+        running.spec.time_limit = TimeLimit::Auto;
+        running.task.auto_millis = 8 * MIN;
+        running.task.auto_hard_millis = 16 * MIN;
+        let mut clock = auto8(0);
+        clock.last_seen = seen;
+        running.task.clock = Some(clock);
+        RunMachine::open(WorkflowStatus::Running, vec![running])
+    }
+
+    fn deadlines(machine: &mut RunMachine, inputs: &[Input]) -> StepOutput {
+        machine
+            .step_passes(inputs, passes::DEADLINES)
+            .expect("step")
+    }
+
+    #[test]
+    fn the_ceiling_fails_the_task_and_asks_for_its_session_to_stop() {
+        let mut machine = clocked(15 * MIN);
+        let out = deadlines(&mut machine, &[Input::Tick { now: 16 * MIN }]);
+        let task = &machine.entries()[0].task;
+        assert_eq!(task.status, RunStatus::Failed);
+        assert_eq!(task.timed_out_attempts, 1);
+        assert_eq!(task.clock.and_then(|c| c.active_at_end), Some(16 * MIN));
+        assert!(matches!(
+            out.effects.as_slice(),
+            [Effect::CancelSession {
+                why: StopCause::Deadline,
+                ..
+            }]
+        ));
+    }
+
+    #[test]
+    fn the_soft_point_leaves_the_task_running_and_is_noted_once() {
+        let mut machine = clocked(8 * MIN);
+        let out = deadlines(&mut machine, &[Input::Tick { now: 9 * MIN }]);
+        assert!(matches!(
+            out.effects.as_slice(),
+            [Effect::NoteSoftDeadline { .. }]
+        ));
+        assert_eq!(machine.entries()[0].task.status, RunStatus::Running);
+        let out = deadlines(&mut machine, &[Input::Tick { now: 9 * MIN + 1 }]);
+        assert!(out.effects.is_empty(), "noted again: {:?}", out.effects);
+    }
+
+    #[test]
+    fn a_paused_or_spend_stopped_run_never_advances_its_clocks() {
+        for (paused, spend_stopped) in [(true, false), (false, true)] {
+            let mut machine = clocked(0);
+            let flags = Input::Flags {
+                paused,
+                spend_stopped,
+            };
+            let out = deadlines(&mut machine, &[flags, Input::Tick { now: 500 * MIN }]);
+            assert!(out.effects.is_empty(), "stopped: {:?}", out.effects);
+            assert_eq!(machine.entries()[0].task.status, RunStatus::Running);
+        }
+    }
+
+    #[test]
+    fn a_task_with_no_clock_starts_a_full_allowance_now() {
+        let mut machine = clocked(0);
+        machine.entries[0].task.clock = None;
+        let out = deadlines(&mut machine, &[Input::Tick { now: 500 * MIN }]);
+        assert!(out.effects.is_empty(), "stopped: {:?}", out.effects);
+        let clock = machine.entries()[0].task.clock;
+        assert_eq!(clock.map(|c| c.started_at), Some(500 * MIN));
     }
 
     #[test]

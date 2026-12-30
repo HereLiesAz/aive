@@ -1,6 +1,6 @@
 # `aive-cli`: edges and terminals
 
-**Status: current.** Why the terminal renderer picks the characters it does, and the rules for running in a terminal, Termux above all. Flags, keys and exit codes are in [`../rust/crates/aive-cli/README.md`](../rust/crates/aive-cli/README.md).
+Why the terminal renderer picks the characters it does, and the rules for running in a terminal, Termux above all. Flags, keys and exit codes are in [`../rust/crates/aive-cli/README.md`](../rust/crates/aive-cli/README.md).
 
 ## 1. Cells are twice as tall as wide
 
@@ -17,13 +17,11 @@ A cell is an edge at a score of 1.0, or at 0.78 when a neighbour already reached
 
 ## 3. Terminals
 
-- Raw mode, the alternate screen, the hidden cursor and mouse capture are undone by a `Drop` guard and by a panic hook.
-- When output is not a terminal there are no escape codes at all.
-- The same cells are written as 24-bit colour, 256 colours or none.
+What it does in a terminal is in the README above. The reasons:
+
 - Every queued event is read before a frame is drawn, so a burst of touch drags does not queue stale frames.
-- A touch becomes a drag after 2 cells; a shorter one is a tap. Horizontal motion is scaled by the cell's aspect, so a round gesture orbits evenly.
-- **Termux.** The soft keyboard sends bursts of resizes: they settle for 50 ms and buffers only grow. Frames of 4,800 cells or fewer are marched on one thread, because waking a phone's slow cores costs more than it saves. The rate is 24 frames a second, 10 when idle. There is no `/tmp`, so files go to `$TMPDIR`, then `$PREFIX/tmp`, then the working directory.
-- No ncurses and no OpenSSL, so it builds on Termux with the stock `rust` package.
+- A drag's horizontal motion is scaled by the cell's aspect, so a round gesture orbits evenly.
+- **Termux.** The soft keyboard sends bursts of resizes, so they settle first and buffers only grow. A small frame is marched on one thread, because waking a phone's slow cores costs more than it saves. There is no `/tmp`. With no ncurses and no OpenSSL it builds with the stock `rust` package.
 
 ## 4. Choosing the character
 

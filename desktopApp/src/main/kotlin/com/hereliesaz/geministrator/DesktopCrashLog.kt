@@ -10,7 +10,7 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.time.Instant
 
 /**
- * A local crash log for the desktop app (docs/roadmap.md, Robustness): an uncaught failure on any thread is written, with its stack, to a file
+ * A local crash log for the desktop app: an uncaught failure on any thread is written, with its stack, to a file
  * on this computer before the process goes on or ends, so a crash leaves something to read. Nothing here sends it: the keeper can add its newest
  * crash to the report they share with the maintainer ([LocalCrashLogSetting]). The text is scrubbed of
  * the common shapes of keys, each entry is capped, and the file keeps its newest [MAX_BYTES] bytes.

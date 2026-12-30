@@ -58,7 +58,7 @@ class AgentQuestionCardsTest {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.width(360.dp).background(Color(0xD9061A1C)).padding(16.dp)) {
-                    AgentQuestionCard(AgentQuestion("t", "Deployer", message)) { null }
+                    AgentQuestionCard(AgentQuestion("r", "t", "Deployer", message)) { null }
                 }
             }
         }.use { scene ->
@@ -75,7 +75,7 @@ class AgentQuestionCardsTest {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.width(360.dp).background(Color(0xD9061A1C)).padding(16.dp)) {
-                    AgentQuestionCard(AgentQuestion("t", "Deployer", "Which branch should I use?")) { null }
+                    AgentQuestionCard(AgentQuestion("r", "t", "Deployer", "Which branch should I use?")) { null }
                 }
             }
         }.use { scene ->

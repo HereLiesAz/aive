@@ -134,7 +134,7 @@ class AiveRemoteBridgeTest {
     }
 
     @Test
-    fun theTimelineOfTheShownRunBecomesItsEventLogAndOtherRunsAreIgnored() {
+    fun theTimelineOfEveryLiveRunBecomesItsEventLogAndOtherRunsAreIgnored() {
         val task = TaskDefinition(id = TaskDefinitionId("t"), name = "Task", objective = "do", roleId = null)
         val definition = WorkflowDefinition(id = WorkflowDefinitionId("wf"), name = "Workflow", tasks = listOf(task))
         val runId = WorkflowRunId("bridge-run-" + System.nanoTime())
@@ -152,13 +152,24 @@ class AiveRemoteBridgeTest {
         AiveRemoteBridge.publish(ApplicationRuntimeState.Live(LiveWorkflowPresentation(project, definition, run, roles = emptyList())))
 
         AiveRemoteBridge.publishTimeline(listOf(WorkflowCreated(runId, objective = "Ship", occurredAtEpochMillis = 1), TaskStarted(runId, task.id, 1, 2)))
-        val log = AiveRemoteBridge.runEvents.value
-        assertEquals(runId.value, log.runId)
+        val log = AiveRemoteBridge.runEvents.value.single { it.runId == runId.value }
         assertEquals(listOf("run_started", "task"), log.events.map { it.type })
 
         // A timeline that belongs to another run (loaded while the UI moved on) changes nothing.
         AiveRemoteBridge.publishTimeline(listOf(WorkflowCreated(WorkflowRunId("elsewhere"), occurredAtEpochMillis = 1)))
-        assertEquals(log, AiveRemoteBridge.runEvents.value)
+        assertEquals(listOf(log), AiveRemoteBridge.runEvents.value)
+
+        // A live run in the background has its own status and log, and the one on show stays last.
+        val behind = run.copy(id = WorkflowRunId(runId.value + "-behind"), objective = "Behind")
+        AiveRemoteBridge.publishSwarms(listOf(run, behind).map { LiveWorkflowPresentation(project, definition, it, roles = emptyList()) })
+        AiveRemoteBridge.publishTimeline(listOf(WorkflowCreated(behind.id, occurredAtEpochMillis = 1)))
+        assertEquals(listOf("Behind" to false, "Ship" to true), AiveRemoteBridge.runStatuses.value.map { it.objective to it.shown })
+        assertEquals(setOf<String?>(runId.value, behind.id.value), AiveRemoteBridge.runEvents.value.mapTo(mutableSetOf()) { it.runId })
+
+        // One that is let go is no longer reported.
+        AiveRemoteBridge.publishSwarms(emptyList())
+        assertEquals(listOf(runId.value), AiveRemoteBridge.runStatuses.value.map { it.runId })
+        assertEquals(listOf(log), AiveRemoteBridge.runEvents.value)
     }
 
     /** Empties the process-wide queue left by other tests. */

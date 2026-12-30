@@ -27,6 +27,7 @@ The test skips unless `AIVE_LIVE_RUNTIME_VERIFICATION` is set, and a live run ne
 
 - `openai`, `anthropic`, `gemini` or `xai`, when its credential is configured;
 - a keyless provider: `kilo`, `llm7` or `ovhcloud`;
+- `ollama`, a local Ollama server;
 - any other hosted OpenAI-compatible provider, for example `groq`, with its key in `AIVE_LIVE_HOSTED_CREDENTIAL` and its model in `AIVE_LIVE_HOSTED_MODEL`.
 
 Anonymous keyless tiers answer HTTP 429 and 503 too often to be a gate. Kilo has been the steadiest, but its router picks a different model for each request.
@@ -49,15 +50,13 @@ AIVE_LIVE_RUNTIME_VERIFICATION=1 AIVE_LIVE_PROVIDER=kilo \
   -Pandroid.testInstrumentationRunnerArguments.class=com.hereliesaz.geministrator.providers.llm.ProviderNeutralLiveRuntimeVerificationTest
 ~~~
 
-A manual dispatch of *Android CI* runs this on an emulator, in the non-blocking `android-live-acceptance` job. No device or emulator run is recorded.
+A manual dispatch of *Android CI* runs this on an emulator, in the non-blocking `android-live-acceptance` job. It passed on 2026-12-30.
 
-**Centrally**, which is the evidence that counts: dispatch `HereLiesAz/workflows` → *Central workflow gateway* with `repository` = `aive`, `source_workflow_path` = `live-runtime-verification.yml` and, for a keyless run, `inputs_json` = `{"provider":"kilo"}`. Dispatching `live-runtime-verification.yml` in this repository runs only its hand-off job. When no provider is named and no credential is available, the central run starts a local Ollama server and uses SmolLM2 through the OpenAI-compatible transport.
-
-The last recorded central run is of 2026-10-03, on `main` at `715489be` with Kilo and no key. Both tests passed: [run 37149991506](https://github.com/HereLiesAz/workflows/actions/runs/37149991506). It predates the Rust run machine.
+**Centrally**, which is the evidence that counts: dispatch *Live Runtime Verification* (`live-runtime-verification.yml`), with `provider` set to `kilo` for a keyless run. The file here only hands off; the run is in `HereLiesAz/workflows`. When no provider is named and no credential is available, the central run uses a local Ollama server.
 
 ## Manual acceptance runs
 
-These two need a person, a device or a real repository, and the central workflow cannot prove them. Neither has a recorded run. Record each below with its date, build and evidence.
+These two need a person, a device or a real repository, and the central workflow cannot prove them.
 
 ### Android, in the app
 

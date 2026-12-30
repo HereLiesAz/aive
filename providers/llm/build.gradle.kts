@@ -7,6 +7,36 @@ plugins {
     alias(libs.plugins.kotlinSerialization)
 }
 
+/** Puts the Rust native core that :androidApp builds where the device test's APK takes its libraries from. */
+abstract class StageAndroidNativeCore : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val from: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val into: DirectoryProperty
+
+    @get:javax.inject.Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun stage() {
+        files.sync { from(this@StageAndroidNativeCore.from); into(this@StageAndroidNativeCore.into) }
+    }
+}
+
+val stageAndroidNativeCore = tasks.register<StageAndroidNativeCore>("stageAndroidNativeCore") {
+    dependsOn(":androidApp:buildAndroidAiveFfiNative")
+    from.from(project(":androidApp").layout.buildDirectory.dir("generated/aive-ffi/jniLibs"))
+}
+
+// The app packages the native core itself; this module's device test is an APK of its own (docs/NATIVE-LIBRARIES.md).
+androidComponents {
+    onVariants { variant ->
+        variant.deviceTests.values.forEach { it.sources.jniLibs?.addGeneratedSourceDirectory(stageAndroidNativeCore, StageAndroidNativeCore::into) }
+    }
+}
+
 kotlin {
     androidLibrary {
         namespace = "com.hereliesaz.geministrator.providers.llm"

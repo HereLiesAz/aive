@@ -13,7 +13,7 @@ protocol fields do not follow it.
 | **Approve** / **Do not start** | `plan_decision_start`, `plan_decision_decline` | The plan card. |
 | **Rest** / **Wake** | your pause of a swarm (`keeperPause`, `hive_pause_run`, `hive_resume_run`) | **Rest** beside Stop; the button then reads **Rested · Wake**. The Nanny's freeze (it ends once you have answered her report and the queen has read it) and a spend stop are different things and keep their words. |
 | **Alert** | what waits on the keeper (`creatureNeedsYou`, `WorldMailbox.waiting`) | The mailbox's filter, a creature's card and a swarm that awaits you. |
-| **Antagonist** | `AntagonistWatch`, `AntagonistTakeover`, `RoleTakeover` | The required agent beside the queen that challenges unasked and may plead to take over one role; its takeover ask is a card in the chat. |
+| **Antagonist** | `AntagonistWatch`, `AntagonistTakeover`, `RoleTakeover` | The required agent beside the queen that challenges unasked and may plead to take over one role; its takeover ask is a card. |
 | **Tardigrade** | memory clerk (`MemoryFlights.kt`, the local memory-clerk models) | The water bears that walk the memory network and collect a finished creature's spores. |
 | **Queen** | the built-in orchestrator role (id and stored name `orchestrator` / "Orchestrator", `domain/Roles.kt`) | Her creature in the world, its card and the log's captions. One mapping (`roleDisplayName`, `keeperName()` in `domain/RoleDisplayName.kt`) turns the stored name into Queen at display; saved data and logic keep the stored id. |
 | **Integrity**, **Echo**, **Reserve**, **Budget left** | `CreatureNeeds` (`needs.integrity` and the rest) | The four measures on a creature's card. Never HP, never Mood. |
@@ -31,10 +31,10 @@ slices of a chat (gists, phrases, keywords) are `Context`, `Phrase` and tag node
 the tags, summaries and categories made from them belong to *rememories*; *memories* is the bank as a whole and has no
 single node kind.
 
-These words are ruled but nothing in the world draws them: an unconnected remote A2A agent is an **Orphan** (`A2aDrifters`,
-`DrifterTrouble`); anything above a neighborhood is the **District**; a Nanny recommendation tried on a copy is a
-**Practice run on a copy**; a swarm the Nanny stopped for review is **Frozen** (`globalPause`). They stand if the feature
-gets a surface.
+Two words are ruled but nothing in the world draws them: an unconnected remote A2A agent is an **Orphan** (`A2aDrifters`,
+`DrifterTrouble`), and anything above a neighborhood is the **District**. They stand if the feature gets a surface. A swarm
+the Nanny stopped for review is **frozen** (`globalPause`), and a solution of hers tried on a copy is a **practice swarm**:
+the queen says both.
 
 ## Swarm, hive, breeding and run
 
@@ -68,7 +68,7 @@ standing-instruction markers, and file names such as `Keepers-Room.md`. These do
 - A **source** is where an agent's answers come from (OpenAI, a local CLI, a remote A2A agent). Other uses of the
   word stay unambiguous: an *execution source* is how a role runs (AI, GitHub Actions, JavaScript); a *repository*
   is never called a source; "source file" and "source run" mean the code and the run a trial was copied from.
-- What waits on you is an **Ask**: a card in the chat, and a count on the mailbox. A message sent *to an
+- What waits on you is an **Ask**: a card, and a count on the mailbox. A message sent *to an
   agent* (Message agent, Send message) is a different thing and keeps its name.
 - A **protocol term stays technical**: the A2A `provider` field, LLM provider ids, `ProviderCatalog` and the
   `provider:<id>` Agent Card skill tags are what other programs read. THREAT_MODEL, the architecture docs and

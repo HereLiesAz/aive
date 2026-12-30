@@ -1,8 +1,53 @@
 package com.hereliesaz.geministrator
 
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+
+/** A place where most of what hangs is the same few things: a handful of hues and body families, of one size. */
+private data class DeepPocket(val center: SpatialPoint, val radius: Float, val hues: List<Int>, val families: List<Int>, val sizeScale: Float)
+
+/** A great hollow where there is very little of anything. */
+private data class DeepVoid(val center: SpatialPoint, val radius: Float)
+
+/** How the deep water is arranged: mixed overall, with pockets of the same few things and a few big voids. Deterministic from the seed. */
+private data class DeepField(val pockets: List<DeepPocket>, val voids: List<DeepVoid>) {
+    fun inVoid(p: SpatialPoint): Boolean = voids.any { (it.center - p).length() < it.radius }
+}
+
+/** The arrangement the native deep layout and bokeh are built over (`aive_core::mesh::substrate`), so a test can look where it put them. */
+private fun deepField(launchSeed: Int = 0): DeepField {
+    val salt = launchSeed and 0xFFFF
+    fun n(k: Int) = substrateNoise(k * 37 + salt * 11 + 5)
+    fun spot(k: Int, minR: Float, maxR: Float): SpatialPoint {
+        val y = 2f * n(k) - 1f
+        val theta = 2f * PI.toFloat() * n(k + 1)
+        val r = minR + (maxR - minR) * n(k + 2)
+        val radial = sqrt(1f - y * y)
+        return SpatialPoint(radial * cos(theta) * r, y * r, radial * sin(theta) * r)
+    }
+    val pockets = List(9) { i ->
+        val k = 100 + i * 10
+        val first = (n(k + 3) * DEEP_HUES.size).toInt().coerceIn(0, DEEP_HUES.lastIndex)
+        val second = (first + 1 + (n(k + 4) * (DEEP_HUES.size - 1)).toInt().coerceIn(0, DEEP_HUES.size - 2)) % DEEP_HUES.size
+        val family = (n(k + 5) * 4).toInt().coerceIn(0, 3)
+        DeepPocket(
+            spot(k, 13f, 32f), 4.5f + 5.5f * n(k + 6), listOf(first, second),
+            if (n(k + 7) < .4f) listOf(family, (family + 2) % 4) else listOf(family), .6f + 1.0f * n(k + 8),
+        )
+    }
+    val voids = List(3) { i ->
+        val k = 400 + i * 10
+        val radius = 9f + 6f * n(k + 3)
+        // Far enough out that the hollow never swallows the colony or the camera.
+        DeepVoid(spot(k, radius + 9f, 36f), radius)
+    }
+    return DeepField(pockets, voids)
+}
 
 /** The peripheral biosphere is deterministic, bounded and light. */
 class SpatialSubstrateTest {

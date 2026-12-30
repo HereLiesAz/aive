@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Settings > Memory: objections raised in disputes, open and settled, and what was checked again.
+ * The Memory place: objections raised in disputes, open and settled, and what was checked again.
  * Read-only except you closing an entry. No timestamps exist for entries, so they are shown in the order filed.
  */
 
