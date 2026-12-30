@@ -356,7 +356,7 @@
     {
      "id": "evolve.local-agents",
      "symbol": "LocalAgentsSection",
-     "what": "Local agents: the vendor command-line agents on this device"
+     "what": "Local agents: the vendor command-line agents on this device, and the read-only switch of the app's own folder agent"
     },
     {
      "id": "evolve.tools",

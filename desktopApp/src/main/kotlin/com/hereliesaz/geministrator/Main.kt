@@ -846,6 +846,7 @@ fun main() {
 
                 androidx.compose.runtime.CompositionLocalProvider(
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
+                        LocalWorkspaceAgentMode provides WorkspaceAgentMode,
                         com.hereliesaz.geministrator.hostbridge.LocalHostDesk provides hostBridge,
                         com.hereliesaz.geministrator.hostbridge.LocalRemoteJoin provides remoteJoin,
                         com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost provides remember { com.hereliesaz.geministrator.DesktopRoleKits.host() },

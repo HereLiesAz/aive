@@ -314,7 +314,7 @@ pub fn consolidate_merge_contrast(
 /// The fields of `MemoryConsolidationPolicy` consolidation reads, as the app holds them.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct ConsolidationPolicy {
-    /// The weakest `SimilarTo` link that joins two memories.
+    /// How near in meaning two memories must be to be joined by that alone: the vector model's own number, or an old `SimilarTo` link's weight.
     pub minimum_similarity_weight: f32,
 }
 
@@ -346,7 +346,13 @@ pub fn consolidate_similar(
     let vectors = vectors_of(by_vectors, texts, vectors)?;
     let store = opened(&path)?;
     let mut bank = slice::open(&store).map_err(refused)?;
-    let found = alike(&[&store], &bank, &|_, _| true).map_err(refused)?;
+    let found = alike(
+        &[&store],
+        &bank,
+        &|_, _| true,
+        policy.minimum_similarity_weight,
+    )
+    .map_err(refused)?;
     bank.edges.extend(found);
     consolidated(
         &bank,
@@ -396,7 +402,8 @@ pub fn consolidate_lineage(
         !matches!(e.relation, Relation::SimilarTo | Relation::AssociatedWith)
             || may_pair(&e.from, &e.to)
     });
-    let found = alike(&stores, &bank, &may_pair).map_err(refused)?;
+    let found =
+        alike(&stores, &bank, &may_pair, policy.minimum_similarity_weight).map_err(refused)?;
     bank.edges.extend(found);
     for episode in &mut bank.episodes {
         episode.project_id = None;
@@ -806,6 +813,54 @@ mod tests {
         assert!(run(parent_sees, vec!["own".into()]).is_empty());
         // Two parents who do not see each other: what only their child sees both of is the child's to merge.
         assert_eq!(run(vec![vec![first]], vec![]), ["p1", "p2", "r1", "r2"]);
+    }
+
+    #[test]
+    fn the_policy_says_how_near_two_memories_must_be_to_be_merged() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("near.db");
+        let store = SqlMemoryStore::open(&path, false).unwrap();
+        // 0.8 alike in meaning, and their words do not say the same.
+        let told = [
+            ("p1", "The port is 8080 on staging.", [1.0, 0.0, 0.0]),
+            ("p2", "The port is 9090 on staging.", [0.8, 0.6, 0.0]),
+        ];
+        let mutation = MemoryStoreMutation {
+            episodes_to_add: vec![episode("e", 1)],
+            nodes_to_add: told
+                .iter()
+                .map(|(id, text, _)| context(id, text, "e", 10))
+                .collect(),
+            ..Default::default()
+        };
+        assert!(store.commit(0, &mutation).unwrap());
+        let vectors: Vec<StoredVector> = told
+            .iter()
+            .map(|(id, _, vector)| StoredVector {
+                node_id: id.to_string(),
+                text_hash: 0,
+                vector: vector.to_vec(),
+            })
+            .collect();
+        store.save_vectors("model:m@1/3", &vectors).unwrap();
+        let project = episode("e", 1).project_id;
+        let merged = |minimum_similarity_weight| {
+            let made = consolidate_similar(
+                path.to_string_lossy().into_owned(),
+                vec![],
+                project.clone(),
+                ConsolidationPolicy {
+                    minimum_similarity_weight,
+                },
+                700,
+                false,
+                vec![],
+                vec![],
+            );
+            !made.unwrap().batch.nodes.is_empty()
+        };
+        assert!(merged(0.75));
+        assert!(!merged(0.9));
     }
 
     #[test]

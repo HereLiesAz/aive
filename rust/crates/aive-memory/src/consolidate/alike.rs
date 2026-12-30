@@ -1,8 +1,8 @@
 //! Which memories may be merged: each with those nearest to it in meaning, found from the vectors the bank has saved at the moment they are
 //! needed and written nowhere. Consolidation judges them ([`super::consolidation`]).
 //!
-//! A pair the vector model finds as near as [`THRESHOLD`] is alike by that alone. Any other pair here is only worth asking whether the two
-//! say the same, and so are all of them in a bank that no model has made vectors for.
+//! A pair the vector model finds as near as the policy asks ([`super::model::Policy`]) is alike by that alone. Any other pair here is only
+//! worth asking whether the two say the same, and so are all of them in a bank that no model has made vectors for.
 //!
 //! One bit a number is held for each memory while it looks; the vectors themselves are read from disk, a few at a time.
 
@@ -13,8 +13,6 @@ use crate::bank::model::Result;
 use crate::bank::store::SqlMemoryStore;
 use crate::recall::vectors::{rescore_exact, BinaryIndex, BINARY_RERANK_FACTOR};
 
-/// How near the vector model must find two memories for them to be alike by that alone.
-pub const THRESHOLD: f32 = 0.75;
 /// How many of its nearest each memory is paired with.
 pub const PER_MEMORY: usize = 3;
 
@@ -37,11 +35,13 @@ pub fn normalized(vector: &[f32]) -> Vec<f32> {
 }
 
 /// The pairs of `bank`'s memories, not merged yet, that the vectors of `stores` put together, of those that `may_pair`. A memory's vector may
-/// be in another store than the memory: a workflow keeps those it made for its ancestors' in its own bank.
+/// be in another store than the memory: a workflow keeps those it made for its ancestors' in its own bank. A pair the vector model finds at
+/// least `near_enough` is marked as alike by that alone.
 pub fn alike(
     stores: &[&SqlMemoryStore],
     bank: &Bank,
     may_pair: &dyn Fn(&str, &str) -> bool,
+    near_enough: f32,
 ) -> Result<Vec<Edge>> {
     let merged: HashSet<&str> = bank
         .edges
@@ -121,7 +121,7 @@ pub fn alike(
                     weight,
                     0,
                 );
-                if by_model && weight >= THRESHOLD {
+                if by_model && weight >= near_enough {
                     edge.metadata
                         .insert("evidenceClass".into(), "semantic-model".into());
                 }
@@ -144,7 +144,7 @@ mod tests {
     use super::*;
     use crate::bank::model::{MemoryNode, MemoryNodeKind, MemoryStoreMutation, StoredVector};
 
-    fn pairs(space: &str) -> Vec<(String, String, bool)> {
+    fn pairs(space: &str, near_enough: f32) -> Vec<(String, String, bool)> {
         let store = SqlMemoryStore::in_memory(true).unwrap();
         let told = [
             ("a", MemoryNodeKind::Context, [1.0, 0.1, 0.0]),
@@ -172,7 +172,7 @@ mod tests {
         // A layout is kept as vectors too, and says nothing of meaning.
         store.save_vectors("mycelium-layout-v2", &vectors).unwrap();
         let bank = bank_of(&store.read().unwrap());
-        let mut found: Vec<_> = alike(&[&store], &bank, &|_, _| true)
+        let mut found: Vec<_> = alike(&[&store], &bank, &|_, _| true, near_enough)
             .unwrap()
             .into_iter()
             .map(|e| (e.from, e.to, e.metadata.contains_key("evidenceClass")))
@@ -186,14 +186,27 @@ mod tests {
     fn memories_of_one_kind_pair_by_their_saved_vectors_and_only_the_near_ones_by_that_alone() {
         let pair = |a: &str, b: &str, alone| (a.to_string(), b.to_string(), alone);
         assert_eq!(
-            pairs("model:m@1/3"),
+            pairs("model:m@1/3", 0.75),
             [
                 pair("a", "b", true),
                 pair("a", "c", false),
                 pair("b", "c", false)
             ]
         );
-        assert!(pairs("builtin-hash@1/3").iter().all(|p| !p.2));
-        assert_eq!(pairs("another"), []);
+        assert!(pairs("builtin-hash@1/3", 0.75).iter().all(|p| !p.2));
+        assert_eq!(pairs("another", 0.75), []);
+    }
+
+    #[test]
+    fn how_near_is_near_enough_is_the_callers_to_say() {
+        let alone = |near_enough| {
+            pairs("model:m@1/3", near_enough)
+                .into_iter()
+                .filter(|p| p.2)
+                .count()
+        };
+        assert_eq!(alone(0.3), 3);
+        assert_eq!(alone(0.75), 1);
+        assert_eq!(alone(0.999), 0);
     }
 }

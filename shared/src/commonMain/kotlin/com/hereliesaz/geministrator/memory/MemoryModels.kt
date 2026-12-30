@@ -409,7 +409,11 @@ data class MemoryBankRequest(
 data class MemoryConsolidationPolicy(
     val maxPacketItems: Int = 24,
     val maxPacketChars: Int = 12_000,
-    val minimumSimilarityWeight: Float = 0.82f,
+    /**
+     * How near in meaning (0 to 1) two memories must be to be merged for that alone. Below it a pair is merged only when the two are found to
+     * say the same.
+     */
+    val likenessThreshold: Float = 0.75f,
     /**
      * Failed attempts before a queue entry is parked (left `Failed`, skipped by consolidation, error
      * kept in `lastError`).
@@ -419,7 +423,7 @@ data class MemoryConsolidationPolicy(
     init {
         require(maxPacketItems > 0)
         require(maxPacketChars > 0)
-        require(minimumSimilarityWeight in 0f..1f)
+        require(likenessThreshold in 0f..1f)
         require(maxAttempts > 0)
     }
 }

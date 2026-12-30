@@ -163,8 +163,13 @@ import com.hereliesaz.geministrator.resources.entire_clone_working
 import com.hereliesaz.geministrator.resources.confirm_cancel
 import com.hereliesaz.geministrator.resources.mcp_remove_title
 import com.hereliesaz.geministrator.resources.hostdesk_title
+import com.hereliesaz.geministrator.resources.local_folder_read_only
+import com.hereliesaz.geministrator.resources.local_folder_read_only_detail
 import com.hereliesaz.geministrator.resources.local_menu_agents
 import com.hereliesaz.geministrator.resources.local_menu_agents_summary
+import com.hereliesaz.geministrator.resources.local_menu_folder
+import com.hereliesaz.geministrator.resources.local_menu_folder_reads
+import com.hereliesaz.geministrator.resources.local_menu_folder_writes
 import com.hereliesaz.geministrator.resources.local_menu_hostdesk_summary
 import com.hereliesaz.geministrator.resources.local_menu_plugin_summary
 import com.hereliesaz.geministrator.resources.local_menu_remotejoin_summary
@@ -578,8 +583,8 @@ internal suspend fun artifactSaveWords(result: ArtifactSaveResult): String = whe
 }
 
 /**
- * The vendors' command-line agents this computer can drive (docs/Local-CLI-Agents.md) and what hangs on them, as rows: the agents, role
- * kits, plugins, what other programs ask, and joining from another computer, each only where the platform has it.
+ * The vendors' command-line agents this computer can drive (docs/Local-CLI-Agents.md) and what hangs on them, as rows: the agents, the app's
+ * own agent for a local folder, role kits, plugins, what other programs ask, and joining from another computer, each only where the platform has it.
  */
 @Composable
 internal fun LocalAgentsSection() {
@@ -592,6 +597,7 @@ internal fun LocalAgentsSection() {
         MenuScreen(stringResource(Res.string.local_menu_agents), stringResource(Res.string.local_menu_agents_summary), "local-open-agents") {
             CliAgents(host)
         },
+        LocalWorkspaceAgentMode.current?.let { folderAgentScreen(it) },
         MenuScreen(stringResource(Res.string.rolekit_title), stringResource(Res.string.local_menu_rolekit_summary), "local-open-rolekits") {
             RoleKitGlobalSection()
         }.takeIf { com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost.current != null },
@@ -608,6 +614,22 @@ internal fun LocalAgentsSection() {
         }.takeIf { com.hereliesaz.geministrator.hostbridge.LocalRemoteJoin.current != null },
     )
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { SubScreens(rows) }
+}
+
+/** The app's own coding agent for a linked local repository: whether it may change files. */
+@Composable
+private fun folderAgentScreen(mode: WorkspaceAgentMode): MenuScreen {
+    val readOnly by mode.readOnly.collectAsState()
+    return MenuScreen(
+        stringResource(Res.string.local_menu_folder),
+        stringResource(if (readOnly) Res.string.local_menu_folder_reads else Res.string.local_menu_folder_writes),
+        "local-open-folder",
+    ) {
+        DeviceSwitch(
+            stringResource(Res.string.local_folder_read_only), readOnly, "local-folder-read-only",
+            detail = stringResource(Res.string.local_folder_read_only_detail), onChange = mode::setReadOnly,
+        )
+    }
 }
 
 /** The agents themselves, and the hidden runtime under them where the host keeps one. */

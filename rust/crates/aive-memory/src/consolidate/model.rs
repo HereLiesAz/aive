@@ -205,13 +205,14 @@ pub struct Batch {
 /// The fields of `MemoryConsolidationPolicy` the passes read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Policy {
+    /// How near in meaning two memories must be to be alike by that alone. The keeper sets it, and an experiment may.
     pub minimum_similarity_weight: f32,
 }
 
 impl Default for Policy {
     fn default() -> Self {
         Policy {
-            minimum_similarity_weight: 0.82,
+            minimum_similarity_weight: 0.75,
         }
     }
 }

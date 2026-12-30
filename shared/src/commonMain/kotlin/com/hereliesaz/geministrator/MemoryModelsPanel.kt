@@ -198,7 +198,7 @@ internal fun MemoryConsolidationControls(controller: MemoryLayerController, sett
                     MemoryPolicyField.Attempts -> stringResource(Res.string.memmodel_policy_attempts, value.toInt())
                     MemoryPolicyField.PacketItems -> stringResource(Res.string.memmodel_policy_packet_items, value.toInt())
                     MemoryPolicyField.PacketChars -> stringResource(Res.string.memmodel_policy_packet_chars, value.toInt())
-                    MemoryPolicyField.Similarity -> stringResource(Res.string.memmodel_policy_similarity, (value * 100f).toInt())
+                    MemoryPolicyField.Similarity -> stringResource(Res.string.memmodel_policy_similarity, kotlin.math.round(value * 100f).toInt())
                 },
                 style = deviceDim,
             )

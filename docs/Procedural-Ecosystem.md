@@ -295,11 +295,11 @@ Each condition really happens, and is let run its course: nothing steps in to sa
 
 ### The app's own settings
 
-The generator may change the app's settings as part of an experiment, not only the problem and the conditions. The first is the owner's (2026-12-30): **how alike two memories must be to count as the same by likeness alone**. It is 0.75 today (`THRESHOLD` in `rust/crates/aive-memory/src/consolidate/alike.rs`), which stays as the starting point.
+The generator may change the app's settings as part of an experiment, not only the problem and the conditions. The first is the owner's (2026-12-30): **how alike two memories must be to count as the same by likeness alone**. It is 0.75 unless the keeper moves it (Memory › Recall and consolidation › Consolidation), and that stays the starting point.
 
 - **What it does.** Only memories of one kind are compared, each with its three nearest. At or above the number, a pair counts as alike with nothing else asked. Below it, the pair is still looked at, but something has to judge that the two say the same. The owner's own example of a related pair scores 0.43, so today it is always in the second group.
 - **What it risks.** Too low, and different memories are made into one text. Too high, and the bank fills with repeats.
-- **Needed:** it is a constant compiled into the app. It has to become a value handed in with each consolidation, 0.75 when nothing is given.
+- **Built:** the number is handed in with each consolidation (`MemoryConsolidationPolicy.likenessThreshold`). Nothing but the keeper changes it yet.
 - *Proposed:* the value used is written in the ledger beside the result, so a later failure can be traced to it.
 - *Proposed:* it is tried in the dish, on copies of memory. Merged memories in the wild stay merged, so a bad setting there would outlast its experiment.
 
