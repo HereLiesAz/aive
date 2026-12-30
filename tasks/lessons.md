@@ -473,3 +473,4 @@ Every push cancels the running CI. Stacked pushes hid a broken Android file for 
 "I DONT want for the agents used to be playing parts." (2026-12-30)
 
 - Never design or write a prompt that gives an agent a character, a temperament or a quality to aim for (be a skeptic, be bold, hallucinate). Agents engage each other by argument, as themselves. The ecology decides who is put before whom, about what and when; it does not say how well to do it. Ecological names describe what happened and never appear in a prompt. The look is neurological and fungal, not savannah.
+- Do not build a design on one image Az used in passing (predator and prey), or treat a run's outcome as final. Scoring is retroactive: "The difference between real life results and the results of a game is that the game ends."

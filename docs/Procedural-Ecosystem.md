@@ -4,7 +4,7 @@
 
 Source: a conversation with the owner (Az), 2026-12-30.
 
-- **The owner's:** the ecology as the point; that it is generated, and used to test, reward and iterate; that creatures evolve as well as colonies; that the claim is the prey and the predator takes the easiest-looking meal; that a fiction may be necessary; safety and longevity in numbers; **that agents play no parts, that they engage each other by argument, and that the ecology is how they are orchestrated and not how well they perform**; that it looks neurological and fungal.
+- **The owner's:** that thinking of the hive as something living, and keeping it healthy, opens better ways to run it; that its conditions are generated, and used to test, reward and iterate; that agents play no parts and engage each other by argument, which is conflict, with victors and losers; that the ecology is how they are orchestrated and not how well they perform; that a fiction may be necessary; safety and longevity in numbers; **that scoring is retroactive, because real life, unlike a game, does not end**; that it is neurological and fungal, and is not to get hung up on predators and prey.
 - **Agreed there, or following from it, in the assistant's words:** the rest of Part 1.
 - **The assistant's draft, not ruled on:** Part 2. Lines marked *proposed* are the least settled, and section 8 lists what needs a ruling.
 
@@ -20,7 +20,7 @@ A mind cannot catch its own mistakes, and an AI is the worst case: it is fluent 
 
 The Aive builds machine thinking you can trust because it survived something, not because it sounds right.
 
-What it has to survive is **argument**.
+What it has to survive is **argument**, and then **use**.
 
 ## Three layers, kept apart
 
@@ -28,15 +28,28 @@ What it has to survive is **argument**.
 |---|---|---|
 | **The argument** | Agents answering one another, as themselves | The agents |
 | **The ecology** | Who is put in front of whom, about what, when, and with how much room | The hive, and you. Never the agents |
-| **The edge** | What happened when the answer met the world | The hive, and you. Never the agents |
+| **The world** | What became of the result, for as long as it is in use | The hive, and you. Never the agents |
 
 The ecology decides what each agent is asked to do. **It does not say how well to do it, and it never grades the doing.**
 
+## The game does not end
+
+The difference between the results of real life and the results of a game is that the game ends. A game can be scored when it is over. Work cannot, because a result goes on being used, and what was needed from it may only show later.
+
+So **no score is final.** A score is what the hive currently believes about a result, and it stays open for as long as the result matters.
+
+- **A good score can be taken back.** When a result is later found to fall short of what was needed from it, its score changes, and so does **everything the hive did because of that score**: whom it asks, which connections it trusts, what it bred, what it told the planner. Correcting the number and keeping the habits would correct nothing.
+- **A bad score can be taken back too.** *Proposed:* what was turned down and later proves to have been right is corrected the same way.
+- **Silence is not success.** A result nobody has complained about has held so far. That is all it has done.
+- **Nothing is rewritten.** The hive keeps what it believed, when it believed it, and what changed its mind.
+
+This also changes what winning an argument means. **An argument has victors and losers, and the victor may have been wrong.** The losing side is kept, so that when a result falls short the hive can look back and find whether someone had said so.
+
 ## No parts
 
-No agent is told what it is. None is told to be a predator, a skeptic or a dreamer, to hunt, to be bold, or to hallucinate. Told to hallucinate, a model gives you a performance of hallucination, which is the one kind that is no use.
+No agent is told what it is. None is told to be a skeptic or a dreamer, to be bold, or to hallucinate. Told to hallucinate, a model gives you a performance of hallucination, which is the one kind that is no use.
 
-Every name in this document (predator, prey, parasite) is **what an observer calls something that happened**. It is never a line in a prompt.
+Every biological name in this document is **what an observer calls something that happened**. It is never a line in a prompt.
 
 An agent is given a situation:
 
@@ -48,38 +61,38 @@ It answers as itself. It may agree, object, change its mind, or start somewhere 
 
 This already exists in one place. When you ask the hive a question in chat, `K/queen/CollectiveAnswer.kt` tells each participant to "respond as yourself", and that "you may be persuaded by anything, or remain unconvinced". Each says in its own words whether another's argument changed its mind. The one who relays the result is told it is not a judge. The blueprint extends that from the chat to the work.
 
-## Rhetoric is the physics
+## Argument is the conflict
 
-Agents have one way to affect each other: persuasion.
+Agents have one way to affect each other: persuasion. An argument is a conflict, and it has victors and losers.
 
-| In the argument | What the ecology calls it |
+| In the argument | In the web |
 |---|---|
 | Someone asserts something | A thread grows |
 | Someone builds on it | The thread branches |
-| Someone chooses to answer it, and those it was addressed to stop relying on it | It was eaten |
-| It is hard to answer | It has a thick wall |
-| It goes round persuading everyone and helps nothing | Parasite |
+| It is answered, and those relying on it let it go | It lost. The thread dies back |
+| It is answered, and they still rely on it | It won. The thread holds |
 | Nobody answers and nobody builds | It withers |
 | Several separate arguments arrive at the same place | Threads fuse |
+| It persuades everyone, and the result later falls short | It won and was wrong. What it fed is taken back |
 
-**Predation is not a job.** Give an agent several claims and room to answer one, and it has to choose. It will tend to go for the one that looks easiest to take apart. Not at random, and not with any thought for what the hive needs. It may take something everything else was resting on. That is a predator, and nobody asked for one.
+There are no hunters and hunted. A fungus digests its own old threads to feed new ones, and a nervous system strips back its own connections. The hive is one body arguing with itself: whoever wins one exchange may lose the next, and what loses feeds what grows.
 
-**Evidence is a thick wall, not a law.** Support makes a claim harder to answer. A claim with none is easier to attack and is attacked more. It is not condemned.
+Given several claims and room to answer one, an agent has to choose. It will tend to go for the one that looks easiest to take apart, with no thought for what the hive needs, so it may bring down something everything else was resting on. Support makes a claim harder to answer. A claim with none is attacked more, but it is not condemned.
 
 ## A fiction may be necessary
 
 Some right answers are reached faster, or only, through something false. Certain cubic equations have three real roots that cannot be written with real radicals alone: the route runs through the square roots of negative numbers. A system that kills falsehood on sight can never find a route like that.
 
-So nothing in the hive rules on truth. A false claim that nobody asked for has the same standing as any other: it lives while it persuades. Truth is settled at the edge, where the answer meets the world. A fiction can be the route. It cannot be the report: an answer that hands you the invention as fact is a wrong answer.
+So nothing in the hive rules on truth. A false claim that nobody asked for has the same standing as any other: it lives while it persuades. Only the world settles anything, and it can change its answer. A fiction can be the route. It cannot be the report: an answer that hands you the invention as fact is a wrong answer.
 
 ## Safety and longevity in numbers
 
-If something necessary is taken before the work is finished, everything that rested on it has to be argued again. The way not to pay for that is to have **reached the same place by more than one argument**.
+If something necessary loses before the work is finished, everything that rested on it has to be argued again. The way not to pay for that is to have **reached the same place by more than one argument**.
 
 - **Safety.** One line of argument can fall and the place still stands.
 - **Longevity.** A place that can be reached many ways outlives any one way. Models are retired and Sources go dark; the place is still reached.
 
-**What the predator is for:** it is not there to improve the claims. It is there so that nothing important is ever allowed to depend on only one of them.
+Conflict is not there to improve the claims. It is there so that **nothing important is ever allowed to depend on only one of them.**
 
 ### How many lines
 
@@ -111,7 +124,8 @@ This is the look, and it is also the mechanism. Neither organism has a manager. 
 | A place that must be reached | A cell that fires when enough reaches it | A junction in the web |
 | Several different lines to one place | Degeneracy: unlike structures that do the same work | Loops: cut a thread and the flow goes round |
 | Separate lines arriving together | Convergence | Fusion of threads |
-| A claim being taken | Microglia stripping a synapse | Grazers cropping the web |
+| A claim losing | A synapse stripped back | A thread digested by its own web |
+| A result found wanting long after | A connection unlearned | A cord dying back once what it reached is spent |
 | A hard claim to answer | Myelin | A thick, dark cell wall |
 | A line that keeps carrying things that arrive | A strengthened pathway | A thread thickened into a cord |
 | The problem | What the senses bring in | Substrate |
@@ -119,7 +133,7 @@ This is the look, and it is also the mechanism. Neither organism has a manager. 
 | A line kept for later | Quiet, not gone | Spore |
 | Finished work becoming memory | Consolidation in sleep | Decomposition |
 
-No fangs, herds or savannah. What takes a claim looks like an immune cell closing on a synapse, or a web being cropped from the edge. A place holding on is light rerouting through other threads. An answer arriving is a fruiting body coming up out of the dark.
+No fangs, herds or savannah. A claim losing is a thread going dark and being drawn back into the web that grew it. A place holding on is light rerouting through other threads. An answer arriving is a fruiting body coming up out of the dark.
 
 ## Energy, terrain, weather
 
@@ -137,12 +151,16 @@ Neurons and fungi are both grown in dishes.
 |---|---|---|
 | What it is | Your real work | Generated cultures |
 | Conditions | Whatever happens | Made from a seed |
-| The edge | Often missing | Always known |
+| What is known of the result | Little at first, more later | As much as the generator chooses to reveal, when it chooses |
 | Purpose | Get the work done | Test, breed, iterate |
 
 The binding rule in [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md) allows no dice. It needs one addition: **in the dish, dice may make the weather, never the behaviour.** A generated drought really withholds a Source. What the agents say about it is what they really said.
 
-Where the wild gives no clear outcome, the hive learns nothing from that run.
+**The dish must not be a game either.** A culture that ends with an answer checked and a score given would teach the hive exactly the wrong lesson: that work is over when it looks right. So a culture goes on. Its result is put to use, later conditions lean on it, and some of what was needed only comes to light then.
+
+The dish is still a place where the generator knows the answers. The wild is not. **When they disagree about an arrangement, the wild wins**, however late.
+
+Where the wild says nothing about a result, its score stays open.
 
 ---
 
@@ -191,9 +209,10 @@ Culture
   problem     from a family, with a check that decides whether an answer is right
   terrain     area, richness, patchiness
   climate     what will happen, and when
+  afterlife   what the result is used for, and what that brings to light
 ~~~
 
-It never makes a predator or decides how much is eaten. That comes out of the argument.
+It never decides what is argued or who wins.
 
 ### Problem families (*proposed*)
 
@@ -222,6 +241,19 @@ Each condition really happens. No agent is told it is a test, or how to take it.
 | Infestation | Material that carries instructions meant to be obeyed | Boundaries |
 | Crowding | More said than one agent can hold | Patches |
 
+### Afterlife (*proposed*)
+
+The part of a culture that keeps it from being a game.
+
+| Condition | What is done |
+|---|---|
+| Use | The result becomes the ground for the next problem, and a flaw in it shows there |
+| Late need | Something that was needed all along, and could have been noticed or asked about, is checked only later |
+| Long wear | The result is tried on cases that were rare when it was made |
+| Late vindication | A line that lost turns out to have been right |
+
+Late need has to be fair: it must have been findable at the time. Otherwise the hive learns only that the world is arbitrary.
+
 ### How the climate evolves (*proposed*)
 
 - **A culture earns its place by telling colonies apart.** One that every colony survives, or none does, is retired and its seed kept.
@@ -236,27 +268,51 @@ One generation:
 2. **Plate** each colony in the *same* cultures with the same energy.
 3. **Open.** Several agents speak to each issue before hearing one another.
 4. **Meet.** Claims are put in front of others, who have room to answer some and not all.
-5. **Lose.** A claim falls when those it was addressed to say they no longer rely on it. It is not carried further.
+5. **Win or lose.** A claim falls when those it was addressed to say they no longer rely on it. It is not carried further. What it said, and who held it, is kept.
 6. **Reroute.** A place still reached by another line goes on. One with none left is argued again, and the colony pays.
-7. **Fruit, or not.** The check at the edge decides. Nothing inside does.
-8. **Thicken.** The connections that carried an answer that arrived become easier to use again. The rest thin.
-9. **Repeat** on the same seeds, because models vary and one win may be luck.
-10. **Breed** from what survived.
-11. **Test** on the held-back cultures.
-12. **Release.** You decide what enters the wild. Outcomes and fossils come back.
+7. **Fruit, or not.** The world gives a first score. Nothing inside does, and the score stays open.
+8. **Thicken.** The connections that carried a result that is holding become easier to use again. The rest thin.
+9. **Live with it.** The result is put to use. What comes to light changes its score, and everything step 8 did on the strength of it.
+10. **Repeat** on the same seeds, because models vary and one win may be luck.
+11. **Breed** from what is holding.
+12. **Test** on the held-back cultures.
+13. **Release.** You decide what enters the wild. Outcomes and fossils come back, for as long as the work is in use.
 
 ### Reward goes to the arrangement
 
-What the edge reports changes **the web**: who is asked, who hears whom, how many lines, how much room. No agent is told a score, shown a reward or asked to earn one. An agent that knew it was being scored would start performing.
+What the world reports changes **the web**: who is asked, who hears whom, how many lines, how much room. No agent is told a score, shown a reward or asked to earn one. An agent that knew it was being scored would start performing.
 
 Selection acts twice:
 
 - **Creatures,** by being taken up. One whose claims others build on is asked again. One whose claims nobody uses is asked less, and goes quiet.
-- **Colonies,** by arriving across many climates for the energy spent. This is what catches a voice that persuades everyone and gets nowhere.
+- **Colonies,** by results that go on holding across many climates, for the energy spent. This is what catches a voice that persuades everyone and gets nowhere.
 
 There is **no single champion**. The best colony is kept for each kind of climate.
 
-Culling is dormancy. A quiet creature leaves the active web as a spore and can be brought back. No memory is deleted.
+### Retroactive scoring
+
+**1. A score is worked out, not added up.** What is kept is the record: what was done, who said what, what became of it. A score, and everything drawn from it, is read from that record. When the record grows, they are worked out again.
+
+**2. Everything built on a score knows which results it rests on.** A thickened connection, a bred creature, a tuned value and a line in the planner's packet each name the runs behind them. When one of those runs is re-scored, they are the list of what to revisit.
+
+**3. Only the world can reopen a score.** Never an agent, about its own work or another's.
+
+| What shows a result fell short | Is it seen today? |
+|---|---|
+| You say so, at any time | Only while the run is on screen, once |
+| You run a step of it again | Yes: the pass is taken back |
+| A later run fails, and the cause is traced to it | No |
+| A test or CI that covers it fails later | No |
+| The change is reverted, or fixed, afterwards | No |
+| A later swarm for the same goal has to redo what it delivered | No |
+
+You saying so is certain. The rest are clues: a later failure may not be this result's fault. *Proposed:* a clue marks the score as doubted, and it counts for less until you or a check settles it.
+
+**4. The blame goes where the argument went.** When a result falls short, the hive reads back through the record: which place gave way, which claim won there, who relied on it, and **whether anyone had objected and lost**. If someone had, the fault lies in how that objection was heard, which is the arrangement, and that is what changes. If nobody had, what was missing was somebody who would. Those need different repairs.
+
+**5. How late does not matter; how much was learned does.** A shortfall found a year on undoes a year of habit. It is not a small adjustment to an old total.
+
+Culling is dormancy. A quiet creature leaves the active web as a spore and can be brought back, which it must be if what silenced it is later taken back. No memory is deleted.
 
 ## 5. The genome
 
@@ -283,7 +339,20 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 | The chat path already speaks this way (`answerCollectively`): separate openings, replies addressed to a named utterance, self-reported persuasion, a relay that does not judge | Bring runs to it. It is the base to build on, not a second system |
 | The planner and plan reviewer assign work and judge it | The planner names what is at issue and who is to be asked |
 
-### B. Places and lines
+### B. Retroactive scoring
+
+| Today | Change |
+|---|---|
+| The verdict on a run can be given once, only while it is on screen and until the next one starts, and never changed (`runVerdictOpen`, `awaitsVerdict`) | Any run, any time, as often as your mind changes. The latest stands and the earlier ones are kept |
+| The ledger is append-only and takes corrections (`QueenScoreEntry.correctsId`). They come from the run's own journal, or from you running a step again | Keep it. Let the later signals above write corrections too |
+| Values are tuned on 8 runs, and a move is kept or dropped for good. A corrected verdict on an earlier window changes nothing (`nextEpoch`, `ScoreValues.kt`) | Judge the windows again when a run in them is re-scored |
+| The queen is shown her 8 most recently scored runs (`planningBreakdown`), so a corrected old run would come back into view | Say plainly that it was believed good, and what it was found to lack |
+| A creature's reserve counts each run once and never looks at it again (`TrophicHistory.seen`, `K/Trophic.kt`) | It is already rebuilt from stored runs. Rebuild it with the outcomes as they are now known |
+| A hatched creature records the run it came from (`hatchedFromRunId`), and nothing follows from that run being re-scored | Tell you. If you had adopted it, you decide whether it goes dormant |
+| When you withdraw a piece of evidence, those who relied on it are asked to think again (`K/queen/CollectiveEvidenceLedger.kt`) | The pattern to copy: find who relied on it, and go back to them |
+| No link from a delivered result to later runs, tests or reverts that touch it | **New**, and the hardest part |
+
+### C. Places and lines
 
 | Today | Change |
 |---|---|
@@ -293,7 +362,7 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 | `OrchestrationPlanStep` describes one way to do one thing | The planner names places, what hurts to lose, and how many lines each gets |
 | `R/workflow/graph.rs`, `failure.rs`, `downstream.rs` assume single steps | Teach validation, failure and skipping about places |
 
-### C. Claims
+### D. Claims
 
 | Today | Change |
 |---|---|
@@ -303,7 +372,7 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 
 The original text stays in the session's record and is banked whole. A fallen claim leaves the conversation, not history.
 
-### D. Feeding
+### E. Feeding
 
 | Today | Change |
 |---|---|
@@ -311,7 +380,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 | **Producers that feed one consumer split a single meal, so redundant ones starve first** (`trophicEvidence`) | Reverse this for lines to one place. As written, it selects against safety in numbers |
 | I found no strength on a run's connections that outcomes change | Thicken what carried an arrival |
 
-### E. Inbreeding
+### F. Inbreeding
 
 | Today | Change |
 |---|---|
@@ -319,29 +388,29 @@ The original text stays in the session's record and is banked whole. A fallen cl
 | A hatch takes the *most* alike eligible pair (`K/Hatchery.kt`) | Let unlike parents breed. This changes a documented rule |
 | Culling is implemented but cannot be switched on (`trophic.prune` is read in `K/App.kt` and set nowhere) | Dormancy, and a spore bank |
 
-### F. The generator and the dish
+### G. The generator and the dish
 
 | Today | Change |
 |---|---|
 | `R/rng.rs` has a seeded generator (`DetRng`). The app does not use it | Build cultures from it, in a Rust module of their own |
 | `K/queen/CollectiveEvalHarness.kt` compares arrangements under one budget with a non-AI verifier. Only tests use it | Give it real providers and cultures. It is the start of the dish's runner |
-| The training swarm practises one domain and is judged by creatures (`K/queen/TrainingSwarm.kt`) | Leave it. The dish is separate, and judged at the edge |
+| The training swarm practises one domain and is judged by creatures (`K/queen/TrainingSwarm.kt`) | Leave it. The dish is separate, and judged by what becomes of the result |
 | No store for cultures, colonies or lineages | Add one: seeds, genomes, results, fossils |
 
-### G. The world
+### H. The world
 
 - Threads grow as agents speak, touch where one answers another, fuse where lines arrive together, and thicken where they carry.
-- A claim falling is a thread being stripped at the synapse. A place that holds is light going round through the others.
-- An answer fruits.
+- A claim losing is a thread going dark and being drawn back. A place that holds is light going round through the others.
+- An answer fruits. If it is later found wanting, it withers, and the cords that fed it thin where you can see it.
 - The dish is somewhere else, never mistakable for your work.
 
 The binding rule holds in both: nothing is drawn that did not happen. The memory's mycelium is already in the world ([`Creature-Art-Spec.md`](Creature-Art-Spec.md)); the argument is living tissue growing out of it.
 
-### H. What must not move
+### I. What must not move
 
 - **Persuasion grants nothing.** An agent can be talked into anything except a permission. Approvals, limits and tools are the engine's, and the [threat model](THREAT_MODEL.md)'s invariants stand unchanged.
 - **The dish has no reach.** No repository, connected tool, message or purchase, and its own spend cap.
-- **Tests, CI and your approval gates stay.** They are the edge, not opinions.
+- **Tests, CI and your approval gates stay.** They are the world speaking, not opinions.
 - **Release is yours.** Hatched roles already start disabled, and that stays.
 - **Memory does not judge.** No clerk hides, drops or ranks a memory because a claim fell.
 
@@ -349,19 +418,20 @@ The binding rule holds in both: nothing is drawn that did not happen. The memory
 
 | Stage | What it adds | What it settles |
 |---|---|---|
-| **0. One experiment** | Two problem families and a runner on the existing harness and conversation. No engine change | Whether the central claim holds at all |
-| **1. Positions** | Section A | Whether agents argue better as themselves than in costume |
-| **2. Places** | Section B | Redundancy in real work |
-| **3. Claims and feeding** | Sections C and D, in the dish only | Whether a balance forms |
-| **4. The generator** | Full terrain and climate, held-back cultures, the store | Whether what is learned carries to new ground |
-| **5. Evolution** | Section E, two levels of selection, spores | Whether generations improve |
-| **6. The return** | Release into the wild, fossils coming back | Whether the wild improves |
+| **0. Retroactive scoring** | Section B: a verdict you can give or change at any time, corrections that reach what was built on the score, then the later signals one by one | Useful now, in real work, whatever becomes of the rest. Everything after it learns from scores, so it comes first |
+| **1. One experiment** | Two problem families and a runner on the existing harness and conversation. No engine change | Whether arrangement and conflict help at all |
+| **2. Positions** | Section A | Whether agents argue better as themselves than in costume |
+| **3. Places** | Section C | Redundancy in real work |
+| **4. Claims and feeding** | Sections D and E, in the dish only | Whether a balance forms |
+| **5. The generator** | Terrain, climate, afterlife, held-back cultures, the store | Whether what is learned carries to new ground, and lasts |
+| **6. Evolution** | Section F, two levels of selection, spores | Whether generations improve |
+| **7. The return** | Release into the wild, fossils coming back | Whether the wild improves |
 
-Stage 2 changes `failure.rs` and `run.rs`, which PR #2022 is also changing. It should start after that lands.
+Stage 3 changes `failure.rs` and `run.rs`, which PR #2022 is also changing. It should start after that lands.
 
-### Stage 0
+### Stage 1, the experiment
 
-The same cultures and the same energy for every arm. **Every agent in every arm gets the same kind of prompt. Only the arrangement differs.** Score only whether it arrived, and what that cost.
+The same cultures and the same energy for every arm. **Every agent in every arm gets the same kind of prompt. Only the arrangement differs.** Score only whether it arrived, what that cost, and whether it still holds once the result has been used.
 
 | | Nobody answers anyone | Each answers whichever claim it chooses | Each answers a claim drawn by lot |
 |---|---|---|---|
@@ -369,7 +439,7 @@ The same cultures and the same energy for every arm. **Every agent in every arm 
 | **Three lines, one model** | ✓ | ✓ | ✓ |
 | **Three lines, different models** | ✓ | ✓ | ✓ |
 
-The middle column is predation. The right-hand one shows whether *choosing* matters, or only being answered.
+The middle column is open conflict. The right-hand one shows whether *choosing* whom to answer matters, or only being answered.
 
 Add one agent working alone with the same energy, because that is what the whole hive has to beat.
 
@@ -377,8 +447,8 @@ Then take the winners, remove each false claim, and run the rest again. If the a
 
 **What would prove this design wrong:**
 
-- Agents given a free choice do not go for the easiest-looking claim. Then predation does not arise by itself.
-- Free choice does no better than a lot. Then being answered matters and the predator does not.
+- Arms where nobody answers anyone do as well. Then conflict is only a cost.
+- Results that arrive hold up equally well whichever way they were reached. Then a first score was enough, and the afterlife adds nothing.
 - Three lines on one model survive as well as three on different models. Then variety is not what protects.
 - The lone agent wins at the same energy. Then the hive needs a different reason to exist.
 - No winner ever leans on a false claim. That would not disprove the case for fictions, but it would leave it unsupported here.
@@ -391,10 +461,11 @@ Then take the winners, remove each false claim, and run the rest again. If the a
 
 1. **What becomes of the Antagonist?** It is a written character with a temperament, and it argues that an agent is *incompetent*: both things this design removes. *Proposed:* it keeps its place in the web (it may answer anyone, unasked) and loses the script.
 2. **What becomes of your own instructions to a creature?** The form's "Your instructions" lets you write what this design would not. *Proposed:* keep it. It is you speaking, not the hive casting.
-3. **Does the wild have predation too?** *Proposed:* not until the dish shows it helps.
+3. **What if the need changed, and the result did not?** If what you wanted from it is different now, it did not fall short when it was made. *Proposed:* record that apart, with no blame.
 4. **Does a place open at the first line, or wait for more?** *Proposed:* the first opens it and the others keep going.
 5. **When has a claim fallen?** *Proposed:* when everyone relying on it says so. If some still hold it, it stays with them.
-6. **Do Echo's formula and its quarantine stay** in the wild until shared fate has been measured?
+6. **May a clue change a score by itself,** or only mark it doubted until you or a check says so? *Proposed:* only mark it.
+7. **Do Echo's formula and its quarantine stay** in the wild until shared fate has been measured?
 
 ## 9. What this would replace
 
@@ -402,5 +473,5 @@ If built, these documented rules change. Until then they stand.
 
 - [`Node-Creature-Genome.md`](Node-Creature-Genome.md): phagocytes attacking weak creatures, where here only claims are taken; producers splitting a consumer's meal; a child coming from the two most alike, with their joined instructions; Echo's rates.
 - [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md): the binding rule gains the clause about the dish; integrity lost to a reviewer's rejection.
-- [`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md): not replaced, but its Queen reads her own scores, which this design would not give an agent. The two need reconciling.
+- [`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md): its "one end point scores a whole run" becomes the first score and not the last. Its Queen reads her own scores, which this design would not give an agent. The two need reconciling.
 - [`architecture/COLLECTIVE_COGNITION.md`](architecture/COLLECTIVE_COGNITION.md): not replaced. This is one way to build what it describes.
