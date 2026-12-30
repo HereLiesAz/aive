@@ -614,7 +614,7 @@ internal class GitBankStore(
         private const val ATTEMPTS = 5
         private const val LOCK_WAIT_NANOS = 20L * 60 * 1_000_000_000
         private const val OTHER_SEED =
-            "The memory branch was sealed with a seed this device does not have. Bring that seed in: aive memory git key --import (it is read from standard input)."
+            "The memory branch was sealed with a seed this device does not have. Bring that seed in: aive memory git key import (it is read from standard input)."
         private const val README =
             "# Memory\n\nSealed memory banks and chats, written by `aive memory git`. This branch shares no history with the code. " +
                 "Its files open only with the seed they were sealed with.\n"
