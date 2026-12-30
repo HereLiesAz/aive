@@ -68,10 +68,10 @@ internal class GitBankCommand(
             "status" -> { given.only(0); status(store(), out) }
             "open" -> {
                 given.only(0)
-                val store = store()
-                val settled = store.exclusively { store.settle(consolidate = false) }
+                val opened = store()
+                val settled = opened.exclusively { opened.settle(consolidate = false) }
                 settled?.notes?.forEach { err.println(it) }
-                out.println(store.banksDir.path)
+                out.println(opened.banksDir.path)
                 MemoryExit.OK
             }
             "seal" -> seal(given, store(), out, err)

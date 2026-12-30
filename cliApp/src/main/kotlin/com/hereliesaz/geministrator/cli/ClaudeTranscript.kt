@@ -50,12 +50,12 @@ internal object ClaudeTranscript {
             lastAt = at ?: lastAt
             when (line.word("type")) {
                 "user" -> {
-                    val spoken = spoken(line)
+                    val said = spoken(line)
                     when {
-                        line.flag("isCompactSummary") -> add(MemorySourceKind.Message, "Summary of the session so far", spoken)
-                        line.flag("isMeta") -> add(MemorySourceKind.PromptContext, "Host note", spoken)
-                        spoken != null && MemoryRemindMeCommand.isOnly(spoken) -> Unit
-                        else -> add(MemorySourceKind.Message, PROMPT, spoken)
+                        line.flag("isCompactSummary") -> add(MemorySourceKind.Message, "Summary of the session so far", said)
+                        line.flag("isMeta") -> add(MemorySourceKind.PromptContext, "Host note", said)
+                        said != null && MemoryRemindMeCommand.isOnly(said) -> Unit
+                        else -> add(MemorySourceKind.Message, PROMPT, said)
                     }
                     blocks(line).filter { it.word("type") == "tool_result" && it.word("tool_use_id") !in called }.forEach {
                         // Its call was banked with an earlier piece of this session.
