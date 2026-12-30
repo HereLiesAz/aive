@@ -226,7 +226,7 @@ fun App(
     // The keeper's spend caps (Keeper's room, This device), read by the runtime every cycle.
     val spendCapStore = remember { SpendCapStore(com.russhwolf.settings.Settings()) }
     // Publishes the keeper's budget-class numbers for the roles that name a class (BudgetClassStore.kt).
-    remember { BudgetClassStore(com.russhwolf.settings.Settings()) }
+    val budgetClasses = remember { BudgetClassStore(com.russhwolf.settings.Settings()) }
     val queenLevelStore = remember { QueenLevelStore(com.russhwolf.settings.Settings()) }
     // The one improvement ledger: the queen's suggestions are rows of it, decided in Messages.
     val improvementStore = remember { SettingsImprovementStore() }
@@ -1162,12 +1162,15 @@ fun App(
             LocalRoleEditor provides runtime?.let { active ->
                 RoleEditActions(
                     providers = active.providerRegistry.providerIds.map { it.value to (ProviderCatalog.entry(it.value)?.displayName ?: it.value) },
+                    bench = RoleWorkbench(
+                        load = { roleId -> active.keptRole(roleId) },
+                        change = { roleId, edit -> active.changeRole(roleId, edit) },
+                        budgets = budgetClasses,
+                        files = projectFileService as? RoleSurfaceFilePicker,
+                    ),
                     save = { roleId, instructions, providerId ->
-                        val role = active.persistence.roles.all().firstOrNull { it.id.value == roleId }
-                            ?: BuiltInRoles.all.firstOrNull { it.id.value == roleId }
-                        if (role == null) false else {
-                            active.saveRole(role.copy(keeperInstructions = instructions, preferredProviderId = providerId?.let { com.hereliesaz.geministrator.domain.AgentProviderId(it) }))
-                            true
+                        active.changeRole(roleId) { role ->
+                            role.copy(keeperInstructions = instructions, preferredProviderId = providerId?.let { com.hereliesaz.geministrator.domain.AgentProviderId(it) })
                         }
                     },
                 )

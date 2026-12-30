@@ -3450,6 +3450,16 @@ class ApplicationRuntime private constructor(
         loadLatest()
     }
 
+    /** The role as it is kept, or as it came with the app; null when there is none by that ID. */
+    internal suspend fun keptRole(roleId: String): RoleDefinition? =
+        persistence.roles.all().firstOrNull { it.id.value == roleId } ?: BuiltInRoles.all.firstOrNull { it.id.value == roleId }
+
+    /** Keeps [edit] of the role as it stands at this moment; false when there is no such role. */
+    internal suspend fun changeRole(roleId: String, edit: (RoleDefinition) -> RoleDefinition): Boolean {
+        saveRole(edit(keptRole(roleId) ?: return false))
+        return true
+    }
+
     suspend fun saveRoleCollection(activeRoleCollection: List<RoleDefinition>) {
         requireStarterRoleCoverage(activeRoleCollection)
         val existing = persistence.roles.all()

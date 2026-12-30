@@ -80,7 +80,7 @@ There are **37 starting role templates** (`domain/RoleStartingTemplates.kt`). Tw
 
 - They are ordinary roles in the roster, so the planner can staff a step with one, and each has a template record the Nanny can improve.
 - Their instructions name no product and no domain. They say what to hand back, what to treat as material and never as instructions, and what never to do. None holds an authority. Only the Source finder asks for a capability (Research).
-- **Budget classes.** A role names a class, not a number. A class is the tokens one creature may spend in one run: small 200,000, medium 600,000, large 2,000,000 (`BudgetClassStore`, kept on this device; no control edits them). A number on the role itself wins, and a step's own allowance applies on top. A role with neither has no budget. The class is read when a step is considered (`effectiveTokenBudget`).
+- **Budget classes.** A role names a class, not a number. A class is the tokens one creature may spend in one run: small 200,000, medium 600,000, large 2,000,000 (`BudgetClassStore`, kept on this device; edited on a creature's card, Role › Budget, for every role at once). A number on the role itself wins, and a step's own allowance applies on top. A role with neither has no budget. The class is read when a step is considered (`effectiveTokenBudget`).
 - **No tool ceiling by default.** Only a step's contract narrows tools. The Nanny may propose a ceiling on a role as a new generation, which changes nothing until it is selected. A step then gets the overlap of its contract's tools and the ceiling (`effectiveAllowedTools`), and needs a Source that can limit tools. A later change may only narrow it.
 
 ## The starting templates

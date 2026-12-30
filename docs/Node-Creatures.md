@@ -79,7 +79,7 @@ The creature is the Offer for everything about its task (Conveyance §4: one ele
 | Run again from here | Start a new run that continues a finished one from this step, keeping the others' results | the card of a finished run |
 | Fork from here | Run the hive again from the moment before this step began, with other limits | the card of a step that has begun; it opens the timeline's fork form |
 | Connect, Bud, Release | Make a copy of the hive in which this creature waits for another, has a twin, or is gone | the card's Overview, under Its place in the hive |
-| Set its standing instructions and preferred Source | Alter the role, for runs that start after | the card's Role tab |
+| Set its standing instructions, preferred Source, how its work is done, what it can read and write, and its budget | Alter the role, for runs that start after | the card's Role tab |
 | Train | Start a training swarm for its role | the Train place on the rail |
 | Assign work | Send words to the session of a step that is live | the card's Overview |
 

@@ -142,6 +142,11 @@
      "what": "Role: the keeper's standing instructions and preferred Source"
     },
     {
+     "id": "creature.role-work",
+     "symbol": "RoleWorkbenchPages",
+     "what": "Role: how the role's work is done, what it can read and write, its budget class, and what the classes come to"
+    },
+    {
      "id": "creature.rerun",
      "symbol": "rerunFromTask",
      "what": "Run again from here, in a finished run"
