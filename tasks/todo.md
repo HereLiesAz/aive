@@ -136,7 +136,7 @@ memory planning the engine also uses) are the queen.
 
 ### Found while porting (carried over unchanged; fix after the port, each as its own change)
 
-- [ ] Default hive signs drop "nothing failed" when the plan has six or more final steps.
+- [x] Default hive signs drop "nothing failed" when the plan has six or more final steps.
 - [ ] The eight-blocker limit counts Done and Dropped blockers, so a hive that has settled eight never gains another.
 - [ ] The Nanny gate accepts `VERDICT:` anywhere on the first line ("I cannot say VERDICT: APPROVE" approves).
 - [ ] The gate matches `VERDICT:` case-sensitively and the relay does not: `verdict: approve` is refused, then reported unreadable.

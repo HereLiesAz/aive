@@ -96,8 +96,9 @@ pub(super) fn default_for(tasks: &[Task]) -> Vec<Sign> {
         .map(|t| Sign::StepDone {
             task_id: t.id.clone(),
         })
+        // A plan with many last steps never crowds out the check that nothing failed.
+        .take(MAX - 1)
         .chain([Sign::NothingFailed])
-        .take(MAX)
         .collect()
 }
 
