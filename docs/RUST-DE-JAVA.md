@@ -130,7 +130,22 @@ Open is the one thing that got slower (about 14 microseconds): the WAL pragma on
 
 Kept on purpose, in plain regex syntax, not emulation: `(?-u:\b)` (the ASCII word boundary) in the redaction patterns and the replay guards (command heads, URLs), so a key or URL glued to a letter of another script is still found; `[0-9]` where the digits are parsed as numbers (`(\d+)\s+words`); `[A-Za-z0-9_]` classes in the validators, which name the allowed characters.
 
-Consolidate: `WB` (Java `\b` as lookarounds) is replaced by `AWB = (?-u:\b)` in `code_semantics`, `salience`, `programmatic_assoc`, `rewrite` and `synthesis`, which moved to the `regex` crate. The output is identical (the same ASCII boundary), so no golden changed there. **Not done**: `sentences` (protected spans), `analyzer`, `section` and `text_clerks` still carry look-arounds and Java's end-of-line rule (`EOL`, `WB`) on `fancy-regex`; moving them needs hand-written scanners and changes the goldens on U+0085/U+2028/U+2029 text. `aive-core` (`hygiene`, `rules`) has no regex and no Java emulation; the `aive-ascii` and UTF-16 ordering items are other items.
+Consolidate: every pattern is on the `regex` crate and `fancy-regex` is no longer a dependency of `aive-memory`. The ASCII word boundary is `WB = (?-u:\b)`, the same boundary as the look-arounds it replaced. The last three modules moved like this:
+
+| Was | Now |
+| --- | --- |
+| `sentences`: look-ahead after a file name | no rule: no space follows the dot inside a file name, so nothing could end there |
+| `section`, `analyzer`: `.` and `$` with Java's line ends (`DOT`, `EOL`) | the crate's; a line holds no `\n` or `\r` |
+| `section`: `(?<=;)\s+`, `(?<=,)\s+` | `;\s+`, `,\s+`: only where the match ends is used |
+| `analyzer`: look-behind before a Gradle task path and before a flag | the character before the match is checked in code (`may_follow`); a refused match is read as one `:` or `-` |
+
+Only a line that holds U+0085, U+2028 or U+2029 can be read differently. No golden covers these three modules, so none changed; their own tests hold the rules. `aive-core` (`hygiene`, `rules`) has no regex and no Java emulation. `aive-runtime` keeps `fancy-regex` for `llm::redact`.
+
+### Text helpers
+
+`habits::kotlin` and `consolidate::kt` each rebuilt Kotlin's `String` functions, one over `char` and one over `u16`. Both are replaced by `aive_memory::text`: `trim`, `take16`, `lines` and `words` return slices of the text, and every character test is on a `char`. The memory's hashes and number formats are all in `bank::codec`.
+
+What changed: a character outside the Basic Multilingual Plane is one character, so a letter or digit there counts as one (it was two halves, neither a letter), and a cut that would split one leaves it out (`consolidate` wrote U+FFFD). White space, line ends and lengths are the same as before. The fixtures' only such characters are emoji, neither letter nor digit read either way, and mathematical letters given to the embedder, which does not use these helpers; so no golden changed.
 
 ### Golden rule applied
 
@@ -185,3 +200,11 @@ Left as is, because they are the bank format Kotlin still reads and writes and c
 | `minhash::candidates`, 120 texts | 7,874,678 / 6,861,003 | 4,900,217 / 4,776,528 |
 
 The embedder is about 2.2 times faster (no `Vec<u16>` per word, stem, trigram and bigram feature, no per-feature `Vec<u16>` prefix copy; the hash walks bytes) and MinHash about 1.5 times (shingles hash a byte slice instead of a `Vec<u16>` of the whole text). Before is `origin/main` at the rebase (first-seen order already in); the first measurement before the rebase read 3.86 ms and 6.8 ms for the same two.
+
+## Run machine: one question at a time
+
+`aive_core::workflow::run` kept what each task waits on in six sets and maps, as the Kotlin loop's own bookkeeping was laid out, so a task could be in two. It is one `Option<Waiting>` per task now, and a new question replaces the old one.
+
+- **Goldens.** `jvm_runloop_fixture.txt`: 1 of 19,400 cases changed. A system task polled, then parked as unavailable, then asked to dispatch again had two questions out and took two answers; the second is now `ERR:notpending`, which refuses its step. The line carries `# de-Java'd: was <old>`. The new expected value was worked out by hand and has not been run.
+- **Fixed.** One answer cleared only one of the two questions, and the task was not polled again until another answer came.
+- **Copies.** A step that can be refused keeps the tasks' state, not the whole machine; settling reads one list built at `open` instead of copying every id, dependency and condition each round. Nothing was measured.

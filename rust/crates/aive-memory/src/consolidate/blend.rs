@@ -6,15 +6,15 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::kt::{cmp_f64, len16, take, trim};
-use super::sentences::{memory_sentences, AWB, WS};
+use super::sentences::{memory_sentences, WB, WS};
+use crate::text::{len16, take16, trim};
 
 /// The least room a part is given: a few words. A shorter part needs only its own length.
 pub const MIN_SHARE: usize = 24;
 
 static FUNCTION_WORDS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"(?i){AWB}(?:the|a|an|of|that|which|very|just|really)[{WS}]+"
+        r"(?i){WB}(?:the|a|an|of|that|which|very|just|really)[{WS}]+"
     ))
     .expect("the function-word pattern compiles")
 });
@@ -26,7 +26,7 @@ static SPACES: LazyLock<Regex> =
 pub fn shares(lengths: &[usize], weights: &[f64], limit: usize, separator: usize) -> Vec<usize> {
     let mut out = vec![0usize; lengths.len()];
     let mut order: Vec<usize> = (0..lengths.len()).collect();
-    order.sort_by(|&a, &b| cmp_f64(weights[b], weights[a]).then(a.cmp(&b)));
+    order.sort_by(|&a, &b| weights[b].total_cmp(&weights[a]).then(a.cmp(&b)));
     let mut held: Vec<usize> = Vec::new();
     let mut needed = 0usize;
     for &i in &order {
@@ -66,16 +66,18 @@ pub fn shares(lengths: &[usize], weights: &[f64], limit: usize, separator: usize
 /// One sentence in at most `limit` characters: whole, without its small words, or as far as the room goes, cut at a word.
 pub fn shorten(sentence: &str, limit: usize) -> String {
     let text = trim(sentence);
-    if len16(&text) <= limit {
-        return text;
+    if len16(text) <= limit {
+        return text.to_string();
     }
-    let terse = trim(&SPACES.replace_all(&FUNCTION_WORDS.replace_all(&text, ""), " "));
-    if len16(&terse) <= limit {
-        return terse;
+    let plain = FUNCTION_WORDS.replace_all(text, "");
+    let spaced = SPACES.replace_all(&plain, " ");
+    let terse = trim(&spaced);
+    let head = take16(terse, limit);
+    if head.len() == terse.len() {
+        return terse.to_string();
     }
-    let head = take(&terse, limit);
     let before = head.rfind(' ').map_or("", |at| &head[..at]);
-    trim(if before.is_empty() { &head } else { before })
+    trim(if before.is_empty() { head } else { before }).to_string()
 }
 
 /// The parts that have room, each said in its share by `say`, joined; with which parts they were.
@@ -112,9 +114,8 @@ pub fn shorten_text(
     weight: &dyn Fn(&str) -> f64,
 ) -> (String, Vec<String>) {
     let sentences: Vec<String> = memory_sentences(text)
-        .iter()
-        .map(|s| trim(s))
-        .filter(|s| !s.is_empty())
+        .into_iter()
+        .map(str::to_string)
         .collect();
     if len16(text) <= limit || sentences.is_empty() {
         return (shorten(text, limit), Vec::new());

@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator.workflow
 import com.hereliesaz.geministrator.NativeCore
 import com.hereliesaz.geministrator.NativeCoreUnavailable
 import com.hereliesaz.geministrator.domain.BuiltInRoles
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.TaskCondition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
@@ -32,7 +33,10 @@ import uniffi.aive_ffi.SessionStatusKind
 import uniffi.aive_ffi.VerdictKind
 import uniffi.aive_ffi.RunStepInput
 import uniffi.aive_ffi.RunTakeoverFact
+import uniffi.aive_ffi.SpendCapReached
+import uniffi.aive_ffi.StopCauseKind
 import uniffi.aive_ffi.TaskRunStatusKind
+import uniffi.aive_ffi.UsageReportKind
 import uniffi.aive_ffi.WorkflowRunStatusKind
 
 /** How many calls into the run machine the process has made (slice 0's counter; the baseline of section 9 of docs/RUST-ENGINE-RUNLOOP.md). */
@@ -225,10 +229,8 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                 )
             },
             runStatus = out.runStatus?.let(::workflowStatusOf),
-            entries = out.events.map {
-                RunJournalEntry(it.kind, it.task, it.cause, it.reason, it.role, it.attempt.toInt(), it.artifact, it.runId)
-            },
-            effects = out.effects.map { RunEffect(it.kind, it.task, it.attempt.toInt(), it.provider, it.planning, it.cause) },
+            entries = out.events.map(::journalEntryOf),
+            effects = out.effects.map(::effectOf),
             persist = out.persist,
         )
     }
@@ -241,6 +243,70 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
     override fun close() {
         machine.close()
     }
+}
+
+private fun journalEntryOf(event: uniffi.aive_ffi.RunEvent): RunJournalEntry = when (event) {
+    uniffi.aive_ffi.RunEvent.WorkflowCompleted -> RunJournalEntry.WorkflowCompleted
+    uniffi.aive_ffi.RunEvent.WorkflowCancelled -> RunJournalEntry.WorkflowCancelled
+    uniffi.aive_ffi.RunEvent.WorkflowFailed -> RunJournalEntry.WorkflowFailed
+    is uniffi.aive_ffi.RunEvent.TaskCompleted -> RunJournalEntry.TaskCompleted(TaskDefinitionId(event.task))
+    is uniffi.aive_ffi.RunEvent.TaskCancelled -> RunJournalEntry.TaskCancelled(TaskDefinitionId(event.task))
+    is uniffi.aive_ffi.RunEvent.TaskFailed -> RunJournalEntry.TaskFailed(TaskDefinitionId(event.task))
+    is uniffi.aive_ffi.RunEvent.HumanDecisionRequired -> RunJournalEntry.HumanDecisionRequired(
+        TaskDefinitionId(event.task),
+        when (val decision = event.decision) {
+            uniffi.aive_ffi.RunDecision.HumanApproval -> RunDecision.HumanApproval
+            uniffi.aive_ffi.RunDecision.PlanGate -> RunDecision.PlanGate
+            is uniffi.aive_ffi.RunDecision.Escalated -> RunDecision.Escalated(escalationOf(decision.why))
+        },
+    )
+    is uniffi.aive_ffi.RunEvent.TaskEscalated -> RunJournalEntry.TaskEscalated(TaskDefinitionId(event.task), escalationOf(event.why))
+    is uniffi.aive_ffi.RunEvent.AgentAssigned -> RunJournalEntry.AgentAssigned(TaskDefinitionId(event.task), RoleDefinitionId(event.role))
+    is uniffi.aive_ffi.RunEvent.ExecutorAssigned -> RunJournalEntry.ExecutorAssigned(TaskDefinitionId(event.task))
+    is uniffi.aive_ffi.RunEvent.TaskStarted -> RunJournalEntry.TaskStarted(TaskDefinitionId(event.task), event.attempt.toInt())
+    is uniffi.aive_ffi.RunEvent.ProviderUsageRecorded -> RunJournalEntry.ProviderUsageRecorded(
+        TaskDefinitionId(event.task),
+        when (event.report) {
+            UsageReportKind.OBSERVED -> RunUsageReport.Observed
+            UsageReportKind.STOPPED -> RunUsageReport.Stopped
+        },
+    )
+    is uniffi.aive_ffi.RunEvent.VerificationFailed -> RunJournalEntry.VerificationFailed(TaskDefinitionId(event.task), event.reason)
+    is uniffi.aive_ffi.RunEvent.ArtifactCreated -> RunJournalEntry.ArtifactCreated(TaskDefinitionId(event.task), event.artifact)
+    is uniffi.aive_ffi.RunEvent.ExternalRunCancelFailed ->
+        RunJournalEntry.ExternalRunCancelFailed(TaskDefinitionId(event.task), event.runId, event.reason)
+}
+
+private fun escalationOf(why: uniffi.aive_ffi.RunEscalation): RunEscalation = when (why) {
+    uniffi.aive_ffi.RunEscalation.OutcomeUncertain -> RunEscalation.OutcomeUncertain
+    is uniffi.aive_ffi.RunEscalation.Given -> RunEscalation.Given(why.reason)
+}
+
+private fun effectOf(effect: uniffi.aive_ffi.RunEffect): RunEffect = when (effect) {
+    is uniffi.aive_ffi.RunEffect.Prepare -> RunEffect.Prepare(TaskDefinitionId(effect.task), effect.attempt.toInt())
+    is uniffi.aive_ffi.RunEffect.DraftPlan -> RunEffect.DraftPlan(TaskDefinitionId(effect.task), effect.attempt.toInt(), effect.provider)
+    is uniffi.aive_ffi.RunEffect.StartSession ->
+        RunEffect.StartSession(TaskDefinitionId(effect.task), effect.attempt.toInt(), effect.provider, effect.planning)
+    is uniffi.aive_ffi.RunEffect.CancelSession -> RunEffect.CancelSession(
+        TaskDefinitionId(effect.task), effect.attempt.toInt(),
+        when (effect.why) {
+            StopCauseKind.DEADLINE -> RunStopCause.Deadline
+            StopCauseKind.ROLE_BUDGET -> RunStopCause.RoleBudget
+            StopCauseKind.ALLOWANCE -> RunStopCause.Allowance
+        },
+    )
+    is uniffi.aive_ffi.RunEffect.CheckRelease -> RunEffect.CheckRelease(TaskDefinitionId(effect.task), effect.attempt.toInt(), effect.granted)
+    is uniffi.aive_ffi.RunEffect.DispatchExecutor -> RunEffect.DispatchExecutor(TaskDefinitionId(effect.task), effect.attempt.toInt())
+    is uniffi.aive_ffi.RunEffect.PollExecutor -> RunEffect.PollExecutor(TaskDefinitionId(effect.task), effect.attempt.toInt())
+    is uniffi.aive_ffi.RunEffect.NoteSoftDeadline -> RunEffect.NoteSoftDeadline(TaskDefinitionId(effect.task), effect.attempt.toInt())
+    is uniffi.aive_ffi.RunEffect.EnsureGate -> RunEffect.EnsureGate(TaskDefinitionId(effect.task), effect.attempt.toInt())
+    is uniffi.aive_ffi.RunEffect.SpendStop -> RunEffect.SpendStop(
+        when (effect.cap) {
+            SpendCapReached.RUN_COST -> RunSpendCap.RunCost
+            SpendCapReached.RUN_COST_UNKNOWN -> RunSpendCap.RunCostUnknown
+            SpendCapReached.HOURLY -> RunSpendCap.Hourly
+        },
+    )
 }
 
 internal fun nativeRunStatus(status: WorkflowRunStatus): WorkflowRunStatusKind = when (status) {

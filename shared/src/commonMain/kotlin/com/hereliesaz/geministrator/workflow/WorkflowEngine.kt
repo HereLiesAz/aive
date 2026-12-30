@@ -325,12 +325,12 @@ class WorkflowEngine(
                     }
                 }
 
-                result.effects.filter { it.kind == "StartSession" }.mapTo(startAsked) { TaskDefinitionId(it.taskId) }
-                if (result.effects.none { it.kind == "Prepare" || it.kind == "DraftPlan" }) break
+                result.effects.filterIsInstance<RunEffect.StartSession>().mapTo(startAsked) { it.taskId }
+                if (result.effects.none { it is RunEffect.Prepare || it is RunEffect.DraftPlan }) break
                 val answers = mutableListOf<RunInput>()
                 // The tasks asked about: Kotlin chooses the acting role, resolves the provider and builds the request.
-                for (effect in result.effects.filter { it.kind == "Prepare" }) {
-                    val taskRun = refreshed.taskRuns[TaskDefinitionId(effect.taskId)] ?: continue
+                for (effect in result.effects.filterIsInstance<RunEffect.Prepare>()) {
+                    val taskRun = refreshed.taskRuns[effect.taskId] ?: continue
                     val task = definitionsById.getValue(taskRun.taskDefinitionId)
                     val executor = (taskRun.executor ?: task.effectiveExecutor()) as? TaskExecutor.RoleAgent
                     if (executor == null) {
@@ -413,9 +413,9 @@ class WorkflowEngine(
                 if (spendTrip != null) return@use
 
                 // Plans are drafted together, a few at a time: each is a model call that can take a minute and a half.
-                val draftEffects = result.effects.filter { it.kind == "DraftPlan" }
+                val draftEffects = result.effects.filterIsInstance<RunEffect.DraftPlan>()
                 if (draftEffects.isNotEmpty()) {
-                    val pendings = draftEffects.mapNotNull { pendingDrafts[TaskDefinitionId(it.taskId)] }
+                    val pendings = draftEffects.mapNotNull { pendingDrafts[it.taskId] }
                     val drafts = draftPlans(pendings.map { it.providerId to it.request })
                     for ((pending, outcome) in pendings.zip(drafts)) {
                         val failure = outcome.exceptionOrNull()
@@ -891,17 +891,17 @@ class WorkflowEngine(
             override fun executorOf(taskId: TaskDefinitionId): TaskExecutor = error("A report journals no executor")
             override fun responsibilityRoleOf(taskId: TaskDefinitionId): RoleDefinitionId? = null
             override fun handleOf(taskId: TaskDefinitionId): ManagedSessionHandle? = observationsByTask[taskId]?.handle
-            override fun usageOf(taskId: TaskDefinitionId, cause: String): ManagedSessionUsage? = observationsByTask[taskId]?.usage
+            override fun usageOf(taskId: TaskDefinitionId, report: RunUsageReport): ManagedSessionUsage? = observationsByTask[taskId]?.usage
             override fun artifactOf(taskId: TaskDefinitionId, artifactId: String): ArtifactRef? =
                 mergedByTask[taskId]?.firstOrNull { it.id.value == artifactId }
             override fun outcomeUncertainReason(taskId: TaskDefinitionId): String = ""
         }
         for (entry in reconcileResult.entries) {
             // The run's own end is journalled below, after readiness has settled what waits on a failure.
-            if (entry.kind == "WorkflowCompleted" || entry.kind == "WorkflowCancelled") continue
+            if (entry == RunJournalEntry.WorkflowCompleted || entry == RunJournalEntry.WorkflowCancelled) continue
             journalEvent(entry, run.id, source, nowEpochMillis)?.let { eventSink.append(it) }
-            if (entry.kind == "TaskCompleted") {
-                val producingTask = definition.tasks.firstOrNull { it.id.value == entry.taskId }
+            if (entry is RunJournalEntry.TaskCompleted) {
+                val producingTask = definition.tasks.firstOrNull { it.id == entry.taskId }
                 // Only a compiled check that actually ran and passed counts as verified (outputProblems is empty by it).
                 (producingTask?.verificationPolicy as? VerificationPolicy.Deterministic)?.let { policy ->
                     val handle = observationsByTask[producingTask.id]?.handle ?: return@let
@@ -917,13 +917,14 @@ class WorkflowEngine(
         }
 
         // The sessions the machine stopped: Kotlin stops them and words what it parks them with.
-        for (effect in stopResult.effects.filter { it.kind == "CancelSession" }) {
-            val taskId = TaskDefinitionId(effect.taskId)
+        for (effect in stopResult.effects.filterIsInstance<RunEffect.CancelSession>()) {
+            val taskId = effect.taskId
             val handle = handles[taskId] ?: continue
-            nextRun = when (effect.cause) {
-                "role_budget" -> stopForRoleBudget(run, nextRun, taskId, handle, nowEpochMillis)
-                "allowance" -> stopForAllowance(definition, run, nextRun, taskId, handle, nowEpochMillis)
-                else -> nextRun
+            nextRun = when (effect.why) {
+                RunStopCause.RoleBudget -> stopForRoleBudget(run, nextRun, taskId, handle, nowEpochMillis)
+                RunStopCause.Allowance -> stopForAllowance(definition, run, nextRun, taskId, handle, nowEpochMillis)
+                // The DEADLINES pass is `RunMachineDriver.deadlines`' own; this step never runs it.
+                RunStopCause.Deadline -> nextRun
             }
         }
         // A task that failed in this pass has not met its failure policy yet (the caller applies it

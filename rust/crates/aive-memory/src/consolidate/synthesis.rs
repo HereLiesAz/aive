@@ -7,8 +7,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::blend::{blend, shorten};
-use super::kt::{lowercase, trim};
-use super::sentences::AWB;
+use super::sentences::WB;
+use crate::text::trim;
 
 /// `String.memorySemanticKey`: trimmed, lowercased, runs of whitespace as one space.
 pub fn memory_semantic_key(text: &str) -> String {
@@ -53,7 +53,7 @@ const SUMMARY_STOPWORDS: &[&str] = &[
 
 static OUTCOME: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){AWB}(?:fail[A-Za-z0-9_]*|error|exception|crash[A-Za-z0-9_]*|pass(?:ed|es)?|succeed[A-Za-z0-9_]*|fixed|resolved|BUILD (?:FAILED|SUCCESSFUL)|decided|chose){AWB}"
+        r"(?i){WB}(?:fail[A-Za-z0-9_]*|error|exception|crash[A-Za-z0-9_]*|pass(?:ed|es)?|succeed[A-Za-z0-9_]*|fixed|resolved|BUILD (?:FAILED|SUCCESSFUL)|decided|chose){WB}"
     ))
 });
 
@@ -66,7 +66,7 @@ static WORD: LazyLock<Regex> = LazyLock::new(|| re(r"\p{L}[\p{L}\p{M}\p{N}_]+".t
 /// The sentence's words of over two letters in lower case, without its function words: each once, in the order it says them.
 pub fn content_words(sentence: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for m in WORD.find_iter(&lowercase(sentence)) {
+    for m in WORD.find_iter(&sentence.to_lowercase()) {
         let word = m.as_str();
         if word.chars().count() > 2
             && !SUMMARY_STOPWORDS.contains(&word)
@@ -80,13 +80,13 @@ pub fn content_words(sentence: &str) -> Vec<String> {
 
 /// Something of every sentence in up to `max_chars` ([`super::blend`]). A sentence's share follows its score: mean content-word probability,
 /// more for the first and last sentence and for outcome sentences.
-pub fn summarize(sentences: &[String], max_chars: usize) -> Option<String> {
+pub fn summarize(sentences: &[&str], max_chars: usize) -> Option<String> {
     let mut candidates: Vec<String> = Vec::new();
-    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
     for sentence in sentences {
         let t = trim(sentence);
-        if !t.is_empty() && seen.insert(t.clone()) {
-            candidates.push(t);
+        if !t.is_empty() && seen.insert(t) {
+            candidates.push(t.to_string());
         }
     }
     let words: Vec<Vec<String>> = candidates.iter().map(|c| content_words(c)).collect();

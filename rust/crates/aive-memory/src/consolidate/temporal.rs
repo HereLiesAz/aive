@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::kt::cmp_utf16;
+use crate::bank::codec::cmp_utf16;
 
 /// `MemoryTemporalLevel`, in declaration order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

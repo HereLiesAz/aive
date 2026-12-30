@@ -11,7 +11,6 @@
 pub use super::cues::HabitChoice;
 use super::cues::Recent;
 use super::decisions;
-use super::kotlin::{lines, KotlinStr};
 use super::ledger::{HabitReplayLedger, LedgerError};
 use super::offers::cues_of;
 use super::redactor::{self, TaskExecutor};
@@ -19,6 +18,7 @@ use super::replay::{
     invoke_command, ReplayContextItem, ReplayInputs, ReplaySourceRun, ReplayStatus,
 };
 use super::trace::*;
+use crate::text::{is_blank, lines, trim};
 use aive_core::workflow::readiness::RunStatus;
 use std::collections::{BTreeMap, HashSet};
 
@@ -200,7 +200,7 @@ pub mod verdicts {
     use super::*;
 
     pub fn parse(word: &str) -> Option<ArtifactVerdict> {
-        match word.ktrim().to_lowercase().as_str() {
+        match trim(word).to_lowercase().as_str() {
             "approve" | "approved" | "pass" | "passed" => Some(ArtifactVerdict::Approve),
             "revise" | "revision" => Some(ArtifactVerdict::Revise),
             "reject" | "rejected" | "fail" | "failed" => Some(ArtifactVerdict::Reject),
@@ -218,7 +218,7 @@ pub mod verdicts {
             return Some(v);
         }
         let text = artifact.text_content.as_deref()?;
-        let first = lines(text).into_iter().find(|l| !l.kblank())?;
+        let first = lines(text).find(|l| !is_blank(l))?;
         let re = find!(r"(?i)^\W*verdict\W*[:=]\W*([A-Za-z]+)");
         let caps = re.captures(first)?;
         parse(caps.get(1)?.as_str())
@@ -386,7 +386,7 @@ impl HabitDecisionObserver {
                 continue;
             }
             let text = text_of(task_run);
-            if text.kblank() {
+            if is_blank(&text) {
                 continue;
             }
             let found = decisions::parse(&text);
@@ -605,7 +605,7 @@ fn is_finished_agent(task: &Task, task_run: &TaskRun) -> bool {
 }
 
 fn window_of(task_run: &TaskRun) -> Option<String> {
-    Some(text_of(task_run)).filter(|w| !w.kblank())
+    Some(text_of(task_run)).filter(|w| !is_blank(w))
 }
 
 fn finished_system_executor<'a>(
@@ -793,7 +793,7 @@ impl HabitReplayObserver {
             {
                 let step = &task.name[GATE_PREFIX.len()..];
                 let is_step = step.starts_with(STEP_PREFIX) || step.starts_with(STEP_N_PREFIX);
-                let operation = substring_after(step, ": ").ktrim().to_string();
+                let operation = trim(substring_after(step, ": ")).to_string();
                 if is_step
                     && task_run.status == RunStatus::Completed
                     && host.first_time(&format!("g:{}:{}", task_run.id, task_run.attempt))
@@ -1016,7 +1016,7 @@ fn note(
 }
 
 fn utf16(text: &str) -> i64 {
-    super::kotlin::len_utf16(text) as i64
+    crate::text::len16(text) as i64
 }
 
 /// `HabitReplayObserver.source`: an accepted agent task whose output is one text artifact, that declares no
@@ -1034,7 +1034,7 @@ fn source(
     let [artifact] = task_run.artifacts.as_slice() else {
         return None;
     };
-    let text = artifact.text_content.as_deref().filter(|t| !t.kblank())?;
+    let text = artifact.text_content.as_deref().filter(|t| !is_blank(t))?;
     let output = text.to_string();
     let context: Vec<ReplayContextItem> = definition
         .released_dependencies(task)

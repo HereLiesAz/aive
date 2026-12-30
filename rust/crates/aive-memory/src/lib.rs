@@ -9,5 +9,6 @@ pub mod habits;
 pub(crate) mod ort_env;
 pub mod pin;
 pub mod recall;
+pub mod text;
 pub mod web;
 pub mod web_layout;

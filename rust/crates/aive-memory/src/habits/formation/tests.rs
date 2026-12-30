@@ -330,9 +330,8 @@ fn earlier_uses_and_declines_stay_visible_as_facts_without_judging_words() {
     );
     assert!(text.contains("1 turned back"), "{text}");
     assert!(text.contains("1 declined at its approval task"), "{text}");
-    let judging =
-        fancy_regex::Regex::new(r"(?i)\b(bad|unsafe|unreliable|disqualif|banned)").unwrap();
-    assert!(!judging.is_match(&text).unwrap(), "{text}");
+    let judging = regex::Regex::new(r"(?i)\b(bad|unsafe|unreliable|disqualif|banned)").unwrap();
+    assert!(!judging.is_match(&text), "{text}");
 }
 
 #[test]

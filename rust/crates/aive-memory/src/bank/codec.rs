@@ -14,6 +14,64 @@ pub fn java_string_hash(text: &str) -> i32 {
     h
 }
 
+/// [`java_string_hash`] as unsigned lowercase hex: the tag of a chain of habits (`seq-...`) and the end of a receipt's key.
+pub fn string_hash_hex(text: &str) -> String {
+    format!("{:x}", java_string_hash(text) as u32)
+}
+
+/// Kotlin `Int.toString(16)`: signed, lowercase.
+pub fn int_to_hex(value: i32) -> String {
+    if value < 0 {
+        format!("-{:x}", (value as i64).unsigned_abs())
+    } else {
+        format!("{value:x}")
+    }
+}
+
+/// Java `Float.toString` (what Kotlin's `Float.toString()` prints; JDK 19 and later print the shortest digits that identify the value):
+/// plain decimal from `1e-3` up to `1e7` with at least one fractional digit, otherwise `d.dddE±n`.
+pub fn java_f32_string(value: f32) -> String {
+    if value.is_nan() {
+        return "NaN".into();
+    }
+    if value.is_infinite() {
+        return if value > 0.0 { "Infinity" } else { "-Infinity" }.into();
+    }
+    if value == 0.0 {
+        return if value.is_sign_negative() {
+            "-0.0"
+        } else {
+            "0.0"
+        }
+        .into();
+    }
+    let sign = if value < 0.0 { "-" } else { "" };
+    // Rust's `{:e}` gives the shortest round-trip digits as `d.ddde±n`.
+    let sci = format!("{:e}", value.abs());
+    let (mantissa, exponent) = sci.split_once('e').expect("exponent");
+    let exponent: i32 = exponent.parse().expect("exponent digits");
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let abs = value.abs();
+    if (1e-3..1e7).contains(&abs) {
+        let point = exponent + 1;
+        let body = if point <= 0 {
+            format!("0.{}{}", "0".repeat((-point) as usize), digits)
+        } else if point as usize >= digits.len() {
+            format!("{}{}.0", digits, "0".repeat(point as usize - digits.len()))
+        } else {
+            format!(
+                "{}.{}",
+                &digits[..point as usize],
+                &digits[point as usize..]
+            )
+        };
+        format!("{sign}{body}")
+    } else {
+        let frac = if digits.len() > 1 { &digits[1..] } else { "0" };
+        format!("{sign}{}.{frac}E{exponent}", &digits[..1])
+    }
+}
+
 /// Orders strings as Kotlin's `String.compareTo` does (by UTF-16 code unit), which differs from
 /// Rust's byte order only for characters outside the Basic Multilingual Plane.
 pub fn cmp_utf16(a: &str, b: &str) -> Ordering {
@@ -151,12 +209,46 @@ mod tests {
     fn hashes_match_the_jvm() {
         assert_eq!(java_string_hash(""), 0);
         assert_eq!(java_string_hash("a"), 97);
+        assert_eq!(string_hash_hex(""), "0");
         assert_eq!(java_string_hash("hello"), 99162322);
         assert_eq!(java_string_hash("The quick brown fox"), -1739336029);
         assert_eq!(java_string_hash("héllo \u{1F600} wörld"), -22170944);
         assert_eq!(stable_hash(""), "cbf29ce484222325");
         assert_eq!(stable_hash("hello"), "a430d84680aabd0b");
         assert_eq!(stable_hash("héllo \u{1F600} wörld"), "fc1f1dd70fcf9669");
+    }
+
+    #[test]
+    fn signed_hex_keeps_its_sign() {
+        assert_eq!(int_to_hex(java_string_hash("hello")), "5e918d2");
+        assert_eq!(int_to_hex(-255), "-ff");
+    }
+
+    #[test]
+    fn java_float_strings() {
+        for (v, s) in [
+            (1.0f32, "1.0"),
+            (0.5, "0.5"),
+            (0.001, "0.001"),
+            (0.000_1, "1.0E-4"),
+            (1.0e7, "1.0E7"),
+            (9_999_999.0, "9999999.0"),
+            (123_456.7, "123456.7"),
+            (0.88, "0.88"),
+            (-2.5, "-2.5"),
+            (0.0, "0.0"),
+            (3.4028235e38, "3.4028235E38"),
+            (1.0e-10, "1.0E-10"),
+        ] {
+            assert_eq!(java_f32_string(v), s, "{v}");
+        }
+    }
+
+    #[test]
+    fn strings_order_by_utf16_unit() {
+        // U+1F600 is the pair D83D DE00, below U+FF5E as units and above it as a character.
+        assert_eq!(cmp_utf16("\u{1F600}", "\u{FF5E}"), Ordering::Less);
+        assert_eq!("\u{1F600}".cmp("\u{FF5E}"), Ordering::Greater);
     }
 
     #[test]

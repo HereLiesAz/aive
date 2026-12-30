@@ -5,16 +5,15 @@
 use std::collections::{BTreeMap, HashMap};
 
 use indexmap::IndexMap;
-use unicode_general_category::{get_general_category, GeneralCategory};
 
 use super::analyzer::{Analyzer, ConceptKind, VerbObject};
 use super::clerks::{ClerkError, MutationBatch, Role, Section, WorkItem, WorkPacket};
-use super::kt::{is_blank, is_not_blank, trim, units};
 use super::model::{Edge, Node, NodeKind, Relation};
 use super::salience::{idf, score, terms};
 use super::section::sections;
 use super::synthesis::memory_semantic_key;
 use crate::bank::tags::tag_id;
+use crate::text::{is_blank, is_letter_or_digit, take16, trim};
 
 const MAX_SECTION_CHARS: usize = 1_200;
 const SECTION_ORDINAL_STRIDE: i32 = 1_000;
@@ -69,20 +68,6 @@ pub fn sectioner(packet: &WorkPacket) -> MutationBatch {
     }
 }
 
-pub fn is_letter_or_digit(unit: u16) -> bool {
-    char::from_u32(unit as u32).is_some_and(|c| {
-        matches!(
-            get_general_category(c),
-            GeneralCategory::UppercaseLetter
-                | GeneralCategory::LowercaseLetter
-                | GeneralCategory::TitlecaseLetter
-                | GeneralCategory::ModifierLetter
-                | GeneralCategory::OtherLetter
-                | GeneralCategory::DecimalNumber
-        )
-    })
-}
-
 fn is_prompt(kind: Option<&String>) -> bool {
     matches!(kind.map(String::as_str), Some("UserPrompt" | "Objective"))
 }
@@ -113,7 +98,7 @@ pub fn salience_filter(packet: &WorkPacket, created_at: i64) -> MutationBatch {
         .items
         .iter()
         .enumerate()
-        .filter(|(_, section)| is_not_blank(&section.text))
+        .filter(|(_, section)| !is_blank(&section.text))
         .map(|(index, section)| {
             let kind = section.metadata.get("sourceKind");
             let relevant: &[String] = if is_prompt(kind) { &[] } else { &prompt_terms };
@@ -148,33 +133,19 @@ pub fn salience_filter(packet: &WorkPacket, created_at: i64) -> MutationBatch {
 // Tags: the names and noun phrases, and the verbs, of the chat.
 // ---------------------------------------------------------------------------------------------
 
-/// `String.idPart`: letters and digits lowercased, `-` and `_` kept, anything else a `-`; trimmed of `-`, at most 48 units, `tag` if empty.
+/// The part of an id that says `text`: letters and digits in lower case, `-` and `_` kept, anything else a `-`; without `-` at its ends, at
+/// most 48 long, `tag` if empty.
 fn id_part(text: &str) -> String {
-    let mapped: Vec<u16> = units(text)
-        .into_iter()
-        .map(|u| match char::from_u32(u as u32) {
-            Some(c) if is_letter_or_digit(u) => {
-                c.to_lowercase().next().map_or(u, |l| l as u32 as u16)
-            }
-            _ if u == b'-' as u16 || u == b'_' as u16 => u,
-            _ => b'-' as u16,
+    let mapped: String = text
+        .chars()
+        .map(|c| match c {
+            '-' | '_' => c,
+            _ if is_letter_or_digit(c) => c.to_lowercase().next().unwrap_or(c),
+            _ => '-',
         })
         .collect();
-    let start = mapped
-        .iter()
-        .position(|&u| u != b'-' as u16)
-        .unwrap_or(mapped.len());
-    let end = mapped
-        .iter()
-        .rposition(|&u| u != b'-' as u16)
-        .map_or(start, |e| e + 1);
-    let trimmed = &mapped[start..end.max(start)];
-    let taken = String::from_utf16_lossy(&trimmed[..trimmed.len().min(48)]);
-    if is_blank(&taken) {
-        "tag".to_string()
-    } else {
-        taken
-    }
+    let part = take16(mapped.trim_matches('-'), 48);
+    if part.is_empty() { "tag" } else { part }.to_string()
 }
 
 fn checked_node(
@@ -244,7 +215,7 @@ fn tag_of_items(
 ) -> Result<(Node, Vec<Edge>), ClerkError> {
     let id = tag_id(text);
     let salience = items.iter().map(|i| i.salience()).fold(0.0, f32::max);
-    let mut node = checked_node(id.clone(), kind, trim(text), salience, 1.0, now)?;
+    let mut node = checked_node(id.clone(), kind, trim(text).to_string(), salience, 1.0, now)?;
     node.source_episode_ids = vec![packet.episode_id.clone()];
     for item in items {
         extend_set(&mut node.source_episode_ids, item.source_episode_ids());
@@ -341,7 +312,7 @@ pub fn synthesize_phrases(
             }
             let key = (tag_id(&verb), tag_id(&object), memory_semantic_key(text));
             let said = phrases.entry(key).or_insert_with(|| Said {
-                text: trim(text),
+                text: trim(text).to_string(),
                 verb,
                 object,
                 items: Vec::new(),

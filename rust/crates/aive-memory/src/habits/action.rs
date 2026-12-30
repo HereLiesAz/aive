@@ -5,12 +5,14 @@
 
 use super::cues::{cue_words_of_args, matches as cues_match};
 use super::formation::{FormedHabit, HabitStrength};
+use super::invalid::Invalid;
 use super::json::{quote, Jv};
-use super::kotlin::{cmp_utf16, len_utf16, split_spaces, take_utf16};
 use super::redact::{scrub, secret_name};
 use super::replay::MIN_VERIFIED_USES;
 use super::trace::*;
 use super::{cap, hit};
+use crate::bank::codec::cmp_utf16;
+use crate::text::{is_space, len16, take16, words};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
@@ -115,12 +117,12 @@ impl ActionRecord {
         effect_hint: bool,
         started_at: i64,
         finished_at: i64,
-    ) -> Result<Self, String> {
-        if operation.is_empty() || operation.chars().any(super::kotlin::is_whitespace) {
-            return Err("An action's operation is one token".into());
+    ) -> Result<Self, Invalid> {
+        if operation.is_empty() || operation.chars().any(is_space) {
+            return Err(Invalid::Value("An action's operation is one token"));
         }
         if finished_at < started_at {
-            return Err("An action finishes after it starts".into());
+            return Err(Invalid::Value("An action finishes after it starts"));
         }
         Ok(Self {
             operation: operation.into(),
@@ -136,7 +138,7 @@ impl ActionRecord {
 
     /// True when the arguments are small enough to keep as a replayable body in the sidecar.
     pub fn replayable(&self) -> bool {
-        len_utf16(&self.args.to_string()) <= MAX_REPLAY_ARGS_CHARS
+        len16(&self.args.to_string()) <= MAX_REPLAY_ARGS_CHARS
     }
 }
 
@@ -320,7 +322,7 @@ impl ActionBody {
         format!(
             "Call {} with {}",
             self.operation,
-            take_utf16(&self.args.to_string(), MAX_DESCRIBED_CHARS)
+            take16(&self.args.to_string(), MAX_DESCRIBED_CHARS)
         )
     }
 
@@ -430,7 +432,7 @@ pub mod action_habits {
         failed: bool,
         at_epoch_millis: i64,
         needs_approval: bool,
-    ) -> Result<ProcedureTrace, String> {
+    ) -> Result<ProcedureTrace, Invalid> {
         let mut t = ProcedureTrace::new(
             workflow_id,
             project_id,
@@ -564,8 +566,7 @@ pub fn looks_like_identifier(value: &str) -> bool {
 }
 
 pub fn tokens_of(text: &str) -> Vec<String> {
-    split_spaces(text)
-        .into_iter()
+    words(text)
         .map(|t| t.trim_matches(|c| EDGE.contains(c)).to_string())
         .filter(|t| !t.is_empty())
         .collect()

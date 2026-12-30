@@ -3,9 +3,10 @@
 //! dependency graph, and nothing here claims one step caused the next.
 
 use super::formation::{executions, Execution, HabitSettings};
-use super::kotlin::KotlinStr;
-use super::kotlin::{cmp_utf16, group_by};
+use super::group_by;
 use super::trace::ProcedureTrace;
+use crate::bank::codec::cmp_utf16;
+use crate::text::is_blank;
 use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +33,7 @@ pub fn ref_of(operations: &[String]) -> String {
 pub fn operations_of(reference: &str) -> Option<Vec<String>> {
     let rest = reference.strip_prefix(REF_PREFIX)?;
     let parts: Vec<String> = rest.split('>').map(String::from).collect();
-    (parts.len() >= MIN_STEPS && parts.iter().all(|p| !p.kblank())).then_some(parts)
+    (parts.len() >= MIN_STEPS && parts.iter().all(|p| !is_blank(p))).then_some(parts)
 }
 
 #[derive(Default)]

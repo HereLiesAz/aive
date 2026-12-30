@@ -37,7 +37,7 @@ class RunJournalTest {
         override fun executorOf(taskId: TaskDefinitionId): TaskExecutor = TaskExecutor.HumanApproval("Sign off")
         override fun responsibilityRoleOf(taskId: TaskDefinitionId) = RoleDefinitionId("resp")
         override fun handleOf(taskId: TaskDefinitionId) = handle
-        override fun usageOf(taskId: TaskDefinitionId, cause: String) = usage
+        override fun usageOf(taskId: TaskDefinitionId, report: RunUsageReport) = usage
         override fun artifactOf(taskId: TaskDefinitionId, artifactId: String) = artifact.takeIf { it.id.value == artifactId }
         override fun outcomeUncertainReason(taskId: TaskDefinitionId) = "Outcome unknown"
     }
@@ -45,43 +45,50 @@ class RunJournalTest {
     private fun event(entry: RunJournalEntry) = journalEvent(entry, run, source, 7)
 
     @Test fun aStartIsThreeEventsWithTheActingRoleTheExecutorAndTheAttempt() {
-        assertEquals(AgentAssigned(run, a, RoleDefinitionId("coder"), 7), event(RunJournalEntry("AgentAssigned", "a", roleId = "coder")))
+        assertEquals(AgentAssigned(run, a, RoleDefinitionId("coder"), 7), event(RunJournalEntry.AgentAssigned(a, RoleDefinitionId("coder"))))
         assertEquals(
             ExecutorAssigned(run, a, TaskExecutor.HumanApproval("Sign off"), RoleDefinitionId("resp"), 7),
-            event(RunJournalEntry("ExecutorAssigned", "a")),
+            event(RunJournalEntry.ExecutorAssigned(a)),
         )
-        assertEquals(TaskStarted(run, a, 2, 7), event(RunJournalEntry("TaskStarted", "a", attempt = 2)))
+        assertEquals(TaskStarted(run, a, 2, 7), event(RunJournalEntry.TaskStarted(a, 2)))
     }
 
     @Test fun aHumanDecisionIsWordedByItsCause() {
-        assertEquals(HumanDecisionRequired(run, a, "Sign off", 7), event(RunJournalEntry("HumanDecisionRequired", "a", cause = "human_approval")))
-        assertEquals(HumanDecisionRequired(run, a, "Plan approval", 7), event(RunJournalEntry("HumanDecisionRequired", "a", cause = "plan_gate")))
-        assertEquals(HumanDecisionRequired(run, a, "Outcome unknown", 7), event(RunJournalEntry("HumanDecisionRequired", "a", cause = "outcome_uncertain")))
-        assertEquals(TaskEscalated(run, a, "too slow", occurredAtEpochMillis = 7), event(RunJournalEntry("TaskEscalated", "a", reason = "too slow")))
+        assertEquals(HumanDecisionRequired(run, a, "Sign off", 7), event(RunJournalEntry.HumanDecisionRequired(a, RunDecision.HumanApproval)))
+        assertEquals(HumanDecisionRequired(run, a, "Plan approval", 7), event(RunJournalEntry.HumanDecisionRequired(a, RunDecision.PlanGate)))
+        assertEquals(
+            HumanDecisionRequired(run, a, "Outcome unknown", 7),
+            event(RunJournalEntry.HumanDecisionRequired(a, RunDecision.Escalated(RunEscalation.OutcomeUncertain))),
+        )
+        assertEquals(
+            HumanDecisionRequired(run, a, "too slow", 7),
+            event(RunJournalEntry.HumanDecisionRequired(a, RunDecision.Escalated(RunEscalation.Given("too slow")))),
+        )
+        assertEquals(TaskEscalated(run, a, "too slow", occurredAtEpochMillis = 7), event(RunJournalEntry.TaskEscalated(a, RunEscalation.Given("too slow"))))
     }
 
     @Test fun aRejectedEscalationFailsTheTaskAndTheRun() {
-        assertEquals(TaskFailed(run, a, "Escalation rejected", 7), event(RunJournalEntry("TaskFailed", "a", cause = "escalation_rejected")))
-        assertEquals(WorkflowFailed(run, "Escalation rejected", 7), event(RunJournalEntry("WorkflowFailed", "", cause = "escalation_rejected")))
+        assertEquals(TaskFailed(run, a, "Escalation rejected", 7), event(RunJournalEntry.TaskFailed(a)))
+        assertEquals(WorkflowFailed(run, "Escalation rejected", 7), event(RunJournalEntry.WorkflowFailed))
     }
 
     @Test fun usageIsRecordedWithTheHandleAndAStoppedSessionSavedNothing() {
-        val observed = event(RunJournalEntry("ProviderUsageRecorded", "a", cause = "observed")) as ProviderUsageRecorded
+        val observed = event(RunJournalEntry.ProviderUsageRecorded(a, RunUsageReport.Observed)) as ProviderUsageRecorded
         assertEquals(AgentProviderId("p"), observed.providerId)
         assertEquals(ProviderRunId("pr"), observed.providerRunId)
         assertEquals(9, observed.tokensAvoided)
-        val stopped = event(RunJournalEntry("ProviderUsageRecorded", "a", cause = "stopped")) as ProviderUsageRecorded
+        val stopped = event(RunJournalEntry.ProviderUsageRecorded(a, RunUsageReport.Stopped)) as ProviderUsageRecorded
         assertEquals(0, stopped.tokensAvoided)
         assertEquals(3L, stopped.inputTokens)
     }
 
     @Test fun theRestKeepsItsFields() {
-        assertEquals(ArtifactCreated(run, a, artifact, 7), event(RunJournalEntry("ArtifactCreated", "a", artifactId = "art")))
-        assertNull(event(RunJournalEntry("ArtifactCreated", "a", artifactId = "gone")))
-        assertEquals(VerificationFailed(run, a, "no good", 7), event(RunJournalEntry("VerificationFailed", "a", reason = "no good")))
+        assertEquals(ArtifactCreated(run, a, artifact, 7), event(RunJournalEntry.ArtifactCreated(a, "art")))
+        assertNull(event(RunJournalEntry.ArtifactCreated(a, "gone")))
+        assertEquals(VerificationFailed(run, a, "no good", 7), event(RunJournalEntry.VerificationFailed(a, "no good")))
         assertEquals(
             ExternalRunCancelFailed(run, a, "pr", "refused", 7),
-            event(RunJournalEntry("ExternalRunCancelFailed", "a", reason = "refused", runId = "pr")),
+            event(RunJournalEntry.ExternalRunCancelFailed(a, runId = "pr", reason = "refused")),
         )
     }
 }

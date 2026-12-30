@@ -10,7 +10,7 @@ use super::graph::Condition;
 use super::readiness::{self, Definition, RunState, RunStatus, RunTask, Settlement, Why};
 use super::status::{self, TaskFact, WorkflowStatus};
 use super::transitions::can_transition;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// The passes of a step, as a mask for [`RunMachine::step_passes`]. A step runs them in this order.
 pub mod passes {
@@ -537,50 +537,226 @@ pub struct Observation {
     pub artifacts: Vec<Artifact>,
 }
 
-/// A journal entry the machine asks Kotlin to append, in decision order. Beyond its kind and task it carries what Kotlin
-/// cannot recover from the task alone, so Kotlin writes the `WorkflowEvent` exactly as its own loop does; a field that
-/// does not apply to the kind is empty (or 0). What Kotlin already holds by task (the definition's executor and role, the
-/// session handle, the usage report it sent in) is not repeated here.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Event {
-    /// The kind, as Kotlin names its `WorkflowEvent`.
-    pub kind: String,
-    /// The task it is about, empty for the run.
-    pub task: String,
-    /// Why the machine wrote it, where the kind alone does not say (Kotlin keeps the wording):
-    /// `HumanDecisionRequired`: `human_approval` (the step is a person's), `plan_gate` (a drafted plan waits), `outcome_uncertain`,
-    /// `escalation_rejected` on `TaskFailed` and `WorkflowFailed`; `ProviderUsageRecorded`: `observed` (a polled report) or
-    /// `stopped` (what a stopped session spent after the stop).
-    pub cause: String,
-    /// The reason Kotlin sent in with the input that caused this entry (`EscalateTimedOut`, `EscalateOutcomeUncertain`,
-    /// a refused cancel), or the verdict's message for `VerificationFailed`; empty when none was sent.
-    pub reason: String,
-    /// `AgentAssigned`: the role that acts (`roleId`).
-    pub role: String,
-    /// `TaskStarted`: the attempt.
-    pub attempt: u32,
-    /// `ArtifactCreated`: the id of the artifact that is new on the task, which Kotlin finds in the observation it sent.
-    pub artifact: String,
-    /// `ExternalRunCancelFailed`: the provider's run id (`externalRunId`).
-    pub run_id: String,
+/// Why a task goes to the keeper as escalated.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Escalation {
+    /// An effect may or may not have happened. Kotlin words it.
+    OutcomeUncertain,
+    /// The words Kotlin sent in with the command that escalated it.
+    Given(String),
+}
+
+/// What the keeper has to decide.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Decision {
+    /// The step is a person's.
+    HumanApproval,
+    /// A drafted plan waits.
+    PlanGate,
+    /// The task was escalated.
+    Escalated(Escalation),
+}
+
+/// Which report a `ProviderUsageRecorded` stands for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UsageReport {
+    /// What a session under way reported when it was polled.
+    Observed,
+    /// What a stopped session spent after the stop.
+    Stopped,
+}
+
+/// A journal entry the machine asks Kotlin to append, in decision order. A variant is named as Kotlin names its
+/// `WorkflowEvent` and carries what Kotlin cannot recover from the task alone. What Kotlin already holds by task (the
+/// definition's executor and role, the session handle, the usage report it sent in) is not repeated here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// Every task ended well.
+    WorkflowCompleted,
+    /// The run was cancelled, or every task of it was.
+    WorkflowCancelled,
+    /// The keeper rejected an escalation, which ends the run.
+    WorkflowFailed,
+    /// A task finished.
+    TaskCompleted {
+        /// The task.
+        task: String,
+    },
+    /// A task was cancelled with its run.
+    TaskCancelled {
+        /// The task.
+        task: String,
+    },
+    /// The keeper rejected the task's escalation. (Other failures are journalled by Kotlin's failure path.)
+    TaskFailed {
+        /// The task.
+        task: String,
+    },
+    /// The keeper has something to decide.
+    HumanDecisionRequired {
+        /// The task.
+        task: String,
+        /// What.
+        decision: Decision,
+    },
+    /// A task was handed to the keeper.
+    TaskEscalated {
+        /// The task.
+        task: String,
+        /// Why.
+        why: Escalation,
+    },
+    /// A session started: the role that acts.
+    AgentAssigned {
+        /// The task.
+        task: String,
+        /// The acting role (`roleId`).
+        role: String,
+    },
+    /// A session started: Kotlin names the executor.
+    ExecutorAssigned {
+        /// The task.
+        task: String,
+    },
+    /// A session started.
+    TaskStarted {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+    },
+    /// A session reported usage, which Kotlin holds.
+    ProviderUsageRecorded {
+        /// The task.
+        task: String,
+        /// Which report.
+        report: UsageReport,
+    },
+    /// An output check rejected the task's output.
+    VerificationFailed {
+        /// The task.
+        task: String,
+        /// The verdict's message.
+        reason: String,
+    },
+    /// An artifact is new on the task.
+    ArtifactCreated {
+        /// The task.
+        task: String,
+        /// Its id, which Kotlin finds in the observation it sent.
+        artifact: String,
+    },
+    /// A provider refused to stop a session.
+    ExternalRunCancelFailed {
+        /// The task.
+        task: String,
+        /// The provider's run id (`externalRunId`).
+        run_id: String,
+        /// The provider's words.
+        reason: String,
+    },
+}
+
+/// Why the machine stops a session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopCause {
+    /// It worked past its hard stop.
+    Deadline,
+    /// Its role has spent its token budget.
+    RoleBudget,
+    /// It has used its step's whole token allowance.
+    Allowance,
+}
+
+/// The spend cap that was reached.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpendCap {
+    /// The run's known cost reached the run's cap.
+    RunCost,
+    /// Some of the run's usage has no price, so it cannot be held to the run's cap.
+    RunCostUnknown,
+    /// The last hour's cost reached the hourly cap, or some of it has no price.
+    Hourly,
 }
 
 /// Something the outside world is asked to do.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Effect {
-    /// The kind.
-    pub kind: String,
-    /// The task it is for.
-    pub task: String,
-    /// The attempt it is for.
-    pub attempt: u32,
-    /// `StartSession` and `DraftPlan`: the provider chosen for the task.
-    pub provider: String,
-    /// `StartSession`: the session starts as a planning session (its plan was not drafted by the engine).
-    pub planning: bool,
-    /// Why, where the kind alone does not say: `CancelSession` is `deadline`, `role_budget` or `allowance`; `EnsureGate` is
-    /// `outcome_uncertain`.
-    pub cause: String,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Effect {
+    /// Choose a provider for the task and build its request; answered by `Prepared` or `PrepareFailed`.
+    Prepare {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+    },
+    /// Draft the task's plan; answered by `Drafted` or `DraftFailed`.
+    DraftPlan {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+        /// The provider chosen.
+        provider: String,
+    },
+    /// Start the task's session; answered by `Started` or `Refused`.
+    StartSession {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+        /// The provider chosen.
+        provider: String,
+        /// It starts as a planning session (its plan was not drafted by the engine).
+        planning: bool,
+    },
+    /// Stop the task's session; its last usage or the refusal comes back as `Stopped`.
+    CancelSession {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+        /// Why.
+        why: StopCause,
+    },
+    /// Say whether the task may be released; answered by `Release` or `Veto`.
+    CheckRelease {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+        /// A person's approval upstream of it was granted.
+        granted: bool,
+    },
+    /// Start the task on its integration; answered by `ExecutorObserved`.
+    DispatchExecutor {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+    },
+    /// Ask the task's integration how it stands; answered by `ExecutorObserved`.
+    PollExecutor {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+    },
+    /// The task passed its soft deadline.
+    NoteSoftDeadline {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+    },
+    /// Open the gate where the keeper decides about an effect whose outcome is unknown.
+    EnsureGate {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+    },
+    /// A spend cap was reached: pause the run.
+    SpendStop(SpendCap),
 }
 
 /// What changed on one task: only the fields that changed.
@@ -649,6 +825,78 @@ pub enum RunError {
     NotHumanApproval(String),
 }
 
+/// The question a task waits on an answer to. A task waits on one at a time, so an answer to a question that another has
+/// replaced is `NotPending`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Waiting {
+    /// `CheckRelease`.
+    Release,
+    /// `Prepare`.
+    Prepare,
+    /// `DraftPlan`.
+    Draft {
+        /// The provider that drafts.
+        provider: String,
+    },
+    /// `StartSession`.
+    Start {
+        /// The provider that starts it.
+        provider: String,
+        /// It starts as a planning session.
+        planning: bool,
+    },
+    /// `DispatchExecutor`.
+    Dispatch,
+    /// `PollExecutor`.
+    Poll,
+}
+
+impl Waiting {
+    /// The provider whose session it is about to hold, for a draft or a start.
+    fn provider(&self) -> Option<&str> {
+        match self {
+            Self::Draft { provider } | Self::Start { provider, .. } => Some(provider),
+            Self::Release | Self::Prepare | Self::Dispatch | Self::Poll => None,
+        }
+    }
+
+    /// Whether it takes one of the run's session slots.
+    fn takes_slot(&self) -> bool {
+        matches!(self, Self::Prepare) || self.provider().is_some()
+    }
+}
+
+/// What the machine keeps of one task beside its state.
+#[derive(Clone, Debug, Default)]
+struct Mark {
+    /// The question that has not been answered.
+    waiting: Option<Waiting>,
+    /// Kotlin vetoed it without cancelling since the last tick: not asked about again, or settling would ask and be vetoed
+    /// forever.
+    vetoed: bool,
+    /// Its start was refused since the last tick (its role's reservation or its provider's limit): dispatch passes over it,
+    /// so it does not take the slot from the ones behind it.
+    refused: bool,
+    /// It failed in this step: its failure policy has not run.
+    just_failed: bool,
+}
+
+/// What applying inputs can change, kept while a step that can be refused applies its own.
+#[derive(Debug)]
+struct Saved {
+    status: WorkflowStatus,
+    now: i64,
+    paused: bool,
+    spend_stopped: bool,
+    caps: Caps,
+    spend: Spend,
+    tripped: bool,
+    budgets: BTreeMap<String, u64>,
+    tasks: Vec<Task>,
+    marks: Vec<Mark>,
+    unsettled: bool,
+}
+
 /// The machine of one run.
 #[derive(Clone, Debug)]
 pub struct RunMachine {
@@ -663,40 +911,23 @@ pub struct RunMachine {
     spend: Spend,
     /// A spend cap has already been reported.
     tripped: bool,
-    /// System tasks a `DispatchExecutor` was asked for.
-    dispatching: BTreeSet<String>,
-    /// System tasks a `PollExecutor` was asked for.
-    polling: BTreeSet<String>,
-    /// Tasks a `Prepare` was asked for.
-    asking: BTreeSet<String>,
-    /// Tasks a `StartSession` was asked for: the provider and whether the task is held at a plan gate.
-    starting: BTreeMap<String, (String, bool)>,
-    /// Tasks a `DraftPlan` was asked for, with the provider.
-    drafting: BTreeMap<String, String>,
+    /// What the machine keeps of each task beside its state, in run order.
+    marks: Vec<Mark>,
     /// Effects asked while inputs were applied.
     asked: Vec<Effect>,
     /// Role token budgets; a role not in the map has none.
     budgets: BTreeMap<String, u64>,
     /// Journal entries of the step in progress.
     events: Vec<Event>,
-    /// Tasks that failed in this step's reconcile or stops: their failure policy has not run.
-    fresh_failed: BTreeSet<String>,
-    /// Tasks a `CheckRelease` was asked for and Kotlin has not answered.
-    pending: BTreeSet<String>,
-    /// Tasks Kotlin vetoed without cancelling since the last tick: not asked about again, or settling would ask and be
-    /// vetoed forever.
-    vetoed: BTreeSet<String>,
-    /// Tasks whose start was refused since the last tick (their role's reservation or their provider's limit): dispatch
-    /// passes over them, so a refused task does not take the slot from the ones behind it.
-    refused: BTreeSet<String>,
     /// What the last step reported of each task, in run order: a step's deltas are what differs from it.
     reported: Vec<Reported>,
     /// The run's status as the last step reported it.
     reported_status: WorkflowStatus,
-    /// What settling read of each task the last time it ran to its end, and the size of `pending` then: when none of it has
-    /// changed, settling would find the same, so it is not run again.
-    settled: Vec<RunState>,
-    settled_pending: usize,
+    /// The run as settling reads it, in run order: the definitions are copied once, at `open`, and only the run states are
+    /// brought up to date. While none of them changes, settling would find the same, so it is not run again.
+    graph: Vec<RunTask>,
+    /// Settling has to run although no run state changed: a question was answered, or a veto ran out.
+    unsettled: bool,
     /// A buffer the run's status is derived from, kept so a step builds none.
     facts: Vec<TaskFact>,
 }
@@ -744,8 +975,20 @@ impl RunMachine {
             status,
             reported_status: status,
             reported: entries.iter().map(|e| Reported::of(&e.task)).collect(),
-            settled: Vec::new(),
-            settled_pending: 0,
+            marks: vec![Mark::default(); entries.len()],
+            graph: entries
+                .iter()
+                .map(|e| RunTask {
+                    id: e.task.id.clone(),
+                    run: None,
+                    definition: Some(Definition {
+                        depends_on: e.spec.depends_on.clone(),
+                        condition: e.spec.condition.clone(),
+                        human_approval: e.spec.human_approval,
+                    }),
+                })
+                .collect(),
+            unsettled: false,
             facts: Vec::new(),
             entries,
             now: 0,
@@ -753,18 +996,9 @@ impl RunMachine {
             caps: Caps::default(),
             spend: Spend::default(),
             tripped: false,
-            dispatching: BTreeSet::new(),
-            polling: BTreeSet::new(),
-            asking: BTreeSet::new(),
-            starting: BTreeMap::new(),
-            drafting: BTreeMap::new(),
             asked: Vec::new(),
             budgets: BTreeMap::new(),
             events: Vec::new(),
-            fresh_failed: BTreeSet::new(),
-            pending: BTreeSet::new(),
-            vetoed: BTreeSet::new(),
-            refused: BTreeSet::new(),
         }
     }
 
@@ -798,8 +1032,9 @@ impl RunMachine {
     /// Advances the run by `inputs`, then settles to a fixed point: blocked tasks are released or skipped as their
     /// dependencies settle, and the run's status is derived. Atomic: a refused input leaves the machine as it was.
     ///
-    /// A step whose inputs are all facts about a task that exists (the clock, spend, flags, a role's budget, availability) cannot
-    /// be refused, so it works in place; only a step that can be refused works on a copy.
+    /// Only applying the inputs can be refused, so what they can change is kept until they are in and the passes run in place.
+    /// Inputs that are all facts about a task that exists (the clock, spend, flags, a role's budget, availability) cannot be
+    /// refused, and nothing is kept for them.
     pub fn step(&mut self, inputs: &[Input]) -> Result<StepOutput, RunError> {
         self.step_passes(inputs, passes::ALL)
     }
@@ -808,13 +1043,68 @@ impl RunMachine {
     /// and the run's status is always derived; what is left out is left to a later step, so Kotlin can move its own loop onto
     /// the machine one pass at a time (docs/RUST-ENGINE-RUNLOOP.md, default 48).
     pub fn step_passes(&mut self, inputs: &[Input], selected: u32) -> Result<StepOutput, RunError> {
-        if inputs.iter().all(|input| self.is_fact(input)) {
-            return self.advance(inputs, selected);
+        let saved = (!inputs.iter().all(|input| self.is_fact(input))).then(|| self.save());
+        self.events.clear();
+        self.asked.clear();
+        for mark in &mut self.marks {
+            mark.just_failed = false;
         }
-        let mut next = self.clone();
-        let out = next.advance(inputs, selected)?;
-        *self = next;
-        Ok(out)
+        let live = !self.status.is_terminal();
+        if let Err(refused) = inputs.iter().try_for_each(|input| self.apply(input, live)) {
+            if let Some(saved) = saved {
+                self.restore(saved);
+            }
+            return Err(refused);
+        }
+        Ok(self.run_passes(live, selected))
+    }
+
+    fn save(&self) -> Saved {
+        Saved {
+            status: self.status,
+            now: self.now,
+            paused: self.config.paused,
+            spend_stopped: self.config.spend_stopped,
+            caps: self.caps,
+            spend: self.spend,
+            tripped: self.tripped,
+            budgets: self.budgets.clone(),
+            tasks: self.entries.iter().map(|e| e.task.clone()).collect(),
+            marks: self.marks.clone(),
+            unsettled: self.unsettled,
+        }
+    }
+
+    fn restore(&mut self, saved: Saved) {
+        // Every field, so one added to `Saved` cannot be forgotten here.
+        let Saved {
+            status,
+            now,
+            paused,
+            spend_stopped,
+            caps,
+            spend,
+            tripped,
+            budgets,
+            tasks,
+            marks,
+            unsettled,
+        } = saved;
+        self.status = status;
+        self.now = now;
+        self.config.paused = paused;
+        self.config.spend_stopped = spend_stopped;
+        self.caps = caps;
+        self.spend = spend;
+        self.tripped = tripped;
+        self.budgets = budgets;
+        for (entry, task) in self.entries.iter_mut().zip(tasks) {
+            entry.task = task;
+        }
+        self.marks = marks;
+        self.unsettled = unsettled;
+        self.events.clear();
+        self.asked.clear();
     }
 
     /// An input that cannot fail: the machine only records it.
@@ -831,15 +1121,10 @@ impl RunMachine {
         }
     }
 
-    fn advance(&mut self, inputs: &[Input], selected: u32) -> Result<StepOutput, RunError> {
+    /// The part of a step that cannot be refused: the passes in `selected`, then the run's status and what changed. `live`:
+    /// the run had not ended when the step began.
+    fn run_passes(&mut self, live: bool, selected: u32) -> StepOutput {
         let on = |pass: u32| selected & pass != 0;
-        self.events.clear();
-        self.asked.clear();
-        self.fresh_failed.clear();
-        let live = !self.status.is_terminal();
-        for input in inputs {
-            self.apply(input, live)?;
-        }
         let mut effects = std::mem::take(&mut self.asked);
         if live && on(passes::BUDGET_HOLDS) {
             self.release_budget_holds();
@@ -854,11 +1139,9 @@ impl RunMachine {
         if live && on(passes::SPEND) {
             self.spend_breaker(&mut effects);
         }
-        for id in std::mem::take(&mut self.fresh_failed) {
-            if let Ok(at) = self.index(&id) {
-                if self.entries[at].task.status == RunStatus::Failed {
-                    self.entries[at].task.undecided_failure = true;
-                }
+        for (entry, mark) in self.entries.iter_mut().zip(&self.marks) {
+            if mark.just_failed && entry.task.status == RunStatus::Failed {
+                entry.task.undecided_failure = true;
             }
         }
         if on(passes::SETTLE) {
@@ -880,8 +1163,8 @@ impl RunMachine {
         self.facts = facts;
         if status != self.status {
             match status {
-                WorkflowStatus::Completed => self.events.push(event("WorkflowCompleted", "")),
-                WorkflowStatus::Cancelled => self.events.push(event("WorkflowCancelled", "")),
+                WorkflowStatus::Completed => self.events.push(Event::WorkflowCompleted),
+                WorkflowStatus::Cancelled => self.events.push(Event::WorkflowCancelled),
                 _ => {}
             }
         }
@@ -889,7 +1172,22 @@ impl RunMachine {
         let mut out = self.report();
         out.effects = effects;
         out.events = std::mem::take(&mut self.events);
-        Ok(out)
+        out
+    }
+
+    /// Takes the answer to the question `which` picks from the task at `at`; one that was not asked is refused.
+    fn answered<T>(
+        &mut self,
+        at: usize,
+        which: impl FnOnce(&Waiting) -> Option<T>,
+    ) -> Result<T, RunError> {
+        let mark = &mut self.marks[at];
+        let Some(asked) = mark.waiting.as_ref().and_then(which) else {
+            return Err(RunError::NotPending(self.entries[at].task.id.clone()));
+        };
+        mark.waiting = None;
+        self.unsettled = true;
+        Ok(asked)
     }
 
     fn index(&self, task: &str) -> Result<usize, RunError> {
@@ -948,9 +1246,7 @@ impl RunMachine {
             Input::Drafted { task, tokens, plan } => self.drafted(task, *tokens, *plan)?,
             Input::DraftFailed { task, tokens } => {
                 let at = self.index(task)?;
-                if self.drafting.remove(task).is_none() {
-                    return Err(RunError::NotPending(task.clone()));
-                }
+                self.answered(at, |w| matches!(w, Waiting::Draft { .. }).then_some(()))?;
                 self.entries[at].task.tokens += tokens.unwrap_or(0);
                 self.fail_before_start(at)?;
             }
@@ -961,16 +1257,12 @@ impl RunMachine {
             } => self.started(task, provider, provider_run)?,
             Input::PrepareFailed { task } => {
                 let at = self.index(task)?;
-                if !self.asking.remove(task) {
-                    return Err(RunError::NotPending(task.clone()));
-                }
+                self.answered(at, |w| (*w == Waiting::Prepare).then_some(()))?;
                 self.fail_before_start(at)?;
             }
             Input::Refused { task } => {
                 let at = self.index(task)?;
-                if self.starting.remove(task).is_none() {
-                    return Err(RunError::NotPending(task.clone()));
-                }
+                self.answered(at, |w| matches!(w, Waiting::Start { .. }).then_some(()))?;
                 self.fail_before_start(at)?;
             }
             Input::Reconcile(obs) => {
@@ -994,23 +1286,26 @@ impl RunMachine {
             } => {
                 let at = self.index(task)?;
                 if let Some(reason) = refusal {
-                    let mut e = event("ExternalRunCancelFailed", task);
-                    e.reason.clone_from(reason);
-                    e.run_id.clone_from(&self.entries[at].task.provider_run);
-                    self.events.push(e);
+                    self.events.push(Event::ExternalRunCancelFailed {
+                        task: task.clone(),
+                        run_id: self.entries[at].task.provider_run.clone(),
+                        reason: reason.clone(),
+                    });
                 } else if let Some(t) = tokens {
                     self.entries[at].task.tokens += t;
-                    self.events
-                        .push(caused("ProviderUsageRecorded", task, "stopped"));
+                    self.events.push(Event::ProviderUsageRecorded {
+                        task: task.clone(),
+                        report: UsageReport::Stopped,
+                    });
                 }
             }
             Input::Tick { now } => {
                 self.now = *now;
-                if !self.vetoed.is_empty() {
-                    self.settled.clear();
+                for mark in &mut self.marks {
+                    self.unsettled |= mark.vetoed;
+                    mark.vetoed = false;
+                    mark.refused = false;
                 }
-                self.vetoed.clear();
-                self.refused.clear();
             }
             Input::Undecided { task } => {
                 let at = self.index(task)?;
@@ -1030,9 +1325,7 @@ impl RunMachine {
             }
             Input::Release { task } => {
                 let at = self.index(task)?;
-                if !self.pending.remove(task) {
-                    return Err(RunError::NotPending(task.clone()));
-                }
+                self.answered(at, |w| (*w == Waiting::Release).then_some(()))?;
                 let t = &mut self.entries[at].task;
                 t.status = RunStatus::Ready;
                 t.code.clear();
@@ -1045,14 +1338,12 @@ impl RunMachine {
                 cancel,
             } => {
                 let at = self.index(task)?;
-                if !self.pending.remove(task) {
-                    return Err(RunError::NotPending(task.clone()));
-                }
+                self.answered(at, |w| (*w == Waiting::Release).then_some(()))?;
                 let t = &mut self.entries[at].task;
                 if *cancel {
                     t.status = RunStatus::Cancelled;
                 } else {
-                    self.vetoed.insert(task.clone());
+                    self.marks[at].vetoed = true;
                 }
                 t.code.clone_from(code);
                 t.message.clone_from(message);
@@ -1070,9 +1361,9 @@ impl RunMachine {
         external_run: Option<&str>,
     ) -> Result<(), RunError> {
         let at = self.index(task)?;
-        if !self.dispatching.remove(task) && !self.polling.remove(task) {
-            return Err(RunError::NotPending(task.to_owned()));
-        }
+        self.answered(at, |w| {
+            matches!(w, Waiting::Dispatch | Waiting::Poll).then_some(())
+        })?;
         let previous = self.entries[at].task.status;
         if status != previous {
             self.move_to(at, status)?;
@@ -1082,22 +1373,24 @@ impl RunMachine {
             t.external_run = run.to_owned();
         }
         if status == RunStatus::Completed && previous != RunStatus::Completed {
-            self.events.push(event("TaskCompleted", task));
+            self.events.push(Event::TaskCompleted {
+                task: task.to_owned(),
+            });
         }
         if status == RunStatus::Failed && previous != RunStatus::Failed {
-            self.fresh_failed.insert(task.to_owned());
+            self.marks[at].just_failed = true;
         }
         Ok(())
     }
 
     /// `recoverAvailableSystemExecutors`, `blockUnavailableSystemExecutors`, `dispatchSystemExecutors` and
-    /// `reconcileSystemExecutors`, in that order.
+    /// `reconcileSystemExecutors`, in that order. A task whose status calls for the other question than the one it waits on is
+    /// asked that one instead.
     fn system_executors(&mut self, effects: &mut Vec<Effect>) {
         for at in 0..self.entries.len() {
             if self.entries[at].spec.executor != Executor::System {
                 continue;
             }
-            let id = self.entries[at].task.id.clone();
             let t = &self.entries[at].task;
             if t.status == RunStatus::Blocked && t.code == EXECUTOR_UNAVAILABLE && !t.unavailable {
                 let to = if t.external_run.is_empty() {
@@ -1120,16 +1413,13 @@ impl RunMachine {
                 let dispatched = matches!(t.status, RunStatus::Running | RunStatus::Verifying);
                 if dispatched && t.external_run.is_empty() && self.entries[at].spec.effectful {
                     if self.move_to(at, RunStatus::Escalated).is_ok() {
-                        self.events
-                            .push(caused("HumanDecisionRequired", &id, "outcome_uncertain"));
-                        self.events
-                            .push(caused("TaskEscalated", &id, "outcome_uncertain"));
+                        self.escalated(at, &Escalation::OutcomeUncertain);
                         let t = &mut self.entries[at].task;
-                        set_reason(t, "OUTCOME_UNCERTAIN", "");
-                        let mut gate = effect("EnsureGate", &id, t.attempt);
-                        "outcome_uncertain".clone_into(&mut gate.cause);
-                        effects.push(gate);
-                        self.status = WorkflowStatus::AwaitingHuman;
+                        set_reason(t, OUTCOME_UNCERTAIN, "");
+                        effects.push(Effect::EnsureGate {
+                            task: t.id.clone(),
+                            attempt: t.attempt,
+                        });
                     }
                 } else if self.move_to(at, RunStatus::Blocked).is_ok() {
                     set_reason(&mut self.entries[at].task, EXECUTOR_UNAVAILABLE, "");
@@ -1140,19 +1430,24 @@ impl RunMachine {
             if t.unavailable {
                 continue;
             }
-            let attempt = t.attempt;
-            if t.external_run.is_empty()
-                && matches!(t.status, RunStatus::Ready | RunStatus::Retrying)
-                && !self.dispatching.contains(&id)
-            {
-                self.dispatching.insert(id.clone());
-                effects.push(effect("DispatchExecutor", &id, attempt));
-            } else if matches!(t.status, RunStatus::Running | RunStatus::Verifying)
-                && !self.polling.contains(&id)
-            {
-                self.polling.insert(id.clone());
-                effects.push(effect("PollExecutor", &id, attempt));
+            let question = match t.status {
+                RunStatus::Ready | RunStatus::Retrying if t.external_run.is_empty() => {
+                    Waiting::Dispatch
+                }
+                RunStatus::Running | RunStatus::Verifying => Waiting::Poll,
+                _ => continue,
+            };
+            let waiting = &mut self.marks[at].waiting;
+            if waiting.as_ref() == Some(&question) {
+                continue;
             }
+            let (task, attempt) = (t.id.clone(), t.attempt);
+            effects.push(if question == Waiting::Dispatch {
+                Effect::DispatchExecutor { task, attempt }
+            } else {
+                Effect::PollExecutor { task, attempt }
+            });
+            *waiting = Some(question);
         }
     }
 
@@ -1161,28 +1456,23 @@ impl RunMachine {
         if self.tripped || self.config.spend_stopped {
             return;
         }
-        let kind = if let Some(cap) = self
-            .caps
-            .run_cost_micros
-            .filter(|&c| self.spend.run_known_micros >= c)
-        {
-            let _ = cap;
-            Some("SpendStopRunCost")
-        } else if self.caps.run_cost_micros.is_some() && self.spend.run_unpriced {
-            Some("SpendStopRunCostUnknown")
-        } else if self
-            .caps
-            .hourly_micros
+        let Caps {
+            run_cost_micros: run_cap,
+            hourly_micros: hourly_cap,
+        } = self.caps;
+        let reached = if run_cap.is_some_and(|c| self.spend.run_known_micros >= c) {
+            SpendCap::RunCost
+        } else if run_cap.is_some() && self.spend.run_unpriced {
+            SpendCap::RunCostUnknown
+        } else if hourly_cap
             .is_some_and(|c| self.spend.hourly_unpriced || self.spend.hourly_known_micros >= c)
         {
-            Some("SpendStopHourly")
+            SpendCap::Hourly
         } else {
-            None
+            return;
         };
-        if let Some(kind) = kind {
-            self.tripped = true;
-            effects.push(effect(kind, "", 0));
-        }
+        self.tripped = true;
+        effects.push(Effect::SpendStop(reached));
     }
 
     /// `DeadlineReducer.reduce`: every working creature's clock is stepped, a soft point is marked once, a hard stop fails it.
@@ -1203,27 +1493,29 @@ impl RunMachine {
             let mut clock = step_clock(old, now, counting, progress);
             let (allowed, hard) = allowance(limit, &clock);
             let verdict = verdict(&clock, allowed, hard, now, counting, progress);
-            let attempt = self.entries[at].task.attempt;
-            let id = match verdict {
-                Verdict2::Ok => String::new(),
-                _ => self.entries[at].task.id.clone(),
-            };
+            let t = &mut self.entries[at].task;
             match verdict {
                 Verdict2::Ok => {}
                 Verdict2::Soft => {
                     clock.soft_at = Some(now);
-                    effects.push(effect("NoteSoftDeadline", &id, attempt));
+                    effects.push(Effect::NoteSoftDeadline {
+                        task: t.id.clone(),
+                        attempt: t.attempt,
+                    });
                 }
                 Verdict2::Hard => {
                     clock.active_at_end = Some(active(&clock, now));
-                    let t = &mut self.entries[at].task;
                     t.status = RunStatus::Failed;
                     t.timed_out_attempts += 1;
-                    self.fresh_failed.insert(id.clone());
-                    effects.push(cancel(&id, attempt, "deadline"));
+                    self.marks[at].just_failed = true;
+                    effects.push(Effect::CancelSession {
+                        task: t.id.clone(),
+                        attempt: t.attempt,
+                        why: StopCause::Deadline,
+                    });
                 }
             }
-            self.entries[at].task.clock = Some(clock);
+            t.clock = Some(clock);
         }
     }
 
@@ -1238,52 +1530,53 @@ impl RunMachine {
             .iter()
             .filter(|e| Self::active(e.task.status))
             .count();
-        let outstanding = self.asking.len() + self.starting.len() + self.drafting.len();
+        let outstanding = self
+            .marks
+            .iter()
+            .filter(|m| m.waiting.as_ref().is_some_and(Waiting::takes_slot))
+            .count();
         self.config
             .max_concurrent
             .saturating_sub(u32::try_from(active + outstanding).unwrap_or(u32::MAX))
     }
 
     /// What `role`'s tasks under way that have reported no usage, or are being started, are expected to spend
-    /// (`roleTokensInFlight`), leaving out `except`.
-    fn in_flight(&self, role: &str, except: &str) -> u64 {
-        self.entries
-            .iter()
-            .filter(|e| {
+    /// (`roleTokensInFlight`), leaving out the task at `except`.
+    fn in_flight(&self, role: &str, except: usize) -> u64 {
+        self.others(except)
+            .filter(|(e, promised)| {
                 self.budget_role(e) == role
-                    && e.task.id != except
-                    && ((Self::active(e.task.status) && e.task.tokens == 0)
-                        || self.starting.contains_key(&e.task.id)
-                        || self.drafting.contains_key(&e.task.id))
+                    && ((Self::active(e.task.status) && e.task.tokens == 0) || promised.is_some())
             })
-            .map(|e| e.task.estimate)
+            .map(|(e, _)| e.task.estimate)
             .sum()
     }
 
-    fn provider_active(&self, provider: &str, except: &str) -> u32 {
-        let running = self
-            .entries
+    /// Every task but the one at `except`, with the provider it is being drafted or started on.
+    fn others(&self, except: usize) -> impl Iterator<Item = (&Entry, Option<&str>)> {
+        self.entries
             .iter()
-            .filter(|e| {
-                Self::active(e.task.status) && e.task.provider == provider && e.task.id != except
+            .zip(&self.marks)
+            .enumerate()
+            .filter(move |(at, _)| *at != except)
+            .map(|(_, (e, m))| (e, m.waiting.as_ref().and_then(Waiting::provider)))
+    }
+
+    /// Sessions under way or promised on `provider`, leaving out the task at `except`.
+    fn provider_active(&self, provider: &str, except: usize) -> u32 {
+        let sessions: usize = self
+            .others(except)
+            .map(|(e, promised)| {
+                usize::from(Self::active(e.task.status) && e.task.provider == provider)
+                    + usize::from(promised == Some(provider))
             })
-            .count();
-        let queued = self
-            .starting
-            .iter()
-            .filter(|(id, (p, _))| p == provider && id.as_str() != except)
-            .count()
-            + self
-                .drafting
-                .iter()
-                .filter(|(id, p)| p.as_str() == provider && id.as_str() != except)
-                .count();
-        u32::try_from(running + queued).unwrap_or(u32::MAX)
+            .sum();
+        u32::try_from(sessions).unwrap_or(u32::MAX)
     }
 
     fn fail_before_start(&mut self, at: usize) -> Result<(), RunError> {
         self.move_to(at, RunStatus::Failed)?;
-        self.fresh_failed.insert(self.entries[at].task.id.clone());
+        self.marks[at].just_failed = true;
         Ok(())
     }
 
@@ -1295,15 +1588,13 @@ impl RunMachine {
         plan_gate: bool,
     ) -> Result<(), RunError> {
         let at = self.index(task)?;
-        if !self.asking.remove(task) {
-            return Err(RunError::NotPending(task.to_owned()));
-        }
+        self.answered(at, |w| (*w == Waiting::Prepare).then_some(()))?;
         self.entries[at].task.estimate = estimate;
         let role = self.budget_role(&self.entries[at]).to_owned();
         if let Some(budget) = self.budget_of(&role).filter(|_| !role.is_empty()) {
-            let reserved = self.in_flight(&role, task);
+            let reserved = self.in_flight(&role, at);
             if reserved > 0 && self.role_tokens(&role) + reserved + estimate > budget {
-                self.refused.insert(task.to_owned());
+                self.marks[at].refused = true;
                 return Ok(());
             }
         }
@@ -1313,31 +1604,40 @@ impl RunMachine {
             .get(provider)
             .copied()
             .unwrap_or(u32::MAX);
-        if self.provider_active(provider, task) >= limit {
-            self.refused.insert(task.to_owned());
+        if self.provider_active(provider, at) >= limit {
+            self.marks[at].refused = true;
             return Ok(());
         }
         let attempt = self.entries[at].task.attempt;
-        if plan_gate {
-            self.drafting.insert(task.to_owned(), provider.to_owned());
-            let mut draft = effect("DraftPlan", task, attempt);
-            provider.clone_into(&mut draft.provider);
-            self.asked.push(draft);
+        let provider = provider.to_owned();
+        self.marks[at].waiting = Some(if plan_gate {
+            self.asked.push(Effect::DraftPlan {
+                task: task.to_owned(),
+                attempt,
+                provider: provider.clone(),
+            });
+            Waiting::Draft { provider }
         } else {
-            self.starting
-                .insert(task.to_owned(), (provider.to_owned(), false));
-            let mut start = effect("StartSession", task, attempt);
-            provider.clone_into(&mut start.provider);
-            self.asked.push(start);
-        }
+            self.asked.push(Effect::StartSession {
+                task: task.to_owned(),
+                attempt,
+                provider: provider.clone(),
+                planning: false,
+            });
+            Waiting::Start {
+                provider,
+                planning: false,
+            }
+        });
         Ok(())
     }
 
     fn drafted(&mut self, task: &str, tokens: Option<u64>, plan: bool) -> Result<(), RunError> {
         let at = self.index(task)?;
-        let Some(provider) = self.drafting.remove(task) else {
-            return Err(RunError::NotPending(task.to_owned()));
-        };
+        let provider = self.answered(at, |w| match w {
+            Waiting::Draft { provider } => Some(provider.clone()),
+            _ => None,
+        })?;
         self.entries[at].task.tokens += tokens.unwrap_or(0);
         if plan {
             self.move_to(at, RunStatus::AwaitingApproval)?;
@@ -1345,8 +1645,10 @@ impl RunMachine {
             t.provider = provider;
             t.provider_run.clear();
             t.code.clear();
-            self.events
-                .push(caused("HumanDecisionRequired", task, "plan_gate"));
+            self.events.push(Event::HumanDecisionRequired {
+                task: task.to_owned(),
+                decision: Decision::PlanGate,
+            });
         } else {
             let limit = self
                 .config
@@ -1354,16 +1656,21 @@ impl RunMachine {
                 .get(&provider)
                 .copied()
                 .unwrap_or(u32::MAX);
-            if self.free_slots() > 0 && self.provider_active(&provider, task) < limit {
+            if self.free_slots() > 0 && self.provider_active(&provider, at) < limit {
                 let attempt = self.entries[at].task.attempt;
-                let mut start = effect("StartSession", task, attempt);
-                start.provider.clone_from(&provider);
-                start.planning = true;
-                self.starting.insert(task.to_owned(), (provider, true));
-                self.asked.push(start);
+                self.asked.push(Effect::StartSession {
+                    task: task.to_owned(),
+                    attempt,
+                    provider: provider.clone(),
+                    planning: true,
+                });
+                self.marks[at].waiting = Some(Waiting::Start {
+                    provider,
+                    planning: true,
+                });
             } else {
                 // Asked about again in this cycle, it would be drafted, and billed, again.
-                self.refused.insert(task.to_owned());
+                self.marks[at].refused = true;
             }
         }
         Ok(())
@@ -1371,9 +1678,10 @@ impl RunMachine {
 
     fn started(&mut self, task: &str, provider: &str, provider_run: &str) -> Result<(), RunError> {
         let at = self.index(task)?;
-        let Some((_, planning)) = self.starting.remove(task) else {
-            return Err(RunError::NotPending(task.to_owned()));
-        };
+        let planning = self.answered(at, |w| match w {
+            Waiting::Start { planning, .. } => Some(*planning),
+            _ => None,
+        })?;
         // Read before the task begins: a takeover passes only work that has not.
         let role = self.budget_role(&self.entries[at]).to_owned();
         self.move_to(
@@ -1393,13 +1701,18 @@ impl RunMachine {
         if self.status != WorkflowStatus::AwaitingHuman {
             self.status = WorkflowStatus::Running;
         }
-        let mut assigned = event("AgentAssigned", task);
-        assigned.role.clone_from(&self.entries[at].task.role);
-        self.events.push(assigned);
-        self.events.push(event("ExecutorAssigned", task));
-        let mut started = event("TaskStarted", task);
-        started.attempt = self.entries[at].task.attempt;
-        self.events.push(started);
+        let t = &self.entries[at].task;
+        self.events.push(Event::AgentAssigned {
+            task: task.to_owned(),
+            role: t.role.clone(),
+        });
+        self.events.push(Event::ExecutorAssigned {
+            task: task.to_owned(),
+        });
+        self.events.push(Event::TaskStarted {
+            task: task.to_owned(),
+            attempt: t.attempt,
+        });
         Ok(())
     }
 
@@ -1413,22 +1726,20 @@ impl RunMachine {
             let t = &self.entries[at].task;
             let due = t.status == RunStatus::Ready
                 || (t.status == RunStatus::Retrying && t.retry_not_before.unwrap_or(0) <= self.now);
-            if !due
-                || self.asking.contains(t.id.as_str())
-                || self.refused.contains(t.id.as_str())
-                || self.starting.contains_key(t.id.as_str())
-                || self.drafting.contains_key(t.id.as_str())
-            {
+            let mark = &self.marks[at];
+            if !due || mark.refused || mark.waiting.as_ref().is_some_and(Waiting::takes_slot) {
                 continue;
             }
-            let id = t.id.clone();
             match self.entries[at].spec.executor {
                 Executor::System | Executor::Other => {}
                 Executor::HumanApproval => {
                     if self.move_to(at, RunStatus::AwaitingApproval).is_ok() {
-                        self.entries[at].task.code.clear();
-                        self.events
-                            .push(caused("HumanDecisionRequired", &id, "human_approval"));
+                        let t = &mut self.entries[at].task;
+                        t.code.clear();
+                        self.events.push(Event::HumanDecisionRequired {
+                            task: t.id.clone(),
+                            decision: Decision::HumanApproval,
+                        });
                     }
                 }
                 Executor::RoleAgent => {
@@ -1438,12 +1749,15 @@ impl RunMachine {
                         if self.move_to(at, RunStatus::Blocked).is_ok() {
                             let t = &mut self.entries[at].task;
                             t.role = role;
-                            set_reason(t, "ROLE_BUDGET_SPENT", "");
+                            set_reason(t, ROLE_BUDGET_SPENT, "");
                         }
                     } else {
-                        let attempt = self.entries[at].task.attempt;
-                        self.asking.insert(id.clone());
-                        effects.push(effect("Prepare", &id, attempt));
+                        self.marks[at].waiting = Some(Waiting::Prepare);
+                        let t = &self.entries[at].task;
+                        effects.push(Effect::Prepare {
+                            task: t.id.clone(),
+                            attempt: t.attempt,
+                        });
                         slots -= 1;
                     }
                 }
@@ -1457,6 +1771,20 @@ impl RunMachine {
         } else {
             Ok(())
         }
+    }
+
+    /// Journals that the task at `at` went to the keeper as escalated, and leaves the run waiting for it.
+    fn escalated(&mut self, at: usize, why: &Escalation) {
+        let task = &self.entries[at].task.id;
+        self.events.push(Event::HumanDecisionRequired {
+            task: task.clone(),
+            decision: Decision::Escalated(why.clone()),
+        });
+        self.events.push(Event::TaskEscalated {
+            task: task.clone(),
+            why: why.clone(),
+        });
+        self.status = WorkflowStatus::AwaitingHuman;
     }
 
     fn move_to(&mut self, at: usize, to: RunStatus) -> Result<(), RunError> {
@@ -1505,29 +1833,21 @@ impl RunMachine {
                     self.status = WorkflowStatus::Running;
                 } else {
                     self.move_to(at, RunStatus::Failed)?;
-                    self.events
-                        .push(caused("TaskFailed", task, "escalation_rejected"));
-                    self.events
-                        .push(caused("WorkflowFailed", "", "escalation_rejected"));
+                    self.events.push(Event::TaskFailed { task: task.clone() });
+                    self.events.push(Event::WorkflowFailed);
                     self.status = WorkflowStatus::Failed;
                 }
             }
             Command::EscalateTimedOut { task, reason } => {
                 let at = self.index(task)?;
                 self.move_to(at, RunStatus::Escalated)?;
-                self.events
-                    .push(with_reason("HumanDecisionRequired", task, reason));
-                self.events.push(with_reason("TaskEscalated", task, reason));
-                self.status = WorkflowStatus::AwaitingHuman;
+                self.escalated(at, &Escalation::Given(reason.clone()));
             }
             Command::EscalateOutcomeUncertain { task, reason } => {
                 let at = self.index(task)?;
                 self.move_to(at, RunStatus::Escalated)?;
-                self.events
-                    .push(with_reason("HumanDecisionRequired", task, reason));
-                self.events.push(with_reason("TaskEscalated", task, reason));
-                set_reason(&mut self.entries[at].task, "OUTCOME_UNCERTAIN", reason);
-                self.status = WorkflowStatus::AwaitingHuman;
+                self.escalated(at, &Escalation::Given(reason.clone()));
+                set_reason(&mut self.entries[at].task, OUTCOME_UNCERTAIN, reason);
             }
             Command::CompleteHumanApproval { task } => {
                 let at = self.index(task)?;
@@ -1538,7 +1858,8 @@ impl RunMachine {
                 if self.entries[at].task.status != RunStatus::AwaitingApproval {
                     self.move_to(at, RunStatus::Completed)?;
                 }
-                self.events.push(event("TaskCompleted", task));
+                self.events
+                    .push(Event::TaskCompleted { task: task.clone() });
                 let t = &mut self.entries[at].task;
                 t.status = RunStatus::Completed;
                 t.code.clear();
@@ -1616,17 +1937,10 @@ impl RunMachine {
                     t.auto_hard_millis = 0;
                     t.awaits = false;
                     t.undecided_failure = false;
-                    self.pending.remove(&f.task);
-                    self.vetoed.remove(&f.task);
-                    self.refused.remove(&f.task);
-                    self.dispatching.remove(&f.task);
-                    self.polling.remove(&f.task);
-                    self.asking.remove(&f.task);
-                    self.starting.remove(&f.task);
-                    self.drafting.remove(&f.task);
+                    self.marks[at] = Mark::default();
                 }
                 // A rewound task can look as it did (Blocked, a new code of the same kind): settle reads it again.
-                self.settled.clear();
+                self.unsettled = true;
                 self.status = WorkflowStatus::Running;
             }
             Command::Cancel => {
@@ -1635,10 +1949,12 @@ impl RunMachine {
                     for (e, flag) in self.entries.iter_mut().zip(flags) {
                         if flag {
                             e.task.status = RunStatus::Cancelled;
-                            self.events.push(event("TaskCancelled", &e.task.id));
+                            self.events.push(Event::TaskCancelled {
+                                task: e.task.id.clone(),
+                            });
                         }
                     }
-                    self.events.push(event("WorkflowCancelled", ""));
+                    self.events.push(Event::WorkflowCancelled);
                     self.status = WorkflowStatus::Cancelled;
                 }
             }
@@ -1650,7 +1966,7 @@ impl RunMachine {
     fn release_budget_holds(&mut self) {
         for at in 0..self.entries.len() {
             let e = &self.entries[at];
-            if e.task.status != RunStatus::Blocked || e.task.code != "ROLE_BUDGET_SPENT" {
+            if e.task.status != RunStatus::Blocked || e.task.code != ROLE_BUDGET_SPENT {
                 continue;
             }
             // The role that would do the work now, so a task released here is not parked again by dispatch. A task parked
@@ -1681,12 +1997,16 @@ impl RunMachine {
         let mut next = task;
         if let Some(tokens) = obs.usage {
             next.tokens += tokens;
-            self.events
-                .push(caused("ProviderUsageRecorded", &obs.task, "observed"));
+            self.events.push(Event::ProviderUsageRecorded {
+                task: obs.task.clone(),
+                report: UsageReport::Observed,
+            });
         }
         if obs.verdict == Verdict::Rejected && previous != RunStatus::Failed {
-            self.events
-                .push(with_reason("VerificationFailed", &obs.task, &obs.message));
+            self.events.push(Event::VerificationFailed {
+                task: obs.task.clone(),
+                reason: obs.message.clone(),
+            });
         }
         let mapped = if obs.verdict != Verdict::Pass {
             RunStatus::Failed
@@ -1713,26 +2033,29 @@ impl RunMachine {
         );
         for artifact in &merged {
             if !next.artifacts.iter().any(|a| a.id == artifact.id) {
-                let mut created = event("ArtifactCreated", &obs.task);
-                created.artifact.clone_from(&artifact.id);
-                self.events.push(created);
+                self.events.push(Event::ArtifactCreated {
+                    task: obs.task.clone(),
+                    artifact: artifact.id.clone(),
+                });
             }
         }
         if safe == RunStatus::Completed && previous != RunStatus::Completed {
-            self.events.push(event("TaskCompleted", &obs.task));
+            self.events.push(Event::TaskCompleted {
+                task: obs.task.clone(),
+            });
         }
         next.artifacts = merged;
         next.status = safe;
         match obs.verdict {
             Verdict::Pass => {}
-            Verdict::GateTurnedBack => set_reason(&mut next, "gate-verdict-blocked", &obs.message),
+            Verdict::GateTurnedBack => set_reason(&mut next, GATE_VERDICT_BLOCKED, &obs.message),
             Verdict::ContractViolated => {
-                set_reason(&mut next, "OUTPUT_CONTRACT_VIOLATION", &obs.message);
+                set_reason(&mut next, OUTPUT_CONTRACT_VIOLATION, &obs.message);
             }
-            Verdict::Rejected => set_reason(&mut next, "TASK_OUTPUT_REJECTED", &obs.message),
+            Verdict::Rejected => set_reason(&mut next, TASK_OUTPUT_REJECTED, &obs.message),
         }
         if safe == RunStatus::Failed && previous != RunStatus::Failed {
-            self.fresh_failed.insert(obs.task.clone());
+            self.marks[at].just_failed = true;
         }
         self.entries[at].task = next;
     }
@@ -1803,11 +2126,15 @@ impl RunMachine {
                 continue;
             }
             let t = &mut self.entries[at].task;
-            effects.push(cancel(&t.id, t.attempt, "role_budget"));
+            effects.push(Effect::CancelSession {
+                task: t.id.clone(),
+                attempt: t.attempt,
+                why: StopCause::RoleBudget,
+            });
             t.status = RunStatus::Blocked;
             t.attempt += 1;
             t.held_attempts += 1;
-            set_reason(t, "ROLE_BUDGET_SPENT", "");
+            set_reason(t, ROLE_BUDGET_SPENT, "");
         }
     }
 
@@ -1821,89 +2148,59 @@ impl RunMachine {
             if !STOPPABLE.contains(&t.status) || t.tokens < allowance {
                 continue;
             }
-            effects.push(cancel(&t.id, t.attempt, "allowance"));
+            effects.push(Effect::CancelSession {
+                task: t.id.clone(),
+                attempt: t.attempt,
+                why: StopCause::Allowance,
+            });
             t.status = RunStatus::Failed;
-            set_reason(t, "STEP_ALLOWANCE_EXCEEDED", "");
-            self.fresh_failed.insert(t.id.clone());
+            set_reason(t, STEP_ALLOWANCE_EXCEEDED, "");
+            self.marks[at].just_failed = true;
         }
     }
 
     /// `refreshReadiness`'s dependency half, repeated until nothing moves (a skipped branch settles what waits on it).
     fn settle(&mut self, effects: &mut Vec<Effect>) {
-        if self.settled_pending == self.pending.len()
-            && self.settled.len() == self.entries.len()
-            && self.entries.iter().zip(&self.settled).all(|(e, s)| {
-                e.task.status == s.status
-                    && e.task.undecided_failure == s.undecided_failure
-                    && why(&e.task.code) == s.why
-            })
-        {
-            return;
-        }
+        let mut due = std::mem::take(&mut self.unsettled);
         loop {
-            let tasks: Vec<RunTask> = self
-                .entries
-                .iter()
-                .map(|e| RunTask {
-                    id: e.task.id.clone(),
-                    run: Some(RunState {
-                        status: e.task.status,
-                        why: why(&e.task.code),
-                        undecided_failure: e.task.undecided_failure,
-                    }),
-                    definition: Some(Definition {
-                        depends_on: e.spec.depends_on.clone(),
-                        condition: e.spec.condition.clone(),
-                        human_approval: e.spec.human_approval,
-                    }),
-                })
-                .collect();
-            let mut moved = false;
-            for (at, settlement) in readiness::settle(&tasks) {
+            for (read, entry) in self.graph.iter_mut().zip(&self.entries) {
+                let now = Some(run_state(&entry.task));
+                due |= read.run != now;
+                read.run = now;
+            }
+            if !std::mem::take(&mut due) {
+                return;
+            }
+            for (at, settlement) in readiness::settle(&self.graph) {
                 let entry = &mut self.entries[at];
+                let mark = &mut self.marks[at];
                 match settlement {
                     Settlement::Waiting => {}
+                    Settlement::Met { .. } if !entry.spec.release_check => {
+                        entry.task.status = RunStatus::Ready;
+                        entry.task.code.clear();
+                        entry.task.message.clear();
+                    }
                     Settlement::Met {
-                        granted_approval_ancestor,
+                        granted_approval_ancestor: granted,
                     } => {
-                        if !entry.spec.release_check {
-                            entry.task.status = RunStatus::Ready;
-                            entry.task.code.clear();
-                            entry.task.message.clear();
-                            moved = true;
-                        } else if !self.vetoed.contains(&entry.task.id)
-                            && self.pending.insert(entry.task.id.clone())
-                        {
-                            effects.push(effect(
-                                if granted_approval_ancestor {
-                                    "CheckReleaseGranted"
-                                } else {
-                                    "CheckRelease"
-                                },
-                                &entry.task.id,
-                                entry.task.attempt,
-                            ));
+                        // A task that waits on another answer is asked about once that is in: `answered` settles again.
+                        if !mark.vetoed && mark.waiting.is_none() {
+                            mark.waiting = Some(Waiting::Release);
+                            effects.push(Effect::CheckRelease {
+                                task: entry.task.id.clone(),
+                                attempt: entry.task.attempt,
+                                granted,
+                            });
                         }
                     }
                     Settlement::Unreachable => {
                         entry.task.status = RunStatus::Cancelled;
-                        entry.task.code = CONDITION_NOT_MET.to_owned();
-                        entry.task.message.clear();
-                        moved = true;
+                        set_reason(&mut entry.task, CONDITION_NOT_MET, "");
                     }
                 }
             }
-            if !moved {
-                break;
-            }
         }
-        self.settled.clear();
-        self.settled.extend(self.entries.iter().map(|e| RunState {
-            status: e.task.status,
-            why: why(&e.task.code),
-            undecided_failure: e.task.undecided_failure,
-        }));
-        self.settled_pending = self.pending.len();
     }
 
     /// What changed since the last step reported, as a step's output; what is reported becomes what the next step compares to.
@@ -2139,41 +2436,6 @@ const STOPPABLE: [RunStatus; 3] = [
     RunStatus::Verifying,
 ];
 
-fn effect(kind: &str, task: &str, attempt: u32) -> Effect {
-    Effect {
-        kind: kind.to_owned(),
-        task: task.to_owned(),
-        attempt,
-        ..Effect::default()
-    }
-}
-
-fn cancel(task: &str, attempt: u32, cause: &str) -> Effect {
-    let mut e = effect("CancelSession", task, attempt);
-    cause.clone_into(&mut e.cause);
-    e
-}
-
-fn event(kind: &str, task: &str) -> Event {
-    Event {
-        kind: kind.to_owned(),
-        task: task.to_owned(),
-        ..Event::default()
-    }
-}
-
-fn caused(kind: &str, task: &str, cause: &str) -> Event {
-    let mut e = event(kind, task);
-    cause.clone_into(&mut e.cause);
-    e
-}
-
-fn with_reason(kind: &str, task: &str, reason: &str) -> Event {
-    let mut e = event(kind, task);
-    reason.clone_into(&mut e.reason);
-    e
-}
-
 fn set_reason(task: &mut Task, code: &str, message: &str) {
     task.code = code.to_owned();
     task.message = message.to_owned();
@@ -2227,15 +2489,43 @@ pub const CONDITION_NOT_MET: &str = "CONDITION_NOT_MET";
 /// Blocking code: an optional step set aside for good.
 pub const OPTIONAL_STEP_SKIPPED: &str = "OPTIONAL_STEP_SKIPPED";
 
+/// Blocking code: the task's role has spent its token budget.
+pub const ROLE_BUDGET_SPENT: &str = "ROLE_BUDGET_SPENT";
+/// Blocking code: an effect may or may not have happened.
+pub const OUTCOME_UNCERTAIN: &str = "OUTCOME_UNCERTAIN";
+
+/// Blocking code: the step has used its whole token allowance.
+pub const STEP_ALLOWANCE_EXCEEDED: &str = "STEP_ALLOWANCE_EXCEEDED";
+/// Blocking code: a spend cap stopped the run.
+pub const SPEND_CAP_STOP: &str = "SPEND_CAP_STOP";
+/// Blocking code: an input awaits the queen.
+pub const OUTPUT_QUARANTINE_PENDING: &str = "OUTPUT_QUARANTINE_PENDING";
+/// Blocking code: a change nobody approved.
+pub const APPROVAL_NOT_GRANTED: &str = "APPROVAL_NOT_GRANTED";
+/// Blocking code: a gate turned the output back.
+pub const GATE_VERDICT_BLOCKED: &str = "gate-verdict-blocked";
+/// Blocking code: the output does not keep its contract.
+pub const OUTPUT_CONTRACT_VIOLATION: &str = "OUTPUT_CONTRACT_VIOLATION";
+/// Blocking code: an output check rejected the output.
+pub const TASK_OUTPUT_REJECTED: &str = "TASK_OUTPUT_REJECTED";
+
+/// A task as settling reads it.
+fn run_state(task: &Task) -> RunState {
+    RunState {
+        status: task.status,
+        why: why(&task.code),
+        undecided_failure: task.undecided_failure,
+    }
+}
+
 /// The reduction of a blocking code the settling reads.
 fn why(code: &str) -> Why {
     match code {
-        "EXECUTOR_INTEGRATION_UNAVAILABLE"
-        | "ROLE_BUDGET_SPENT"
-        | "SPEND_CAP_STOP"
-        | "OUTPUT_QUARANTINE_PENDING" => Why::Held,
+        EXECUTOR_UNAVAILABLE | ROLE_BUDGET_SPENT | SPEND_CAP_STOP | OUTPUT_QUARANTINE_PENDING => {
+            Why::Held
+        }
         CONDITION_NOT_MET => Why::ConditionNotMet,
-        "APPROVAL_NOT_GRANTED" => Why::ApprovalNotGranted,
+        APPROVAL_NOT_GRANTED => Why::ApprovalNotGranted,
         OPTIONAL_STEP_SKIPPED => Why::OptionalSkipped,
         _ => Why::Other,
     }
@@ -2406,7 +2696,10 @@ mod tests {
             })],
         );
         assert_eq!(out.effects.len(), 1);
-        assert_eq!(out.effects[0].kind, "CheckRelease");
+        assert!(matches!(
+            out.effects[0],
+            Effect::CheckRelease { granted: false, .. }
+        ));
     }
 
     fn ready_agent(id: &str, role: &str) -> Entry {
@@ -2428,8 +2721,10 @@ mod tests {
     fn asked(out: &StepOutput) -> Vec<&str> {
         out.effects
             .iter()
-            .filter(|e| e.kind == "Prepare")
-            .map(|e| e.task.as_str())
+            .filter_map(|e| match e {
+                Effect::Prepare { task, .. } => Some(task.as_str()),
+                _ => None,
+            })
             .collect()
     }
 
@@ -2519,7 +2814,7 @@ mod tests {
                 plan: false,
             }])
             .expect("start");
-        assert_eq!(out.effects[0].kind, "StartSession");
+        assert!(matches!(out.effects[0], Effect::StartSession { .. }));
         let mut machine = RunMachine::open_with(
             WorkflowStatus::Running,
             vec![ready_agent("a", ""), entry("busy", RunStatus::Running)],
@@ -2588,20 +2883,26 @@ mod tests {
         e.spec.executor = Executor::RoleAgent;
         let mut m = RunMachine::open(WorkflowStatus::Running, vec![e]);
         let out = m.step(&[Input::Tick { now: 1 }]).unwrap();
-        assert_eq!(out.effects[0].kind, "Prepare");
+        assert_eq!(asked(&out), ["a"]);
         let prepared = Input::Prepared {
             task: "a".into(),
             provider: "p".into(),
             estimate: 10,
             plan_gate: true,
         };
-        assert_eq!(m.step(&[prepared]).unwrap().effects[0].kind, "DraftPlan");
+        assert!(matches!(
+            m.step(&[prepared]).unwrap().effects[0],
+            Effect::DraftPlan { .. }
+        ));
         let drafted = Input::Drafted {
             task: "a".into(),
             tokens: None,
             plan: false,
         };
-        assert_eq!(m.step(&[drafted]).unwrap().effects[0].kind, "StartSession");
+        assert!(matches!(
+            m.step(&[drafted]).unwrap().effects[0],
+            Effect::StartSession { planning: true, .. }
+        ));
         let started = Input::Started {
             task: "a".into(),
             provider: "p".into(),
@@ -2632,26 +2933,49 @@ mod tests {
             plan_gate,
         };
         let out = m.step(&[prepared(true)]).unwrap();
-        assert_eq!(out.effects[0].kind, "DraftPlan");
-        assert_eq!(out.effects[0].provider, "p");
+        assert_eq!(
+            out.effects,
+            [Effect::DraftPlan {
+                task: "a".into(),
+                attempt: 1,
+                provider: "p".into(),
+            }]
+        );
         let drafted = Input::Drafted {
             task: "a".into(),
             tokens: None,
             plan: false,
         };
         let out = m.step(&[drafted]).unwrap();
-        assert_eq!(out.effects[0].provider, "p");
-        assert!(out.effects[0].planning);
+        assert_eq!(
+            out.effects,
+            [Effect::StartSession {
+                task: "a".into(),
+                attempt: 1,
+                provider: "p".into(),
+                planning: true,
+            }]
+        );
         let started = Input::Started {
             task: "a".into(),
             provider: "p".into(),
             provider_run: "r".into(),
         };
         let out = m.step(&[started]).unwrap();
-        let kinds: Vec<&str> = out.events.iter().map(|e| e.kind.as_str()).collect();
-        assert_eq!(kinds, ["AgentAssigned", "ExecutorAssigned", "TaskStarted"]);
-        assert_eq!(out.events[0].role, "coder");
-        assert_eq!(out.events[2].attempt, 1);
+        assert_eq!(
+            out.events,
+            [
+                Event::AgentAssigned {
+                    task: "a".into(),
+                    role: "coder".into(),
+                },
+                Event::ExecutorAssigned { task: "a".into() },
+                Event::TaskStarted {
+                    task: "a".into(),
+                    attempt: 1,
+                },
+            ]
+        );
     }
 
     #[test]
@@ -2663,8 +2987,13 @@ mod tests {
             vec![human, agent("a", RunStatus::Ready, "")],
         );
         let out = m.step(&[Input::Tick { now: 1 }]).unwrap();
-        assert_eq!(out.events[0].kind, "HumanDecisionRequired");
-        assert_eq!(out.events[0].cause, "human_approval");
+        assert_eq!(
+            out.events,
+            [Event::HumanDecisionRequired {
+                task: "h".into(),
+                decision: Decision::HumanApproval,
+            }]
+        );
         m.step(&[Input::Prepared {
             task: "a".into(),
             provider: "p".into(),
@@ -2679,7 +3008,13 @@ mod tests {
                 plan: true,
             }])
             .unwrap();
-        assert_eq!(out.events[0].cause, "plan_gate");
+        assert_eq!(
+            out.events,
+            [Event::HumanDecisionRequired {
+                task: "a".into(),
+                decision: Decision::PlanGate,
+            }]
+        );
     }
 
     #[test]
@@ -2694,8 +3029,20 @@ mod tests {
                 reason: "took too long".into(),
             })])
             .unwrap();
-        assert_eq!(out.events.len(), 2);
-        assert!(out.events.iter().all(|e| e.reason == "took too long"));
+        let why = Escalation::Given("took too long".into());
+        assert_eq!(
+            out.events,
+            [
+                Event::HumanDecisionRequired {
+                    task: "a".into(),
+                    decision: Decision::Escalated(why.clone()),
+                },
+                Event::TaskEscalated {
+                    task: "a".into(),
+                    why,
+                },
+            ]
+        );
         let mut m = RunMachine::open(
             WorkflowStatus::AwaitingHuman,
             vec![entry("a", RunStatus::Escalated)],
@@ -2706,16 +3053,11 @@ mod tests {
                 approved: false,
             })])
             .unwrap();
-        let kinds: Vec<(&str, &str)> = out
-            .events
-            .iter()
-            .map(|e| (e.kind.as_str(), e.cause.as_str()))
-            .collect();
         assert_eq!(
-            kinds,
+            out.events,
             [
-                ("TaskFailed", "escalation_rejected"),
-                ("WorkflowFailed", "escalation_rejected")
+                Event::TaskFailed { task: "a".into() },
+                Event::WorkflowFailed,
             ]
         );
     }
@@ -2740,13 +3082,19 @@ mod tests {
                 }],
             })])
             .unwrap();
-        let usage = &out.events[0];
         assert_eq!(
-            (usage.kind.as_str(), usage.cause.as_str()),
-            ("ProviderUsageRecorded", "observed")
+            out.events[..2],
+            [
+                Event::ProviderUsageRecorded {
+                    task: "a".into(),
+                    report: UsageReport::Observed,
+                },
+                Event::ArtifactCreated {
+                    task: "a".into(),
+                    artifact: "art-1".into(),
+                },
+            ]
         );
-        assert_eq!(out.events[1].kind, "ArtifactCreated");
-        assert_eq!(out.events[1].artifact, "art-1");
         let mut m = RunMachine::open(
             WorkflowStatus::Running,
             vec![entry("a", RunStatus::Running)],
@@ -2761,8 +3109,13 @@ mod tests {
                 artifacts: Vec::new(),
             })])
             .unwrap();
-        assert_eq!(out.events[0].kind, "VerificationFailed");
-        assert_eq!(out.events[0].reason, "no good");
+        assert_eq!(
+            out.events[0],
+            Event::VerificationFailed {
+                task: "a".into(),
+                reason: "no good".into(),
+            }
+        );
     }
 
     #[test]
@@ -2777,7 +3130,13 @@ mod tests {
                 refusal: None,
             }])
             .unwrap();
-        assert_eq!(out.events[0].cause, "stopped");
+        assert_eq!(
+            out.events,
+            [Event::ProviderUsageRecorded {
+                task: "a".into(),
+                report: UsageReport::Stopped,
+            }]
+        );
         let out = m
             .step(&[Input::Stopped {
                 task: "a".into(),
@@ -2785,10 +3144,14 @@ mod tests {
                 refusal: Some("provider said no".into()),
             }])
             .unwrap();
-        assert_eq!(out.events.len(), 1);
-        assert_eq!(out.events[0].kind, "ExternalRunCancelFailed");
-        assert_eq!(out.events[0].reason, "provider said no");
-        assert_eq!(out.events[0].run_id, "run-9");
+        assert_eq!(
+            out.events,
+            [Event::ExternalRunCancelFailed {
+                task: "a".into(),
+                run_id: "run-9".into(),
+                reason: "provider said no".into(),
+            }]
+        );
     }
 
     #[test]
@@ -2803,8 +3166,14 @@ mod tests {
                 budget: Some(50),
             }])
             .unwrap();
-        assert_eq!(out.effects[0].kind, "CancelSession");
-        assert_eq!(out.effects[0].cause, "role_budget");
+        assert_eq!(
+            out.effects,
+            [Effect::CancelSession {
+                task: "a".into(),
+                attempt: 1,
+                why: StopCause::RoleBudget,
+            }]
+        );
     }
 
     #[test]
@@ -2818,15 +3187,13 @@ mod tests {
         );
         m.config.max_concurrent = 1;
         let out = m.step(&[Input::Tick { now: 1 }]).unwrap();
-        assert_eq!(out.effects.len(), 1);
-        assert_eq!(out.effects[0].task, "a");
+        assert_eq!(asked(&out), ["a"]);
         let out = m
             .step(&[Input::PrepareFailed { task: "a".into() }])
             .unwrap();
         assert_eq!(out.deltas[0].status, Some(RunStatus::Failed));
         // The failed task is undecided for what waits on it, and its slot is free for the next ready task.
-        assert_eq!(out.effects[0].kind, "Prepare");
-        assert_eq!(out.effects[0].task, "b");
+        assert_eq!(asked(&out), ["b"]);
         assert!(m
             .step(&[Input::PrepareFailed { task: "a".into() }])
             .is_err());
@@ -2850,7 +3217,7 @@ mod tests {
         let out = open()
             .step_passes(&[Input::Tick { now: 1 }], passes::ALL)
             .unwrap();
-        assert_eq!(out.effects[0].kind, "Prepare");
+        assert_eq!(asked(&out), ["a"]);
         // Only deadlines: a creature past its hard point fails, and nothing else runs.
         let mut e = entry("w", RunStatus::Running);
         e.spec.time_limit = TimeLimit::Minutes(1);
@@ -2865,19 +3232,178 @@ mod tests {
                     passes::DEADLINES,
                 )
                 .unwrap();
-            if let Some(effect) = out.effects.into_iter().find(|e| e.kind == "CancelSession") {
-                stop = Some(effect);
+            if let Some(Effect::CancelSession { why, .. }) = out.effects.first() {
+                stop = Some(*why);
                 break;
             }
         }
-        let stop = stop.expect("a creature that works past its hard point is stopped");
-        assert_eq!(stop.cause, "deadline");
+        assert_eq!(
+            stop,
+            Some(StopCause::Deadline),
+            "a creature that works past its hard point is stopped"
+        );
     }
-    fn effects_of<'a>(out: &'a StepOutput, kind: &str) -> Vec<&'a str> {
+
+    /// `dispatching` and `polling` were two sets, one answer cleared only the first, and the task was not polled again.
+    #[test]
+    fn a_system_task_whose_question_changed_waits_on_the_new_one_alone() {
+        let mut task = entry("s", RunStatus::Ready);
+        task.spec.executor = Executor::System;
+        let mut m = RunMachine::open(WorkflowStatus::Running, vec![task]);
+        let poll = [Effect::PollExecutor {
+            task: "s".into(),
+            attempt: 1,
+        }];
+        assert_eq!(
+            m.step(&[Input::Tick { now: 1_000 }]).unwrap().effects,
+            [Effect::DispatchExecutor {
+                task: "s".into(),
+                attempt: 1,
+            }]
+        );
+        let running = Input::Observed {
+            task: "s".into(),
+            status: RunStatus::Running,
+        };
+        assert_eq!(m.step(&[running]).unwrap().effects, poll);
+        let answer = Input::ExecutorObserved {
+            task: "s".into(),
+            status: RunStatus::Running,
+            external_run: None,
+        };
+        assert_eq!(m.step(std::slice::from_ref(&answer)).unwrap().effects, poll);
+        assert_eq!(
+            m.step(&[answer.clone(), answer]).unwrap_err(),
+            RunError::NotPending("s".into()),
+            "one question takes one answer"
+        );
+    }
+
+    #[test]
+    fn a_blocked_task_is_asked_about_once_the_answer_it_waits_on_is_in() {
+        let mut task = ready_agent("a", "coder");
+        task.spec.release_check = true;
+        let config = Config {
+            provider_limits: [("p".to_owned(), 0)].into(),
+            ..Config::default()
+        };
+        let mut m = RunMachine::open_with(WorkflowStatus::Running, vec![task], config);
+        assert_eq!(
+            asked(&m.step(&[Input::Tick { now: 1_000 }]).unwrap()),
+            ["a"]
+        );
+        let blocked = Input::Observed {
+            task: "a".into(),
+            status: RunStatus::Blocked,
+        };
+        assert!(m.step(&[blocked]).unwrap().effects.is_empty());
+        // The provider has no room, so the task stays Blocked with nothing asked about it any more.
+        assert_eq!(
+            m.step(&[prepared("a", "p", 1, false)]).unwrap().effects,
+            [Effect::CheckRelease {
+                task: "a".into(),
+                attempt: 1,
+                granted: false,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_refused_step_leaves_the_machine_as_it_was() {
+        let mut held = entry("held", RunStatus::Blocked);
+        held.spec.release_check = true;
+        let mut m = RunMachine::open(
+            WorkflowStatus::Running,
+            vec![
+                agent("a", RunStatus::Running, "coder"),
+                ready_agent("b", "coder"),
+                held,
+            ],
+        );
+        m.step(&[Input::Tick { now: 1_000 }]).unwrap();
+        let before = format!("{m:?}");
+        let inputs = [
+            Input::Tick { now: 2_000 },
+            Input::Flags {
+                paused: true,
+                spend_stopped: true,
+            },
+            Input::Spending {
+                caps: Caps {
+                    run_cost_micros: Some(1),
+                    hourly_micros: Some(1),
+                },
+                spend: Spend {
+                    run_known_micros: 5,
+                    ..Spend::default()
+                },
+            },
+            Input::RoleBudget {
+                role: "coder".into(),
+                budget: Some(1),
+            },
+            Input::Veto {
+                task: "held".into(),
+                code: "NO".into(),
+                message: "no".into(),
+                cancel: false,
+            },
+            prepared("b", "p", 1, false),
+            Input::Stopped {
+                task: "a".into(),
+                tokens: Some(9),
+                refusal: None,
+            },
+            Input::Keeper(Command::Cancel),
+            Input::Undecided {
+                task: "nobody".into(),
+            },
+        ];
+        assert_eq!(
+            m.step(&inputs).unwrap_err(),
+            RunError::UnknownTask("nobody".into())
+        );
+        assert_eq!(format!("{m:?}"), before);
+    }
+
+    #[test]
+    fn a_reached_spend_cap_is_named_once() {
+        let spending = |run_known_micros, run_unpriced, hourly_known_micros| Input::Spending {
+            caps: Caps {
+                run_cost_micros: Some(100),
+                hourly_micros: Some(10),
+            },
+            spend: Spend {
+                run_known_micros,
+                run_unpriced,
+                hourly_known_micros,
+                hourly_unpriced: false,
+            },
+        };
+        for (input, cap) in [
+            (spending(100, true, 10), SpendCap::RunCost),
+            (spending(99, true, 10), SpendCap::RunCostUnknown),
+            (spending(99, false, 10), SpendCap::Hourly),
+        ] {
+            let mut m = RunMachine::open(
+                WorkflowStatus::AwaitingHuman,
+                vec![entry("a", RunStatus::AwaitingApproval)],
+            );
+            assert_eq!(
+                m.step(std::slice::from_ref(&input)).unwrap().effects,
+                [Effect::SpendStop(cap)]
+            );
+            assert!(m.step(&[input]).unwrap().effects.is_empty());
+        }
+    }
+
+    fn cancelled(out: &StepOutput) -> Vec<&str> {
         out.effects
             .iter()
-            .filter(|e| e.kind == kind)
-            .map(|e| e.task.as_str())
+            .filter_map(|e| match e {
+                Effect::CancelSession { task, .. } => Some(task.as_str()),
+                _ => None,
+            })
             .collect()
     }
 
@@ -2911,7 +3437,7 @@ mod tests {
         let mut machine = RunMachine::open_with(WorkflowStatus::Running, entries, taken(Some(50)));
         machine.set_role_budget("host".into(), 100);
         let out = machine.step(&[]).expect("step");
-        assert_eq!(effects_of(&out, "Prepare"), vec!["next"]);
+        assert_eq!(asked(&out), ["next"]);
         machine
             .step(&[Input::Prepared {
                 task: "next".into(),
@@ -2928,7 +3454,13 @@ mod tests {
             }])
             .expect("started");
         assert_eq!(machine.entries()[1].task.role, "antagonist");
-        assert_eq!(out.events[0].role, "antagonist");
+        assert_eq!(
+            out.events[0],
+            Event::AgentAssigned {
+                task: "next".into(),
+                role: "antagonist".into(),
+            }
+        );
     }
 
     #[test]
@@ -2939,7 +3471,7 @@ mod tests {
         ];
         let mut machine = RunMachine::open_with(WorkflowStatus::Running, entries, taken(Some(50)));
         let out = machine.step(&[]).expect("step");
-        assert!(effects_of(&out, "Prepare").is_empty());
+        assert!(asked(&out).is_empty());
         assert_eq!(machine.entries()[1].task.status, RunStatus::Blocked);
         assert_eq!(machine.entries()[1].task.role, "antagonist");
         let out = machine
@@ -2963,7 +3495,7 @@ mod tests {
         // The host's running work spends 20 more: 30 left, and the Antagonist has used all 30.
         machine.entries[0].task.tokens = 120;
         let out = machine.step_passes(&[], passes::STOPS).expect("over");
-        assert_eq!(effects_of(&out, "CancelSession"), vec!["taken"]);
+        assert_eq!(cancelled(&out), ["taken"]);
     }
 
     #[test]

@@ -420,36 +420,29 @@ fn a_proposal_that_clashes_repeats_or_follows_nothing_is_refused() {
     let taken: HashSet<String> = ["build".to_string(), "h-1".to_string()]
         .into_iter()
         .collect();
-    let ok = |_: &[AddedStep]| true;
-    let no = |_: &str| false;
-    assert!(add_proposed_tasks(&taken, &[], &[], &no, &ok).is_err());
-    assert!(
-        add_proposed_tasks(&taken, &[step("h-1", "deployment:staging")], &[], &no, &ok)
-            .unwrap_err()
-            .contains("already in use")
+    let refused = |tasks: &[ProposedTask], after: &[String]| {
+        add_proposed_tasks(&taken, tasks, after, &|_| false, &|_| true).unwrap_err()
+    };
+    let clash = refused(&[step("h-1", "deployment:staging")], &[]);
+    assert_eq!(clash, AddRefusal::TakenIds(vec!["h-1".into()]));
+    assert_eq!(clash.to_string(), "Task ids already in use: h-1");
+    assert_eq!(refused(&[], &[]), AddRefusal::Nothing);
+    assert_eq!(
+        refused(&[step("h-2", "a:b"), step("h-2", "a:c")], &[]),
+        AddRefusal::RepeatedIds
     );
-    assert!(add_proposed_tasks(
-        &taken,
-        &[step("h-2", "a:b"), step("h-2", "a:c")],
-        &[],
-        &no,
-        &ok
-    )
-    .unwrap_err()
-    .contains("repeat"));
-    assert!(
-        add_proposed_tasks(&taken, &[step("h-2", "a:b")], &["nowhere".into()], &no, &ok)
-            .unwrap_err()
-            .contains("undefined")
+    assert_eq!(
+        refused(&[step("h-2", "a:b")], &["nowhere".into()]),
+        AddRefusal::UndefinedTasks(vec!["nowhere".into()])
     );
-    assert!(add_proposed_tasks(
-        &taken,
-        &[step("h-2", "a:b"), step("h-2-approval", "a:c")],
-        &[],
-        &no,
-        &ok
-    )
-    .is_err());
+    assert_eq!(
+        refused(&[step("h-2", "a:b"), step("h-2-approval", "a:c")], &[]),
+        AddRefusal::TakenApprovalId("h-2-approval".into())
+    );
+    assert_eq!(
+        add_proposed_tasks(&taken, &[step("h-2", "a:b")], &[], &|_| false, &|_| false),
+        Err(AddRefusal::InvalidGraph)
+    );
 }
 
 #[test]

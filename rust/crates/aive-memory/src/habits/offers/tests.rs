@@ -127,8 +127,8 @@ fn the_rendered_offer_states_counts_and_facts_and_never_tells_the_reader_what_to
         "wrong",
         "correct",
     ] {
-        let re = fancy_regex::Regex::new(&format!(r"(?i)\b{word}\b")).unwrap();
-        assert!(!re.is_match(&text).unwrap(), "{word}");
+        let re = regex::Regex::new(&format!(r"(?i)\b{word}\b")).unwrap();
+        assert!(!re.is_match(&text), "{word}");
     }
     assert!(render(&[], 0).is_none());
 }
@@ -163,7 +163,7 @@ fn what_does_not_fit_the_prompt_is_counted_and_named() {
             .collect()
     };
     let text = render(&offers(12), 0).unwrap();
-    assert!(crate::habits::kotlin::len_utf16(&text) <= MAX_CHARS);
+    assert!(crate::text::len16(&text) <= MAX_CHARS);
     let shown = text.matches("used 5 times").count();
     assert!((1..12).contains(&shown), "{shown}");
     assert!(

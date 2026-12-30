@@ -1000,7 +1000,7 @@ class NativeCoreParityTest {
         // A role that has spent its budget has its session cancelled and the task parked as a fresh attempt.
         open(100L).use { machine ->
             val answer = machine.step(listOf(report(com.hereliesaz.geministrator.workflow.RunVerdict.Pass, 150L)))
-            assertEquals("CancelSession", answer.effects.single().kind)
+            assertEquals(com.hereliesaz.geministrator.workflow.RunEffect.CancelSession(a, 1, com.hereliesaz.geministrator.workflow.RunStopCause.RoleBudget), answer.effects.single())
             val change = answer.changes.single()
             assertEquals(TaskRunStatus.Blocked, change.status)
             assertEquals(com.hereliesaz.geministrator.workflow.ROLE_BUDGET_SPENT, change.code)
@@ -1154,7 +1154,7 @@ class NativeCoreParityTest {
             val active = taskRuns.values.count { it.status == TaskRunStatus.Running }
             com.hereliesaz.geministrator.workflow.openRunMachine(definition, run).use { machine ->
                 val answer = machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(1_000L)))
-                val prepares = answer.effects.count { it.kind == "Prepare" }
+                val prepares = answer.effects.count { it is com.hereliesaz.geministrator.workflow.RunEffect.Prepare }
                 assertTrue(prepares <= maxOf(0, limit - active), "asked about $prepares tasks with $limit slots and $active active (seed $seed)")
                 asked += prepares
                 // A human-approval task waits for a person at once, as dispatchReadyTasks does.
@@ -1165,7 +1165,7 @@ class NativeCoreParityTest {
                 }
             }
             val paused = com.hereliesaz.geministrator.workflow.openRunMachine(definition, run, paused = true)
-            paused.use { assertTrue(it.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(1_000L))).effects.none { e -> e.kind == "Prepare" }, "a paused hive asked about a task (seed $seed)") }
+            paused.use { assertTrue(it.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(1_000L))).effects.none { e -> e is com.hereliesaz.geministrator.workflow.RunEffect.Prepare }, "a paused hive asked about a task (seed $seed)") }
         }
         assertTrue(asked > 100, "only $asked tasks were asked about")
     }
@@ -1189,12 +1189,12 @@ class NativeCoreParityTest {
         com.hereliesaz.geministrator.workflow.openRunMachine(definition, run).use { machine ->
             fun prepared(id: TaskDefinitionId) = com.hereliesaz.geministrator.workflow.RunInput.Prepared(id, "one", 1L, false)
             val first = machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(1L)))
-            assertEquals(listOf("a", "b"), first.effects.filter { it.kind == "Prepare" }.map { it.taskId })
+            assertEquals(listOf("a", "b"), first.effects.filterIsInstance<com.hereliesaz.geministrator.workflow.RunEffect.Prepare>().map { it.taskId.value })
             // b is refused by the provider's limit: the slot goes to c, not to b again.
             val second = machine.step(listOf(prepared(ids[0]), prepared(ids[1])))
-            assertEquals(listOf("c"), second.effects.filter { it.kind == "Prepare" }.map { it.taskId })
+            assertEquals(listOf("c"), second.effects.filterIsInstance<com.hereliesaz.geministrator.workflow.RunEffect.Prepare>().map { it.taskId.value })
             val third = machine.step(listOf(prepared(ids[2])))
-            assertTrue(third.effects.none { it.kind == "Prepare" })
+            assertTrue(third.effects.none { it is com.hereliesaz.geministrator.workflow.RunEffect.Prepare })
         }
     }
 

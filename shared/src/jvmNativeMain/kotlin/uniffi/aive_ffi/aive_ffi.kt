@@ -12726,181 +12726,6 @@ public object FfiConverterTypeRunConfigFacts: FfiConverterRustBuffer<RunConfigFa
 
 
 /**
- * Something for Kotlin to do.
- */
-data class RunEffect (
-    /**
-     * The kind.
-     */
-    var `kind`: kotlin.String
-    , 
-    /**
-     * The task.
-     */
-    var `task`: kotlin.String
-    , 
-    /**
-     * The attempt.
-     */
-    var `attempt`: kotlin.UInt
-    , 
-    /**
-     * `StartSession` and `DraftPlan`: the provider chosen.
-     */
-    var `provider`: kotlin.String
-    , 
-    /**
-     * `StartSession`: the session starts as a planning session.
-     */
-    var `planning`: kotlin.Boolean
-    , 
-    /**
-     * `CancelSession`: `deadline`, `role_budget` or `allowance`; `EnsureGate`: `outcome_uncertain`.
-     */
-    var `cause`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeRunEffect: FfiConverterRustBuffer<RunEffect> {
-    override fun read(buf: ByteBuffer): RunEffect {
-        return RunEffect(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: RunEffect) = (
-            FfiConverterString.allocationSize(value.`kind`) +
-            FfiConverterString.allocationSize(value.`task`) +
-            FfiConverterUInt.allocationSize(value.`attempt`) +
-            FfiConverterString.allocationSize(value.`provider`) +
-            FfiConverterBoolean.allocationSize(value.`planning`) +
-            FfiConverterString.allocationSize(value.`cause`)
-    )
-
-    override fun write(value: RunEffect, buf: ByteBuffer) {
-            FfiConverterString.write(value.`kind`, buf)
-            FfiConverterString.write(value.`task`, buf)
-            FfiConverterUInt.write(value.`attempt`, buf)
-            FfiConverterString.write(value.`provider`, buf)
-            FfiConverterBoolean.write(value.`planning`, buf)
-            FfiConverterString.write(value.`cause`, buf)
-    }
-}
-
-
-
-/**
- * A journal entry to append.
- */
-data class RunEvent (
-    /**
-     * The kind, as Kotlin names its `WorkflowEvent`.
-     */
-    var `kind`: kotlin.String
-    , 
-    /**
-     * The task, empty for the run.
-     */
-    var `task`: kotlin.String
-    , 
-    /**
-     * Why the machine wrote it where the kind does not say (`human_approval`, `plan_gate`, `outcome_uncertain`,
-     * `escalation_rejected`, `observed`, `stopped`); see `aive_core::workflow::run::Event`.
-     */
-    var `cause`: kotlin.String
-    , 
-    /**
-     * The reason Kotlin sent in with the input, or the verdict's message for `VerificationFailed`; empty for none.
-     */
-    var `reason`: kotlin.String
-    , 
-    /**
-     * `AgentAssigned`: the acting role.
-     */
-    var `role`: kotlin.String
-    , 
-    /**
-     * `TaskStarted`: the attempt.
-     */
-    var `attempt`: kotlin.UInt
-    , 
-    /**
-     * `ArtifactCreated`: the new artifact's id.
-     */
-    var `artifact`: kotlin.String
-    , 
-    /**
-     * `ExternalRunCancelFailed`: the provider's run id.
-     */
-    var `runId`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeRunEvent: FfiConverterRustBuffer<RunEvent> {
-    override fun read(buf: ByteBuffer): RunEvent {
-        return RunEvent(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: RunEvent) = (
-            FfiConverterString.allocationSize(value.`kind`) +
-            FfiConverterString.allocationSize(value.`task`) +
-            FfiConverterString.allocationSize(value.`cause`) +
-            FfiConverterString.allocationSize(value.`reason`) +
-            FfiConverterString.allocationSize(value.`role`) +
-            FfiConverterUInt.allocationSize(value.`attempt`) +
-            FfiConverterString.allocationSize(value.`artifact`) +
-            FfiConverterString.allocationSize(value.`runId`)
-    )
-
-    override fun write(value: RunEvent, buf: ByteBuffer) {
-            FfiConverterString.write(value.`kind`, buf)
-            FfiConverterString.write(value.`task`, buf)
-            FfiConverterString.write(value.`cause`, buf)
-            FfiConverterString.write(value.`reason`, buf)
-            FfiConverterString.write(value.`role`, buf)
-            FfiConverterUInt.write(value.`attempt`, buf)
-            FfiConverterString.write(value.`artifact`, buf)
-            FfiConverterString.write(value.`runId`, buf)
-    }
-}
-
-
-
-/**
  * A task as `WorkflowRunFactory.create` builds it for a rewind.
  */
 data class RunFresh (
@@ -17625,6 +17450,1141 @@ public object FfiConverterTypeRunCommand : FfiConverterRustBuffer<RunCommand>{
 
 
 /**
+ * What the keeper has to decide (`aive_core::workflow::run::Decision`).
+ */
+sealed class RunDecision {
+    
+    /**
+     * The step is a person's.
+     */
+    object HumanApproval : RunDecision()
+    
+    
+    /**
+     * A drafted plan waits.
+     */
+    object PlanGate : RunDecision()
+    
+    
+    /**
+     * The task was escalated.
+     */
+    data class Escalated(
+        /**
+         * Why.
+         */
+        val `why`: uniffi.aive_ffi.RunEscalation) : RunDecision()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunDecision : FfiConverterRustBuffer<RunDecision>{
+    override fun read(buf: ByteBuffer): RunDecision {
+        return when(buf.getInt()) {
+            1 -> RunDecision.HumanApproval
+            2 -> RunDecision.PlanGate
+            3 -> RunDecision.Escalated(
+                FfiConverterTypeRunEscalation.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: RunDecision): ULong = when(value) {
+        is RunDecision.HumanApproval -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RunDecision.PlanGate -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RunDecision.Escalated -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeRunEscalation.allocationSize(value.`why`)
+            )
+        }
+    }
+
+    override fun write(value: RunDecision, buf: ByteBuffer) {
+        when(value) {
+            is RunDecision.HumanApproval -> {
+                buf.putInt(1)
+                Unit
+            }
+            is RunDecision.PlanGate -> {
+                buf.putInt(2)
+                Unit
+            }
+            is RunDecision.Escalated -> {
+                buf.putInt(3)
+                FfiConverterTypeRunEscalation.write(value.`why`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * Something for Kotlin to do (`aive_core::workflow::run::Effect`, which says what answers each).
+ */
+sealed class RunEffect {
+    
+    /**
+     * Choose a provider and build the request.
+     */
+    data class Prepare(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The attempt.
+         */
+        val `attempt`: kotlin.UInt) : RunEffect()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Draft the plan.
+     */
+    data class DraftPlan(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The attempt.
+         */
+        val `attempt`: kotlin.UInt, 
+        /**
+         * The provider chosen.
+         */
+        val `provider`: kotlin.String) : RunEffect()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Start the session.
+     */
+    data class StartSession(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The attempt.
+         */
+        val `attempt`: kotlin.UInt, 
+        /**
+         * The provider chosen.
+         */
+        val `provider`: kotlin.String, 
+        /**
+         * It starts as a planning session.
+         */
+        val `planning`: kotlin.Boolean) : RunEffect()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Stop the session.
+     */
+    data class CancelSession(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The attempt.
+         */
+        val `attempt`: kotlin.UInt, 
+        /**
+         * Why.
+         */
+        val `why`: uniffi.aive_ffi.StopCauseKind) : RunEffect()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Say whether the task may be released.
+     */
+    data class CheckRelease(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The attempt.
+         */
+        val `attempt`: kotlin.UInt, 
+        /**
+         * A person's approval upstream of it was granted.
+         */
+        val `granted`: kotlin.Boolean) : RunEffect()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Start the task on its integration.
+     */
+    data class DispatchExecutor(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The attempt.
+         */
+        val `attempt`: kotlin.UInt) : RunEffect()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Ask the task's integration how it stands.
+     */
+    data class PollExecutor(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The attempt.
+         */
+        val `attempt`: kotlin.UInt) : RunEffect()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The task passed its soft deadline.
+     */
+    data class NoteSoftDeadline(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The attempt.
+         */
+        val `attempt`: kotlin.UInt) : RunEffect()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Open the gate where the keeper decides about an effect whose outcome is unknown.
+     */
+    data class EnsureGate(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The attempt.
+         */
+        val `attempt`: kotlin.UInt) : RunEffect()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A spend cap was reached.
+     */
+    data class SpendStop(
+        /**
+         * Which.
+         */
+        val `cap`: uniffi.aive_ffi.SpendCapReached) : RunEffect()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunEffect : FfiConverterRustBuffer<RunEffect>{
+    override fun read(buf: ByteBuffer): RunEffect {
+        return when(buf.getInt()) {
+            1 -> RunEffect.Prepare(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                )
+            2 -> RunEffect.DraftPlan(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                FfiConverterString.read(buf),
+                )
+            3 -> RunEffect.StartSession(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            4 -> RunEffect.CancelSession(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                FfiConverterTypeStopCauseKind.read(buf),
+                )
+            5 -> RunEffect.CheckRelease(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            6 -> RunEffect.DispatchExecutor(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                )
+            7 -> RunEffect.PollExecutor(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                )
+            8 -> RunEffect.NoteSoftDeadline(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                )
+            9 -> RunEffect.EnsureGate(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                )
+            10 -> RunEffect.SpendStop(
+                FfiConverterTypeSpendCapReached.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: RunEffect): ULong = when(value) {
+        is RunEffect.Prepare -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterUInt.allocationSize(value.`attempt`)
+            )
+        }
+        is RunEffect.DraftPlan -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterUInt.allocationSize(value.`attempt`)
+                + FfiConverterString.allocationSize(value.`provider`)
+            )
+        }
+        is RunEffect.StartSession -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterUInt.allocationSize(value.`attempt`)
+                + FfiConverterString.allocationSize(value.`provider`)
+                + FfiConverterBoolean.allocationSize(value.`planning`)
+            )
+        }
+        is RunEffect.CancelSession -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterUInt.allocationSize(value.`attempt`)
+                + FfiConverterTypeStopCauseKind.allocationSize(value.`why`)
+            )
+        }
+        is RunEffect.CheckRelease -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterUInt.allocationSize(value.`attempt`)
+                + FfiConverterBoolean.allocationSize(value.`granted`)
+            )
+        }
+        is RunEffect.DispatchExecutor -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterUInt.allocationSize(value.`attempt`)
+            )
+        }
+        is RunEffect.PollExecutor -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterUInt.allocationSize(value.`attempt`)
+            )
+        }
+        is RunEffect.NoteSoftDeadline -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterUInt.allocationSize(value.`attempt`)
+            )
+        }
+        is RunEffect.EnsureGate -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterUInt.allocationSize(value.`attempt`)
+            )
+        }
+        is RunEffect.SpendStop -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeSpendCapReached.allocationSize(value.`cap`)
+            )
+        }
+    }
+
+    override fun write(value: RunEffect, buf: ByteBuffer) {
+        when(value) {
+            is RunEffect.Prepare -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterUInt.write(value.`attempt`, buf)
+                Unit
+            }
+            is RunEffect.DraftPlan -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterUInt.write(value.`attempt`, buf)
+                FfiConverterString.write(value.`provider`, buf)
+                Unit
+            }
+            is RunEffect.StartSession -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterUInt.write(value.`attempt`, buf)
+                FfiConverterString.write(value.`provider`, buf)
+                FfiConverterBoolean.write(value.`planning`, buf)
+                Unit
+            }
+            is RunEffect.CancelSession -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterUInt.write(value.`attempt`, buf)
+                FfiConverterTypeStopCauseKind.write(value.`why`, buf)
+                Unit
+            }
+            is RunEffect.CheckRelease -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterUInt.write(value.`attempt`, buf)
+                FfiConverterBoolean.write(value.`granted`, buf)
+                Unit
+            }
+            is RunEffect.DispatchExecutor -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterUInt.write(value.`attempt`, buf)
+                Unit
+            }
+            is RunEffect.PollExecutor -> {
+                buf.putInt(7)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterUInt.write(value.`attempt`, buf)
+                Unit
+            }
+            is RunEffect.NoteSoftDeadline -> {
+                buf.putInt(8)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterUInt.write(value.`attempt`, buf)
+                Unit
+            }
+            is RunEffect.EnsureGate -> {
+                buf.putInt(9)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterUInt.write(value.`attempt`, buf)
+                Unit
+            }
+            is RunEffect.SpendStop -> {
+                buf.putInt(10)
+                FfiConverterTypeSpendCapReached.write(value.`cap`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * Why a task was escalated (`aive_core::workflow::run::Escalation`).
+ */
+sealed class RunEscalation {
+    
+    /**
+     * An effect may or may not have happened; Kotlin words it.
+     */
+    object OutcomeUncertain : RunEscalation()
+    
+    
+    /**
+     * The words Kotlin sent in.
+     */
+    data class Given(
+        /**
+         * The words.
+         */
+        val `reason`: kotlin.String) : RunEscalation()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunEscalation : FfiConverterRustBuffer<RunEscalation>{
+    override fun read(buf: ByteBuffer): RunEscalation {
+        return when(buf.getInt()) {
+            1 -> RunEscalation.OutcomeUncertain
+            2 -> RunEscalation.Given(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: RunEscalation): ULong = when(value) {
+        is RunEscalation.OutcomeUncertain -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RunEscalation.Given -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: RunEscalation, buf: ByteBuffer) {
+        when(value) {
+            is RunEscalation.OutcomeUncertain -> {
+                buf.putInt(1)
+                Unit
+            }
+            is RunEscalation.Given -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * A journal entry to append, named as Kotlin names its `WorkflowEvent` (`aive_core::workflow::run::Event`).
+ */
+sealed class RunEvent {
+    
+    /**
+     * The run ended well.
+     */
+    object WorkflowCompleted : RunEvent()
+    
+    
+    /**
+     * The run was cancelled.
+     */
+    object WorkflowCancelled : RunEvent()
+    
+    
+    /**
+     * The keeper rejected an escalation, which ends the run.
+     */
+    object WorkflowFailed : RunEvent()
+    
+    
+    /**
+     * A task finished.
+     */
+    data class TaskCompleted(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String) : RunEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A task was cancelled with its run.
+     */
+    data class TaskCancelled(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String) : RunEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The keeper rejected the task's escalation.
+     */
+    data class TaskFailed(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String) : RunEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The keeper has something to decide.
+     */
+    data class HumanDecisionRequired(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * What.
+         */
+        val `decision`: uniffi.aive_ffi.RunDecision) : RunEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A task was handed to the keeper.
+     */
+    data class TaskEscalated(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * Why.
+         */
+        val `why`: uniffi.aive_ffi.RunEscalation) : RunEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A session started: the role that acts.
+     */
+    data class AgentAssigned(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The acting role.
+         */
+        val `role`: kotlin.String) : RunEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A session started: Kotlin names the executor.
+     */
+    data class ExecutorAssigned(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String) : RunEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A session started.
+     */
+    data class TaskStarted(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The attempt.
+         */
+        val `attempt`: kotlin.UInt) : RunEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A session reported usage.
+     */
+    data class ProviderUsageRecorded(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * Which report.
+         */
+        val `report`: uniffi.aive_ffi.UsageReportKind) : RunEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * An output check rejected the task's output.
+     */
+    data class VerificationFailed(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The verdict's message.
+         */
+        val `reason`: kotlin.String) : RunEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * An artifact is new on the task.
+     */
+    data class ArtifactCreated(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * Its id.
+         */
+        val `artifact`: kotlin.String) : RunEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A provider refused to stop a session.
+     */
+    data class ExternalRunCancelFailed(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * The provider's run id.
+         */
+        val `runId`: kotlin.String, 
+        /**
+         * The provider's words.
+         */
+        val `reason`: kotlin.String) : RunEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunEvent : FfiConverterRustBuffer<RunEvent>{
+    override fun read(buf: ByteBuffer): RunEvent {
+        return when(buf.getInt()) {
+            1 -> RunEvent.WorkflowCompleted
+            2 -> RunEvent.WorkflowCancelled
+            3 -> RunEvent.WorkflowFailed
+            4 -> RunEvent.TaskCompleted(
+                FfiConverterString.read(buf),
+                )
+            5 -> RunEvent.TaskCancelled(
+                FfiConverterString.read(buf),
+                )
+            6 -> RunEvent.TaskFailed(
+                FfiConverterString.read(buf),
+                )
+            7 -> RunEvent.HumanDecisionRequired(
+                FfiConverterString.read(buf),
+                FfiConverterTypeRunDecision.read(buf),
+                )
+            8 -> RunEvent.TaskEscalated(
+                FfiConverterString.read(buf),
+                FfiConverterTypeRunEscalation.read(buf),
+                )
+            9 -> RunEvent.AgentAssigned(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            10 -> RunEvent.ExecutorAssigned(
+                FfiConverterString.read(buf),
+                )
+            11 -> RunEvent.TaskStarted(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                )
+            12 -> RunEvent.ProviderUsageRecorded(
+                FfiConverterString.read(buf),
+                FfiConverterTypeUsageReportKind.read(buf),
+                )
+            13 -> RunEvent.VerificationFailed(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            14 -> RunEvent.ArtifactCreated(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            15 -> RunEvent.ExternalRunCancelFailed(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: RunEvent): ULong = when(value) {
+        is RunEvent.WorkflowCompleted -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RunEvent.WorkflowCancelled -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RunEvent.WorkflowFailed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is RunEvent.TaskCompleted -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+            )
+        }
+        is RunEvent.TaskCancelled -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+            )
+        }
+        is RunEvent.TaskFailed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+            )
+        }
+        is RunEvent.HumanDecisionRequired -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterTypeRunDecision.allocationSize(value.`decision`)
+            )
+        }
+        is RunEvent.TaskEscalated -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterTypeRunEscalation.allocationSize(value.`why`)
+            )
+        }
+        is RunEvent.AgentAssigned -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterString.allocationSize(value.`role`)
+            )
+        }
+        is RunEvent.ExecutorAssigned -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+            )
+        }
+        is RunEvent.TaskStarted -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterUInt.allocationSize(value.`attempt`)
+            )
+        }
+        is RunEvent.ProviderUsageRecorded -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterTypeUsageReportKind.allocationSize(value.`report`)
+            )
+        }
+        is RunEvent.VerificationFailed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+        is RunEvent.ArtifactCreated -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterString.allocationSize(value.`artifact`)
+            )
+        }
+        is RunEvent.ExternalRunCancelFailed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterString.allocationSize(value.`runId`)
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: RunEvent, buf: ByteBuffer) {
+        when(value) {
+            is RunEvent.WorkflowCompleted -> {
+                buf.putInt(1)
+                Unit
+            }
+            is RunEvent.WorkflowCancelled -> {
+                buf.putInt(2)
+                Unit
+            }
+            is RunEvent.WorkflowFailed -> {
+                buf.putInt(3)
+                Unit
+            }
+            is RunEvent.TaskCompleted -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`task`, buf)
+                Unit
+            }
+            is RunEvent.TaskCancelled -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`task`, buf)
+                Unit
+            }
+            is RunEvent.TaskFailed -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.`task`, buf)
+                Unit
+            }
+            is RunEvent.HumanDecisionRequired -> {
+                buf.putInt(7)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterTypeRunDecision.write(value.`decision`, buf)
+                Unit
+            }
+            is RunEvent.TaskEscalated -> {
+                buf.putInt(8)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterTypeRunEscalation.write(value.`why`, buf)
+                Unit
+            }
+            is RunEvent.AgentAssigned -> {
+                buf.putInt(9)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterString.write(value.`role`, buf)
+                Unit
+            }
+            is RunEvent.ExecutorAssigned -> {
+                buf.putInt(10)
+                FfiConverterString.write(value.`task`, buf)
+                Unit
+            }
+            is RunEvent.TaskStarted -> {
+                buf.putInt(11)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterUInt.write(value.`attempt`, buf)
+                Unit
+            }
+            is RunEvent.ProviderUsageRecorded -> {
+                buf.putInt(12)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterTypeUsageReportKind.write(value.`report`, buf)
+                Unit
+            }
+            is RunEvent.VerificationFailed -> {
+                buf.putInt(13)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is RunEvent.ArtifactCreated -> {
+                buf.putInt(14)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterString.write(value.`artifact`, buf)
+                Unit
+            }
+            is RunEvent.ExternalRunCancelFailed -> {
+                buf.putInt(15)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterString.write(value.`runId`, buf)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
  * An input to one step.
  */
 sealed class RunStepInput {
@@ -18595,6 +19555,100 @@ public object FfiConverterTypeSettlementKind: FfiConverterRustBuffer<SettlementK
 
 
 /**
+ * The spend cap that was reached (`aive_core::workflow::run::SpendCap`).
+ */
+
+enum class SpendCapReached {
+    
+    /**
+     * The run's cost.
+     */
+    RUN_COST,
+    /**
+     * The run's cost, some of which has no price.
+     */
+    RUN_COST_UNKNOWN,
+    /**
+     * The last hour's cost.
+     */
+    HOURLY;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSpendCapReached: FfiConverterRustBuffer<SpendCapReached> {
+    override fun read(buf: ByteBuffer) = try {
+        SpendCapReached.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: SpendCapReached) = 4UL
+
+    override fun write(value: SpendCapReached, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Why a session is stopped (`aive_core::workflow::run::StopCause`).
+ */
+
+enum class StopCauseKind {
+    
+    /**
+     * Its hard stop passed.
+     */
+    DEADLINE,
+    /**
+     * Its role's token budget is spent.
+     */
+    ROLE_BUDGET,
+    /**
+     * Its step's token allowance is spent.
+     */
+    ALLOWANCE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStopCauseKind: FfiConverterRustBuffer<StopCauseKind> {
+    override fun read(buf: ByteBuffer) = try {
+        StopCauseKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: StopCauseKind) = 4UL
+
+    override fun write(value: StopCauseKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Where a finished task's context stands in the memory layer (`ContextParse`).
  */
 
@@ -18867,6 +19921,49 @@ public object FfiConverterTypeTimeLimitKind : FfiConverterRustBuffer<TimeLimitKi
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * Which usage report an entry stands for (`aive_core::workflow::run::UsageReport`).
+ */
+
+enum class UsageReportKind {
+    
+    /**
+     * A session under way.
+     */
+    OBSERVED,
+    /**
+     * A session after it was stopped.
+     */
+    STOPPED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUsageReportKind: FfiConverterRustBuffer<UsageReportKind> {
+    override fun read(buf: ByteBuffer) = try {
+        UsageReportKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: UsageReportKind) = 4UL
+
+    override fun write(value: UsageReportKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -21544,62 +22641,6 @@ public object FfiConverterSequenceTypeRunArtifact: FfiConverterRustBuffer<List<R
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeRunEffect: FfiConverterRustBuffer<List<RunEffect>> {
-    override fun read(buf: ByteBuffer): List<RunEffect> {
-        val len = buf.getInt()
-        return List<RunEffect>(len) {
-            FfiConverterTypeRunEffect.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<RunEffect>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeRunEffect.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<RunEffect>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeRunEffect.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeRunEvent: FfiConverterRustBuffer<List<RunEvent>> {
-    override fun read(buf: ByteBuffer): List<RunEvent> {
-        val len = buf.getInt()
-        return List<RunEvent>(len) {
-            FfiConverterTypeRunEvent.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<RunEvent>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeRunEvent.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<RunEvent>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeRunEvent.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeRunFresh: FfiConverterRustBuffer<List<RunFresh>> {
     override fun read(buf: ByteBuffer): List<RunFresh> {
         val len = buf.getInt()
@@ -22262,6 +23303,62 @@ public object FfiConverterSequenceTypeFailureReasonKind: FfiConverterRustBuffer<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFailureReasonKind.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRunEffect: FfiConverterRustBuffer<List<RunEffect>> {
+    override fun read(buf: ByteBuffer): List<RunEffect> {
+        val len = buf.getInt()
+        return List<RunEffect>(len) {
+            FfiConverterTypeRunEffect.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RunEffect>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRunEffect.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RunEffect>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRunEffect.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRunEvent: FfiConverterRustBuffer<List<RunEvent>> {
+    override fun read(buf: ByteBuffer): List<RunEvent> {
+        val len = buf.getInt()
+        return List<RunEvent>(len) {
+            FfiConverterTypeRunEvent.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RunEvent>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRunEvent.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RunEvent>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRunEvent.write(it, buf)
         }
     }
 }

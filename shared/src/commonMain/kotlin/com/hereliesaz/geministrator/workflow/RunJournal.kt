@@ -24,7 +24,7 @@ import com.hereliesaz.geministrator.events.WorkflowFailed
 
 /*
  * Writes the run machine's journal entries as `WorkflowEvent`s, exactly as the Kotlin loop's own `eventSink.append` calls
- * build them (docs/RUST-ENGINE-RUNLOOP.md, default 43). The machine says which event and why (`RunJournalEntry`); what Kotlin
+ * build them (docs/RUST-ENGINE-RUNLOOP.md, default 43). The machine says which event and why ([RunJournalEntry]); what Kotlin
  * holds by task (the definition's executor and role, the session handle, the usage the session reported, the artifacts it
  * handed back) comes from [RunJournalSource]; every wording stays here.
  */
@@ -40,13 +40,13 @@ internal interface RunJournalSource {
     /** The session of the task this cycle: its provider and run id (`ProviderUsageRecorded`). */
     fun handleOf(taskId: TaskDefinitionId): ManagedSessionHandle?
 
-    /** The usage the session reported this cycle (`observed`) or after the stop the machine asked for (`stopped`). */
-    fun usageOf(taskId: TaskDefinitionId, cause: String): ManagedSessionUsage?
+    /** The usage the session reported this cycle, or after the stop the machine asked for. */
+    fun usageOf(taskId: TaskDefinitionId, report: RunUsageReport): ManagedSessionUsage?
 
     /** The artifact the session handed back with this id. */
     fun artifactOf(taskId: TaskDefinitionId, artifactId: String): ArtifactRef?
 
-    /** The wording of the escalation the machine made for an effect whose outcome is unknown (`outcome_uncertain`). */
+    /** The wording of the escalation the machine made for an effect whose outcome is unknown. */
     fun outcomeUncertainReason(taskId: TaskDefinitionId): String
 }
 
@@ -59,39 +59,40 @@ internal fun journalEvent(
     runId: WorkflowRunId,
     source: RunJournalSource,
     nowEpochMillis: Long,
-): WorkflowEvent? {
-    val task = TaskDefinitionId(entry.taskId)
-    return when (entry.kind) {
-        "WorkflowCompleted" -> WorkflowCompleted(runId, nowEpochMillis)
-        "WorkflowCancelled" -> WorkflowCancelled(runId, nowEpochMillis)
-        "TaskCompleted" -> TaskCompleted(runId, task, nowEpochMillis)
-        "TaskCancelled" -> TaskCancelled(runId, task, nowEpochMillis)
-        "TaskStarted" -> TaskStarted(runId, task, entry.attempt, nowEpochMillis)
-        "AgentAssigned" -> AgentAssigned(runId, task, RoleDefinitionId(entry.roleId), nowEpochMillis)
-        "ExecutorAssigned" ->
-            ExecutorAssigned(runId, task, source.executorOf(task), source.responsibilityRoleOf(task), nowEpochMillis)
-        "VerificationFailed" -> VerificationFailed(runId, task, entry.reason, nowEpochMillis)
-        "ArtifactCreated" -> source.artifactOf(task, entry.artifactId)?.let { ArtifactCreated(runId, task, it, nowEpochMillis) }
-        "ExternalRunCancelFailed" ->
-            ExternalRunCancelFailed(runId, task, externalRunId = entry.runId, reason = entry.reason, occurredAtEpochMillis = nowEpochMillis)
-        "HumanDecisionRequired" ->
-            HumanDecisionRequired(runId, task, reasonOf(entry, task, source), nowEpochMillis)
-        "TaskEscalated" -> TaskEscalated(runId, task, reasonOf(entry, task, source), occurredAtEpochMillis = nowEpochMillis)
-        "TaskFailed" -> TaskFailed(runId, task, reasonOf(entry, task, source), nowEpochMillis)
-        "WorkflowFailed" -> WorkflowFailed(runId, reasonOf(entry, task, source), nowEpochMillis)
-        "ProviderUsageRecorded" -> usageEvent(entry, runId, task, source, nowEpochMillis)
-        else -> error("The run machine journalled an event Kotlin does not know: ${entry.kind}")
+): WorkflowEvent? = when (entry) {
+    RunJournalEntry.WorkflowCompleted -> WorkflowCompleted(runId, nowEpochMillis)
+    RunJournalEntry.WorkflowCancelled -> WorkflowCancelled(runId, nowEpochMillis)
+    RunJournalEntry.WorkflowFailed -> WorkflowFailed(runId, ESCALATION_REJECTED, nowEpochMillis)
+    is RunJournalEntry.TaskCompleted -> TaskCompleted(runId, entry.taskId, nowEpochMillis)
+    is RunJournalEntry.TaskCancelled -> TaskCancelled(runId, entry.taskId, nowEpochMillis)
+    is RunJournalEntry.TaskFailed -> TaskFailed(runId, entry.taskId, ESCALATION_REJECTED, nowEpochMillis)
+    is RunJournalEntry.TaskStarted -> TaskStarted(runId, entry.taskId, entry.attempt, nowEpochMillis)
+    is RunJournalEntry.AgentAssigned -> AgentAssigned(runId, entry.taskId, entry.roleId, nowEpochMillis)
+    is RunJournalEntry.ExecutorAssigned ->
+        ExecutorAssigned(runId, entry.taskId, source.executorOf(entry.taskId), source.responsibilityRoleOf(entry.taskId), nowEpochMillis)
+    is RunJournalEntry.VerificationFailed -> VerificationFailed(runId, entry.taskId, entry.reason, nowEpochMillis)
+    is RunJournalEntry.ArtifactCreated ->
+        source.artifactOf(entry.taskId, entry.artifactId)?.let { ArtifactCreated(runId, entry.taskId, it, nowEpochMillis) }
+    is RunJournalEntry.ExternalRunCancelFailed ->
+        ExternalRunCancelFailed(runId, entry.taskId, externalRunId = entry.runId, reason = entry.reason, occurredAtEpochMillis = nowEpochMillis)
+    is RunJournalEntry.HumanDecisionRequired -> {
+        val reason = when (val decision = entry.decision) {
+            RunDecision.HumanApproval -> (source.executorOf(entry.taskId) as? TaskExecutor.HumanApproval)?.label.orEmpty()
+            RunDecision.PlanGate -> "Plan approval"
+            is RunDecision.Escalated -> escalationReason(decision.why, entry.taskId, source)
+        }
+        HumanDecisionRequired(runId, entry.taskId, reason, nowEpochMillis)
     }
+    is RunJournalEntry.TaskEscalated ->
+        TaskEscalated(runId, entry.taskId, escalationReason(entry.why, entry.taskId, source), occurredAtEpochMillis = nowEpochMillis)
+    is RunJournalEntry.ProviderUsageRecorded -> usageEvent(entry, runId, source, nowEpochMillis)
 }
 
-/** Kotlin's wording of a reason the machine did not carry: the keeper's reason, else what the cause stands for. */
-private fun reasonOf(entry: RunJournalEntry, task: TaskDefinitionId, source: RunJournalSource): String = when {
-    entry.reason.isNotEmpty() -> entry.reason
-    entry.cause == "human_approval" -> (source.executorOf(task) as? TaskExecutor.HumanApproval)?.label.orEmpty()
-    entry.cause == "plan_gate" -> "Plan approval"
-    entry.cause == "outcome_uncertain" -> source.outcomeUncertainReason(task)
-    entry.cause == "escalation_rejected" -> "Escalation rejected"
-    else -> ""
+private const val ESCALATION_REJECTED = "Escalation rejected"
+
+private fun escalationReason(why: RunEscalation, task: TaskDefinitionId, source: RunJournalSource): String = when (why) {
+    RunEscalation.OutcomeUncertain -> source.outcomeUncertainReason(task)
+    is RunEscalation.Given -> why.reason
 }
 
 /**
@@ -99,17 +100,16 @@ private fun reasonOf(entry: RunJournalEntry, task: TaskDefinitionId, source: Run
  * (a stopped session saved nothing).
  */
 private fun usageEvent(
-    entry: RunJournalEntry,
+    entry: RunJournalEntry.ProviderUsageRecorded,
     runId: WorkflowRunId,
-    task: TaskDefinitionId,
     source: RunJournalSource,
     nowEpochMillis: Long,
 ): WorkflowEvent? {
-    val handle = source.handleOf(task) ?: return null
-    val usage = source.usageOf(task, entry.cause) ?: return null
+    val handle = source.handleOf(entry.taskId) ?: return null
+    val usage = source.usageOf(entry.taskId, entry.report) ?: return null
     return ProviderUsageRecorded(
         workflowRunId = runId,
-        taskDefinitionId = task,
+        taskDefinitionId = entry.taskId,
         providerId = handle.providerId,
         providerRunId = handle.providerRunId,
         inputTokens = usage.inputTokens,
@@ -118,7 +118,10 @@ private fun usageEvent(
         cacheHitFraction = usage.cacheHitFraction,
         latencyMillis = usage.latencyMillis,
         costUnknown = usage.costUnknown,
-        tokensAvoided = if (entry.cause == "stopped") 0 else usage.tokensAvoided,
+        tokensAvoided = when (entry.report) {
+            RunUsageReport.Observed -> usage.tokensAvoided
+            RunUsageReport.Stopped -> 0
+        },
         model = usage.model,
         modelConsistent = usage.modelConsistent,
         deliveredArtifactIds = usage.deliveredArtifactIds,

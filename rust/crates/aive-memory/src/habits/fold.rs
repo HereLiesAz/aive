@@ -19,10 +19,11 @@
 
 use super::action::action_habits;
 use super::formation::{use_of, Use, RECENT};
-use super::kotlin::{cmp_utf16, group_by};
+use super::group_by;
 use super::replay::sha256_hex;
 use super::sequences::MAX_STEPS;
 use super::trace::*;
+use crate::bank::codec::cmp_utf16;
 
 /// The most steps that can follow a run in a sequence.
 pub const FOLLOWING: usize = MAX_STEPS - 1;

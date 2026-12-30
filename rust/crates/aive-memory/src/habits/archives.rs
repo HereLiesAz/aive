@@ -3,13 +3,14 @@
 //! happen before any storage mutation; an import adds what it carries beside what the bank holds and
 //! removes or replaces nothing.
 
-use super::kotlin::{len_utf16, take_utf16};
+use super::invalid::Invalid;
 use super::replay::sha256_hex;
 use super::store::{
     validate_snapshot, EpisodeId, ProcedureEvidence, ProcedureMutation, ProcedureReference,
     ProcedureSnapshot,
 };
 use super::trace::ProcedureTrace;
+use crate::text::{len16, take16};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -29,7 +30,7 @@ fn one() -> i32 {
 }
 
 /// The archive text of `snapshot`, for `workflow_id`'s own records only.
-pub fn export(workflow_id: &str, snapshot: &ProcedureSnapshot) -> Result<String, String> {
+pub fn export(workflow_id: &str, snapshot: &ProcedureSnapshot) -> Result<String, Invalid> {
     if !snapshot
         .definitions
         .iter()
@@ -40,14 +41,13 @@ pub fn export(workflow_id: &str, snapshot: &ProcedureSnapshot) -> Result<String,
             .iter()
             .all(|a| a.workflow_id == workflow_id)
     {
-        return Err("An archive holds one workflow's records".into());
+        return Err(Invalid::Foreign("An archive holds one workflow's records"));
     }
-    serde_json::to_string(&ProcedureArchive {
+    Ok(serde_json::to_string(&ProcedureArchive {
         format_version: 1,
         workflow_id: workflow_id.into(),
         snapshot: snapshot.clone(),
-    })
-    .map_err(|e| e.to_string())
+    })?)
 }
 
 /// Reads an archive for `destination_workflow_id`, refusing anything that is not exactly what it says it is.
@@ -55,16 +55,18 @@ pub fn decode(
     serialized: &str,
     destination_workflow_id: &str,
     available_source_episodes: &HashSet<String>,
-) -> Result<ProcedureSnapshot, String> {
-    if len_utf16(serialized) > MAX_ARCHIVE_CHARS {
-        return Err("Procedure archive exceeds size limit".into());
+) -> Result<ProcedureSnapshot, Invalid> {
+    if len16(serialized) > MAX_ARCHIVE_CHARS {
+        return Err(Invalid::Value("Procedure archive exceeds size limit"));
     }
-    let archive: ProcedureArchive = serde_json::from_str(serialized).map_err(|e| e.to_string())?;
+    let archive: ProcedureArchive = serde_json::from_str(serialized)?;
     if archive.format_version != 1 {
-        return Err("Unsupported procedural memory archive".into());
+        return Err(Invalid::Value("Unsupported procedural memory archive"));
     }
     if archive.workflow_id != destination_workflow_id {
-        return Err("Cross-workflow procedure import is not permitted".into());
+        return Err(Invalid::Foreign(
+            "Cross-workflow procedure import is not permitted",
+        ));
     }
     let imported = archive.snapshot;
     // Duplicate identities, referential integrity and workflow isolation.
@@ -77,14 +79,18 @@ pub fn decode(
             .iter()
             .all(|e| available_source_episodes.contains(&e.value))
     }) {
-        return Err("Imported procedure cites a missing or non-lineage episode".into());
+        return Err(Invalid::Missing(
+            "Imported procedure cites a missing or non-lineage episode",
+        ));
     }
     if !imported
         .evidence
         .iter()
         .all(|e| available_source_episodes.contains(&e.source_episode_id.value))
     {
-        return Err("Imported procedure evidence cites a missing episode".into());
+        return Err(Invalid::Missing(
+            "Imported procedure evidence cites a missing episode",
+        ));
     }
     let digests: HashSet<&str> = imported
         .artifacts
@@ -96,9 +102,9 @@ pub fn decode(
         .iter()
         .all(|d| digests.contains(d.content_digest.as_str()))
     {
-        return Err(
-            "Every imported procedure requires its original content-addressed source".into(),
-        );
+        return Err(Invalid::Missing(
+            "Every imported procedure requires its original content-addressed source",
+        ));
     }
     Ok(imported)
 }
@@ -107,12 +113,12 @@ pub fn decode(
 /// all of it, so the prefix always stands and two long ids never become one.
 fn prefixed(prefix: &str, id: &str, max: usize) -> String {
     let whole = format!("{prefix}{id}");
-    if len_utf16(&whole) <= max {
+    if len16(&whole) <= max {
         return whole;
     }
     let digest = sha256_hex(id.as_bytes());
     let tail = &digest[..16];
-    format!("{}-{tail}", take_utf16(&whole, max - 17))
+    format!("{}-{tail}", take16(&whole, max - 17))
 }
 
 /// What importing `incoming` deposits into `held`: EVERY procedure version, evidence record and receipt it

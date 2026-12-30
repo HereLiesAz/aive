@@ -5,9 +5,9 @@
 //! vectors then choose between the ways that leaves ([`super::consolidation`]). No word is added.
 
 use super::contrast::turns;
-use super::kt::len16;
 use super::language::PosTagger;
 use super::names::Names;
+use crate::text::len16;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Word {

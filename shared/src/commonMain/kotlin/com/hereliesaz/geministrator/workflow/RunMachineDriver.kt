@@ -41,8 +41,9 @@ internal object RunMachineDriver {
             machine.step(inputs, RunPasses.DEADLINES)
         }
         val hardStopped = result.effects
-            .filter { it.kind == "CancelSession" && it.cause == "deadline" }
-            .mapTo(linkedSetOf()) { TaskDefinitionId(it.taskId) }
+            .filterIsInstance<RunEffect.CancelSession>()
+            .filter { it.why == RunStopCause.Deadline }
+            .mapTo(linkedSetOf()) { it.taskId }
         if (result.changes.isEmpty()) return DeadlineOutcome(run, hardStopped)
         val tasks = definition.tasks.associateBy { it.id }
         val next = run.taskRuns.toMutableMap()
@@ -108,13 +109,13 @@ internal object RunMachineDriver {
                 for (change in result.changes) {
                     changes[change.taskId] = changes[change.taskId]?.merge(change) ?: change
                 }
-                val asked = result.effects.filter { it.kind == "CheckRelease" || it.kind == "CheckReleaseGranted" }
+                val asked = result.effects.filterIsInstance<RunEffect.CheckRelease>()
                 if (asked.isEmpty()) break
                 inputs = asked.map { effect ->
-                    val id = TaskDefinitionId(effect.taskId)
+                    val id = effect.taskId
                     val task = tasks[id]
                     val veto = task?.let {
-                        WorkflowRunFactory.releaseVeto(definition, run, it, effect.kind == "CheckReleaseGranted", onPolicyDecision)
+                        WorkflowRunFactory.releaseVeto(definition, run, it, effect.granted, onPolicyDecision)
                     }
                     if (veto == null) RunInput.Release(id) else RunInput.Veto(id, veto.code, veto.message, veto.cancel)
                 }
@@ -143,7 +144,7 @@ internal object RunMachineDriver {
 
     /**
      * `SpendCircuitBreakers`' run-cost and hourly caps as a machine step (`SPEND`): the caps and what was spent cross as whole
-     * micro-dollars, the machine says which cap is reached (`SpendStopRunCost`, `SpendStopRunCostUnknown`, `SpendStopHourly`), and Kotlin
+     * micro-dollars, the machine says which cap is reached ([RunEffect.SpendStop]), and Kotlin
      * words the trip. [hourly] is null while the hour was not summed.
      */
     fun spendTrip(
@@ -156,12 +157,12 @@ internal object RunMachineDriver {
         if (caps.runCostCapUsd == null && caps.hourlySpendCapUsd == null) return null
         val inputs = listOf(RunInput.Tick(nowEpochMillis), runSpendingInput(run, caps, hourly))
         val result = openRunMachine(definition, run).use { machine -> machine.step(inputs, RunPasses.SPEND) }
-        val kind = result.effects.firstOrNull { it.kind.startsWith("SpendStop") }?.kind ?: return null
-        return when (kind) {
-            "SpendStopRunCost" -> SpendCapTrip(SpendCapKind.RunCost, requireNotNull(caps.runCostCapUsd), run.knownCostUsd())
-            "SpendStopRunCostUnknown" ->
+        val stop = result.effects.firstNotNullOfOrNull { it as? RunEffect.SpendStop } ?: return null
+        return when (stop.cap) {
+            RunSpendCap.RunCost -> SpendCapTrip(SpendCapKind.RunCost, requireNotNull(caps.runCostCapUsd), run.knownCostUsd())
+            RunSpendCap.RunCostUnknown ->
                 SpendCapTrip(SpendCapKind.RunCost, requireNotNull(caps.runCostCapUsd), run.knownCostUsd(), unknownCost = true)
-            else -> {
+            RunSpendCap.Hourly -> {
                 val cap = requireNotNull(caps.hourlySpendCapUsd)
                 val known = requireNotNull(hourly).knownUsd
                 SpendCapTrip(SpendCapKind.HourlySpend, cap, known, unknownCost = usdMicros(known) < usdMicros(cap))

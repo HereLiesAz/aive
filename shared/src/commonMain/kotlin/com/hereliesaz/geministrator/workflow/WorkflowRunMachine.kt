@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.TaskClock
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
@@ -198,39 +199,90 @@ internal data class RunTaskChange(
     val artifactIds: List<String>? = null,
 )
 
-/**
- * A journal entry to append, in decision order; [kind] is a `WorkflowEvent` class name. The other fields are what Kotlin cannot
- * recover from the task alone (`aive_core::workflow::run::Event`); one that does not apply to the kind is empty or 0.
- */
-internal data class RunJournalEntry(
-    val kind: String,
-    val taskId: String,
-    /** Why the machine wrote it where the kind does not say: `human_approval`, `plan_gate`, `outcome_uncertain`, `escalation_rejected`, `observed`, `stopped`. */
-    val cause: String = "",
-    /** The reason Kotlin sent in with the input, or the verdict's message for `VerificationFailed`. */
-    val reason: String = "",
-    /** `AgentAssigned`: the acting role. */
-    val roleId: String = "",
-    /** `TaskStarted`: the attempt. */
-    val attempt: Int = 0,
-    /** `ArtifactCreated`: the new artifact's id. */
-    val artifactId: String = "",
-    /** `ExternalRunCancelFailed`: the provider's run id. */
-    val runId: String = "",
-)
+/** Why the machine escalated a task (`aive_core::workflow::run::Escalation`). */
+internal sealed interface RunEscalation {
+    /** An effect may or may not have happened; Kotlin words it. */
+    data object OutcomeUncertain : RunEscalation
 
-/** Something for Kotlin to do. */
-internal data class RunEffect(
-    val kind: String,
-    val taskId: String,
-    val attempt: Int,
-    /** `StartSession` and `DraftPlan`: the provider chosen. */
-    val providerId: String = "",
-    /** `StartSession`: the session starts as a planning session. */
-    val planning: Boolean = false,
-    /** `CancelSession`: `deadline`, `role_budget` or `allowance`; `EnsureGate`: `outcome_uncertain`. */
-    val cause: String = "",
-)
+    /** The words Kotlin sent in with the command that escalated it. */
+    data class Given(val reason: String) : RunEscalation
+}
+
+/** What the keeper has to decide (`aive_core::workflow::run::Decision`). */
+internal sealed interface RunDecision {
+    /** The step is a person's. */
+    data object HumanApproval : RunDecision
+
+    /** A drafted plan waits. */
+    data object PlanGate : RunDecision
+
+    /** The task was escalated. */
+    data class Escalated(val why: RunEscalation) : RunDecision
+}
+
+/** Which usage report an entry stands for: a polled session's, or a stopped one's last. */
+internal enum class RunUsageReport { Observed, Stopped }
+
+/**
+ * A journal entry to append, in decision order (`aive_core::workflow::run::Event`). Each is named as its `WorkflowEvent` and carries
+ * what Kotlin cannot recover from the task alone.
+ */
+internal sealed interface RunJournalEntry {
+    data object WorkflowCompleted : RunJournalEntry
+    data object WorkflowCancelled : RunJournalEntry
+
+    /** The keeper rejected an escalation, which ends the run. */
+    data object WorkflowFailed : RunJournalEntry
+    data class TaskCompleted(val taskId: TaskDefinitionId) : RunJournalEntry
+    data class TaskCancelled(val taskId: TaskDefinitionId) : RunJournalEntry
+
+    /** The keeper rejected the task's escalation. */
+    data class TaskFailed(val taskId: TaskDefinitionId) : RunJournalEntry
+    data class HumanDecisionRequired(val taskId: TaskDefinitionId, val decision: RunDecision) : RunJournalEntry
+    data class TaskEscalated(val taskId: TaskDefinitionId, val why: RunEscalation) : RunJournalEntry
+
+    /** [roleId] is the acting role. */
+    data class AgentAssigned(val taskId: TaskDefinitionId, val roleId: RoleDefinitionId) : RunJournalEntry
+    data class ExecutorAssigned(val taskId: TaskDefinitionId) : RunJournalEntry
+    data class TaskStarted(val taskId: TaskDefinitionId, val attempt: Int) : RunJournalEntry
+    data class ProviderUsageRecorded(val taskId: TaskDefinitionId, val report: RunUsageReport) : RunJournalEntry
+
+    /** [reason] is the verdict's message. */
+    data class VerificationFailed(val taskId: TaskDefinitionId, val reason: String) : RunJournalEntry
+
+    /** [artifactId] is the artifact that is new on the task. */
+    data class ArtifactCreated(val taskId: TaskDefinitionId, val artifactId: String) : RunJournalEntry
+
+    /** The provider refused to stop its run [runId], for [reason]. */
+    data class ExternalRunCancelFailed(val taskId: TaskDefinitionId, val runId: String, val reason: String) : RunJournalEntry
+}
+
+/** Why the machine stops a session: its hard stop passed, its role's token budget is spent, or its step's allowance is. */
+internal enum class RunStopCause { Deadline, RoleBudget, Allowance }
+
+/** The spend cap that was reached; [RunCostUnknown] is the run's cap with usage that has no price. */
+internal enum class RunSpendCap { RunCost, RunCostUnknown, Hourly }
+
+/** Something for Kotlin to do (`aive_core::workflow::run::Effect`, which says which input answers each). */
+internal sealed interface RunEffect {
+    /** Choose a provider for the task and build its request. */
+    data class Prepare(val taskId: TaskDefinitionId, val attempt: Int) : RunEffect
+    data class DraftPlan(val taskId: TaskDefinitionId, val attempt: Int, val providerId: String) : RunEffect
+
+    /** [planning]: the session starts as a planning session. */
+    data class StartSession(val taskId: TaskDefinitionId, val attempt: Int, val providerId: String, val planning: Boolean) : RunEffect
+    data class CancelSession(val taskId: TaskDefinitionId, val attempt: Int, val why: RunStopCause) : RunEffect
+
+    /** Say whether the task may be released. [granted]: a person's approval upstream of it was granted. */
+    data class CheckRelease(val taskId: TaskDefinitionId, val attempt: Int, val granted: Boolean) : RunEffect
+    data class DispatchExecutor(val taskId: TaskDefinitionId, val attempt: Int) : RunEffect
+    data class PollExecutor(val taskId: TaskDefinitionId, val attempt: Int) : RunEffect
+    data class NoteSoftDeadline(val taskId: TaskDefinitionId, val attempt: Int) : RunEffect
+
+    /** Open the gate where the keeper decides about an effect whose outcome is unknown. */
+    data class EnsureGate(val taskId: TaskDefinitionId, val attempt: Int) : RunEffect
+    data class SpendStop(val cap: RunSpendCap) : RunEffect
+}
 
 /** What one step answers. */
 internal data class RunStepResult(

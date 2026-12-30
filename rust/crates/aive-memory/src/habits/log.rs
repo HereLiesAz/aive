@@ -2,8 +2,9 @@
 //! and one for the runs that were folded into the habit.
 //! Nothing here is a summary or a score; it is what was recorded.
 
-use super::kotlin::{cmp_utf16, squash_spaces};
 use super::trace::*;
+use crate::bank::codec::cmp_utf16;
+use crate::text::squash_spaces;
 use std::collections::HashSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

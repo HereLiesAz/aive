@@ -1,14 +1,15 @@
 //! The run loop's observable behaviour against Kotlin's, transcribed into Java (`scripts/gen-jvm-runloop-fixture.java`).
 //! A script is a run (its tasks as flat facts), a list of steps (each a list of inputs) and, from the Java side, what every
 //! step answers and what the run is afterwards; the Rust machine is fed the same script and must answer the same, step by
-//! step, and snapshot the same. The line format is in the generator's header.
+//! step, and snapshot the same. The line format is in the generator's header. A line starting with `#` is a note
+//! (`de-Java'd: was ...`, docs/RUST-DE-JAVA.md), not a case.
 
 use aive_core::workflow::graph::Condition;
 use aive_core::workflow::readiness::RunStatus;
 use aive_core::workflow::run::{
-    clock_text, status_name, workflow_name, Artifact, Caps, Clock, Command, Config, Entry,
-    Executor, Fresh, Input, Observation, Restore, RunError, RunMachine, SessionStatus, Spec, Spend,
-    StepOutput, Task, TimeLimit, Verdict,
+    clock_text, status_name, workflow_name, Artifact, Caps, Clock, Command, Config, Effect, Entry,
+    Event, Executor, Fresh, Input, Observation, Restore, RunError, RunMachine, SessionStatus, Spec,
+    Spend, SpendCap, StepOutput, Task, TimeLimit, Verdict,
 };
 use aive_core::workflow::status::WorkflowStatus;
 
@@ -361,6 +362,56 @@ fn join(items: Vec<String>) -> String {
     }
 }
 
+/// A journal entry as the fixture writes it: `<kind>@<task>`, the task empty for the run.
+fn event(event: &Event) -> String {
+    let (kind, task) = match event {
+        Event::WorkflowCompleted => ("WorkflowCompleted", ""),
+        Event::WorkflowCancelled => ("WorkflowCancelled", ""),
+        Event::WorkflowFailed => ("WorkflowFailed", ""),
+        Event::TaskCompleted { task } => ("TaskCompleted", task.as_str()),
+        Event::TaskCancelled { task } => ("TaskCancelled", task.as_str()),
+        Event::TaskFailed { task } => ("TaskFailed", task.as_str()),
+        Event::HumanDecisionRequired { task, .. } => ("HumanDecisionRequired", task.as_str()),
+        Event::TaskEscalated { task, .. } => ("TaskEscalated", task.as_str()),
+        Event::AgentAssigned { task, .. } => ("AgentAssigned", task.as_str()),
+        Event::ExecutorAssigned { task } => ("ExecutorAssigned", task.as_str()),
+        Event::TaskStarted { task, .. } => ("TaskStarted", task.as_str()),
+        Event::ProviderUsageRecorded { task, .. } => ("ProviderUsageRecorded", task.as_str()),
+        Event::VerificationFailed { task, .. } => ("VerificationFailed", task.as_str()),
+        Event::ArtifactCreated { task, .. } => ("ArtifactCreated", task.as_str()),
+        Event::ExternalRunCancelFailed { task, .. } => ("ExternalRunCancelFailed", task.as_str()),
+    };
+    format!("{kind}@{task}")
+}
+
+/// An effect as the fixture writes it: `<kind>@<task>#<attempt>`, the task empty and the attempt 0 for a spend stop.
+fn effect(effect: &Effect) -> String {
+    let (kind, task, attempt) = match effect {
+        Effect::Prepare { task, attempt } => ("Prepare", task.as_str(), *attempt),
+        Effect::DraftPlan { task, attempt, .. } => ("DraftPlan", task.as_str(), *attempt),
+        Effect::StartSession { task, attempt, .. } => ("StartSession", task.as_str(), *attempt),
+        Effect::CancelSession { task, attempt, .. } => ("CancelSession", task.as_str(), *attempt),
+        Effect::CheckRelease {
+            task,
+            attempt,
+            granted: true,
+        } => ("CheckReleaseGranted", task.as_str(), *attempt),
+        Effect::CheckRelease {
+            task,
+            attempt,
+            granted: false,
+        } => ("CheckRelease", task.as_str(), *attempt),
+        Effect::DispatchExecutor { task, attempt } => ("DispatchExecutor", task.as_str(), *attempt),
+        Effect::PollExecutor { task, attempt } => ("PollExecutor", task.as_str(), *attempt),
+        Effect::NoteSoftDeadline { task, attempt } => ("NoteSoftDeadline", task.as_str(), *attempt),
+        Effect::EnsureGate { task, attempt } => ("EnsureGate", task.as_str(), *attempt),
+        Effect::SpendStop(SpendCap::RunCost) => ("SpendStopRunCost", "", 0),
+        Effect::SpendStop(SpendCap::RunCostUnknown) => ("SpendStopRunCostUnknown", "", 0),
+        Effect::SpendStop(SpendCap::Hourly) => ("SpendStopHourly", "", 0),
+    };
+    format!("{kind}@{task}#{attempt}")
+}
+
 fn render(result: Result<StepOutput, RunError>) -> String {
     let out = match result {
         Ok(out) => out,
@@ -430,16 +481,8 @@ fn render(result: Result<StepOutput, RunError>) -> String {
             format!("{}>{}", d.task, parts.join("+"))
         })
         .collect();
-    let events = out
-        .events
-        .iter()
-        .map(|e| format!("{}@{}", e.kind, e.task))
-        .collect();
-    let effects = out
-        .effects
-        .iter()
-        .map(|e| format!("{}@{}#{}", e.kind, e.task, e.attempt))
-        .collect();
+    let events = out.events.iter().map(event).collect();
+    let effects = out.effects.iter().map(effect).collect();
     format!(
         "{};{};{};{};{}",
         out.run_status.map_or("-", workflow_name),

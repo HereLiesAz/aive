@@ -14,15 +14,14 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::LazyLock;
 
-use fancy_regex::Regex;
 use indexmap::IndexMap;
+use regex::Regex;
 
 use super::code_semantics::extract_code_semantic_hints;
-use super::kt::{is_blank, is_not_blank, lowercase, take, trim};
 use super::language::{Pos, PosTagger, WordNetLexicon, CODE_TOKEN};
-use super::salience::kt_lines;
 use super::sentences::{WB, WS};
 use super::synthesis::memory_semantic_key;
+use crate::text::{is_ascii_space, is_blank, lines, trim};
 
 /// Whether a concept names something or something done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -138,26 +137,12 @@ struct VerbHit {
 }
 
 const W: &str = "A-Za-z0-9_";
-/// Java's `.`.
-const DOT: &str = r"[^\n\r\u{85}\u{2028}\u{2029}]";
-/// Java's `$`.
-const EOL: &str = r"(?=[\n\r\u{85}\u{2028}\u{2029}]?\z)";
 
 fn re(pattern: String) -> Regex {
     Regex::new(&pattern).expect("the analyzer pattern compiles")
 }
 
-fn found(re: &Regex, text: &str) -> bool {
-    re.is_match(text).unwrap_or(false)
-}
-
-fn full(re: &Regex, text: &str) -> bool {
-    re.find(text)
-        .ok()
-        .flatten()
-        .is_some_and(|m| m.start() == 0 && m.end() == text.len())
-}
-
+/// Every kind of token, one group each. A task path and a flag are also refused by what stands before them ([`tokenize`]).
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     let mut extensions = EXTENSIONS.to_vec();
     extensions.sort_by_key(|k| std::cmp::Reverse(k.len()));
@@ -166,7 +151,7 @@ static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
         "(`[^`\\n]+`)".to_string(),
         format!("(https?://[^{WS}<>\"'`]+)"),
         format!(r"((?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+{WB})"),
-        format!(r"((?<![{W}:]):[A-Za-z][{W}-]*(?::[A-Za-z][{W}-]*)+)"),
+        format!(r"(:[A-Za-z][{W}-]*(?::[A-Za-z][{W}-]*)+)"),
         format!(
             r"((?:~|\.{{1,2}})?/?(?:[{W}.@-]+/)+[{W}.@-]*[{W}@-]|{WB}[{W}-]+\.(?:{}){WB})",
             extensions.join("|")
@@ -175,7 +160,7 @@ static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
             r"({WB}v?[0-9]+\.[0-9]+(?:\.[0-9]+){{1,3}}(?:-[{W}.]+)?{WB}|{WB}v[0-9]+(?:\.[0-9]+)?{WB})"
         ),
         format!(r"({WB}[0-9a-f]{{7,40}}{WB})"),
-        format!(r"((?<![^{WS}])--?[A-Za-z][{W}-]*)"),
+        format!(r"(--?[A-Za-z][{W}-]*)"),
         format!(
             r"([A-Za-z_$][{W}$]*(?:\.[A-Za-z_$][{W}$]*)+(?:\(\))?|[A-Za-z_$][{W}$]*\(\))"
         ),
@@ -203,11 +188,10 @@ const TOKEN_KINDS: [TokKind; 13] = [
     TokKind::Word,
     TokKind::Number,
 ];
-static CLITIC: LazyLock<Regex> = LazyLock::new(|| re("[a-z]+'(?:s|re|ll|ve|m|d)".into()));
 static PARAGRAPH: LazyLock<Regex> = LazyLock::new(|| re(format!(r"\n[{WS}]*\n")));
 static LINE_ENDS_UNIT: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"[.!?:][{WS}]*{EOL}|^[{WS}]*(?:[-*+]|[0-9]+[.)])[{WS}]|^#"
+        r"[.!?:][{WS}]*$|^[{WS}]*(?:[-*+]|[0-9]+[.)])[{WS}]|^#"
     ))
 });
 static LIST_ITEM: LazyLock<Regex> = LazyLock::new(|| {
@@ -222,7 +206,7 @@ static MARKDOWN_PREFIX: LazyLock<Regex> = LazyLock::new(|| {
 });
 static STACK_FRAME: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r#"^[{WS}]+at[{WS}]+[{W}$.<>]+\(|^[{WS}]*File "{DOT}*", line [0-9]+|^[{WS}]*Caused by:|^[{WS}]*\.\.\. [0-9]+ more"#
+        r#"^[{WS}]+at[{WS}]+[{W}$.<>]+\(|^[{WS}]*File ".*", line [0-9]+|^[{WS}]*Caused by:|^[{WS}]*\.\.\. [0-9]+ more"#
     ))
 });
 static EXCEPTION_NAME: LazyLock<Regex> =
@@ -328,17 +312,6 @@ const EXTENSIONS: &[&str] = &[
     "wasm",
 ];
 
-fn split_on(re: &Regex, text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut from = 0;
-    for m in re.find_iter(text).flatten() {
-        out.push(text[from..m.start()].to_string());
-        from = m.end();
-    }
-    out.push(text[from..].to_string());
-    out
-}
-
 /// Reads texts with a loaded WordNet and tagger.
 #[allow(missing_debug_implementations)]
 pub struct Analyzer<'a> {
@@ -355,15 +328,15 @@ impl Analyzer<'_> {
         let mut out: IndexMap<String, Concept> = IndexMap::new();
         let (prose, code) = separate_code(text);
         // Code blocks and stack traces: the names in them.
-        if is_not_blank(&code) {
+        if !is_blank(&code) {
             let names = extract_code_semantic_hints(&code).noun_candidates;
-            let exceptions = EXCEPTION_NAME.find_iter(&code).flatten();
+            let exceptions = EXCEPTION_NAME.find_iter(&code);
             for name in names
                 .iter()
                 .map(|n| trim(n))
-                .chain(exceptions.map(|m| m.as_str().to_string()))
+                .chain(exceptions.map(|m| m.as_str()))
             {
-                add(&mut out, &Concept::new(&name, ConceptKind::Entity));
+                add(&mut out, &Concept::new(name, ConceptKind::Entity));
             }
         }
         let mut history: VecDeque<Vec<Chunk>> = VecDeque::new();
@@ -505,9 +478,10 @@ impl Analyzer<'_> {
             // An adjective belongs to the phrase when the two are one known term ("public key").
             if start > from
                 && tags[start - 1].starts_with("JJ")
-                && self
-                    .word_net
-                    .contains(&lowercase(sentence.said(start - 1, head + 1)), Pos::Noun)
+                && self.word_net.contains(
+                    &sentence.said(start - 1, head + 1).to_lowercase(),
+                    Pos::Noun,
+                )
             {
                 start -= 1;
             }
@@ -540,7 +514,7 @@ impl Analyzer<'_> {
             if !tags[i].starts_with("VB") || tok.kind != TokKind::Word || in_chunk[i] {
                 continue;
             }
-            let lower = lowercase(&tok.text);
+            let lower = tok.text.to_lowercase();
             if AUXILIARIES.contains(&lower.as_str()) {
                 continue;
             }
@@ -548,7 +522,7 @@ impl Analyzer<'_> {
             let before_noun =
                 i + 1 < tokens.len() && (tags[i + 1].starts_with("NN") || tokens[i + 1].masked());
             let lower_prev = if i > 0 {
-                lowercase(&tokens[i - 1].text)
+                tokens[i - 1].text.to_lowercase()
             } else {
                 String::new()
             };
@@ -594,10 +568,11 @@ impl Analyzer<'_> {
             let particle = [i + 1, i + 2].into_iter().find(|&p| {
                 p < tokens.len()
                     && (p == i + 1 || tags[i + 1] == "PRP")
-                    && PARTICLES.contains(&lowercase(&tokens[p].text).as_str())
-                    && self
-                        .word_net
-                        .contains(&format!("{base} {}", lowercase(&tokens[p].text)), Pos::Verb)
+                    && PARTICLES.contains(&tokens[p].text.to_lowercase().as_str())
+                    && self.word_net.contains(
+                        &format!("{base} {}", tokens[p].text.to_lowercase()),
+                        Pos::Verb,
+                    )
             });
             let (text, end) = match particle {
                 Some(p) if p == i + 1 => (sentence.said(i, p + 1).to_string(), p + 1),
@@ -618,7 +593,7 @@ impl Analyzer<'_> {
 
 /// The first mention names the tag.
 fn add(out: &mut IndexMap<String, Concept>, concept: &Concept) {
-    if is_not_blank(&concept.text) && !out.contains_key(&concept.key) {
+    if !is_blank(&concept.text) && !out.contains_key(&concept.key) {
         out.insert(concept.key.clone(), concept.clone());
     }
 }
@@ -627,7 +602,7 @@ fn add(out: &mut IndexMap<String, Concept>, concept: &Concept) {
 /// other verb between.
 fn negated_from(verb: usize, tokens: &[Tok], tags: &[String]) -> Option<usize> {
     for k in (verb.saturating_sub(5)..verb).rev() {
-        let word = lowercase(&tokens[k].text);
+        let word = tokens[k].text.to_lowercase();
         if (tokens[k].kind == TokKind::Punct && CLAUSE_PUNCT.contains(&word.as_str()))
             || CLAUSE_WORDS.contains(&word.as_str())
         {
@@ -635,7 +610,7 @@ fn negated_from(verb: usize, tokens: &[Tok], tags: &[String]) -> Option<usize> {
         }
         if NEGATION_TRIGGERS.contains(&word.as_str()) {
             // "not only" is not a negation.
-            if word == "not" && lowercase(&tokens[k + 1].text) == "only" {
+            if word == "not" && tokens[k + 1].text.to_lowercase() == "only" {
                 return None;
             }
             // "n't" is half of a word.
@@ -647,7 +622,7 @@ fn negated_from(verb: usize, tokens: &[Tok], tags: &[String]) -> Option<usize> {
         }
         if matches!(word.as_str(), "failed" | "fails" | "fail" | "unable")
             && k + 1 < verb
-            && lowercase(&tokens[k + 1].text) == "to"
+            && tokens[k + 1].text.to_lowercase() == "to"
         {
             return Some(k);
         }
@@ -675,20 +650,20 @@ fn is_modifier(tag: &str, tok: &Tok) -> bool {
 fn separate_code(text: &str) -> (String, String) {
     let mut prose = String::new();
     let mut code = String::new();
-    let mut fence: Option<String> = None;
-    for line in kt_lines(text) {
+    let mut fence: Option<&str> = None;
+    for line in lines(text) {
         let trimmed = trim(line);
-        if let Some(f) = &fence {
-            if trimmed.starts_with(f.as_str()) {
+        if let Some(f) = fence {
+            if trimmed.starts_with(f) {
                 fence = None;
             } else {
                 code.push_str(line);
                 code.push('\n');
             }
         } else if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            fence = Some(take(&trimmed, 3));
+            fence = Some(&trimmed[..3]);
             prose.push('\n');
-        } else if found(&STACK_FRAME, line) {
+        } else if STACK_FRAME.is_match(line) {
             code.push_str(line);
             code.push('\n');
         } else {
@@ -701,17 +676,17 @@ fn separate_code(text: &str) -> (String, String) {
 
 fn sentences(prose: &str) -> Vec<Sentence> {
     let mut out: Vec<Sentence> = Vec::new();
-    for paragraph in split_on(&PARAGRAPH, prose) {
+    for paragraph in PARAGRAPH.split(prose) {
         let mut units: Vec<String> = Vec::new();
-        for line in kt_lines(&paragraph).into_iter().filter(|l| is_not_blank(l)) {
+        for line in lines(paragraph).filter(|l| !is_blank(l)) {
             let joins = units.last().is_some_and(|previous| {
-                !found(&LINE_ENDS_UNIT, previous) && !found(&LIST_ITEM, line)
+                !LINE_ENDS_UNIT.is_match(previous) && !LIST_ITEM.is_match(line)
             });
             if joins {
                 let last = units.last_mut().expect("checked above");
                 *last = format!("{last} {}", trim(line));
             } else {
-                units.push(trim(line));
+                units.push(trim(line).to_string());
             }
         }
         for unit in units {
@@ -723,7 +698,7 @@ fn sentences(prose: &str) -> Vec<Sentence> {
                     && SENTENCE_PUNCT.contains(&tok.text.as_str())
                     && !(tok.text == "."
                         && i > 0
-                        && ABBREVIATIONS.contains(&lowercase(&tokens[i - 1].text).as_str()));
+                        && ABBREVIATIONS.contains(&tokens[i - 1].text.to_lowercase().as_str()));
                 if ends {
                     if i + 1 > from {
                         out.push(Sentence {
@@ -747,19 +722,48 @@ fn sentences(prose: &str) -> Vec<Sentence> {
         .collect()
 }
 
+/// Whether a match of `kind` may stand after the character `before`: a task path not inside a word or another path, a flag only at the
+/// start or after white space.
+fn may_follow(before: Option<char>, kind: TokKind) -> bool {
+    before.is_none_or(|c| match kind {
+        TokKind::Task => !(c.is_ascii_alphanumeric() || matches!(c, '_' | ':')),
+        TokKind::Flag => is_ascii_space(c),
+        _ => true,
+    })
+}
+
+/// Where the clitic of `word` starts ("it's" at the apostrophe).
+fn clitic(word: &str) -> Option<usize> {
+    let at = word.rfind(['\'', '’'])?;
+    let tail = word[at..].trim_start_matches(['\'', '’']).to_lowercase();
+    let head = &word[..at];
+    (!head.is_empty()
+        && head.bytes().all(|b| b.is_ascii_alphabetic())
+        && matches!(tail.as_str(), "s" | "re" | "ll" | "ve" | "m" | "d"))
+    .then_some(at)
+}
+
 fn tokenize(text: &str) -> Vec<Tok> {
     let mut out = Vec::new();
-    for caps in TOKEN.captures_iter(text).flatten() {
+    let mut from = 0;
+    while let Some(caps) = TOKEN.captures_at(text, from) {
         let whole = caps.get(0).expect("group 0");
-        let kind = (1..=13)
+        let start = whole.start();
+        let mut end = whole.end();
+        let mut kind = (1..=13)
             .find(|&g| caps.get(g).is_some())
             .map_or(TokKind::Punct, |g| TOKEN_KINDS[g - 1]);
-        let mut value = whole.as_str().to_string();
-        let mut end = whole.end();
+        if !may_follow(text[..start].chars().next_back(), kind) {
+            // Only its first character, a `:` or a `-`, is read; the rest is read again.
+            kind = TokKind::Punct;
+            end = start + 1;
+        }
+        from = end;
+        let mut value = text[start..end].to_string();
         match kind {
             TokKind::Code => {
                 if value.starts_with('`') {
-                    value = trim(value.trim_matches('`'));
+                    value = trim(value.trim_matches('`')).to_string();
                 }
             }
             TokKind::Url | TokKind::Path => {
@@ -776,7 +780,7 @@ fn tokenize(text: &str) -> Vec<Tok> {
                     out.push(Tok {
                         text: value,
                         kind: TokKind::Word,
-                        start: whole.start(),
+                        start,
                         end,
                     });
                     continue;
@@ -784,7 +788,7 @@ fn tokenize(text: &str) -> Vec<Tok> {
             }
             TokKind::Word => {
                 // Penn Treebank contractions, as the tagger was trained on them.
-                let lower = lowercase(&value);
+                let lower = value.to_lowercase();
                 let split = if (lower.ends_with("n't") || lower.ends_with("n’t")) && lower.len() > 3
                 {
                     if lower.starts_with("can'") || lower.starts_with("won'") {
@@ -792,25 +796,20 @@ fn tokenize(text: &str) -> Vec<Tok> {
                     } else {
                         value.len() - if lower.ends_with("n't") { 3 } else { 5 }
                     }
-                } else if full(&CLITIC, &lower.replace('’', "'")) {
-                    value
-                        .rfind(['\'', '’'])
-                        .expect("a clitic has an apostrophe")
                 } else {
-                    0
+                    clitic(&value).unwrap_or(0)
                 };
                 if split > 0 {
-                    let first = whole.start();
                     out.push(Tok {
                         text: value[..split].to_string(),
                         kind: TokKind::Word,
-                        start: first,
-                        end: first + split,
+                        start,
+                        end: start + split,
                     });
                     out.push(Tok {
                         text: value[split..].to_string(),
                         kind: TokKind::Word,
-                        start: first + split,
+                        start: start + split,
                         end,
                     });
                     continue;
@@ -822,7 +821,7 @@ fn tokenize(text: &str) -> Vec<Tok> {
             out.push(Tok {
                 text: value,
                 kind,
-                start: whole.start(),
+                start,
                 end,
             });
         }
@@ -847,7 +846,7 @@ fn object_of(
             return Some(c.clone());
         }
         let tag = tags[k].as_str();
-        let word = lowercase(&tokens[k].text);
+        let word = tokens[k].text.to_lowercase();
         if DETERMINERS.contains(&tag) || matches!(tag, "RB" | "RP" | "CD") {
         } else if (tag == "IN" || tag == "TO") && !preposition {
             preposition = true;
@@ -875,7 +874,7 @@ fn pronoun_object(
     if k >= tokens.len() {
         return None;
     }
-    let pronoun = lowercase(&tokens[k].text);
+    let pronoun = tokens[k].text.to_lowercase();
     if !RESOLVABLE_PRONOUNS.contains(&pronoun.as_str()) || tags[k] != "PRP" {
         return None;
     }
@@ -898,7 +897,7 @@ fn pronoun_object(
                 && (tags[chunk.end].starts_with("VB") || tags[chunk.end] == "MD"));
         let boundaries = (chunk.end..verb.start)
             .filter(|&k| {
-                let word = lowercase(&tokens[k].text);
+                let word = tokens[k].text.to_lowercase();
                 (tokens[k].kind == TokKind::Punct && CLAUSE_PUNCT.contains(&word.as_str()))
                     || CLAUSE_WORDS.contains(&word.as_str())
             })
@@ -944,7 +943,7 @@ fn passive_subject(verb: &VerbHit, sentence: &Sentence, chunks: &[Chunk]) -> Opt
     let tokens = &sentence.tokens;
     let auxiliary = (verb.start.saturating_sub(3)..verb.start)
         .rev()
-        .find(|&k| BE_FORMS.contains(&lowercase(&tokens[k].text).as_str()))?;
+        .find(|&k| BE_FORMS.contains(&tokens[k].text.to_lowercase().as_str()))?;
     chunks.iter().rfind(|c| c.end <= auxiliary).cloned()
 }
 
@@ -993,6 +992,49 @@ pub(crate) mod tests {
             .filter(|c| c.kind == kind)
             .map(|c| c.text.as_str())
             .collect()
+    }
+
+    #[test]
+    fn a_flag_and_a_task_path_are_read_by_what_stands_before_them() {
+        let read = |text: &str| -> Vec<(TokKind, String)> {
+            tokenize(text)
+                .into_iter()
+                .map(|t| (t.kind, t.text))
+                .collect()
+        };
+        let own = |kind, text: &str| (kind, text.to_string());
+        assert_eq!(
+            read("run :app:build --info"),
+            [
+                own(TokKind::Word, "run"),
+                own(TokKind::Task, ":app:build"),
+                own(TokKind::Flag, "--info"),
+            ]
+        );
+        // After a word they are punctuation, and what follows is read as if it stood alone.
+        assert_eq!(
+            read("9-x a:b:c"),
+            [
+                own(TokKind::Number, "9"),
+                own(TokKind::Punct, "-"),
+                own(TokKind::Word, "x"),
+                own(TokKind::Word, "a"),
+                own(TokKind::Punct, ":"),
+                own(TokKind::Word, "b"),
+                own(TokKind::Punct, ":"),
+                own(TokKind::Word, "c"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_contraction_is_two_tokens() {
+        let texts =
+            |text: &str| -> Vec<String> { tokenize(text).into_iter().map(|t| t.text).collect() };
+        assert_eq!(texts("it's"), ["it", "'s"]);
+        assert_eq!(texts("They’re"), ["They", "’re"]);
+        assert_eq!(texts("can't"), ["ca", "n't"]);
+        assert_eq!(texts("o'clock"), ["o'clock"]);
     }
 
     #[test]

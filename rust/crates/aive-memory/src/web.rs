@@ -16,9 +16,10 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::bank::codec::cmp_utf16;
 use crate::bank::model::{MemoryEpisode, MemoryNodeKind, MemoryRelationKind, MemorySnapshot};
-use crate::consolidate::kt::{cmp_f32, cmp_utf16, is_blank, lowercase, take, trim};
 use crate::consolidate::sentences::memory_sentences;
+use crate::text::{is_blank, lines, take16, trim};
 
 const TITLE_MAX: usize = 60;
 const KEEPER_SESSION_PREFIX: &str = "keeper:";
@@ -282,7 +283,7 @@ pub fn graph(source: &WebSource<'_>, limit: Option<usize>) -> WebGraph {
         if all.len() <= k {
             return None;
         }
-        all.sort_by(|a, b| cmp_f32(b.1, a.1).then_with(|| cmp_utf16(&a.0, &b.0)));
+        all.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| cmp_utf16(&a.0, &b.0)));
         Some(all.into_iter().take(k).map(|(id, _, _)| id).collect())
     });
     let wanted = |id: &str| keep.as_ref().is_none_or(|k| k.contains(id));
@@ -620,17 +621,17 @@ pub fn graph(source: &WebSource<'_>, limit: Option<usize>) -> WebGraph {
 
 /// The nodes that hold `query`, in their title first and then in their text, the largest first; none for a blank query.
 pub fn matches<'a>(graph: &'a WebGraph, query: &str) -> Vec<&'a WebNode> {
-    let query = lowercase(query.trim());
+    let query = query.trim().to_lowercase();
     if query.is_empty() {
         return Vec::new();
     }
     let (mut titled, others): (Vec<&WebNode>, Vec<&WebNode>) = graph
         .nodes
         .iter()
-        .partition(|n| lowercase(&n.title).contains(&query));
+        .partition(|n| n.title.to_lowercase().contains(&query));
     let mut told: Vec<&WebNode> = others
         .into_iter()
-        .filter(|n| lowercase(&n.text).contains(&query))
+        .filter(|n| n.text.to_lowercase().contains(&query))
         .collect();
     titled.sort_by(|a, b| b.size.total_cmp(&a.size));
     told.sort_by(|a, b| b.size.total_cmp(&a.size));
@@ -671,12 +672,12 @@ fn titles_for(nodes: &[Raw]) -> Vec<String> {
         ];
         let mut title = candidates
             .iter()
-            .find(|c| taken.insert(lowercase(c)))
+            .find(|c| taken.insert(c.to_lowercase()))
             .cloned();
         let mut n = 2;
         while title.is_none() {
             let numbered = format!("{base} ({n})");
-            if taken.insert(lowercase(&numbered)) {
+            if taken.insert(numbered.to_lowercase()) {
                 title = Some(numbered);
             } else {
                 n += 1;
@@ -709,15 +710,9 @@ fn title_of(node: &Raw) -> String {
             spaced.push(c);
         }
     }
-    let collapsed = WHITESPACE.replace_all(&spaced, " ").to_string();
-    let trimmed = trim(&collapsed);
-    let cleaned = trimmed.trim_matches(|c| c == '.' || c == ' ').to_string();
-    let cut = trim(&take(&cleaned, TITLE_MAX));
-    if cut.is_empty() {
-        node.kind.clone()
-    } else {
-        cut
-    }
+    let collapsed = WHITESPACE.replace_all(&spaced, " ");
+    let cut = trim(take16(trim(&collapsed).trim_matches(['.', ' ']), TITLE_MAX));
+    if cut.is_empty() { &node.kind } else { cut }.to_string()
 }
 
 const LIST_MARKS: &[char] = &['-', '*', '\u{2022}', '>', '#'];
@@ -728,8 +723,7 @@ const SENTENCE_MIN: usize = 12;
 /// the body has nothing to say.
 fn head_of(body: &str) -> String {
     let line = lines(body)
-        .into_iter()
-        .map(|l| trim(&l))
+        .map(trim)
         .find(|l| !l.is_empty())
         .unwrap_or_default();
     let head = line.trim_start_matches(|c: char| c == ' ' || LIST_MARKS.contains(&c));
@@ -754,7 +748,9 @@ fn shown_text(kind: MemoryNodeKind, text: &str) -> String {
 }
 
 fn sentence_key(sentence: &str) -> String {
-    lowercase(&WHITESPACE.replace_all(sentence, " "))
+    WHITESPACE
+        .replace_all(sentence, " ")
+        .to_lowercase()
         .trim()
         .to_string()
 }
@@ -770,48 +766,23 @@ fn pair_display(text: &str) -> String {
     let b_sentences = memory_sentences(b);
     let a_keys: HashSet<String> = a_sentences.iter().map(|s| sentence_key(s)).collect();
     let b_keys: HashSet<String> = b_sentences.iter().map(|s| sentence_key(s)).collect();
-    let novel_b: Vec<&String> = b_sentences
+    let novel_b: Vec<&str> = b_sentences
         .iter()
+        .copied()
         .filter(|s| !a_keys.contains(&sentence_key(s)))
         .collect();
     let a_in_b = a_sentences
         .iter()
         .all(|s| b_keys.contains(&sentence_key(s)));
     if novel_b.is_empty() {
-        trim(a)
+        trim(a).to_string()
     } else if a_in_b {
-        trim(b)
+        trim(b).to_string()
     } else if novel_b.len() < b_sentences.len() {
-        let own = novel_b
-            .iter()
-            .map(|s| s.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
-        format!("{}{SIDE_SEPARATOR}{own}", trim(a))
+        format!("{}{SIDE_SEPARATOR}{}", trim(a), novel_b.join(" "))
     } else {
         text.to_string()
     }
-}
-
-/// Kotlin `lineSequence`: split on `\r\n`, `\n` or `\r`.
-fn lines(s: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    let mut chars = s.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\r' => {
-                if chars.peek() == Some(&'\n') {
-                    chars.next();
-                }
-                out.push(std::mem::take(&mut cur));
-            }
-            '\n' => out.push(std::mem::take(&mut cur)),
-            _ => cur.push(c),
-        }
-    }
-    out.push(cur);
-    out
 }
 
 /// `WebLink`: one link as a note shows it.
@@ -847,7 +818,7 @@ pub fn notes(graph: &WebGraph) -> Vec<WebNote> {
     }
     let links = |edges: Option<&Vec<&WebEdge>>, outgoing: bool| -> Vec<WebLink> {
         let mut edges: Vec<&WebEdge> = edges.cloned().unwrap_or_default();
-        edges.sort_by(|a, b| cmp_f32(b.weight, a.weight));
+        edges.sort_by(|a, b| b.weight.total_cmp(&a.weight));
         edges
             .into_iter()
             .map(|e| {
@@ -958,7 +929,9 @@ pub fn spatial(graph: &WebGraph, limit: usize) -> WebGraph {
     if nodes.len() > limit {
         let mut order: Vec<usize> = (0..nodes.len()).collect();
         order.sort_by(|&a, &b| {
-            cmp_f32(nodes[b].size, nodes[a].size)
+            nodes[b]
+                .size
+                .total_cmp(&nodes[a].size)
                 .then_with(|| cmp_utf16(&nodes[a].id, &nodes[b].id))
         });
         let keep: HashSet<usize> = order.into_iter().take(limit).collect();

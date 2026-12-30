@@ -46,12 +46,11 @@ fn the_digest_matches_a_known_vector_and_tampering_fails() {
     );
     let artifact = ProcedureArtifact::from_source("workflow", "safe").unwrap();
     artifact.verify().unwrap();
-    assert!(ProcedureArtifact {
+    let altered = ProcedureArtifact {
         source: "tampered".into(),
         ..artifact
-    }
-    .verify()
-    .is_err());
+    };
+    assert_eq!(altered.verify(), Err(Invalid::Tampered));
 }
 
 #[test]
@@ -68,18 +67,30 @@ fn export_import_requires_real_source_evidence_and_the_exact_workflow() {
         decode(&exported, "workflow", &episodes()).unwrap(),
         snapshot
     );
-    assert!(decode(&exported, "other", &episodes()).is_err());
-    assert!(decode(&exported, "workflow", &HashSet::new()).is_err());
+    assert!(matches!(
+        decode(&exported, "other", &episodes()),
+        Err(Invalid::Foreign(_))
+    ));
+    assert!(matches!(
+        decode(&exported, "workflow", &HashSet::new()),
+        Err(Invalid::Missing(_))
+    ));
+    assert!(matches!(
+        decode("{", "workflow", &episodes()),
+        Err(Invalid::Unreadable(_))
+    ));
     let no_source = ProcedureSnapshot {
         artifacts: vec![],
         ..snapshot.clone()
     };
-    assert!(decode(
-        &export("workflow", &no_source).unwrap(),
-        "workflow",
-        &episodes()
-    )
-    .is_err());
+    assert!(matches!(
+        decode(
+            &export("workflow", &no_source).unwrap(),
+            "workflow",
+            &episodes()
+        ),
+        Err(Invalid::Missing(_))
+    ));
     let tampered = ProcedureSnapshot {
         artifacts: vec![ProcedureArtifact {
             source: "altered".into(),
@@ -87,13 +98,18 @@ fn export_import_requires_real_source_evidence_and_the_exact_workflow() {
         }],
         ..snapshot
     };
-    assert!(decode(
-        &export("workflow", &tampered).unwrap(),
-        "workflow",
-        &episodes()
-    )
-    .is_err());
-    assert!(export("other-owner", &sample("workflow").1.into_snapshot()).is_err());
+    assert_eq!(
+        decode(
+            &export("workflow", &tampered).unwrap(),
+            "workflow",
+            &episodes()
+        ),
+        Err(Invalid::Tampered)
+    );
+    assert!(matches!(
+        export("other-owner", &sample("workflow").1.into_snapshot()),
+        Err(Invalid::Foreign(_))
+    ));
 }
 
 trait IntoSnapshot {

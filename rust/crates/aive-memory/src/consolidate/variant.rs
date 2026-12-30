@@ -12,9 +12,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::action::ActionIndex;
 use super::contrast::{self, ContrastLexicon};
-use super::kt::{cmp_utf16, is_not_blank, stable_hash};
 use super::model::Batch;
 use super::model::{Bank, Edge, Episode, Node, NodeKind, Relation};
+use crate::bank::codec::{cmp_utf16, stable_hash};
+use crate::text::is_blank;
 
 pub const FRAME_KEY: &str = "frameKey";
 pub const FILLER_KEY: &str = "filler";
@@ -78,7 +79,7 @@ pub fn attestation(
         values
             .into_iter()
             .flatten()
-            .filter(|v| is_not_blank(v))
+            .filter(|v| !is_blank(v))
             .filter(|v| seen.insert(v.clone()))
             .collect::<Vec<_>>()
             .join(",")
@@ -300,7 +301,7 @@ fn contrast_mutation(
                 (right, (&c.right_filler, &c.right_filler_text)),
             ] {
                 // One side may say nothing where the other says something: there is no filler to register.
-                if !is_not_blank(text) {
+                if is_blank(text) {
                     continue;
                 }
                 let variant_id = format!(

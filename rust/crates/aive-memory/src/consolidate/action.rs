@@ -16,9 +16,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::contrast::{self, Contrast, Slot};
-use super::kt::cmp_utf16;
 use super::model::{Bank, NodeKind};
 use super::variant::derived_from_action;
+use crate::bank::codec::cmp_utf16;
 
 pub use crate::habits::action::frame_text::{
     name_text, parse, render as render_record, split_argument, Parsed,
