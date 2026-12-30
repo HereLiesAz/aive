@@ -113,7 +113,7 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] 2. plan: PlanReview, Requirements, PlanSizing, PlanParents, PlanningStage, QueenStaffing, ResearchInvestigation, QueenRevisionProposer.
 - [x] 3. nanny: NannyRelay, NannyFindings, NannyTemplateFindings, QuarantineReview, the queen's part of HallMonitorGovernanceService.
 - [x] 4. lifecycle: Blockers, Guidance, HiveLifecycle, TutorialNotes, TutorialFailures, RevisionAdvisoryNotes, SwarmQueen.
-- [ ] 5. signals: QueenSignals, QueenSuggestions, QueenUpdate.
+- [x] 5. signals: QueenSignals, QueenSuggestions, QueenUpdate.
 - [x] 6. training: TrainingLoop, TrainingSwarm, TrainingSuggestion, SpecialistAdoption.
 - [x] 7. scoring: QueenScoring, ScoreValues, QueenScoreLedger, SettingsQueenScoreStore.
 - [x] 8. improvement: ImprovementLedger, CycleIngest, ProposalMirrors, ImprovementApplier, SelfImprovementLoop, ImprovementAdoption.
