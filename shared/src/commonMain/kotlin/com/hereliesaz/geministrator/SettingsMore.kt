@@ -144,6 +144,13 @@ import com.hereliesaz.geministrator.resources.agents_menu_list
 import com.hereliesaz.geministrator.resources.agents_menu_none
 import com.hereliesaz.geministrator.resources.agents_none
 import com.hereliesaz.geministrator.resources.agents_remove_body
+import com.hereliesaz.geministrator.resources.artifacts_save_all
+import com.hereliesaz.geministrator.resources.artifacts_save_all_detail
+import com.hereliesaz.geministrator.resources.artifacts_save_all_failed
+import com.hereliesaz.geministrator.resources.artifacts_saved_all
+import com.hereliesaz.geministrator.resources.artifacts_saved_none
+import com.hereliesaz.geministrator.resources.artifacts_saved_some
+import com.hereliesaz.geministrator.resources.artifacts_saving_all
 import com.hereliesaz.geministrator.resources.common_remove
 import com.hereliesaz.geministrator.resources.entire_clone
 import com.hereliesaz.geministrator.resources.entire_clone_done
@@ -489,7 +496,11 @@ internal fun chatLinkWords(link: ChatLink): String = when (link) {
 }
 
 /** A folder for the open project's artifacts (docs/Artifact-Folders.md): offered where the platform can write to a folder the keeper picks. */
-internal class ArtifactsActions(val service: ArtifactFolderService, val projectId: String, val projectName: String)
+internal class ArtifactsActions(
+    val service: ArtifactFolderService, val projectId: String, val projectName: String,
+    /** Writes every artifact of the project's swarms into its folder. */
+    val saveAll: suspend () -> ArtifactSaveResult,
+)
 
 @Composable
 internal fun ArtifactsSection(actions: ArtifactsActions) {
@@ -506,9 +517,46 @@ internal fun ArtifactsSection(actions: ArtifactsActions) {
             DeviceSwitch(stringResource(Res.string.more_artifacts_auto), ArtifactFolderSettings.automatic(actions.projectId), "artifacts-auto", detail = stringResource(Res.string.more_artifacts_auto_detail)) {
                 ArtifactFolderSettings.setAutomatic(actions.projectId, it)
             }
+            SaveAllArtifacts(actions)
             HudAction(stringResource(Res.string.more_stop_saving_here), { ArtifactFolderSettings.setFolder(actions.projectId, null) }, tag = "artifacts-clear")
         }
     }
+}
+
+/** Saves everything the project's swarms made, at once, and says how many files were written and how many could not be. */
+@Composable
+private fun SaveAllArtifacts(actions: ArtifactsActions) {
+    var busy by remember(actions.projectId) { mutableStateOf(false) }
+    var said by remember(actions.projectId) { mutableStateOf<String?>(null) }
+    val scope = rememberLoggedScope()
+    HudAction(
+        stringResource(if (busy) Res.string.artifacts_saving_all else Res.string.artifacts_save_all),
+        {
+            busy = true
+            said = null
+            scope.launch {
+                try {
+                    said = artifactSaveWords(actions.saveAll())
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    appLog("Artifacts", "Saving all failed: ${failure::class.simpleName}")
+                    said = getString(Res.string.artifacts_save_all_failed)
+                } finally {
+                    busy = false
+                }
+            }
+        },
+        enabled = !busy, tag = "artifacts-save-all",
+    )
+    Text(said ?: stringResource(Res.string.artifacts_save_all_detail), style = deviceDim)
+}
+
+internal suspend fun artifactSaveWords(result: ArtifactSaveResult): String = when {
+    result.noFolder -> getString(Res.string.more_artifacts_no_folder)
+    result.failed > 0 -> getString(Res.string.artifacts_saved_some, result.written, result.failed)
+    result.written == 0 -> getString(Res.string.artifacts_saved_none)
+    else -> getString(Res.string.artifacts_saved_all, result.written)
 }
 
 /**

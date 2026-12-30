@@ -1565,7 +1565,9 @@ fun App(
                                 is ApplicationRuntimeState.Live -> state.presentation.project
                                 else -> null
                             }
-                            open?.let { ArtifactsActions(folders, it.id.value, it.name) }
+                            runtime?.let { active ->
+                                open?.let { project -> ArtifactsActions(folders, project.id.value, project.name) { ArtifactSaver.saveAll(project.id, active.persistence) } }
+                            }
                         },
                         schedules = runtime?.let { activeRuntime ->
                             SchedulesActions(

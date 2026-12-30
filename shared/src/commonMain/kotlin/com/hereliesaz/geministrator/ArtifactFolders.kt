@@ -4,8 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.hereliesaz.geministrator.domain.ArtifactRef
+import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.persistence.WorkflowPersistence
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -206,5 +208,23 @@ internal object ArtifactSaver {
         }
         ArtifactFolderSettings.markSaved(run.id.value, done)
         ArtifactSaveResult(written, failed)
+    }
+
+    /**
+     * Writes every artifact of every run [persistence] holds for [project] into the project's folder, one subfolder per run, whatever was written before.
+     * A run whose hive is no longer known is left out.
+     */
+    suspend fun saveAll(project: ProjectId, persistence: WorkflowPersistence): ArtifactSaveResult {
+        if (ArtifactFolderHost.service == null || ArtifactFolderSettings.folder(project.value) == null) return ArtifactSaveResult(0, 0, noFolder = true)
+        val runs = persistence.runs.byProject(project)
+        var written = 0
+        var failed = 0
+        runs.forEach { run ->
+            val definition = run.definitionSnapshot ?: persistence.definitions.get(run.workflowDefinitionId) ?: return@forEach
+            val saved = save(project.value, definition, run, hiveRunNumber(run, runs), artifactEntries(definition, run))
+            written += saved.written
+            failed += saved.failed
+        }
+        return ArtifactSaveResult(written, failed)
     }
 }
