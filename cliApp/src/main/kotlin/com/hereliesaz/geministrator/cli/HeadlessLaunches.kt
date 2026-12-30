@@ -86,7 +86,7 @@ internal class PlanDesk(
 
 /**
  * Starts the runs that came from outside this computer's own terminal: another agent over A2A, or the keeper's paired app over the relay.
- * One at a time, never over an unfinished run, with the objective marked as outside content. A reviewed plan waits on [desk], and the run
+ * One launch at a time, each run going on beside the others, with the objective marked as outside content. A reviewed plan waits on [desk], and the run
  * then waits at every gate, as any other.
  */
 internal class HeadlessLaunches(
@@ -121,7 +121,6 @@ internal class HeadlessLaunches(
         val before = shownRun()
         val failure = try {
             check(wanted()) { "The request was withdrawn" }
-            check(!runtime.hasUnfinishedActiveRun()) { BUSY }
             runtime.launchOrchestratedWorkflow(
                 projectName = request.projectName,
                 objective = request.objective,
@@ -130,8 +129,7 @@ internal class HeadlessLaunches(
                 planReviewer = reviewer,
                 confirmPlan = { decision ->
                     say("A plan for $origin is waiting for you: run 'aive desk' on this computer.")
-                    // Asked again after the wait: a schedule or another program may have started a run meanwhile.
-                    desk.ask(origin, decision, wanted).also { yes -> if (yes) check(!runtime.hasUnfinishedActiveRun()) { BUSY } }
+                    desk.ask(origin, decision, wanted)
                 },
                 objectiveProvenance = request.objectiveProvenance,
             )
@@ -154,8 +152,4 @@ internal class HeadlessLaunches(
 
     private suspend fun shownRun() =
         (runtime.state.first { it !is ApplicationRuntimeState.Loading } as? ApplicationRuntimeState.Live)?.presentation?.run?.id
-
-    private companion object {
-        const val BUSY = "The Aive is busy with another run; try again when it has finished"
-    }
 }

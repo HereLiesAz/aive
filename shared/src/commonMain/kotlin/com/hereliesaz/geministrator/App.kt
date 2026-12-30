@@ -925,8 +925,8 @@ fun App(
                     objective = if (event == null) due.objective else com.hereliesaz.geministrator.workflow.schedule.TriggerObjective.compose(due.objective, event),
                     // Outside text never counts as the keeper's: a step that can change something waits at the context-taint gate.
                     objectiveProvenance = if (event == null) due.objectiveProvenance() else ContextProvenance.ExternalContent,
-                    // A schedule never replaces a run, even one the keeper launched since the ticker looked.
-                    onlyWhenIdle = true,
+                    // It goes on beside the others; what the keeper has on show stays there.
+                    show = false,
                 )
             }
             if (!started) error("A launch was in progress")
@@ -937,7 +937,7 @@ fun App(
             ScheduleTicker(
                 store = scheduleStore,
                 now = ::currentEpochMillis,
-                runActive = { activeRuntime.hasUnfinishedActiveRun() },
+                runActive = { due -> activeRuntime.isHiveRunning(due.workflowId) },
                 // As drawn, with no keeper at the screen: a hive that holds an Orchestrator is not planned, and nothing is approved here.
                 start = { due -> launchScheduled(due, null) },
                 startTriggered = { due, event -> launchScheduled(due, event) },

@@ -242,17 +242,18 @@ sealed interface ScheduleDecision {
 }
 
 enum class HoldReason {
-    /** Another run has not finished (it may be waiting on a person); one run is active at a time. */
+    /** A run of the same hive has not finished (it may be waiting on a person). Runs of other hives hold nothing. */
     RunActive,
 }
 
 /**
  * Looks at [schedules] at [now]. At most one starts per look, the one most overdue; a schedule that
- * missed many slots (the app was closed) starts once, not once per slot. Pure.
+ * missed many slots (the app was closed) starts once, not once per slot. One whose id is in [running] has a run
+ * of its hive still going: it is held, and the next one goes. Pure.
  */
-fun decideSchedules(schedules: List<WorkflowSchedule>, now: Long, runActive: Boolean): ScheduleDecision {
+fun decideSchedules(schedules: List<WorkflowSchedule>, now: Long, running: Set<String> = emptySet()): ScheduleDecision {
     val due = schedules.filter { ScheduleClock.isDue(it, now) }
         .sortedWith(compareBy({ if (it.runNowRequested) Long.MIN_VALUE else ScheduleClock.nextDue(it) }, { it.id }))
     val first = due.firstOrNull() ?: return ScheduleDecision.Idle
-    return if (runActive) ScheduleDecision.Hold(first, HoldReason.RunActive) else ScheduleDecision.Start(first)
+    return due.firstOrNull { it.id !in running }?.let { ScheduleDecision.Start(it) } ?: ScheduleDecision.Hold(first, HoldReason.RunActive)
 }

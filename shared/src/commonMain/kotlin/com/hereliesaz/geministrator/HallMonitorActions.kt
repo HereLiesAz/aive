@@ -154,7 +154,7 @@ suspend fun ApplicationRuntime.loadHallMonitorPauseReviewState(run: com.herelies
 
 /**
  * Launch an isolated counterfactual for one proposed Hall Monitor solution. The paused source run
- * remains paused; [loadLatest] switches the live UI to the newer trial run so the user can watch it.
+ * remains paused; the trial run goes on beside it and is put on show, so the user can watch it.
  */
 suspend fun ApplicationRuntime.testHallMonitorSolution(
     findingId: String,
@@ -166,7 +166,6 @@ suspend fun ApplicationRuntime.testHallMonitorSolution(
     val pause = requireNotNull(live.presentation.run.globalPause) {
         "The active workflow is not globally paused for Nanny review"
     }
-    // The review is followed only for the run the app is running, and the trial takes that place.
     val review = persistence.approvalGates.get(pause.orchestratorGateId)?.status
     require(review == ApprovalGateStatus.Approved || review == ApprovalGateStatus.Rejected) {
         "Wait for the Orchestrator's review to finish before testing a solution"
@@ -178,7 +177,7 @@ suspend fun ApplicationRuntime.testHallMonitorSolution(
         orchestrationRuntime = orchestrationRuntime,
         nowEpochMillis = nowEpochMillis,
     )
-    loadLatest()
+    startStored(trial.workflowRunId)
     return trial.workflowRunId
 }
 

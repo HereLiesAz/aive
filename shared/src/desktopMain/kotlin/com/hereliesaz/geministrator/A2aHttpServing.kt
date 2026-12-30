@@ -25,9 +25,6 @@ class RuntimeA2aHost(private val runtime: () -> ApplicationRuntime?) : A2aWorkfl
         return run to active.persistence.definitions.get(run.workflowDefinitionId)
     }
 
-    // Without a runtime nothing can launch yet; the queue waits for it, so not busy.
-    override suspend fun busy(): Boolean = runtime()?.hasUnfinishedActiveRun() ?: false
-
     override suspend fun cancel(runId: String): Boolean = runtime()?.cancelActiveRun(WorkflowRunId(runId)) ?: false
 
     override suspend fun roles(): List<RoleDefinition> {

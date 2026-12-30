@@ -90,7 +90,7 @@ class EventHabitCues(
         launches += HabitLaunch(choice.runId, choice.roleId, choice.ref, atEpochMillis)
     }
 
-    /** Puts back a launch that must wait for the run on screen to finish. */
+    /** Puts back a launch that must wait until no run is unfinished. */
     suspend fun requeueLaunch(launch: HabitLaunch) = lock.withLock { launches += launch }
 
     /** The launches events made that nobody has acted on yet; each is returned once. */
@@ -127,6 +127,6 @@ class EventHabitCues(
 /**
  * An action habit an event recalled that has no run to be added to: [runId] is the run the event belongs to (whose lineage
  * holds the habit), [source] says what recalled it, [atEpochMillis] is when the event happened (a launch waiting longer than
- * [HabitLaunching.MAX_WAIT_MILLIS] for the run on screen to finish is dropped, like a trigger event that waited too long).
+ * [HabitLaunching.MAX_WAIT_MILLIS] for the unfinished runs to finish is dropped, like a trigger event that waited too long).
  */
 data class HabitLaunch(val runId: WorkflowRunId, val source: String, val ref: String, val atEpochMillis: Long)

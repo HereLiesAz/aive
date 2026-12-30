@@ -79,9 +79,6 @@ internal class HeadlessForeground(
     private val output: Appendable,
 ) {
     suspend fun launch(options: HeadlessRunOptions) {
-        check(!engine.runtime.hasUnfinishedActiveRun()) {
-            "There is already an unfinished run. Use 'aive resume' instead."
-        }
         val objective = options.objective?.trim()
         val provenance = ContextProvenance.ExternalContent
         if (options.hiveId != null) {
@@ -151,6 +148,10 @@ internal class HeadlessForeground(
                 }
                 lastStatus = snapshot
             }
+            val ended = run.status == WorkflowRunStatus.Completed || run.status == WorkflowRunStatus.Failed || run.status == WorkflowRunStatus.Cancelled
+            if (ended && engine.runtime.swarmActivity().first) {
+                output.append("Another run is not finished; 'aive resume' goes on with it.\n")
+            }
             when (run.status) {
                 WorkflowRunStatus.Completed -> return 0
                 WorkflowRunStatus.Failed, WorkflowRunStatus.Cancelled -> return 1
@@ -171,7 +172,7 @@ internal class HeadlessForeground(
                     definition?.let { output.append("Objective: ${it.objective}\n") }
                     waiting.providerPlan?.let { output.append("Proposed plan: $it\n") }
                     if (console.readLine("Type APPROVE $id to allow this task, or press Enter to leave it pending: ") == "APPROVE $id") {
-                        engine.runtime.approveTask(TaskDefinitionId(id))
+                        engine.runtime.approveTask(TaskDefinitionId(id), run.id)
                     } else {
                         output.append("Approval left pending. Resume from a terminal to decide.\n")
                         return 4
@@ -196,7 +197,7 @@ internal class HeadlessForeground(
         definition?.let { output.append("Objective: ${it.objective}\n") }
         task.providerPlan?.let { output.append("Proposed plan: $it\n") }
         val accepted = keeper.readLine("Type APPROVE $taskId to authorize: ") == "APPROVE $taskId"
-        if (accepted) engine.runtime.approveTask(TaskDefinitionId(taskId))
+        if (accepted) engine.runtime.approveTask(TaskDefinitionId(taskId), presentation.run.id)
         return accepted
     }
 }

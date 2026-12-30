@@ -120,7 +120,7 @@ class HeadlessEngine private constructor(
             com.hereliesaz.geministrator.workflow.schedule.ScheduleTicker(
                 store = scheduleStore,
                 now = System::currentTimeMillis,
-                runActive = { runtime.hasUnfinishedActiveRun() },
+                runActive = { due -> runtime.isHiveRunning(due.workflowId) },
                 start = { due ->
                     val hive = startableHives().firstOrNull { it.id.value == due.workflowId } ?: error("The hive is gone")
                     runtime.launchSavedWorkflow(
@@ -128,6 +128,7 @@ class HeadlessEngine private constructor(
                         projectName = "Scheduled",
                         objective = due.objective,
                         objectiveProvenance = due.objectiveProvenance(),
+                        show = false,
                     )
                 },
                 log = { com.hereliesaz.geministrator.log.AppLog.record("AiveSchedule", it) },
@@ -315,11 +316,11 @@ internal object HeadlessDesk {
     }
 }
 
-/** Approves one creature waiting in the open run, for the keeper desk: the same check the control API makes, on the desk's own credential. */
+/** Approves one creature waiting in a live run, for the keeper desk: the same check the control API makes, on the desk's own credential. */
 private suspend fun approveForDesk(runtime: ApplicationRuntime, runId: String, creatureId: String): String {
-    val open = (runtime.state.value as? com.hereliesaz.geministrator.ApplicationRuntimeState.Live)?.presentation?.run?.id?.value
-    require(open == runId) { "That run is not the one the engine has open." }
-    runtime.approveTask(com.hereliesaz.geministrator.domain.TaskDefinitionId(creatureId))
+    val run = com.hereliesaz.geministrator.domain.WorkflowRunId(runId)
+    require(run in runtime.liveRunIds()) { "That run is not live." }
+    runtime.approveTask(com.hereliesaz.geministrator.domain.TaskDefinitionId(creatureId), run)
     return "Approved. The run's record shows an approval decision like any other."
 }
 

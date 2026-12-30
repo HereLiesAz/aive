@@ -35,6 +35,8 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -198,6 +200,20 @@ internal class LocalTestRunnerClient(
         upstream: UpstreamWorkspace?,
     ): ExternalExecutionRun {
         val workspace = prepareWorkspace(linked, upstream)
+        // Tests of two swarms never run in the linked folder at once; a worktree is one run's own.
+        if (workspace.directory != linked) return testIn(workspace, runId, taskRunId, explicitArgv)
+        return linkedFolderTurns.computeIfAbsent(linked.canonicalPath) { Mutex() }
+            .withLock { testIn(workspace, runId, taskRunId, explicitArgv) }
+    }
+
+    private val linkedFolderTurns = ConcurrentHashMap<String, Mutex>()
+
+    private suspend fun testIn(
+        workspace: PreparedWorkspace,
+        runId: String,
+        taskRunId: TaskRunId,
+        explicitArgv: List<String>?,
+    ): ExternalExecutionRun {
         try {
             val argv = resolveProgram(
                 explicitArgv ?: defaultTestCommand(workspace.directory, windows),

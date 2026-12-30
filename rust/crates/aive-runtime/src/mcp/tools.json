@@ -535,7 +535,7 @@
     },
     {
       "name": "aive_start_run",
-      "description": "Start a run of a saved hive with an objective. It works through its steps, and waits at every approval for a person in the app. Refused while another run is unfinished.",
+      "description": "Start a run of a saved hive with an objective. It works through its steps, and waits at every approval for a person in the app. It goes on beside any other unfinished run.",
       "method": "POST",
       "path": "/runs",
       "properties": {
@@ -563,7 +563,7 @@
     },
     {
       "name": "aive_stop_run",
-      "description": "DESTRUCTIVE: stop the active run, cancelling every unfinished creature and provider session. It cannot be resumed.",
+      "description": "DESTRUCTIVE: stop one live run, cancelling every unfinished creature and provider session. It cannot be resumed.",
       "method": "POST",
       "path": "/runs/{id}/stop",
       "properties": {

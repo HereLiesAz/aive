@@ -206,10 +206,10 @@ class TriggerIntake(
         return result
     }
 
-    /** The oldest event still worth starting, left in the queue until [done]; one older than [MAX_AGE_MILLIS] is dropped. */
-    suspend fun next(at: Long): TriggerEvent? = mutex.withLock {
+    /** The oldest event still worth starting that is not in [held], left in the queue until [done]; one older than [MAX_AGE_MILLIS] is dropped. */
+    suspend fun next(at: Long, held: Collection<TriggerEvent> = emptyList()): TriggerEvent? = mutex.withLock {
         queue.removeAll { at - it.receivedAtEpochMillis > MAX_AGE_MILLIS }
-        queue.firstOrNull()
+        queue.firstOrNull { it !in held }
     }
 
     suspend fun done(event: TriggerEvent) {

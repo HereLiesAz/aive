@@ -189,7 +189,7 @@ private const val TEST_READ_BACK_POLL_MILLIS = 5_000L
 /**
  * The results of the test swarm [testRunId] as listed facts, once its Reviewer report is complete ([testReportFacts]); empty when the
  * run ended without one, null when it is still not complete after about ten minutes (the keeper still has the run to open). The
- * test run is cycled when the keeper opens it; this only reads it.
+ * test run goes on by itself beside the others; this only reads it.
  */
 internal suspend fun ApplicationRuntime.readBackTestReport(testRunId: String): List<String>? {
     repeat(TEST_READ_BACK_POLLS) {
@@ -248,6 +248,7 @@ internal suspend fun ApplicationRuntime.launchDisputeTestSwarm(runId: String, di
         taskRunIdFactory = { id -> TaskRunId("${testRunId.value}-${id.value}") },
         parentWorkflowRunIds = listOf(source.id),
     )
-    loadLatest()
+    // Evidence for a dispute of the run on show: it goes on in the background.
+    startStored(testRunId, show = false)
     return testRunId.value
 }

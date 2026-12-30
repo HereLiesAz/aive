@@ -26,10 +26,7 @@ interface A2aWorkflowHost {
     /** The run and its definition, read from the workflow store; null when unknown. */
     suspend fun run(runId: String): Pair<WorkflowRun, WorkflowDefinition?>?
 
-    /** Whether a run is still going; a new launch would take its place, so the server refuses one. */
-    suspend fun busy(): Boolean
-
-    /** Cancels [runId] if it is the active run; false when it is not (finished, or another run). */
+    /** Cancels [runId] if it is live; false when it is not (finished, or not going on here). */
     suspend fun cancel(runId: String): Boolean
 
     /** The swarm's roles, listed as skills on the Agent Card. */
@@ -339,7 +336,6 @@ class A2aServer(
         if (objective.length > MAX_OBJECTIVE_CHARS) {
             throw A2aRpcException(A2aErrorCodes.INVALID_PARAMS, "The objective is longer than $MAX_OBJECTIVE_CHARS characters")
         }
-        val busy = runCatchingCancellable { host.busy() }.getOrDefault(true)
         return mutex.withLock {
             val record = Record(
                 taskId = idFactory(),
@@ -349,9 +345,9 @@ class A2aServer(
                 runIdBefore = lastKnownRunId,
                 timestamp = nowIso(),
             )
-            if (busy || pending.value.isNotEmpty()) {
+            if (pending.value.isNotEmpty()) {
                 record.state = A2aTaskState.Rejected
-                record.note = "The Aive is busy with another run; try again when it has finished"
+                record.note = "The Aive is still starting another task; try again when it has started"
             } else {
                 pending.value = pending.value + ExternalWorkflowLaunchRequest(
                     requestId = record.requestId,
@@ -399,7 +395,7 @@ class A2aServer(
         if (!queued) {
             val cancelled = runId != null && runCatchingCancellable { host.cancel(runId) }.getOrDefault(false)
             if (!cancelled) {
-                throw A2aRpcException(A2aErrorCodes.TASK_NOT_CANCELABLE, "Task $taskId is not the active run, or its launch is under way")
+                throw A2aRpcException(A2aErrorCodes.TASK_NOT_CANCELABLE, "Task $taskId is not running, or its launch is under way")
             }
             mutex.withLock {
                 records[taskId]?.let {

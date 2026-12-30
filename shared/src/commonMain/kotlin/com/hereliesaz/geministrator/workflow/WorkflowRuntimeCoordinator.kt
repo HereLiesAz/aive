@@ -121,6 +121,8 @@ class WorkflowRuntimeCoordinator(
     private val recoverArtifactEvidence: (suspend () -> Unit)? = null,
     /** Stages host-observed local process results only at the actual integration receipt boundary. */
     private val stageLocalTestEvidence: (suspend (WorkflowRun, ArtifactRef, LocalTestReceipt) -> Unit)? = null,
+    /** Shared by the coordinators of all live runs: two runs never work in one linked folder. Null where only one run exists. */
+    private val linkedFolders: LinkedFolderTurns? = null,
 ) {
     private val gateCoordinator = ApprovalGateCoordinator(
         persistence.approvalGates,
@@ -1950,7 +1952,8 @@ class WorkflowRuntimeCoordinator(
     }
 
     /**
-     * Parks the system tasks whose integration this runtime does not have and releases the ones it has again. One that was dispatched,
+     * Parks the system tasks whose integration this runtime does not have, or whose linked folder another live run is working in
+     * ([LinkedFolderTurns]), and releases the ones that can go on again. One that was dispatched,
      * declares an effect and has nothing to ask about its outcome goes to the keeper instead: returning it to Ready later would run
      * the effect a second time.
      */
@@ -1958,9 +1961,16 @@ class WorkflowRuntimeCoordinator(
         val tasks = cycle.definition.tasks.associateBy { it.id }
         fun executorOf(id: TaskDefinitionId): TaskExecutor =
             from.taskRuns.getValue(id).executor ?: tasks.getValue(id).effectiveExecutor()
+        val waiting = linkedFolders?.waiting(cycle.project, cycle.definition, from).orEmpty()
         val settled = engine.runMachine.availability(
-            cycle.definition, from, runAvailabilityInputs(cycle.project, cycle.definition, from, executorIntegrations), cycle.now,
-        ) { id -> "${executorOf(id).displayLabel()} is not available in this runtime." }
+            cycle.definition, from,
+            runAvailabilityInputs(cycle.project, cycle.definition, from, executorIntegrations)
+                .map { if (it.taskId in waiting) it.copy(available = false) else it },
+            cycle.now,
+        ) { id ->
+            if (id in waiting) "Another swarm is working in this repository's folder. This step starts when that swarm has ended."
+            else "${executorOf(id).displayLabel()} is not available in this runtime."
+        }
         var run = settled.run
         for (id in settled.uncertain) {
             val reason = outcomeUnknownReason(executorOf(id), tasks.getValue(id))

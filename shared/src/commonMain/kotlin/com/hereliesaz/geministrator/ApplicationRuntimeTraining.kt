@@ -90,7 +90,8 @@ internal suspend fun ApplicationRuntime.launchTrainingSwarm(
             taskRunIdFactory = { id -> TaskRunId("${runId.value}-${id.value}") },
             parentWorkflowRunIds = listOfNotNull(source.id),
         )
-        loadLatest()
+        // The first round is what the keeper asked to see; a later one goes on wherever the keeper is looking.
+        startStored(runId, show = round == 1)
         // The round is driven from here: the ruling, the challenge, the next round or the offer (ApplicationRuntimeTrainingDriver.kt).
         startTrainingDriver(runId.value)
         runId.value
@@ -164,7 +165,7 @@ internal fun ApplicationRuntime.attachRoleLessonBank(layer: com.hereliesaz.gemin
 
 /**
  * The keeper starts a training swarm for the role [parentRoleId] and the few words [domain] (from the library's entry for a role).
- * It is launched as an ordinary run from the active run's project. False when there is no active run or it cannot start.
+ * It is launched as an ordinary run from the project of the run on show. False when there is none or it cannot start.
  */
 internal suspend fun ApplicationRuntime.startTrainingFromActive(parentRoleId: String, domain: String): Boolean {
     val source = activeRunId() ?: return false

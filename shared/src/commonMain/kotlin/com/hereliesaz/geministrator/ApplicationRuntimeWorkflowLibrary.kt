@@ -89,10 +89,10 @@ suspend fun ApplicationRuntime.launchSavedWorkflow(
      */
     startedByKeeper: Boolean = false,
     /**
-     * Start only while no run is unfinished, else throw [ActiveRunUnfinishedException]: for starts with no keeper
-     * behind them, which may never replace a run. A planned launch is the keeper's and does not take this.
+     * False for a start with no keeper at the screen (a schedule, a remote interface): it goes on beside the run on show and does
+     * not take its place there, unless nothing unfinished is on show. A planned launch is the keeper's and is always shown.
      */
-    onlyWhenIdle: Boolean = false,
+    show: Boolean = true,
 ) {
     if (!startedByKeeper && definition.id.value == SelfImprovementLoop.HIVE_ID) {
         // An IllegalArgumentException, so a remote interface is told why; a schedule keeps the reason in its note.
@@ -157,23 +157,16 @@ suspend fun ApplicationRuntime.launchSavedWorkflow(
         roles = launchRoles,
         rolesToPersist = storedLaunchRoles,
     )
-    val store: suspend () -> Unit = {
-        launchService.launch(
-            project = project,
-            definition = definition,
-            workflowRunId = WorkflowRunId("run-$stamp"),
-            objective = cleanObjective,
-            nowEpochMillis = now,
-            taskRunIdFactory = { id -> TaskRunId("run-$stamp-${id.value}") },
-            parentWorkflowRunIds = parents,
-            objectiveProvenance = provenance,
-        )
-        rememberMissing("run-$stamp", staffingMissing(com.hereliesaz.geministrator.queen.staffQueen(launchRoles), providerRegistry.linkedSourceIds()))
-    }
-    if (onlyWhenIdle) {
-        launchWhenIdle(store)
-    } else {
-        store()
-        loadLatest()
-    }
+    launchService.launch(
+        project = project,
+        definition = definition,
+        workflowRunId = WorkflowRunId("run-$stamp"),
+        objective = cleanObjective,
+        nowEpochMillis = now,
+        taskRunIdFactory = { id -> TaskRunId("run-$stamp-${id.value}") },
+        parentWorkflowRunIds = parents,
+        objectiveProvenance = provenance,
+    )
+    rememberMissing("run-$stamp", staffingMissing(com.hereliesaz.geministrator.queen.staffQueen(launchRoles), providerRegistry.linkedSourceIds()))
+    startStored(WorkflowRunId("run-$stamp"), show)
 }
