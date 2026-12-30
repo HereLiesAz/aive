@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/rust.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "52716927523",
+  "attempt": "1",
+  "created_at": "2026-12-30T09:01:06Z",
+  "conclusion": "cancelled",
+  "target_sha": "4b6b3be2b8a9ac71da0ef40adda0041e1203e9b7",
+  "target_ref": "claude/kind-fermat-c0j85w",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 13906,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 13906,
+        "sha": "15e126b66f5e1bcee3877998d2d6bf1b35be90a0"
+      }
+    ]
+  }
+}
