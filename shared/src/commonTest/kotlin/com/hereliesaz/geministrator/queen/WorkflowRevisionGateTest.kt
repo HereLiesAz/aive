@@ -52,6 +52,17 @@ class WorkflowRevisionGateTest {
     }
 
     @Test
+    fun droppingAWaitForAnApprovalOrReleasingAHoldIsRejected() {
+        val cut = base.copy(tasks = base.tasks.map { if (it.id.value == "b") it.copy(dependsOn = emptySet()) else it })
+        val verdict = assertIs<WorkflowRevisionVerdict.Reject>(propose(cut))
+        assertTrue(verdict.reasons.single().contains("approval 'a'"))
+        val held = qDefinition(qTask("a").copy(holdOutput = true))
+        val released = held.copy(tasks = listOf(held.tasks.single().copy(holdOutput = false)))
+        val proposal = WorkflowRevisionProposal(WorkflowRevisionGate.hashOf(held), released, "why", "queen")
+        assertIs<WorkflowRevisionVerdict.Reject>(WorkflowRevisionGate.check(held, proposal))
+    }
+
+    @Test
     fun anAddedToolOrMoreSpendGoesToTheKeeper() {
         val withTool = base.copy(tasks = base.tasks.map { if (it.id.value == "b") it.copy(contract = contract(listOf("web"))) else it })
         val verdict = assertIs<WorkflowRevisionVerdict.NeedsKeeper>(propose(withTool))

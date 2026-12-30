@@ -142,9 +142,9 @@ memory planning the engine also uses) are the queen.
 - [ ] The gate matches `VERDICT:` case-sensitively and the relay does not: `verdict: approve` is refused, then reported unreadable.
 - [ ] An Antagonist `pass` naming no report counts for the relay but not for the pause: she says nothing and no pause opens.
 - [ ] Two Nanny findings with one id carry two rows with that id; a template draft uses the first one's solutions for both.
-- [ ] The revision gate accepts a proposal that drops a step's dependency on a human approval, turns off `holdOutput`, changes
+- [x] The revision gate accepts a proposal that drops a step's dependency on a human approval, turns off `holdOutput`, changes
       a `condition` so an approval or check may never run, swaps the verifier role, criteria, `validatorId` or role-approval
-      authority within one policy kind, or adds a `Distributed` placement.
+      authority within one policy kind, or adds a `Distributed` placement. Fixed: each is now refused, or put to the keeper (condition, placement).
 - [ ] A training domain with no ASCII letter or digit gives an empty slug: that specialist can never be adopted.
 - [ ] A later unreadable `LIMIT` line from the trainer wipes an earlier valid one of its kind.
 - [ ] `LIMIT SPEND: Infinity` is accepted.

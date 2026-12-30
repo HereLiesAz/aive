@@ -47,6 +47,17 @@ struct Proposed {
 #[serde(rename_all = "camelCase")]
 struct Step {
     id: String,
+    #[serde(default)]
+    depends_on: Vec<String>,
+    /// When the step runs, compared as it is written; null is the default, after its dependencies.
+    #[serde(default)]
+    condition: Value,
+    /// Its output is withheld from every consumer.
+    #[serde(default)]
+    hold_output: bool,
+    /// Its work may be placed on another device.
+    #[serde(default)]
+    placed: bool,
     approval_policy: Approval,
     verification_policy: Verification,
     /// The executor that does the work, resolved through the step's role and out of any placement; none when it cannot
@@ -58,28 +69,74 @@ struct Step {
     contract: Option<Contract>,
 }
 
-/// A step's approval, weakest first.
-#[derive(Deserialize, PartialEq, PartialOrd)]
+/// A step's approval.
+#[derive(Deserialize, PartialEq)]
 #[serde(tag = "type")]
 enum Approval {
     #[serde(rename = "com.hereliesaz.geministrator.domain.ApprovalPolicy.None")]
     None,
     #[serde(rename = "com.hereliesaz.geministrator.domain.ApprovalPolicy.RoleApproval")]
-    Role,
+    Role {
+        #[serde(default)]
+        authority: Value,
+    },
     #[serde(rename = "com.hereliesaz.geministrator.domain.ApprovalPolicy.HumanApproval")]
     Human,
 }
 
-/// The kind of a step's verification; anything but none is a gate.
+impl Approval {
+    fn strength(&self) -> u8 {
+        match self {
+            Self::None => 0,
+            Self::Role { .. } => 1,
+            Self::Human => 2,
+        }
+    }
+
+    /// True when `new` asks less than this, or asks it of another authority.
+    fn lost_in(&self, new: &Self) -> bool {
+        new.strength() < self.strength() || (new.strength() == self.strength() && new != self)
+    }
+}
+
+/// A step's verification; anything but none is a gate.
 #[derive(Deserialize, PartialEq)]
 #[serde(tag = "type")]
 enum Verification {
     #[serde(rename = "com.hereliesaz.geministrator.domain.VerificationPolicy.None")]
     None,
     #[serde(rename = "com.hereliesaz.geministrator.domain.VerificationPolicy.Required")]
-    Required,
+    Required {
+        #[serde(default, rename = "verifierRoleId")]
+        verifier_role_id: Value,
+        #[serde(default)]
+        criteria: Vec<String>,
+    },
     #[serde(rename = "com.hereliesaz.geministrator.domain.VerificationPolicy.Deterministic")]
-    Deterministic,
+    Deterministic {
+        #[serde(default, rename = "validatorId")]
+        validator_id: String,
+    },
+}
+
+impl Verification {
+    /// True when `new` still checks everything this does: the same checker, with no criterion missing.
+    fn kept_by(&self, new: &Self) -> bool {
+        match (self, new) {
+            (Self::None, _) => true,
+            (
+                Self::Required {
+                    verifier_role_id: had_role,
+                    criteria: had,
+                },
+                Self::Required {
+                    verifier_role_id,
+                    criteria,
+                },
+            ) => had_role == verifier_role_id && had.iter().all(|c| criteria.contains(c)),
+            _ => self == new,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -189,6 +246,7 @@ fn check(ask: &Proposed) -> Ruling {
         return refused(ask.errors.clone());
     }
     let after: HashMap<&str, &Step> = ask.proposed.iter().map(|s| (s.id.as_str(), s)).collect();
+    let had_steps: HashMap<&str, &Step> = ask.base.iter().map(|s| (s.id.as_str(), s)).collect();
     let mut removed = Vec::new();
     let mut added = Vec::new();
     for old in &ask.base {
@@ -199,16 +257,23 @@ fn check(ask: &Proposed) -> Ruling {
             continue;
         };
         let mut lost = |gate: &str| removed.push(Finding::new(Kind::GateRemoved, &old.id, gate));
-        if old.approval_policy > new.approval_policy {
+        if old.approval_policy.lost_in(&new.approval_policy) {
             lost("approval");
         }
-        if old.verification_policy != Verification::None
-            && new.verification_policy != old.verification_policy
-        {
+        if !old.verification_policy.kept_by(&new.verification_policy) {
             lost("verification");
         }
         if is_human(old) && !is_human(new) {
             lost("approval step");
+        }
+        if old.hold_output && !new.hold_output {
+            lost("output hold");
+        }
+        let still = approvals_waited_for(new, &after);
+        let mut had: Vec<&str> = approvals_waited_for(old, &had_steps).into_iter().collect();
+        had.sort_unstable();
+        for approval in had.into_iter().filter(|a| !still.contains(a)) {
+            lost(&format!("wait for the approval '{approval}'"));
         }
         capability_growth(Some(old), new, &mut added);
         let mut weaker =
@@ -267,6 +332,49 @@ fn is_human(step: &Step) -> bool {
         .is_some_and(|e| executor_kind(e) == "HumanApproval")
 }
 
+/// True when the step always runs once what it depends on has.
+fn unconditional(step: &Step) -> bool {
+    step.condition.is_null()
+        || step
+            .condition
+            .get("type")
+            .and_then(Value::as_str)
+            .is_some_and(|name| name.ends_with(".Always"))
+}
+
+/// True for a step no one can get past without a person: an approval step, or one a person approves, that is neither
+/// optional nor conditional.
+fn holds_for_a_person(step: &Step) -> bool {
+    (is_human(step) || step.approval_policy == Approval::Human)
+        && !step.optional
+        && unconditional(step)
+}
+
+/// The approvals `step` cannot run without, through its dependencies. A conditional step waits for none: it runs when
+/// its condition is met, whatever became of what it depends on.
+fn approvals_waited_for<'a>(step: &'a Step, steps: &HashMap<&str, &'a Step>) -> HashSet<&'a str> {
+    let mut approvals = HashSet::new();
+    let mut seen = HashSet::new();
+    let mut open = vec![step];
+    while let Some(next) = open.pop() {
+        if !unconditional(next) {
+            continue;
+        }
+        for id in &next.depends_on {
+            let Some(&dependency) = steps.get(id.as_str()) else {
+                continue;
+            };
+            if holds_for_a_person(dependency) {
+                approvals.insert(dependency.id.as_str());
+            }
+            if seen.insert(dependency.id.as_str()) {
+                open.push(dependency);
+            }
+        }
+    }
+    approvals
+}
+
 /// The gates a step has, in the order they are named when it is removed.
 fn gates(step: &Step) -> impl Iterator<Item = &'static str> {
     [
@@ -276,6 +384,7 @@ fn gates(step: &Step) -> impl Iterator<Item = &'static str> {
             "verification",
         ),
         (is_human(step), "approval step"),
+        (step.hold_output, "output hold"),
     ]
     .into_iter()
     .filter_map(|(has, gate)| has.then_some(gate))
@@ -329,6 +438,15 @@ fn capability_growth(old: Option<&Step>, new: &Step, found: &mut Vec<Finding>) {
                 gains(format!("a new executor ({kind})"));
             }
         }
+    }
+
+    if new.placed && !old.is_some_and(|s| s.placed) {
+        gains("a placement on another device".to_owned());
+    }
+    if old
+        .is_some_and(|s| s.condition != new.condition && !(unconditional(s) && unconditional(new)))
+    {
+        gains("a different run condition".to_owned());
     }
 
     let old_allowance = old_contract.and_then(|c| c.token_allowance);
@@ -476,6 +594,117 @@ mod tests {
 
     fn verdict(base: &[Value], proposed: &[Value]) -> Verdict {
         ruling(base, proposed).verdict
+    }
+
+    fn waiting(id: &str, on: &[&str]) -> Value {
+        with(step(id), "dependsOn", json!(on))
+    }
+
+    fn approval(id: &str) -> Value {
+        with(step(id), "executor", tagged("TaskExecutor.HumanApproval"))
+    }
+
+    fn lost(base: &[Value], proposed: &[Value]) -> Vec<String> {
+        let found = ruling(base, proposed);
+        assert_eq!(found.verdict, Verdict::Reject);
+        found.findings.into_iter().map(|f| f.what).collect()
+    }
+
+    #[test]
+    fn dropping_the_wait_for_an_approval_is_rejected() {
+        let base = [
+            approval("ok"),
+            waiting("work", &["ok"]),
+            waiting("send", &["work"]),
+        ];
+        let cut = [
+            approval("ok"),
+            waiting("work", &["ok"]),
+            waiting("send", &[]),
+        ];
+        assert_eq!(lost(&base, &cut), ["wait for the approval 'ok'"]);
+        let around = [
+            approval("ok"),
+            waiting("work", &["ok"]),
+            waiting("send", &["ok"]),
+        ];
+        assert_eq!(verdict(&base, &around), Verdict::Accept);
+        let any_outcome = with(
+            waiting("work", &["ok"]),
+            "condition",
+            json!({ "type": format!("{DOMAIN}.TaskCondition.OnAnyOutcome"), "ofTask": { "value": "ok" } }),
+        );
+        let ran_anyway = [approval("ok"), any_outcome, waiting("send", &["work"])];
+        assert_eq!(
+            lost(&base, &ran_anyway),
+            ["wait for the approval 'ok'", "wait for the approval 'ok'"]
+        );
+        let skippable = with(approval("ok"), "optional", json!(true));
+        let skipped = [
+            skippable,
+            waiting("work", &["ok"]),
+            waiting("send", &["work"]),
+        ];
+        assert_eq!(lost(&base, &skipped).len(), 2);
+    }
+
+    #[test]
+    fn releasing_a_hold_or_changing_who_checks_is_rejected() {
+        let held = [with(step("a"), "holdOutput", json!(true))];
+        assert_eq!(lost(&held, &[step("a")]), ["output hold"]);
+        let checked = |role: &str, criteria: &[&str]| {
+            let policy = json!({
+                "type": format!("{DOMAIN}.VerificationPolicy.Required"),
+                "verifierRoleId": { "value": role },
+                "criteria": criteria,
+            });
+            [with(step("a"), "verificationPolicy", policy)]
+        };
+        let base = checked("auditor", &["builds"]);
+        assert_eq!(
+            lost(&base, &checked("intern", &["builds"])),
+            ["verification"]
+        );
+        assert_eq!(lost(&base, &checked("auditor", &[])), ["verification"]);
+        assert_eq!(
+            verdict(&base, &checked("auditor", &["builds", "passes"])),
+            Verdict::Accept
+        );
+        let validator = |id: &str| {
+            let policy = json!({ "type": format!("{DOMAIN}.VerificationPolicy.Deterministic"), "validatorId": id });
+            [with(step("a"), "verificationPolicy", policy)]
+        };
+        assert_eq!(
+            lost(&validator("strict"), &validator("lax")),
+            ["verification"]
+        );
+        let by = |authority: &str| {
+            let policy = json!({ "type": format!("{DOMAIN}.ApprovalPolicy.RoleApproval"), "authority": authority });
+            [with(step("a"), "approvalPolicy", policy)]
+        };
+        assert_eq!(lost(&by("Verify"), &by("Plan")), ["approval"]);
+    }
+
+    #[test]
+    fn a_new_condition_or_placement_goes_to_the_keeper() {
+        let base = [step("a"), step("b")];
+        let on_failure = json!({ "type": format!("{DOMAIN}.TaskCondition.OnFailure"), "ofTask": { "value": "a" } });
+        let conditional = with(step("b"), "condition", on_failure);
+        assert_eq!(
+            verdict(&base, &[step("a"), conditional]),
+            Verdict::NeedsKeeper
+        );
+        let placed = with(step("b"), "placed", json!(true));
+        assert_eq!(
+            verdict(&base, &[step("a"), placed.clone()]),
+            Verdict::NeedsKeeper
+        );
+        assert_eq!(
+            verdict(std::slice::from_ref(&placed), std::slice::from_ref(&placed)),
+            Verdict::Accept
+        );
+        let always = with(step("b"), "condition", tagged("TaskCondition.Always"));
+        assert_eq!(verdict(&base, &[step("a"), always]), Verdict::Accept);
     }
 
     #[test]
