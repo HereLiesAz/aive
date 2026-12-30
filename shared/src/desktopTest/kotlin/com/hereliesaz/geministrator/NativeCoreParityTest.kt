@@ -245,7 +245,7 @@ class NativeCoreParityTest {
     @Test
     fun theNativeTissueMatchesTheKotlinBuilder() {
         // aive_core::mesh::cords against SpatialMeshBuilder.cord, kind by kind and at each detail: the same vertex count, every float within RUST-FLOAT-PARITY.md's tolerance.
-        val kinds = listOf("Neural", "Cord", "Dependency", "Transfer", "ConditionalFailure", "ConditionalAny", "Attacked", "Burrowed", "Unknown")
+        val kinds = listOf("Neural", "Cord", "Dependency", "Transfer", "ConditionalFailure", "ConditionalAny", "Attacked", "Burrowed", "Consultation", "Unknown")
         val cords = kinds.mapIndexed { i, kind ->
             SpatialRenderCord(List(12) { k -> SpatialPoint(i * 3f + k * .3f, .2f * kotlin.math.sin(k * .7f + i), .1f * k) }, .04f + .005f * i, kind, 1f + i * .1f, startsAtTail = i % 2 == 0)
         }

@@ -3403,6 +3403,11 @@ class ApplicationRuntime private constructor(
     internal suspend fun loadTrophicHistory(before: WorkflowRun): Map<RoleDefinitionId, Int> =
         settledRunsBefore(before).fold(TrophicHistory()) { history, run -> history.advance(run, usageReports(run)) }.balances
 
+    /** What crossed each dependency of [before]'s hive over its settled earlier runs (TissueLife.kt), by (producer, consumer) task ids. */
+    internal suspend fun loadSynapseUse(before: WorkflowRun): Map<Pair<String, String>, SynapseUse> =
+        settledRunsBefore(before).filter { it.workflowDefinitionId == before.workflowDefinitionId }
+            .fold(emptyMap<Pair<String, String>, SynapseUse>()) { use, run -> advanceSynapseUse(use, run, usageReports(run)) }
+
     /** What each role had been observed to do when [before] began, from settled earlier runs only (OperationalGenome.kt). */
     internal suspend fun loadOperationalProfiles(before: WorkflowRun): Map<RoleDefinitionId, RoleProfile> =
         settledRunsBefore(before).fold(OperationalHistory()) { history, run -> history.advance(run, usageReports(run)) }.profiles

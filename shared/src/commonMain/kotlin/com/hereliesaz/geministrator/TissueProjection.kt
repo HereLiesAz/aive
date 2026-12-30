@@ -40,6 +40,14 @@ internal data class TissueScene(
     val births: Map<String, CreatureBirth> = emptyMap(),
     /** Who shares a creature (CreatureRoam.kt): a rider is drawn walking between its tasks' sites. Empty shows one creature per task. */
     val roaming: RoamPlan = RoamPlan(),
+    /** What else the run records of its creatures' lives (TissueLife.kt). */
+    val life: TissueLife = TissueLife(),
+    /** Who consulted whom, as (asker, asked) task ids. */
+    val consultations: Set<Pair<String, String>> = emptySet(),
+    /** What crossed each dependency over the hive's settled runs, by (upstream, downstream). */
+    val synapses: Map<Pair<String, String>, SynapseUse> = emptyMap(),
+    /** The memory layer is not awake: no swarm is working, so it catches up or rests. */
+    val asleep: Boolean = false,
 )
 
 /** A provider, drawn as a band across the field in normalised coordinates. */
@@ -170,6 +178,9 @@ internal fun projectTissue(
     val atSurface = run.taskRuns.entries
         .filter { (_, taskRun) -> taskRun.status == TaskRunStatus.AwaitingApproval || taskRun.status == TaskRunStatus.Escalated }
         .mapTo(mutableSetOf()) { (id, _) -> id.value }
+    val needs = definition.tasks.mapNotNull { task ->
+        creatureNeeds(task.id, definition, run, roles, modelReports, cumulativeEcho)?.let { task.id.value to it }
+    }.toMap()
     return TissueScene(
         capillaries = capillaries,
         providerOf = providerOf,
@@ -179,11 +190,7 @@ internal fun projectTissue(
         atSurface = atSurface,
         held = definition.tasks.filter { it.holdOutput || run.taskRuns[it.id]?.isQuarantined == true }.mapTo(mutableSetOf()) { it.id.value },
         failed = run.taskRuns.filterValues { it.status == TaskRunStatus.Failed }.keys.mapTo(mutableSetOf()) { it.value },
-        echo = definition.tasks.mapNotNull { task ->
-            creatureNeeds(task.id, definition, run, roles, modelReports, cumulativeEcho)
-                ?.echoState
-                ?.takeIf { it != EchoState.Grounded }
-                ?.let { task.id.value to it }
-        }.toMap(),
+        echo = needs.mapValues { (_, need) -> need.echoState }.filterValues { it != EchoState.Grounded },
+        life = projectLife(definition, run, roles, needs.mapNotNull { (id, need) -> need.budget?.let { id to it } }.toMap()),
     )
 }

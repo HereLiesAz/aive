@@ -142,6 +142,7 @@ internal fun SpatialWorld(
     onLoadEchoHistory: suspend (WorkflowRun) -> Map<RoleDefinitionId, Int>,
     onLoadMemoryAuthors: suspend (WorkflowRun) -> Map<String, Set<RoleDefinitionId>>,
     onLoadTrophicHistory: suspend (WorkflowRun) -> Map<RoleDefinitionId, Int>,
+    onLoadSynapseUse: suspend (WorkflowRun) -> Map<Pair<String, String>, SynapseUse>,
     onLoadOperationalProfiles: suspend (WorkflowRun) -> Map<RoleDefinitionId, RoleProfile>,
     plan: WorldPlanPrompt?,
     notice: String?,
@@ -217,6 +218,18 @@ internal fun SpatialWorld(
             throw cancel
         } catch (_: Exception) {
             // Incomplete history must not masquerade as a full reserve.
+        }
+    }
+    val loadSynapses by rememberUpdatedState(onLoadSynapseUse)
+    val synapseUse by produceState<Map<Pair<String, String>, SynapseUse>>(emptyMap(), journalRun?.id) {
+        value = emptyMap()
+        val observed = journalRun ?: return@produceState
+        try {
+            value = loadSynapses(observed)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // Unread history draws every strand at its plain width.
         }
     }
     val loadProfiles by rememberUpdatedState(onLoadOperationalProfiles)
@@ -455,6 +468,7 @@ internal fun SpatialWorld(
         },
         LocalCumulativeEcho provides cumulativeEcho,
         LocalCumulativeTrophic provides cumulativeTrophic,
+        LocalSynapseUse provides synapseUse,
         LocalOperationalTraits provides traitsByRole,
         // The HUD's gear opens Settings, where the platform gives anything to set.
         LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = !settingsOpen; if (settingsOpen) placeState.open = null }) else null),

@@ -564,6 +564,8 @@ private fun cordTint(kind: String): SpatialPoint = when (kind) {
     // A tether that waits for failure, or for any outcome, rather than success.
     "ConditionalFailure" -> rgb(.82f,.25f,.25f)
     "ConditionalAny" -> rgb(.95f,.8f,.25f)
+    // One agent consulted another: no dependency, so a colour no tether has.
+    "Consultation" -> rgb(.58f,.4f,.9f)
     "Attacked" -> rgb(.62f,.1f,.1f)
     "Burrowed" -> rgb(.3f,.03f,.09f)
     else -> rgb(.15f,.5f,.46f)
@@ -2322,7 +2324,10 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
 
     /**
      * What the old hive drew on a creature, as rings in the world: a held output is ringed in white; a fevered Echo wears a dashed warm
-     * ring (it has stopped listening); one whose work failed is barred by two crossed dull red rings. A sick Echo and a creature waiting on the keeper are light, not geometry (`aive_core::lights::build_lights`, once a frame through `NativeLiveSwarm`; tested in Rust).
+     * ring (it has stopped listening); one whose work failed is barred by two crossed dull red rings, and by one thin grey ring once
+     * its recovery step has completed. One cut off from its provider wears half a cold blue ring; one that keeps failing and firing
+     * again throws out short spikes; one driven by many unreviewed producers wears two close yellow rings; one with no place to run is
+     * pressed between two short grey bars; a budget running out is five pale beads of ring; a sleeping hive's queen lies in a low indigo ring. A sick Echo and a creature waiting on the keeper are light, not geometry (`aive_core::lights::build_lights`, once a frame through `NativeLiveSwarm`; tested in Rust).
      */
     private fun marks(b: SpatialRenderBody) {
         val saved = surfaceMaterial
@@ -2340,6 +2345,24 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
             }
         }
         if (SPATIAL_MARK_FAILED in b.marks) for (tilt in listOf(.8f, pi - .8f)) tube(circle(b.radius * 1.45f, tilt), b.radius * .07f, rgb(.62f,.05f,.04f), 6)
+        if (SPATIAL_MARK_CLEARED in b.marks) tube(circle(b.radius * 1.45f, .8f), b.radius * .03f, rgb(.5f,.47f,.45f), 6)
+        if (SPATIAL_MARK_CUT_OFF in b.marks) tube(circle(b.radius * 1.6f, .2f, 0f, pi), b.radius * .06f, rgb(.22f,.42f,.78f), 6)
+        if (SPATIAL_MARK_REFIRING in b.marks) for (k in 0 until 10) {
+            val a = 2f * pi * k / 10f
+            val out = SpatialPoint(cos(a), sin(a) * sin(.35f), sin(a) * cos(.35f))
+            tube(listOf(b.position + out * (b.radius * 1.4f), b.position + out * (b.radius * 1.8f)), b.radius * .045f, rgb(1f,.62f,.16f), 5)
+        }
+        if (SPATIAL_MARK_OVERDRIVEN in b.marks) for (reach in listOf(1.62f, 1.76f)) tube(circle(b.radius * reach, -.6f), b.radius * .035f, rgb(.95f,.84f,.2f), 6)
+        if (SPATIAL_MARK_CROWDED in b.marks) for (edge in listOf(-1f, 1f)) {
+            val middle = b.position + SpatialPoint(0f, edge * b.radius * 1.3f, 0f)
+            val reach = SpatialPoint(b.radius * .8f, 0f, 0f)
+            tube(listOf(middle + reach * -1f, middle + reach), b.radius * .07f, rgb(.55f,.56f,.58f), 6)
+        }
+        if (SPATIAL_MARK_LOW_BUDGET in b.marks) for (k in 0 until 5) {
+            val start = k * 2f * pi / 5f
+            tube(circle(b.radius * 1.9f, .05f, start, start + pi / 10f), b.radius * .05f, rgb(.7f,.86f,.95f), 6)
+        }
+        if (SPATIAL_MARK_ASLEEP in b.marks) tube(circle(b.radius * 2.1f, 0f), b.radius * .05f, rgb(.3f,.27f,.66f), 6)
         surfaceMaterial = saved
     }
 

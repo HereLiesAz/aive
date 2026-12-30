@@ -158,7 +158,24 @@ internal fun SpatialHiveScene.renderFrame(
     val made = parts(this, journal.branches, previewStrand, focus)
     // The movers, at the origin: the renderer places each one itself, every frame.
     val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, it.form, it.state.name, 0f, it.radius) }
-    return SpatialRenderFrame(renderBodies(made.radii), made.spores, made.cords, moving, made.substrateSeed, quality, focus)
+    return SpatialRenderFrame(renderBodies(made.radii), made.spores, withSynapseStrength(made.cords, journal) + consultationCords(), moving, made.substrateSeed, quality, focus)
+}
+
+/** [cords] with each dependency's strand as thick as its use has made it. The frame lists the journal's branches, then the tethers in the scene's order. */
+private fun SpatialHiveScene.withSynapseStrength(cords: List<SpatialRenderCord>, journal: SpatialTissueJournal): List<SpatialRenderCord> {
+    if (connections.all { it.strength == 1f }) return cords
+    val bodies = creatures.mapTo(mutableSetOf(nucleus.id)) { it.id }
+    val tethers = connections.filter { it.from in bodies && it.to in bodies }
+    val first = journal.branches.withoutAntagonist().size
+    return cords.mapIndexed { i, cord -> tethers.getOrNull(i - first)?.let { cord.copy(width = cord.width * it.strength) } ?: cord }
+}
+
+/** A thin strand from each asker to the creature it consulted. Nothing travels along it: a pulse is a delivery, and a consultation is not one. */
+private fun SpatialHiveScene.consultationCords(): List<SpatialRenderCord> {
+    val at = creatures.associate { it.id to it.position }
+    return consultations.mapNotNull { (asker, asked) ->
+        SpatialRenderCord(spatialHyphaPoints("consult:$asker:$asked", at[asker] ?: return@mapNotNull null, at[asked] ?: return@mapNotNull null), .028f, "Consultation")
+    }
 }
 
 /**

@@ -1608,6 +1608,7 @@ class ProviderBackedManagedSessionGateway(
                 noteId = mail.id, replyTo = mail.replyTo, alsoCauses = mail.alsoCauses, intent = mail.intent,
                 text = if (kind == CognitiveEventKind.NoteSent || kind == CognitiveEventKind.NoteRejected || kind == CognitiveEventKind.NoteUncertain)
                     com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.text).trim() else "",
+                run = mail.run, fromTaskRun = mail.senderTask,
             ))
         } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
     }
