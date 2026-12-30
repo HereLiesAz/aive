@@ -4,6 +4,8 @@ import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.releasedDependencies
 import com.hereliesaz.geministrator.domain.ApprovalPolicy
 import com.hereliesaz.geministrator.domain.ContextProvenance
+import com.hereliesaz.geministrator.domain.LeftOutKind
+import com.hereliesaz.geministrator.domain.leftOutOf
 import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.promptInstructions
@@ -92,7 +94,7 @@ internal fun buildProviderTaskRequest(
         .flatMap(TaskRun::artifacts)
         .filter { it.kind !in redaction.excludedArtifactKinds }
 
-    val utilityBlocks = buildUtilityPromptBlocks(
+    val (utilityBlocks, handoffLeftOut) = buildUtilityPromptBlocks(
         definition = definition,
         run = run,
         task = task,
@@ -114,6 +116,7 @@ internal fun buildProviderTaskRequest(
         acceptanceCriteria = task.acceptanceCriteria,
         contextArtifacts = dependencyArtifacts.map { it.scannedForInjection() },
         upstreamCommit = upstreamCommitOf(definition, run, task),
+        leftOut = handoffLeftOut,
         requiredArtifacts = task.requiredArtifacts,
         repository = task.providerRepositoryFor(project.repository),
         resources = task.resources,
@@ -213,6 +216,7 @@ internal fun estimateTaskInputTokens(
     return OnDeviceTextAgentProvider.estimateTokens(chars)
 }
 
+/** The runtime's own control summaries, with what their size limit left out of the handoff. */
 private fun buildUtilityPromptBlocks(
     definition: WorkflowDefinition,
     run: WorkflowRun,
@@ -222,7 +226,7 @@ private fun buildUtilityPromptBlocks(
     dependencyArtifacts: List<com.hereliesaz.geministrator.domain.ArtifactRef>,
     redactTaskNames: Boolean,
     orchestrationUtilities: LocalOrchestrationUtilityFamily,
-): List<PromptContextBlock> {
+): Pair<List<PromptContextBlock>, Map<LeftOutKind, Int>> {
     val taskById = definition.tasks.associateBy { it.id }
     val dependencies = task.dependsOn.mapNotNull { dependencyId ->
         run.taskRuns[dependencyId]?.let { dependencyRun ->
@@ -388,12 +392,16 @@ private fun buildUtilityPromptBlocks(
 
     // The runtime's own control summaries: built from the keeper's definition and run state, never
     // from artifact text.
-    return buildList {
+    val blocks = buildList {
         add(executionBlock)
         if (dependencies.isNotEmpty()) add(handoffBlock)
         add(escalationBlock)
         verificationBlock?.let(::add)
     }.map { it.copy(provenance = ContextProvenance.KeeperWritten) }
+    // The criteria a handoff drops still stand whole in the request; everything else it drops is about earlier steps ("section: n dropped").
+    val dropped = if (dependencies.isEmpty()) 0 else handoff.cuts.filterNot { it.startsWith("acceptance criteria:") }
+        .sumOf { it.substringAfterLast(": ").substringBefore(' ').toIntOrNull() ?: 0 }
+    return blocks to leftOutOf(LeftOutKind.UpstreamWork, dropped)
 }
 
 /** Handoff blocks are cut to this size, least important sections first. */

@@ -19,6 +19,8 @@ data class MemoryPromptRecall(
     val blockAddresses: List<Set<String>> = emptyList(),
     /** Optional provider-context budget used by the local Context Packer. */
     val maxContextTokens: Int? = null,
+    /** Memories there was no room for, or that were cut to fit. */
+    val leftOut: Int = 0,
 ) {
     init {
         require(blockAddresses.isEmpty() || blockAddresses.size == blocks.size) { "Block addresses must align with blocks" }
