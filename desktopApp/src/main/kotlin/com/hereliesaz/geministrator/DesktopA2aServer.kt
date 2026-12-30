@@ -264,7 +264,7 @@ internal class DesktopA2aServer(
     /** A new token: clients holding the old one are refused from now on. */
     @Synchronized
     fun resetToken() {
-        val fresh = A2aHttpServing.newToken()
+        val fresh = newBearerToken()
         tokenIsTemporary = !tokenStore.write(fresh)
         token.set(fresh)
     }
@@ -276,7 +276,7 @@ internal class DesktopA2aServer(
             tokenIsTemporary = false
             return it
         }
-        val fresh = A2aHttpServing.newToken()
+        val fresh = newBearerToken()
         tokenIsTemporary = !tokenStore.write(fresh)
         return fresh
     }

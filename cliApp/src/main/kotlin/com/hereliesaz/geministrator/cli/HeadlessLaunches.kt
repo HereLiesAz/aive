@@ -1,21 +1,14 @@
 package com.hereliesaz.geministrator.cli
 
 import com.hereliesaz.geministrator.ApplicationRuntime
-import com.hereliesaz.geministrator.ApplicationRuntimeState
-import com.hereliesaz.geministrator.ExternalWorkflowLaunchRequest
 import com.hereliesaz.geministrator.hostbridge.HostDesk
 import com.hereliesaz.geministrator.hostbridge.HostDeskItem
-import com.hereliesaz.geministrator.launchOrchestratedWorkflow
 import com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime
 import com.hereliesaz.geministrator.orchestration.PlanDecision
 import com.hereliesaz.geministrator.orchestration.PlanReviewer
+import com.hereliesaz.geministrator.remote.OutsideLaunches
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -84,72 +77,21 @@ internal class PlanDesk(
     }
 }
 
-/**
- * Starts the runs that came from outside this computer's own terminal: another agent over A2A, or the keeper's paired app over the relay.
- * One launch at a time, each run going on beside the others, with the objective marked as outside content. A reviewed plan waits on [desk], and the run
- * then waits at every gate, as any other.
- */
+/** [OutsideLaunches] of this engine: a reviewed plan waits on [desk], where only `aive desk` answers it. */
 internal class HeadlessLaunches(
-    private val runtime: ApplicationRuntime,
-    private val planner: OrchestrationAgentRuntime?,
-    private val reviewer: PlanReviewer?,
-    private val desk: PlanDesk,
-    private val say: (String) -> Unit = ::println,
+    runtime: ApplicationRuntime,
+    planner: OrchestrationAgentRuntime?,
+    reviewer: PlanReviewer?,
+    desk: PlanDesk,
+    say: (String) -> Unit = ::println,
+) : OutsideLaunches(
+    runtime = runtime,
+    planner = planner,
+    reviewer = reviewer,
+    ask = { origin, decision, wanted ->
+        say("A plan for $origin is waiting for you: run 'aive desk' on this computer.")
+        desk.ask(origin, decision, wanted)
+    },
 ) {
     constructor(engine: HeadlessEngine) : this(engine.runtime, engine.planner, engine.reviewer, engine.planDesk)
-
-    private val oneAtATime = Mutex()
-
-    /** How one launch ended: [failure] is null when it started, and [runId] is the run now shown. */
-    class Outcome(val failure: String?, val runId: String?)
-
-    /** Takes each request of [pending] in turn and hands its outcome to [handled], which removes it from the queue. Never returns. */
-    suspend fun serve(
-        origin: String,
-        pending: StateFlow<List<ExternalWorkflowLaunchRequest>>,
-        handled: suspend (requestId: Long, outcome: Outcome) -> Unit,
-    ) {
-        while (true) {
-            val request = pending.first { it.isNotEmpty() }.first()
-            val outcome = launch(origin, request) { pending.value.any { it.requestId == request.requestId } }
-            handled(request.requestId, outcome)
-        }
-    }
-
-    /** Plans and starts [request] while it is still [wanted]; a run whose request was withdrawn meanwhile is cancelled. */
-    suspend fun launch(origin: String, request: ExternalWorkflowLaunchRequest, wanted: () -> Boolean = { true }): Outcome = oneAtATime.withLock {
-        val before = shownRun()
-        val failure = try {
-            check(wanted()) { "The request was withdrawn" }
-            runtime.launchOrchestratedWorkflow(
-                projectName = request.projectName,
-                objective = request.objective,
-                orchestrationRuntime = checkNotNull(planner) { "No planning provider is set up in this engine" },
-                repository = request.repository,
-                planReviewer = reviewer,
-                confirmPlan = { decision ->
-                    say("A plan for $origin is waiting for you: run 'aive desk' on this computer.")
-                    desk.ask(origin, decision, wanted)
-                },
-                objectiveProvenance = request.objectiveProvenance,
-            )
-            null
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (problem: Exception) {
-            problem.message ?: "Launch failed"
-        }
-        val after = shownRun()
-        when {
-            failure != null -> Outcome(failure, after?.value)
-            after == null || after == before -> Outcome("The plan was not started", after?.value)
-            else -> {
-                if (!wanted()) runtime.cancelActiveRun(after)
-                Outcome(null, after.value)
-            }
-        }
-    }
-
-    private suspend fun shownRun() =
-        (runtime.state.first { it !is ApplicationRuntimeState.Loading } as? ApplicationRuntimeState.Live)?.presentation?.run?.id
 }

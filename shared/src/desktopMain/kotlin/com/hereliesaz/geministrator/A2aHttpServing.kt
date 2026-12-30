@@ -2,50 +2,12 @@ package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.a2a.A2aCaller
 import com.hereliesaz.geministrator.a2a.A2aHttpResponse
-import com.hereliesaz.geministrator.a2a.A2aProviderInfo
 import com.hereliesaz.geministrator.a2a.A2aServer
-import com.hereliesaz.geministrator.a2a.A2aWorkflowHost
-import com.hereliesaz.geministrator.a2a.a2aProviderInfos
-import com.hereliesaz.geministrator.domain.RoleDefinition
-import com.hereliesaz.geministrator.domain.WorkflowDefinition
-import com.hereliesaz.geministrator.domain.WorkflowRun
-import com.hereliesaz.geministrator.domain.WorkflowRunId
-import com.hereliesaz.geministrator.domain.activeRoles
-import com.hereliesaz.geministrator.domain.resolveRoleCollection
 import com.sun.net.httpserver.HttpExchange
-import java.security.SecureRandom
-import java.util.Base64
 import kotlinx.coroutines.runBlocking
-
-/** What the A2A server reads of a running engine: the desktop app's, or the headless one's. [runtime] is null until it exists. */
-class RuntimeA2aHost(private val runtime: () -> ApplicationRuntime?) : A2aWorkflowHost {
-    override suspend fun run(runId: String): Pair<WorkflowRun, WorkflowDefinition?>? {
-        val active = runtime() ?: return null
-        val run = active.persistence.runs.get(WorkflowRunId(runId)) ?: return null
-        return run to active.persistence.definitions.get(run.workflowDefinitionId)
-    }
-
-    override suspend fun cancel(runId: String): Boolean = runtime()?.cancelActiveRun(WorkflowRunId(runId)) ?: false
-
-    override suspend fun roles(): List<RoleDefinition> {
-        val active = runtime() ?: return emptyList()
-        return activeRoles(resolveRoleCollection(active.persistence.roles.all()))
-    }
-
-    // The registry holds only the providers linked here. Id, name and capabilities, nothing else.
-    override suspend fun providers(): List<A2aProviderInfo> = runtime()?.providerRegistry?.a2aProviderInfos().orEmpty()
-}
 
 /** [A2aServer] over the JDK's HTTP server, the same for every host that listens. */
 object A2aHttpServing {
-    private val random = SecureRandom()
-
-    /** A bearer token: 32 random bytes, base64url without padding. */
-    fun newToken(): String {
-        val bytes = ByteArray(32).also(random::nextBytes)
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-    }
-
     /** Answers one request with [core] and closes the exchange. */
     fun serve(core: A2aServer, exchange: HttpExchange) {
         try {
