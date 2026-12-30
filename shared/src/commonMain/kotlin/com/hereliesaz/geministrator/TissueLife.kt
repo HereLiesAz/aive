@@ -87,17 +87,15 @@ internal fun projectLife(
 }
 
 /**
- * Who consulted whom in [run], as (asker, asked) task ids, from the notes the mailbox recorded as sent or acknowledged. The asker is
- * recorded exactly. The asked is known by its role, so a note to a role that more than one task here shares is left out: which of
- * them heard it is not recorded.
+ * Who consulted whom in [run], as (asker, asked) task ids, from the notes the mailbox recorded as sent or acknowledged. Both ends are
+ * recorded by task run; a note answered by a dormant specialist has no body to be drawn at and is left out.
  */
 internal fun projectConsultations(run: WorkflowRun, events: List<CognitiveEvent>): Set<Pair<String, String>> {
     val taskOfRun = run.taskRuns.values.associate { it.id.value to it.taskDefinitionId.value }
     return events.mapNotNullTo(linkedSetOf<Pair<String, String>>()) { event ->
         if (event.run != run.id.value || (event.kind != CognitiveEventKind.NoteSent && event.kind != CognitiveEventKind.NoteAcknowledged)) return@mapNotNullTo null
-        val asker = event.fromTaskRun?.let(taskOfRun::get) ?: return@mapNotNullTo null
-        val asked = run.taskRuns.values.filter { it.assignedRoleId?.value == event.toRole }.map { it.taskDefinitionId.value }
-            .singleOrNull() ?: return@mapNotNullTo null
+        val asker = event.fromTask?.let(taskOfRun::get) ?: return@mapNotNullTo null
+        val asked = event.toTask?.let(taskOfRun::get) ?: return@mapNotNullTo null
         (asker to asked).takeIf { asker != asked }
     }
 }

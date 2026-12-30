@@ -2376,7 +2376,7 @@ class MemoryLayerController(
         /** Validate the host-owned bank and attribution for both capture and release. */
         private fun validateCollectiveRequests(conversationId: String, requests: List<MemoryBankRequest>) {
             require(conversationId.startsWith("collective:") && conversationId.length <= 128)
-            require(requests.isNotEmpty() && requests.count { it.sourceKind == MemorySourceKind.UserPrompt } <= 1)
+            require(requests.isNotEmpty() && requests.count { it.sourceKind != MemorySourceKind.AgentNote } <= 1)
             require(requests.map { it.sourceSessionId }.distinct().size == requests.size)
             require(requests.all { request ->
                 val scope = request.scope
@@ -2384,6 +2384,7 @@ class MemoryLayerController(
                     scope == MemoryBankScope(workflowRunId = conversationId, roleId = scope.roleId) &&
                     when (request.sourceKind) {
                         MemorySourceKind.UserPrompt -> scope.roleId == null && request.label == "Keeper question"
+                        MemorySourceKind.Message -> scope.roleId == null && request.label == com.hereliesaz.geministrator.queen.PROGRAM_QUESTION_LABEL
                         MemorySourceKind.AgentNote -> !scope.roleId.isNullOrBlank()
                         else -> false
                     }
@@ -2511,6 +2512,7 @@ class MemoryLayerController(
                     request.occurredAtEpochMillis == null &&
                     when (request.sourceKind) {
                         MemorySourceKind.UserPrompt -> scope.roleId == null && request.label == "Keeper question (retained transcript)"
+                        MemorySourceKind.Message -> scope.roleId == null && request.label == com.hereliesaz.geministrator.queen.PROGRAM_QUESTION_LABEL + " (retained transcript)"
                         MemorySourceKind.AgentNote -> !scope.roleId.isNullOrBlank()
                         else -> false
                     }
@@ -2569,40 +2571,53 @@ class MemoryLayerController(
         override suspend fun managedExpertise(projectId: String, runId: String, question: String): List<CollectiveExpertiseMatch> {
             if (projectId.isBlank() || runId.isBlank() || question.isBlank() ||
                 runId.startsWith("collective:") || runId !in banks.known()) return emptyList()
-            val query = com.hereliesaz.geministrator.control.ControlRedaction.scrub(question).take(160)
             // Only the exact physical run/project is eligible, never its lineage.
-            val matchingNodes = tagsNamed(runId, query)
-            // Keyed reads: the matching memories, their sections, and the episodes those sections belong to (an episode with no
-            // matching section yields no identity, so the others need not be read).
-            val store = banks.store(runId)
-            val sections = store.nodesByIds(matchingNodes).asSequence()
-                .filter { it.kind in AttentionGatedRecall.CUE_KINDS }
-                .flatMap { it.sourceSectionIds.asSequence() }.toSet()
-            val matchingByEpisode = store.sectionsByIds(sections).groupBy { it.episodeId }
+            return expertiseIn(listOf(runId), projectId, question)
+        }
+
+        override suspend fun projectExpertise(projectId: String, exceptRunId: String, question: String): List<CollectiveExpertiseMatch> {
+            if (projectId.isBlank() || question.isBlank()) return emptyList()
+            val runs = banks.known().filter { it != exceptRunId && !it.startsWith("collective:") && lineage.projectOf(it) == projectId }
+            return expertiseIn(runs, projectId, question)
+        }
+
+        /** Who, in the banks of [runs] of [projectId], has spoken of [question], and how often: attributed messages only, and none of what was said. */
+        private suspend fun expertiseIn(runs: List<String>, projectId: String, question: String): List<CollectiveExpertiseMatch> {
+            val query = com.hereliesaz.geministrator.control.ControlRedaction.scrub(question).take(160)
             val counts = mutableMapOf<Pair<String, String>, Int>()
             val latest = mutableMapOf<Pair<String, String>, Long>()
-            for (episode in store.episodesByIds(matchingByEpisode.keys)) {
-                val role = episode.roleId ?: continue
-                if (episode.workflowRunId != runId || episode.projectId != projectId ||
-                    !role.matches(Regex("[A-Za-z0-9._:-]{1,128}"))) continue
-                val chunks = episode.chunks.associateBy { it.id }
-                val identities = matchingByEpisode[episode.id].orEmpty().mapNotNull { section ->
-                    // Require a section exclusively backed by the actual host-attributed messages.
-                    // A tag sourced only from the question, instructions or Keeper text is not experience.
-                    if (section.sourceChunkIds.isEmpty()) return@mapNotNull null
-                    val ids = section.sourceChunkIds.map { id ->
-                        val chunk = chunks[id] ?: return@mapNotNull null
-                        if (chunk.kind != MemorySourceKind.Message || !chunk.label.startsWith("Agent message; managed specialist="))
-                            return@mapNotNull null
-                        chunk.label.removePrefix("Agent message; managed specialist=")
-                            .takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: return@mapNotNull null
+            for (runId in runs) {
+                val matchingNodes = tagsNamed(runId, query)
+                // Keyed reads: the matching memories, their sections, and the episodes those sections belong to (an episode with no
+                // matching section yields no identity, so the others need not be read).
+                val store = banks.store(runId)
+                val sections = store.nodesByIds(matchingNodes).asSequence()
+                    .filter { it.kind in AttentionGatedRecall.CUE_KINDS }
+                    .flatMap { it.sourceSectionIds.asSequence() }.toSet()
+                val matchingByEpisode = store.sectionsByIds(sections).groupBy { it.episodeId }
+                for (episode in store.episodesByIds(matchingByEpisode.keys)) {
+                    val role = episode.roleId ?: continue
+                    if (episode.workflowRunId != runId || episode.projectId != projectId ||
+                        !role.matches(Regex("[A-Za-z0-9._:-]{1,128}"))) continue
+                    val chunks = episode.chunks.associateBy { it.id }
+                    val identities = matchingByEpisode[episode.id].orEmpty().mapNotNull { section ->
+                        // Require a section exclusively backed by the actual host-attributed messages.
+                        // A tag sourced only from the question, instructions or Keeper text is not experience.
+                        if (section.sourceChunkIds.isEmpty()) return@mapNotNull null
+                        val ids = section.sourceChunkIds.map { id ->
+                            val chunk = chunks[id] ?: return@mapNotNull null
+                            if (chunk.kind != MemorySourceKind.Message || !chunk.label.startsWith("Agent message; managed specialist="))
+                                return@mapNotNull null
+                            chunk.label.removePrefix("Agent message; managed specialist=")
+                                .takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: return@mapNotNull null
+                        }.distinct()
+                        ids.singleOrNull()
                     }.distinct()
-                    ids.singleOrNull()
-                }.distinct()
-                val identity = identities.singleOrNull() ?: continue
-                val key = role to identity
-                counts[key] = (counts[key] ?: 0) + 1
-                latest[key] = maxOf(latest[key] ?: Long.MIN_VALUE, episode.createdAtEpochMillis)
+                    val identity = identities.singleOrNull() ?: continue
+                    val key = role to identity
+                    counts[key] = (counts[key] ?: 0) + 1
+                    latest[key] = maxOf(latest[key] ?: Long.MIN_VALUE, episode.createdAtEpochMillis)
+                }
             }
             return counts.map { (key, count) -> CollectiveExpertiseMatch(key.first, key.second, count, latest[key]) }
                 .sortedWith(compareByDescending<CollectiveExpertiseMatch> { it.matchedEpisodes }

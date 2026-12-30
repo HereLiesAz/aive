@@ -41,8 +41,8 @@ interface LocalRepositoryReader {
  * desktop and Android alike.
  *
  * Files are read at the commit an agent's worktree branch starts from, not from the working copy:
- * the latest `headCommit` an upstream artifact carries (a previous task's branch), else HEAD, as
- * the local workspace agent resolves it. Uncommitted edits are therefore never shown as if they
+ * [AgentTaskRequest.upstreamCommit] (a previous task's branch), else HEAD, as every agent that works
+ * in a worktree does. Uncommitted edits are therefore never shown as if they
  * were the code being changed. Selection mirrors [GitHubRepositoryChunkSource]: the files a task names, else
  * the [maxFiles] text files whose paths share the most words with the request (READMEs always qualify); each
  * committed file's chunks are cached by blob SHA. A folder that is not a Git repository is read from disk.
@@ -60,8 +60,7 @@ class LocalRepositoryChunkSource(
         val repository = request.repository?.takeIf { it.source == RepositorySource.Local } ?: return emptyList()
         val root = repository.localPath?.takeIf(String::isNotBlank) ?: return emptyList()
         val queryWords = BuiltInTextEmbedder.tokens(request.retrievalQuery()).toSet()
-        val upstream = request.contextArtifacts.mapNotNull { it.metadata["headCommit"]?.takeIf(String::isNotBlank) }.lastOrNull()
-        val commit = listOfNotNull(upstream, "HEAD").firstNotNullOfOrNull { reader.resolveCommit(root, it) }
+        val commit = listOfNotNull(request.upstreamCommit, "HEAD").firstNotNullOfOrNull { reader.resolveCommit(root, it) }
         val tree = if (commit != null) {
             val key = "$root@$commit"
             // A failed read is not cached: the next request tries again.

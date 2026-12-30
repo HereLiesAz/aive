@@ -16,10 +16,24 @@ internal data class CognitiveThreadRow(
     val acknowledgedAt: Long?,
     /** Further causes it cited, as links to other notes (the thread still nests by [replyTo] alone). Only ids kept in this view are linked. */
     val alsoCauses: List<String> = emptyList(),
+    /** The app chose the receiver for a skill the sender asked for ([CognitiveEvent.recruited]). */
+    val recruited: Boolean = false,
+    /** The run it was sent in; null when that was not recorded. */
+    val run: String? = null,
 )
 
 /** How far a note got, from observed events only: nothing is said about whether it was read well or agreed with. */
 internal enum class CognitiveOutcome { Sent, Rejected, Uncertain }
+
+/** One further cause of a note as a screen draws it: the note cited, and whether it was sent in another run. */
+internal data class FurtherCause(val note: CognitiveThreadRow, val otherRun: Boolean)
+
+/** The notes [row] cites besides the one it answers, looked up in every thread at hand, in the order cited. */
+internal fun furtherCauses(row: CognitiveThreadRow, threads: List<List<CognitiveThreadRow>>): List<FurtherCause> {
+    if (row.alsoCauses.isEmpty()) return emptyList()
+    val byId = threads.flatten().associateBy { it.noteId }
+    return row.alsoCauses.mapNotNull { id -> byId[id]?.let { FurtherCause(it, it.run != null && row.run != null && it.run != row.run) } }
+}
 
 /** Folds the events of one thread (see [CognitiveEventLedger.thread]) into rows, in the order the notes were first seen. */
 internal fun cognitiveThreadRows(events: List<CognitiveEvent>): List<CognitiveThreadRow> {
@@ -45,6 +59,7 @@ internal fun cognitiveThreadRows(events: List<CognitiveEvent>): List<CognitiveTh
             },
             acknowledgedAt = list.firstOrNull { it.kind == CognitiveEventKind.NoteAcknowledged }?.at,
             alsoCauses = delivery.alsoCauses.filter { it in byNote && it != id },
+            recruited = delivery.recruited, run = delivery.run,
         )
     }
 }
@@ -90,6 +105,8 @@ internal fun cognitiveQueueSummary(events: List<CognitiveEvent>): CognitiveQueue
  */
 internal data class CreatureCollaboration(
     val sent: Int, val answered: Int, val refused: Int, val unconfirmed: Int, val received: Int, val waitingForIt: Int,
+    /** Of those it received, the ones it was chosen for because the sender asked for a skill. */
+    val calledIn: Int = 0,
 ) {
     val isEmpty: Boolean get() = sent == 0 && received == 0 && waitingForIt == 0
 }
@@ -106,5 +123,6 @@ internal fun creatureCollaboration(roleId: String?, events: List<CognitiveEvent>
         unconfirmed = mine.count { it.outcome == CognitiveOutcome.Uncertain },
         received = toMe.size,
         waitingForIt = toMe.count { it.acknowledgedAt == null },
+        calledIn = toMe.count { it.recruited },
     )
 }

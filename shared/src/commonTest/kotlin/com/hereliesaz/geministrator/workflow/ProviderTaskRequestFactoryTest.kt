@@ -24,6 +24,47 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ProviderTaskRequestFactoryTest {
+    private fun step(id: String, role: String?, vararg after: String, held: Boolean = false) = TaskDefinition(
+        id = TaskDefinitionId(id), name = id, objective = id, roleId = role?.let(::RoleDefinitionId),
+        dependsOn = after.map(::TaskDefinitionId).toSet(), holdOutput = held,
+    )
+
+    private fun upstreamOf(target: String, commits: Map<String, String>, vararg steps: TaskDefinition): String? {
+        val definition = WorkflowDefinition(id = WorkflowDefinitionId("definition"), name = "Definition", tasks = steps.toList())
+        val run = WorkflowRun(
+            id = WorkflowRunId("run"), projectId = ProjectId("project"), workflowDefinitionId = definition.id, objective = "o",
+            status = WorkflowRunStatus.Running, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+            taskRuns = steps.associate { step ->
+                val runId = TaskRunId("${step.id.value}-run")
+                step.id to TaskRun(
+                    id = runId, taskDefinitionId = step.id, status = TaskRunStatus.Completed, assignedRoleId = step.roleId,
+                    artifacts = commits[step.id.value]?.let {
+                        listOf(ArtifactRef(id = ArtifactId("a-${step.id.value}"), kind = ArtifactKind.CodeChange, taskRunId = runId, label = "change",
+                            textContent = "diff", metadata = mapOf("headCommit" to it), createdAtEpochMillis = 1L))
+                    }.orEmpty(),
+                )
+            },
+        )
+        return upstreamCommitOf(definition, run, steps.single { it.id.value == target })
+    }
+
+    @Test
+    fun aStepBuildsOnTheNearestFinishedCommitThroughAReviewAndAnApproval() {
+        val chain = arrayOf(step("build", "dev"), step("review", "critic", "build"), step("approve", null, "review"), step("more", "dev", "approve"))
+        assertEquals("aaaaaaa", upstreamOf("more", mapOf("build" to "aaaaaaa"), *chain))
+        assertEquals("bbbbbbb", upstreamOf("more", mapOf("build" to "aaaaaaa", "review" to "bbbbbbb"), *chain))
+        assertEquals(null, upstreamOf("more", emptyMap(), *chain))
+        assertEquals(null, upstreamOf("build", mapOf("build" to "aaaaaaa"), *chain), "a step never builds on its own turned-back attempt")
+    }
+
+    @Test
+    fun betweenEquallyNearWorkASpecialistGoesOnFromItsOwn() {
+        val steps = arrayOf(step("mine", "dev"), step("theirs", "docs"), step("next", "dev", "mine", "theirs"))
+        assertEquals("aaaaaaa", upstreamOf("next", mapOf("mine" to "aaaaaaa", "theirs" to "bbbbbbb"), *steps))
+        val held = arrayOf(step("mine", "dev", held = true), step("theirs", "docs"), step("next", "dev", "mine", "theirs"))
+        assertEquals("bbbbbbb", upstreamOf("next", mapOf("mine" to "aaaaaaa", "theirs" to "bbbbbbb"), *held), "held output is not built on")
+    }
+
     @Test
     fun providerRequestIncludesResolvedRoleSurfaces() {
         val role = RoleDefinition(

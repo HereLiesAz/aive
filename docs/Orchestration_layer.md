@@ -87,7 +87,7 @@ A reply that stops at the limit raises `OutputTruncatedException`, never partial
 
 An Auto task goes to the next healthy provider that can do it, turn by turn (`spreadAuto`), so a swarm uses every provider its keeper connected instead of only the first. The turn is a counter of this launch, not stored, so it starts over at a restart.
 
-Round-robin ignores cost and quality. A keeper who wants one provider used first pins the role to it or sets an order.
+Once some Source has a record in the step's role, the best of them goes first instead of the next in turn, and about one time in seven another is tried ([reward learning](architecture/REWARD_LEARNING.md#what-exists)). Neither rule looks at cost. A keeper who wants one provider used first pins the role to it or sets an order.
 
 ### Keeper's order
 

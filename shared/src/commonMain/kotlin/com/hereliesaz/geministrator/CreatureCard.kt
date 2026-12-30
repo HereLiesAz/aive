@@ -47,6 +47,9 @@ import com.hereliesaz.geministrator.resources.card_keep
 import com.hereliesaz.geministrator.resources.card_kept
 import com.hereliesaz.geministrator.resources.card_not_kept
 import com.hereliesaz.geministrator.resources.card_linked
+import com.hereliesaz.geministrator.resources.card_called_in
+import com.hereliesaz.geministrator.resources.card_dispute
+import com.hereliesaz.geministrator.resources.card_dispute_settling
 import com.hereliesaz.geministrator.resources.card_peer_notes
 import com.hereliesaz.geministrator.resources.card_peer_notes_line
 import com.hereliesaz.geministrator.resources.card_more_notes
@@ -113,6 +116,8 @@ internal data class CreatureCardFacts(
     val edit: RoleEditFacts? = null,
     /** Observed peer notes to and from this creature's role (events only); null when none were passed or there is nothing to say. */
     val collaboration: com.hereliesaz.geministrator.workflow.CreatureCollaboration? = null,
+    /** A dispute it is in is being settled at this moment. */
+    val inDispute: Boolean = false,
 )
 
 /** The role's fields the keeper may set: its standing instructions and the Source it prefers (null: any). */
@@ -130,6 +135,7 @@ internal fun creatureCardFacts(
     run: WorkflowRun, taskId: String, roles: Collection<RoleDefinition>, reports: List<ProviderUsageRecorded>,
     echo: Map<RoleDefinitionId, Int>, trophic: Map<RoleDefinitionId, Int>, traits: Map<RoleDefinitionId, OperationalTraits>,
     peerEvents: List<com.hereliesaz.geministrator.workflow.CognitiveEvent> = emptyList(),
+    inDispute: Boolean = false,
 ): CreatureCardFacts {
     val definition = run.definitionSnapshot ?: return CreatureCardFacts()
     val id = TaskDefinitionId(taskId)
@@ -157,7 +163,7 @@ internal fun creatureCardFacts(
     val edit = role?.takeIf { it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
         ?.let { RoleEditFacts(it.id.value, it.keeperInstructions, it.preferredProviderId?.value) }
     val collaboration = com.hereliesaz.geministrator.workflow.creatureCollaboration(roleId?.value, peerEvents).takeUnless { it.isEmpty }
-    return CreatureCardFacts(measures, roleLines, stepLines, edit, collaboration)
+    return CreatureCardFacts(measures, roleLines, stepLines, edit, collaboration, inDispute)
 }
 
 /** A memory note the creature is linked to: one it was given (Read) or one its finish produced (Wrote). */
@@ -241,7 +247,9 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
                 CardLine(stringResource(Res.string.card_peer_notes)) {
                     Text(stringResource(Res.string.card_peer_notes_line, c.sent, c.answered, c.refused, c.unconfirmed, c.received, c.waitingForIt), style = cardSerif)
                 }
+                if (c.calledIn > 0) CardLine(stringResource(Res.string.card_called_in)) { Text(c.calledIn.toString(), style = cardSerif) }
             }
+            if (card.facts.inDispute) CardLine(stringResource(Res.string.card_dispute)) { Text(stringResource(Res.string.card_dispute_settling), style = cardSerif) }
             if (card.facts.measures.isNotEmpty() || card.facts.roleLines.isNotEmpty()) {
                 Text(stringResource(Res.string.card_capabilities), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
                 card.facts.measures.forEach { Measure(it) }

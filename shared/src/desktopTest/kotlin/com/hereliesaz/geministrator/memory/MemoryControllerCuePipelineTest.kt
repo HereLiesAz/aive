@@ -264,6 +264,27 @@ class MemoryControllerCuePipelineTest {
     }
 
     @Test
+    fun aJoinedProgramsQuestionIsKeptAsItsOwnAndNeverAsTheKeepers(): Unit = runBlocking {
+        val conversation = "collective:program"
+        val bank = rustMemoryStore()
+        val controller = MemoryLayerController(
+            banks = rustMemoryBanks(mapOf(conversation to bank)),
+            settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined), nowEpochMillis = { 1000L },
+        )
+        controller.drainHeld = true
+        val capture = com.hereliesaz.geministrator.queen.CollectiveMemoryCapture(
+            conversation, "Which route?", { 1000L }, controller.promptContextProvider, askedByProgram = true)
+        capture.record(com.hereliesaz.geministrator.queen.CollectiveVoice("reviewer", QueenModel { "X" }, "reviewer-instance"), "Route X.")
+        capture.flush()
+        val question = bank.read().episodes.single { it.roleId == null }.chunks.single()
+        assertEquals("Which route?", question.text)
+        assertEquals(MemorySourceKind.Message, question.kind)
+        assertEquals(com.hereliesaz.geministrator.queen.PROGRAM_QUESTION_LABEL, question.label)
+    }
+
+    @Test
     fun reciprocalAdvisoryRepliesReleaseTogetherWithKeeperQuestion() = runBlocking {
         val conversation = "collective:revision"
         val bank = rustMemoryStore()
@@ -718,6 +739,11 @@ class MemoryControllerCuePipelineTest {
             provider.managedExpertise("project", "run", "Check keystore").withEpisodeDatesRemoved())
         assertTrue(provider.managedExpertise("other", "run", "Check keystore").isEmpty())
         assertTrue(provider.managedExpertise("project", "other", "Check keystore").isEmpty())
+        // Another run of the project finds who spoke of it; another project does not, nor does the run itself ask twice.
+        assertEquals(listOf(CollectiveExpertiseMatch("reviewer", identity, 1)),
+            provider.projectExpertise("project", "other", "Check keystore").withEpisodeDatesRemoved())
+        assertTrue(provider.projectExpertise("other", "other", "Check keystore").isEmpty())
+        assertTrue(provider.projectExpertise("project", "run", "Check keystore").isEmpty())
         assertTrue(provider.managedExpertise("project", "run", "turnip orchard").isEmpty())
         val episode = store.read().episodes.single()
         assertTrue(episode.chunks.any { it.label == "Agent message; managed specialist=$identity" })

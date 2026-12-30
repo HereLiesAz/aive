@@ -46,7 +46,7 @@ class SessionRepoWorkspacesTest {
         val dir = repo()
         val headBefore = git(dir, "rev-parse", "HEAD").trim()
         val w = workspaces()
-        val opened = w.open("offer-1", refOf(dir), "Fix the bug")
+        val opened = w.open("offer-1", refOf(dir), "Fix the bug", null)
         assertTrue(opened.branch.startsWith("aive/cli-session-fixthebug-"), opened.branch)
         assertEquals(headBefore, opened.base)
         val applied = w.apply("offer-1", files("src/B.kt" to "fun b() {}\n", "README.md" to "# app v2\n", message = "add b"))
@@ -69,7 +69,7 @@ class SessionRepoWorkspacesTest {
     fun aSessionReadsTheStepsWorkingCopyIncludingItsOwnEarlierChangesAndNeverTheCheckout() = runTest {
         val dir = repo()
         val w = workspaces()
-        w.open("offer-r", refOf(dir), "read")
+        w.open("offer-r", refOf(dir), "read", null)
         val top = w.read("offer-r", "", 60_000, 200)
         assertTrue(top.isFolder && "src/" in top.entries && "README.md" in top.entries && ".git" !in top.entries, top.entries.toString())
         assertEquals(listOf("A.kt"), w.read("offer-r", "src", 60_000, 200).entries)
@@ -92,7 +92,7 @@ class SessionRepoWorkspacesTest {
     fun aPatchIsAppliedAndASecondChangeBuildsOnTheFirst() = runTest {
         val dir = repo()
         val w = workspaces()
-        val opened = w.open("o", refOf(dir), "step")
+        val opened = w.open("o", refOf(dir), "step", null)
         w.apply("o", patch(editA))
         w.apply("o", files("src/A.kt" to "one\nTWO\nthree\nfour\n"))
         val done = assertNotNull(w.finish("o"))
@@ -106,7 +106,7 @@ class SessionRepoWorkspacesTest {
     fun aPatchThatDoesNotApplyIsRefusedAndLeavesTheWorktreeAsItWas() = runTest {
         val dir = repo()
         val w = workspaces()
-        w.open("o", refOf(dir), "step")
+        w.open("o", refOf(dir), "step", null)
         val stale = "--- a/src/A.kt\n+++ b/src/A.kt\n@@ -1,3 +1,3 @@\n one\n-NOT THERE\n+x\n three\n"
         val failure = assertFailsWith<ChangeRefusal> { w.apply("o", patch(stale)) }
         assertTrue("does not apply" in failure.reason)
@@ -120,7 +120,7 @@ class SessionRepoWorkspacesTest {
     fun aChangeThatMakesNoDifferenceIsRefused() = runTest {
         val dir = repo()
         val w = workspaces()
-        w.open("o", refOf(dir), "step")
+        w.open("o", refOf(dir), "step", null)
         assertTrue("no difference" in assertFailsWith<ChangeRefusal> { w.apply("o", files("README.md" to "# app\n")) }.reason)
         assertNull(w.finish("o"), "nothing was committed, so there is no change to show")
         dir.deleteRecursively()
@@ -134,13 +134,13 @@ class SessionRepoWorkspacesTest {
         git(dir, "add", "-A"); git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "link")
         val w = workspaces()
         // The repository tracks a link that leaves the tree, so a worktree is refused outright.
-        assertFailsWith<IllegalStateException> { w.open("o", refOf(dir), "step") }
+        assertFailsWith<IllegalStateException> { w.open("o", refOf(dir), "step", null) }
         git(dir, "rm", "-q", "-f", "src/link"); git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "unlink")
         // A relative link to its own folder stays inside the tree; an absolute one into the source repository would leave the worktree.
         Files.createSymbolicLink(File(dir, "src/inner").toPath(), java.nio.file.Paths.get("."))
         git(dir, "add", "-A"); git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "inner link")
         val ws = workspaces()
-        ws.open("p", refOf(dir), "step")
+        ws.open("p", refOf(dir), "step", null)
         assertTrue("symbolic link" in assertFailsWith<ChangeRefusal> { ws.apply("p", files("src/inner/new.kt" to "x")) }.reason)
         assertTrue(outside.listFiles().isNullOrEmpty())
         ws.discard("p")
@@ -151,7 +151,7 @@ class SessionRepoWorkspacesTest {
     fun aChangeThatTouchesWhatItDidNotNameOrGitsControlFilesIsRefused() = runTest {
         val dir = repo()
         val w = workspaces()
-        w.open("o", refOf(dir), "step")
+        w.open("o", refOf(dir), "step", null)
         // A validated change is trusted only for the paths it names: a hand-made one that names one path and writes another is refused.
         val sneaky = ValidatedChange(null, listOf(SubmittedFile("src/new.kt", "x")), listOf("src/other.kt"), "")
         assertTrue("did not name" in assertFailsWith<ChangeRefusal> { w.apply("o", sneaky) }.reason)
@@ -168,7 +168,7 @@ class SessionRepoWorkspacesTest {
         val hook = File(dir, ".git/hooks/pre-commit")
         hook.writeText("#!/bin/sh\ntouch '${marker.path}'\nexit 1\n"); hook.setExecutable(true)
         val w = workspaces()
-        w.open("o", refOf(dir), "step")
+        w.open("o", refOf(dir), "step", null)
         w.apply("o", files("src/B.kt" to "x\n"))
         assertNotNull(w.finish("o"))
         assertFalse(marker.exists(), "hooks are off for the app's own commits")
@@ -179,7 +179,7 @@ class SessionRepoWorkspacesTest {
     fun discardingDeletesTheBranchAndTheWorktreeEvenWhenItHoldsACommit() = runTest {
         val dir = repo()
         val w = workspaces()
-        val opened = w.open("o", refOf(dir), "step")
+        val opened = w.open("o", refOf(dir), "step", null)
         w.apply("o", files("src/B.kt" to "x\n"))
         assertTrue(w.isOpen("o"))
         w.discard("o")
@@ -194,8 +194,8 @@ class SessionRepoWorkspacesTest {
     fun finishingWithNothingCommittedRemovesTheBranchAndDiscardAllRemovesEverything() = runTest {
         val dir = repo()
         val w = workspaces()
-        val a = w.open("a", refOf(dir), "one")
-        val b = w.open("b", refOf(dir), "two")
+        val a = w.open("a", refOf(dir), "one", null)
+        val b = w.open("b", refOf(dir), "two", null)
         w.apply("b", files("x.txt" to "x\n"))
         assertNull(w.finish("a"))
         assertEquals("", git(dir, "branch", "--list", a.branch).trim())
@@ -206,12 +206,31 @@ class SessionRepoWorkspacesTest {
     }
 
     @Test
+    fun aStepGoesOnFromTheWorkItBuildsOnAndNeverFromOlderWork() = runTest {
+        val dir = repo()
+        val w = workspaces()
+        w.open("first", refOf(dir), "one", null)
+        w.apply("first", files("src/B.kt" to "one\n"))
+        val first = assertNotNull(w.finish("first"))
+        val second = w.open("second", refOf(dir), "two", first.head)
+        assertEquals(first.head, second.base)
+        w.apply("second", files("src/C.kt" to "two\n"))
+        val done = assertNotNull(w.finish("second"))
+        assertTrue("+two" in done.patch)
+        assertFalse("+one" in done.patch, "the diff shows this step's work only")
+        assertEquals("one", git(dir, "show", "${done.branch}:src/B.kt").trim())
+        assertTrue("not in the linked repository" in assertFailsWith<IllegalStateException> { w.open("gone", refOf(dir), "x", "0123456789abcdef0123456789abcdef01234567") }.message.orEmpty())
+        assertFailsWith<IllegalStateException> { w.open("odd", refOf(dir), "x", "--help") }
+        dir.deleteRecursively()
+    }
+
+    @Test
     fun aRepositoryThatIsNotLocalOrHasNoCommitsCannotBeWorkedIn() = runTest {
         val w = workspaces()
-        assertTrue("Local" in assertFailsWith<IllegalStateException> { w.open("o", null, "x") }.message.orEmpty())
-        assertTrue("Local" in assertFailsWith<IllegalStateException> { w.open("o", RepositoryRef("me", "app"), "x") }.message.orEmpty())
+        assertTrue("Local" in assertFailsWith<IllegalStateException> { w.open("o", null, "x", null) }.message.orEmpty())
+        assertTrue("Local" in assertFailsWith<IllegalStateException> { w.open("o", RepositoryRef("me", "app"), "x", null) }.message.orEmpty())
         val empty = Files.createTempDirectory("empty-repo").toFile().also { git(it, "init", "-q") }
-        assertTrue("no commits" in assertFailsWith<IllegalStateException> { w.open("o", refOf(empty), "x") }.message.orEmpty())
+        assertTrue("no commits" in assertFailsWith<IllegalStateException> { w.open("o", refOf(empty), "x", null) }.message.orEmpty())
         empty.deleteRecursively()
     }
 }

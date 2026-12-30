@@ -30,7 +30,7 @@ Each embedder is its own vector space, named by `TextEmbedder.space` (id, versio
 | `ArtifactChunkSource` | The upstream artifacts' text, always. |
 | `GitHubRepositoryChunkSource` | With a linked GitHub account: text files whose paths share words with the task, plus READMEs. Build, vendor and generated paths are skipped, and chunks are cached by blob SHA. |
 | `GitLabRepositoryChunkSource` | With a linked GitLab account (gitlab.com only): the same choice of files. |
-| `LocalRepositoryChunkSource` | Desktop: the commit the agent's worktree branch starts from (the upstream task's `headCommit`, else HEAD), never the uncommitted working copy. |
+| `LocalRepositoryChunkSource` | Desktop: the commit the agent's worktree branch starts from (the nearest finished commit upstream, else HEAD), never the uncommitted working copy. |
 
 Chunk vectors are held in memory by the retriever, bounded, in a `FlatVectorIndex`.
 

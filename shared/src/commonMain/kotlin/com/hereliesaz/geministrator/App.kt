@@ -1083,6 +1083,7 @@ fun App(
     val improvementAdoption = remember(libraryHost, runtime) {
         ImprovementAdoption(
             store = improvementStore, host = libraryHost, templates = com.hereliesaz.geministrator.template.DeviceTemplates.current(),
+            decisionRules = runtime?.providerRegistry?.decisionRules,
             saveRole = { roleId, instructions ->
                 val active = runtime ?: error("Runtime is unavailable")
                 val role = active.persistence.roles.get(com.hereliesaz.geministrator.domain.RoleDefinitionId(roleId)) ?: error("No role $roleId")
@@ -1266,6 +1267,7 @@ fun App(
                                 replan = { runId -> active.replanRun(runId, orchestrationRuntime, planReviewer) },
                                 revise = { objection -> active.reviseRunWithQueenModel(objection) },
                                 peerEvents = { active.cognitiveEvents(200) },
+                                disputes = active.disputesInProgress,
                                 settleBlocker = { runId, id, state -> active.settleBlocker(runId, id, state) },
                                 decide = { id, verb ->
                                     when (verb) {
@@ -1487,7 +1489,7 @@ fun App(
                         ),
                         tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
                         queen = QueenActions({ queenLevelStore.level }, { queenLevelStore.set(it) }),
-                        memory = memoryLayer?.let { layer -> MemoryActions(layer.settings, { change -> scope.launch { layer.updateSettings(change) } }, MemoryKeeperActions(layer, projectFileService, ArtifactFolderHost.service), runtime?.let { rt -> PeerThreadActions { rt.cognitiveEvents(200) } }, runtime?.let { rt -> AgentClaimActions({ rt.collectiveEvidence.snapshot() }, { rt.collectiveEvidence.forget(it) }) }, runtime?.let { rt -> SpecialistActions(rt::collectiveSpecialistProfiles, rt::provisionedSpecialists, rt::specialistRelationships, rt::specialistSkills, rt::provisionSpecialist, rt::specialistRestrictions, rt::restrictSpecialist, rt::specialistRoleTools, rt::restrictSpecialistTools, rt::specialistRoleChoices) }, runtime?.let { rt -> DissentActions(rt::openDissentDisputes, rt::resolveDissent) }, runtime?.let { rt -> PeerRetentionActions(rt::peerRetention, rt::setPeerRetention) }, habitOffers = HabitOfferActions(
+                        memory = memoryLayer?.let { layer -> MemoryActions(layer.settings, { change -> scope.launch { layer.updateSettings(change) } }, MemoryKeeperActions(layer, projectFileService, ArtifactFolderHost.service), runtime?.let { rt -> PeerThreadActions { rt.cognitiveEvents(200) } }, runtime?.let { rt -> AgentClaimActions({ rt.collectiveEvidence.snapshot() }, { rt.collectiveEvidence.forget(it) }) }, runtime?.let { rt -> SpecialistActions(rt::collectiveSpecialistProfiles, rt::provisionedSpecialists, rt::specialistRelationships, rt::specialistSkills, rt::provisionSpecialist, rt::specialistRestrictions, rt::restrictSpecialist, rt::specialistRoleTools, rt::restrictSpecialistTools, rt::specialistRoleChoices, rt::workerReliability) }, runtime?.let { rt -> DissentActions(rt::openDissentDisputes, rt::resolveDissent, rt::replicationRecords) }, runtime?.let { rt -> PeerRetentionActions(rt::peerRetention, rt::setPeerRetention) }, habitOffers = HabitOfferActions(
                             offers = {
                                 improvementStore.state().proposals
                                     .filter { it.source == com.hereliesaz.geministrator.workflow.improvement.ImprovementSource.Habit && (it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Proposed || it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Adopted) }

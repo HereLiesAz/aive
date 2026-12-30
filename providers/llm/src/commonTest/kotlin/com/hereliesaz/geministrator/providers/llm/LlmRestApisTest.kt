@@ -20,6 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class LlmRestApisTest {
@@ -94,6 +95,105 @@ class LlmRestApisTest {
                 baseUrl = "https://example.invalid/v1", client = client).advisoryInputUpperBound)
             assertNull(OpenAiResponsesApi(LlmApiKeyProvider { "test" }, client = client).advisoryInputUpperBound)
         } finally { client.close() }
+    }
+
+    /** One reserved question to [api] as the Source [id]: the answer, and what was sent for it. */
+    private suspend fun reservedAnswer(id: String, api: TextGenerationApi) =
+        TextGenerationQueenModel(listOf(PlanningApiEntry(id, id, api)), id).answerBounded("Question", 512)
+
+    @Test
+    fun reservedOpenAiCallCountsReasoningAndIsHeldToItsOwnModelAndAddress() = runTest {
+        val requests = mutableListOf<String>()
+        val key = LlmApiKeyProvider { "test" }
+        val client = mockJsonClient { request ->
+            requests += (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+            respond(if (requests.size == 1)
+                """{"status":"completed","output":[{"content":[{"type":"output_text","text":"advice"}]}],"usage":{"input_tokens":30,"output_tokens":90,"input_tokens_details":{"cached_tokens":4}}}"""
+            else """{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[],"usage":{"input_tokens":31,"output_tokens":512}}""",
+                HttpStatusCode.OK, jsonHeaders)
+        }
+        try {
+            val api = OpenAiResponsesApi(key, "gpt-6-astra", client = client)
+            assertEquals(922_000L, api.advisoryInputUpperBound)
+            val answered = reservedAnswer("openai", api)
+            assertEquals(listOf<Any?>("advice", 30L, 90L, 4L), listOf(answered.text, answered.inputTokens, answered.outputTokens, answered.cachedInputTokens))
+            // Every token went on reasoning: no advice, but the whole of it is billed.
+            val cut = reservedAnswer("openai", api)
+            assertEquals(listOf<Any?>("", 31L, 512L), listOf(cut.text, cut.inputTokens, cut.outputTokens))
+            requests.forEach {
+                val body = Json.parseToJsonElement(it).jsonObject
+                assertEquals("512", body.getValue("max_output_tokens").jsonPrimitive.content)
+                assertEquals("low", body.getValue("reasoning").jsonObject.getValue("effort").jsonPrimitive.content)
+            }
+            assertEquals(2, requests.size)
+            assertNull(OpenAiResponsesApi(key, "gpt-6-astra", "https://example.invalid/v1", client).advisoryInputUpperBound)
+            // xAI's own limit leaves reasoning out, so what a call may cost has no ceiling to reserve.
+            assertNull(XaiResponsesApi(key, client = client).advisoryInputUpperBound)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun reservedGeminiCallCountsThoughtsAsOutput() = runTest {
+        val requests = mutableListOf<String>()
+        val key = LlmApiKeyProvider { "test" }
+        val client = mockJsonClient { request ->
+            requests += (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+            respond(if (requests.size == 1)
+                """{"candidates":[{"content":{"parts":[{"text":"advice"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":20,"candidatesTokenCount":5,"thoughtsTokenCount":70}}"""
+            else """{"candidates":[{"finishReason":"MAX_TOKENS"}],"usageMetadata":{"promptTokenCount":21,"thoughtsTokenCount":512}}""",
+                HttpStatusCode.OK, jsonHeaders)
+        }
+        try {
+            val api = GeminiGenerateContentApi(key, client = client)
+            assertEquals(1_048_576L, api.advisoryInputUpperBound)
+            val answered = reservedAnswer("gemini", api)
+            assertEquals(listOf<Any?>("advice", 20L, 75L), listOf(answered.text, answered.inputTokens, answered.outputTokens))
+            val cut = reservedAnswer("gemini", api)
+            assertEquals(listOf<Any?>("", 21L, 512L), listOf(cut.text, cut.inputTokens, cut.outputTokens))
+            val config = Json.parseToJsonElement(requests.first()).jsonObject.getValue("generationConfig").jsonObject
+            assertEquals("512", config.getValue("maxOutputTokens").jsonPrimitive.content)
+            assertEquals("low", config.getValue("thinkingConfig").jsonObject.getValue("thinkingLevel").jsonPrimitive.content)
+            assertNull(GeminiGenerateContentApi(key, "gemini-2.5-flash", client = client).advisoryInputUpperBound)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun reservedDeepSeekCallIsOneRequestWithThinkingOffAndNeverRepeatedWithoutTheLimit() = runTest {
+        val requests = mutableListOf<String>()
+        val key = LlmApiKeyProvider { "test" }
+        val client = mockJsonClient { request ->
+            requests += (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+            respond(if (requests.size == 1)
+                """{"choices":[{"message":{"content":"advice"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":3,"prompt_cache_hit_tokens":2}}"""
+            else """{"choices":[{"message":{"content":null},"finish_reason":"length"}],"usage":{"prompt_tokens":11,"completion_tokens":512}}""",
+                HttpStatusCode.OK, jsonHeaders)
+        }
+        fun api(address: String, wire: ThinkingWire = ThinkingWire.EffortOrSwitch) =
+            OpenAiCompatibleChatApi(key, "deepseek-flash", address, thinkingWire = wire, client = client)
+        try {
+            val api = api("https://api.deepseek.com")
+            assertEquals(1_000_000L, api.advisoryInputUpperBound)
+            val answered = reservedAnswer("deepseek", api)
+            assertEquals(listOf<Any?>("advice", 10L, 3L, 2L), listOf(answered.text, answered.inputTokens, answered.outputTokens, answered.cachedInputTokens))
+            val cut = reservedAnswer("deepseek", api)
+            assertEquals(listOf<Any?>("", 11L, 512L), listOf(cut.text, cut.inputTokens, cut.outputTokens))
+            assertEquals(2, requests.size)
+            requests.forEach {
+                val body = Json.parseToJsonElement(it).jsonObject
+                assertEquals("512", body.getValue("max_tokens").jsonPrimitive.content)
+                assertEquals("disabled", body.getValue("thinking").jsonObject.getValue("type").jsonPrimitive.content)
+            }
+            assertNull(api("https://example.invalid").advisoryInputUpperBound)
+            assertNull(api("https://api.deepseek.com", ThinkingWire.Effort).advisoryInputUpperBound)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun everyReservableModelHasAPrice() {
+        listOf("anthropic" to "claude-sonnet-5", "anthropic" to "claude-sonnet-5-5", "openai" to "gpt-6-astra",
+            "gemini" to "gemini-3.8-flash", "deepseek" to "deepseek-flash").forEach { (id, model) ->
+            assertNotNull(com.hereliesaz.geministrator.providers.ModelPriceTable.Default.priceFor(id, model), "$id/$model")
+        }
     }
 
     @Test

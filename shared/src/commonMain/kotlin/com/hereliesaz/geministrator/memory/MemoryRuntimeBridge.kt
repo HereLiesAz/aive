@@ -128,6 +128,12 @@ fun interface MemoryPromptContextProvider {
      */
     suspend fun managedExpertise(projectId: String, runId: String, question: String): List<CollectiveExpertiseMatch> = emptyList()
 
+    /**
+     * The same directory over the project's other retained runs: who has spoken of [question] and how often, never what was said. It is for
+     * choosing whom to ask; it is not recall, and nothing from those runs reaches a prompt through it.
+     */
+    suspend fun projectExpertise(projectId: String, exceptRunId: String, question: String): List<CollectiveExpertiseMatch> = emptyList()
+
     /** Entities, actions and code symbols in the request, with how many memories hold each word. */
     suspend fun queryHints(request: AgentTaskRequest): MemoryQueryHints = MemoryQueryHints()
 

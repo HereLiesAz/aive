@@ -184,6 +184,8 @@ internal class WorldPlaceActions(
     val pruneStarved: MutableState<Boolean>? = null,
     /** The keeper's verdict on an earlier run, given from Past hives; null where none is kept. */
     val verdict: RunVerdictActions? = null,
+    /** The disputes being settled at this moment; null where none are served. */
+    val disputes: kotlinx.coroutines.flow.StateFlow<List<DisputeInProgress>>? = null,
     /** Formatted summary of the Queen's append-only score breakdown for Evolve; null when no scores exist yet. */
     val queenScoreSummary: suspend () -> String? = { null },
 )

@@ -1824,7 +1824,7 @@ class WorkflowRuntimeCoordinator(
                 continue
             }
             val execution = labelOutputs(definition, next, task, executor, polled)
-            next = applyExecution(next, id, taskRun, executor, heldToContract(task, executor, execution), now)
+            next = applyExecution(next, id, taskRun, executor, heldToContract(definition, next, task, executor, execution), now)
             // Only the asynchronous local runner's correlated terminal poll carries an observation.
             // Historical run data and agent reports cannot manufacture one.
             val receipt = execution.localTestReceipt
@@ -1887,9 +1887,11 @@ class WorkflowRuntimeCoordinator(
      * What came back from other devices is held to the step's contract and compiled check on this one before anything waits on it
      * ([WorkflowEngine.outputRejection]).
      */
-    private fun heldToContract(task: TaskDefinition, executor: TaskExecutor, execution: TaskExecutorExecution): TaskExecutorExecution {
+    private fun heldToContract(
+        definition: WorkflowDefinition, run: WorkflowRun, task: TaskDefinition, executor: TaskExecutor, execution: TaskExecutorExecution,
+    ): TaskExecutorExecution {
         if (executor !is TaskExecutor.Distributed || execution.status != TaskRunStatus.Completed) return execution
-        val rejection = engine.outputRejection(task, execution.artifacts) ?: return execution
+        val rejection = engine.outputRejection(definition, run, task, execution.artifacts) ?: return execution
         return execution.copy(status = TaskRunStatus.Failed, progressMessage = rejection.message)
     }
 

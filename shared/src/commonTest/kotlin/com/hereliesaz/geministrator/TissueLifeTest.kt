@@ -155,16 +155,16 @@ class TissueLifeTest {
         val review = task("review", qa)
         val definition = hive(a, review)
         val current = run(definition, taskRun(a, TaskRunStatus.Running), taskRun(review, TaskRunStatus.Running))
-        fun note(kind: CognitiveEventKind = CognitiveEventKind.NoteSent, to: String = qa.id.value, run: String? = "run", from: String? = "run-a") =
-            CognitiveEvent(1L, kind, engineer.id.value, to, "n", run = run, fromTaskRun = from)
+        fun note(kind: CognitiveEventKind = CognitiveEventKind.NoteSent, to: String? = "run-review", run: String? = "run", from: String? = "run-a") =
+            CognitiveEvent(1L, kind, engineer.id.value, qa.id.value, "n", run = run, fromTask = from, toTask = to)
         assertEquals(setOf("a" to "review"), projectConsultations(current, listOf(note(), note(CognitiveEventKind.NoteAcknowledged))))
         assertEquals(emptySet(), projectConsultations(current, listOf(
-            note(CognitiveEventKind.NoteRejected), note(CognitiveEventKind.NoteUncertain), note(run = "other"), note(run = null), note(from = null), note(to = "nobody"),
+            note(CognitiveEventKind.NoteRejected), note(CognitiveEventKind.NoteUncertain), note(run = "other"), note(run = null), note(from = null), note(to = null), note(to = "run-nobody"),
         )))
-        // Two creatures share the role that was asked: which one heard is not recorded.
+        // Two creatures share the role that was asked: the one that heard is the one recorded.
         val second = task("second", qa)
         val shared = hive(a, review, second)
-        assertEquals(emptySet(), projectConsultations(
+        assertEquals(setOf("a" to "review"), projectConsultations(
             run(shared, taskRun(a, TaskRunStatus.Running), taskRun(review, TaskRunStatus.Running), taskRun(second, TaskRunStatus.Running)), listOf(note()),
         ))
     }

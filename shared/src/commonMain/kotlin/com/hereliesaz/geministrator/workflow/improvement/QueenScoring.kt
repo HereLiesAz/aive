@@ -191,11 +191,7 @@ internal fun runScores(
     /** The app's side of a choice: the role, provider and model that did the step before [index] of the journal. */
     fun worker(taskId: TaskDefinitionId, index: Int, roleId: String? = role(taskId)): String {
         val usage = events.subList(0, index).filterIsInstance<ProviderUsageRecorded>().lastOrNull { it.taskDefinitionId == taskId }
-        return listOfNotNull(
-            roleId?.let { "role:$it" },
-            (usage?.providerId ?: run.taskRuns[taskId]?.assignedProviderId)?.value?.let { "provider:$it" },
-            usage?.model?.let { "model:$it" },
-        ).joinToString("|").ifEmpty { "worker:unknown" }
+        return workerChoiceKey(roleId, (usage?.providerId ?: run.taskRuns[taskId]?.assignedProviderId)?.value, usage?.model)
     }
 
     fun step(
@@ -250,6 +246,12 @@ internal fun runScores(
 
     fun revoke(taskId: TaskDefinitionId, at: Long, index: Int) {
         val pass = standing.remove(taskId) ?: return
+        if (pass.confirmed) {
+            choices += ChoiceOutcomeRecord(
+                choiceKey = worker(taskId, index), runId = runId, taskId = taskId.value,
+                succeeded = false, atEpochMillis = at, withdraws = true,
+            )
+        }
         out += step(
             stepKey("wrong", taskId, pass.number), taskId, "earlier pass taken back", -pass.points, at, index,
             corrects = idOf(stepKey("pass", taskId, pass.number)),
@@ -347,6 +349,12 @@ internal fun runScores(
                 val task = event.taskDefinitionId.value
                 val given = state.scores.filter {
                     it.runId == from && it.choiceRef == task && it.area == ScoreArea.WorkerChoice
+                }
+                state.choices.lastOrNull { it.runId == from && it.taskId == task && it.succeeded }?.let { success ->
+                    choices += ChoiceOutcomeRecord(
+                        choiceKey = success.choiceKey, runId = from, taskId = task,
+                        succeeded = false, atEpochMillis = event.occurredAtEpochMillis, withdraws = true,
+                    )
                 }
                 val pass = given.lastOrNull { it.key?.startsWith("pass:") == true }
                 if (pass != null) {

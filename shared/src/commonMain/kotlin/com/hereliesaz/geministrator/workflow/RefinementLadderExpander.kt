@@ -13,6 +13,7 @@ import com.hereliesaz.geministrator.domain.VerificationPolicy
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.effectiveExecutor
 import com.hereliesaz.geministrator.workflow.refinement.LadderArtifactContract
+import com.hereliesaz.geministrator.workflow.refinement.LadderLevelCheck
 import com.hereliesaz.geministrator.workflow.refinement.RefinementLadderIds
 
 /**
@@ -110,7 +111,11 @@ object RefinementLadderExpander {
                             acceptanceCriteria = emptyList(),
                             requiredArtifacts = setOf(ArtifactKind.TaskPlan),
                             approvalPolicy = ApprovalPolicy.None,
-                            verificationPolicy = VerificationPolicy.None,
+                            verificationPolicy = if (level.structured) {
+                                VerificationPolicy.Deterministic(LadderLevelCheck.VALIDATOR_ID)
+                            } else {
+                                VerificationPolicy.None
+                            },
                             retryPolicy = task.retryPolicy,
                             escalationPolicy = task.escalationPolicy,
                             providerConstraints = ProviderConstraints.None,
@@ -128,7 +133,7 @@ object RefinementLadderExpander {
                                 append(task.objective)
                                 append(". Approve only if the level decides what it was asked to (${level.focus}), is consistent with every coarser approved level, and leaves the finer work narrower rather than wider. Reject otherwise so no finer level is spent on it. ")
                                 if (level.structured) {
-                                    append("The level must be a valid aive.ladder.level.v1 document that covers every decision of the coarser level. ")
+                                    append("The level is an aive.ladder.level.v1 document whose shape and coverage of the coarser level were already checked by code: judge what it decides. ")
                                 }
                                 append(ArtifactVerdicts.INSTRUCTION)
                                 append(" Do not decide the finer levels or mutate the repository.")

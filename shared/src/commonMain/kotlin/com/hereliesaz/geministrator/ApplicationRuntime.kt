@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.queen.quarantineReviewPrompt
 import com.hereliesaz.geministrator.queen.parseQuarantineRuling
 import com.hereliesaz.geministrator.workflow.ruleQuarantine
 import com.hereliesaz.geministrator.workflow.improvement.awaitsVerdict
+import com.hereliesaz.geministrator.workflow.improvement.standingOutcomes
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hive_deleted_description
 import com.hereliesaz.geministrator.resources.hive_deleted_name
@@ -578,6 +579,8 @@ class ApplicationRuntime private constructor(
     }
 
     private val collectiveChatMutex = Mutex()
+    /** The disputes being settled at this moment, for the world's light; [raiseDispute] adds one when it begins and takes it away when it ends. */
+    internal val disputesInProgress = MutableStateFlow<List<DisputeInProgress>>(emptyList())
     private val collectiveBackgroundJob = MutableStateFlow<Job?>(null)
     private val collectiveBackgroundChanges = MutableStateFlow(0L)
     internal val collectiveBackgroundRevision: StateFlow<Long> = collectiveBackgroundChanges.asStateFlow()
@@ -610,6 +613,17 @@ class ApplicationRuntime private constructor(
         providerRegistry.conversationAliases.bind(transport, externalId, fresh)
         return fresh
     }
+    /** What joined sessions (on this computer or another) ask the collective; each session id keeps its own conversation. */
+    internal val sessionDialogues: com.hereliesaz.geministrator.queen.SessionDialogues by lazy {
+        com.hereliesaz.geministrator.queen.SessionDialogues(
+            conversationFor = { sessionId -> collectiveConversationFor("session", sessionId) },
+            conversationOf = { sessionId ->
+                providerRegistry.conversationAliases.resolve("session", sessionId)?.let { collectiveConversations.get(it) }
+            },
+            advise = { question, id, askedBy -> collectiveAdvisory(question, id, askedBy = askedBy) },
+            launch = { block -> runtimeScope.launch { block() } },
+        )
+    }
     internal suspend fun newCollectiveConversation() = collectiveChatMutex.withLock { collectiveConversations.create() }
     internal suspend fun setCollectiveAutomaticEvidence(id: String, enabled: Boolean): com.hereliesaz.geministrator.queen.CollectiveConversation? {
         collectiveBackgroundJob.value?.cancel()
@@ -635,6 +649,7 @@ class ApplicationRuntime private constructor(
             providerRegistry.persuasionStore.clear()
             providerRegistry.delegationProposals.clear()
             providerRegistry.replicationStore.clear()
+            providerRegistry.decisionRules.clearEndings()
             providerRegistry.cognitiveEvents.clear()
             providerRegistry.peerMailbox.clearWakes()
         }
@@ -699,6 +714,10 @@ class ApplicationRuntime private constructor(
 
     internal suspend fun provisionedSpecialists() = collectiveProfiles.provisioned()
     internal suspend fun specialistSkills() = collectiveProfiles.skills()
+
+    /** How each creature's closed results stand, the most reliable first; empty without a score record. */
+    internal suspend fun workerReliability(): List<com.hereliesaz.geministrator.workflow.improvement.WorkerReliability> =
+        queenScoreStore?.state()?.standingOutcomes()?.reliabilityRanking().orEmpty()
     internal suspend fun specialistRestrictions() = collectiveProfiles.restrictions()
 
     /** The tools a role names in its own ceiling (empty when it names none); what the picker may offer. */
@@ -870,6 +889,8 @@ class ApplicationRuntime private constructor(
     internal suspend fun collectiveAdvisory(
         question: String, conversationId: String,
         timeBudgetMillis: Long = com.hereliesaz.geministrator.queen.DEFAULT_DELIBERATION_MILLIS,
+        /** The label of the joined program that asks; null for the Keeper. */
+        askedBy: String? = null,
     ): com.hereliesaz.geministrator.queen.CollectiveConversation {
         collectiveBackgroundJob.value?.cancel()
         return collectiveChatMutex.withLock {
@@ -877,7 +898,7 @@ class ApplicationRuntime private constructor(
             val observations = runCatchingCancellable { collectiveEvidence.linkedObservations(conversationId, automatic = conversation.automaticEvidence) }
             .onFailure { com.hereliesaz.geministrator.log.AppLog.record("evidence", "Linked observations unavailable: ${it::class.simpleName}") }
                 .getOrDefault(com.hereliesaz.geministrator.queen.LinkedConversationObservations())
-            collectiveAdvisoryLocked(question, conversation, timeBudgetMillis, observations)
+            collectiveAdvisoryLocked(question, conversation, timeBudgetMillis, observations, askedBy = askedBy)
         }
     }
 
@@ -888,6 +909,7 @@ class ApplicationRuntime private constructor(
         timeBudgetMillis: Long,
         observations: com.hereliesaz.geministrator.queen.LinkedConversationObservations,
         automaticReconsideration: Boolean = false,
+        askedBy: String? = null,
     ): com.hereliesaz.geministrator.queen.CollectiveConversation {
         require(question.isNotBlank() && question.length <= 1500)
         val conversationId = conversation.id
@@ -903,7 +925,7 @@ class ApplicationRuntime private constructor(
             roster.any { it.id.value == match.roleId && it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
         }
         val capture = com.hereliesaz.geministrator.queen.CollectiveMemoryCapture(conversationId, question, ::nowEpochMillis,
-            keeperAuthoredQuestion = !automaticReconsideration)
+            keeperAuthoredQuestion = !automaticReconsideration, askedByProgram = askedBy != null)
         var captureAvailable = true
         val evidenceIssue = collectiveEvidence.issueId()
         fun voice(role: com.hereliesaz.geministrator.domain.RoleDefinition, model: com.hereliesaz.geministrator.queen.QueenModel):
@@ -974,7 +996,7 @@ class ApplicationRuntime private constructor(
         }
         // A refused or wholly unavailable wake consumes its retry interval but adds no empty turn.
         return if (automaticReconsideration && result.assessments.isEmpty() && result.answer == null) conversation
-        else requireNotNull(collectiveConversations.append(conversationId, question, result, automaticReconsideration))
+        else requireNotNull(collectiveConversations.append(conversationId, question, result, automaticReconsideration, askedBy))
         } finally {
             // Already returned replies remain experience even if a later participant is cancelled.
             // Only local queue deposits run here; no model call or consolidation is awaited.
@@ -2684,8 +2706,9 @@ class ApplicationRuntime private constructor(
     private val nannyCarried = mutableSetOf<String>()
 
     /**
-     * When a run has ended, the Nanny's findings the queen did not use are recorded in the improvement ledger (source
-     * Nanny), which the next hive or swarm's planning reads. No model; a failure is swallowed.
+     * When a run has ended, the Nanny's findings the queen did not use (source Nanny) and the steps whose several answers
+     * shared sources (source Genealogy) are recorded in the improvement ledger, which the next hive or swarm's planning
+     * reads. No model; a failure is swallowed.
      */
     private suspend fun carryNannyFindings(
         ledger: com.hereliesaz.geministrator.workflow.improvement.ImprovementStore,
@@ -2696,7 +2719,9 @@ class ApplicationRuntime private constructor(
         if (run.id.value in nannyCarried) return
         if (run.status != WorkflowRunStatus.Completed && run.status != WorkflowRunStatus.Failed && run.status != WorkflowRunStatus.Cancelled) return
         try {
-            val carried = com.hereliesaz.geministrator.queen.nannyCarryForward(definition, run, ledger.state().proposals, now)
+            val existing = ledger.state().proposals
+            val carried = com.hereliesaz.geministrator.queen.nannyCarryForward(definition, run, existing, now) +
+                com.hereliesaz.geministrator.workflow.genealogyCarryForward(definition, run, existing, now)
             if (carried.isNotEmpty()) {
                 ledger.merge { state ->
                     state.copy(proposals = state.proposals + carried.filter { c -> state.proposals.none { it.id == c.id } })
@@ -3746,6 +3771,17 @@ class ApplicationRuntime private constructor(
                 localModelLibrary = localModelLibrary,
                 // A Source that fails conclusively (a rejected key, a spent balance) is switched off, and the log says so.
                 bench = com.hereliesaz.geministrator.workflow.ProviderBench(onConclusive = ProviderEnablement::switchOffAfter),
+                // Work left to the app goes mostly to the Source that has done best in the role. Read at every choice, so a result
+                // taken back stops counting; a record that cannot be read leaves the choice to the turn.
+                choiceRecord = {
+                    try {
+                        queenScoreStore?.state()?.standingOutcomes()
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: Exception) {
+                        null
+                    }
+                },
             )
             val collectiveEvidence = com.hereliesaz.geministrator.queen.CollectiveEvidenceLedger(
                 persistence.inferenceSettings, ::nowEpochMillis,

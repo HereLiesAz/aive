@@ -333,6 +333,20 @@ class DisputeGateTest {
         assertEquals(2, approachAsks)
     }
 
+    @Test
+    fun aThirdRoundLetsAPartyThatObjectedTwiceStillAgree() = runBlocking {
+        fun late() = object {
+            var asked = 0
+            val voice = QueenModel { if (++asked < 3) "ANSWER: DISAGREE\nCITE: f2\nWHY: Cost objection." else "ANSWER: AGREE" }
+        }.voice
+        val agrees = QueenModel { "ANSWER: AGREE" }
+        val two = settleWithAgreement(dispute, parties, script(rulePass, rulePass, rulePass), mapOf("nanny" to agrees, "antagonist" to late()))
+        assertEquals(EscalationReason.NotAgreed, assertIs<DisputeResolution.Escalated>(two).escalation.reason)
+        val three = settleWithAgreement(dispute, parties, script(rulePass, rulePass, rulePass), mapOf("nanny" to agrees, "antagonist" to late()), maximumRounds = 3)
+        assertIs<DisputeResolution.Agreed>(three)
+        Unit
+    }
+
     // --- findings and notes ----------------------------------------------------------------------------------------
 
     @Test

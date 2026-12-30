@@ -3,8 +3,9 @@ package com.hereliesaz.geministrator.queen
 /*
  * Pure records for institutional adaptation (docs/roadmap.md): replication and negative results are kept beside the
  * claim they test, and a settlement is paced so it cannot close before everyone has assessed independently and the
- * exchange has run its minimum rounds. Nothing here calls a model or touches storage, and nothing is wired into
- * Disputes.kt yet: the caller decides when to record and what to do with the answer.
+ * exchange has run its minimum rounds. Nothing here calls a model or touches storage: the caller decides when to record.
+ * Two sources exist: what a party held before an investigation, against the ruling its findings led to (kept in ReplicationStore), and the same test step run again
+ * on the same commit (worked out from the evidence ledger each time, so forgetting or retracting a receipt takes it back).
  */
 
 @kotlinx.serialization.Serializable
@@ -62,23 +63,51 @@ class ReplicationLog {
 }
 
 /**
- * What a second ruling, made after an investigation's findings were added as listed facts, says about the first ruling.
- * It is a mechanical comparison of outcomes, not a judgement of truth: the same agreed outcome confirms, a different
- * agreed outcome is recorded as a failed replication of the first ruling, and anything not agreed is inconclusive.
+ * What the ruling made after an investigation's findings were listed says about the option a party named before them ([before],
+ * see [settleWithAgreement]). It is a mechanical comparison of outcomes, not a judgement of truth: the same option confirms it, a
+ * different one is recorded as a failed replication, and anything that is not an agreed ruling is inconclusive.
  */
-fun replicationOf(first: DisputeResolution, second: DisputeResolution): ReplicationResult {
-    val before = (first as? DisputeResolution.Agreed)?.outcome
-    val after = (second as? DisputeResolution.Agreed)?.outcome
-    return when {
-        before == null || after == null -> ReplicationResult.Inconclusive
-        sameDecision(before, after) -> ReplicationResult.Confirmed
-        else -> ReplicationResult.Failed
-    }
+fun replicationOf(before: String, after: DisputeResolution): ReplicationResult {
+    val ruled = (after as? DisputeResolution.Agreed)?.outcome as? DisputeOutcome.Ruled ?: return ReplicationResult.Inconclusive
+    return if (ruled.optionId == before) ReplicationResult.Confirmed else ReplicationResult.Failed
 }
 
-/** A ruling is the same decision when it picks the same option; the reason text differs between rulings and is not compared. */
-private fun sameDecision(a: DisputeOutcome, b: DisputeOutcome): Boolean =
-    if (a is DisputeOutcome.Ruled && b is DisputeOutcome.Ruled) a.optionId == b.optionId else a == b
+/** The claim a local test receipt makes: how this step's tests end on this commit. Null for a receipt without a checked-out commit. */
+internal fun testClaimId(entry: EvidenceEntry): String? {
+    val commit = entry.localTest?.checkoutCommit ?: return null
+    if (entry.kind != EvidenceKind.Observation || entry.recordedByKeeper) return null
+    val step = entry.source.substringAfter("| task run ", "").substringBefore(" | ").trim()
+    return if (step.isEmpty()) null else "test:$step@${commit.take(12)}"
+}
+
+/**
+ * Tests run again: for each step and commit, the first receipt that finished is the claim and every later one confirms it (the
+ * same pass or fail), fails it (the other one) or is inconclusive (it did not start, or ran out of time). The runner checks the
+ * commit out afresh, so the code is the same both times. A retracted receipt counts for nothing. Ids are positions in this list.
+ */
+internal fun testReplications(book: EvidenceBook): List<Replication> {
+    val retracted = book.reviews.filter { it.relation == EvidenceRelation.RetractedByKeeper }.mapTo(hashSetOf()) { it.targetId }
+    val first = hashMapOf<String, Boolean>()
+    val out = mutableListOf<Replication>()
+    for (entry in book.entries) {
+        if (entry.id in retracted) continue
+        val claim = testClaimId(entry) ?: continue
+        val receipt = entry.localTest ?: continue
+        val passed = if (receipt.started && !receipt.timedOut) receipt.exitCode == 0 else null
+        val before = first[claim]
+        if (before == null) {
+            if (passed != null) first[claim] = passed
+            continue
+        }
+        val result = when (passed) {
+            null -> ReplicationResult.Inconclusive
+            before -> ReplicationResult.Confirmed
+            else -> ReplicationResult.Failed
+        }
+        out += Replication(out.size, claim, "test run", result, entry.text)
+    }
+    return out
+}
 
 /** Why a settlement may not close yet. */
 sealed interface ConvergencePacing {

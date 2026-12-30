@@ -62,6 +62,8 @@ internal class ImprovementAdoption(
     private val now: () -> Long = ::currentEpochMillis,
     /** The keeper's adopted template revisions (the lineage of step templates and roles); null when none is kept. */
     private val templates: com.hereliesaz.geministrator.template.TemplateStore? = null,
+    /** How the swarm decides; null while no runtime is at hand. */
+    private val decisionRules: com.hereliesaz.geministrator.queen.DecisionRuleStore? = null,
 ) {
     private val decisions = Mutex()
 
@@ -121,7 +123,7 @@ internal class ImprovementAdoption(
                 RoleInstructionApproval.NotFound -> AdoptionResult.Stale
             }
         }
-        when (val plan = ImprovementApplier.plan(proposal, roles, hives, templates?.revisions().orEmpty(), at)) {
+        when (val plan = ImprovementApplier.plan(proposal, roles, hives, templates?.revisions().orEmpty(), at, decisionRules?.rules())) {
             is ImprovementApplier.Plan.TemplateRevision -> {
                 val store = templates ?: return@withLock AdoptionResult.Cannot("No template store is available.")
                 if (plan.stale) {
@@ -156,6 +158,13 @@ internal class ImprovementAdoption(
                 save { library.saveAuthored(ImprovementApplier.applyTo(hive, plan)) }?.let { return@withLock it }
                 val decided = store.decide(proposal.id, was) { it.copy(status = ProposalStatus.Adopted, decidedAtEpochMillis = at, appliedBefore = plan.before, appliedAfter = plan.after) }
                 appLog("Improvement", "Adopted: ${proposal.summary} (${plan.hiveId}/${plan.taskId})")
+                recorded(AdoptionResult.Done, decided)
+            }
+            is ImprovementApplier.Plan.DecisionRule -> {
+                val rules = decisionRules ?: return@withLock AdoptionResult.Cannot("The decision rules are not available.")
+                save { rules.setDisputeRounds(plan.after) }?.let { return@withLock it }
+                val decided = store.decide(proposal.id, was) { it.copy(status = ProposalStatus.Adopted, decidedAtEpochMillis = at, appliedBefore = "${plan.before}", appliedAfter = "${plan.after}") }
+                appLog("Improvement", "Adopted: ${proposal.summary} (${plan.rule})")
                 recorded(AdoptionResult.Done, decided)
             }
             is ImprovementApplier.Plan.Manual -> {
@@ -221,6 +230,13 @@ internal class ImprovementAdoption(
                 val current = roles().firstOrNull { it.id.value == proposal.target }?.instructions
                 if (!ImprovementApplier.canRevert(proposal, current)) return@withLock AdoptionResult.RevertConflict
                 save { saveRole(proposal.target, before) }?.let { return@withLock it }
+            }
+            ImprovementKind.DecisionRule -> {
+                val rules = decisionRules ?: return@withLock AdoptionResult.RevertConflict
+                val value = before.toIntOrNull() ?: return@withLock AdoptionResult.RevertConflict
+                // Changed again since: the newer change is not undone by taking this one back.
+                if (!ImprovementApplier.canRevert(proposal, "${rules.rules().disputeRounds}")) return@withLock AdoptionResult.RevertConflict
+                save { rules.setDisputeRounds(value) }?.let { return@withLock it }
             }
             ImprovementKind.HabitTask -> {
                 val added = proposal.appliedAfter ?: return@withLock AdoptionResult.RevertConflict

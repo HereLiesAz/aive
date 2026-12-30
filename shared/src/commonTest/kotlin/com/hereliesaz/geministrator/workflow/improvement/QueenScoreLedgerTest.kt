@@ -50,4 +50,18 @@ class QueenScoreLedgerTest {
         assertEquals("unseen", ledger.selectCandidate(listOf("bad", "unseen", "good"), exploreRoll = 0.05))
         assertEquals(null, ledger.selectCandidate(emptyList(), exploreRoll = 0.0))
     }
+
+    @Test
+    fun reliabilityRanksOnlyCreaturesWithEnoughClosedResults() {
+        fun result(role: String, ok: Boolean, n: Int, retries: Int = 0) =
+            ChoiceOutcomeRecord(workerChoiceKey(role, "p"), "r$n", "t", ok, retries, atEpochMillis = n.toLong())
+        val ledger = ChoiceOutcomeLedger(
+            (1..3).map { result("steady", true, it) } + (4..6).map { result("shaky", it == 4, it, retries = 1) } + result("new", false, 7),
+        )
+        val ranking = ledger.reliabilityRanking()
+        assertEquals(listOf("steady", "shaky"), ranking.map { it.roleId })
+        assertEquals(listOf(3 to 3, 1 to 3), ranking.map { it.held to it.results })
+        assertEquals("p", ranking.first().providerId)
+        assertEquals(3, ranking.last().retries)
+    }
 }

@@ -75,6 +75,7 @@ object DesktopHostServices {
             },
             detachKit = { sessionId -> attachments.detach(sessionId) },
             changes = changes,
+            conversations = RuntimeHostServices.conversations(runtime),
         )
         return HostBridgeEngine(
             services = services,

@@ -57,7 +57,7 @@ The owner: "even when a hive is scored well for the result it created, if that r
 
 - The end of a run gives its first score, not its last.
 - A correction has to reach what was built on the score, not only the total.
-- Not built. The one case that works today: a step you run again has its earlier pass taken back. The design, and what stands in the way, is in [`../Procedural-Ecosystem.md`](../Procedural-Ecosystem.md), "Retroactive scoring".
+- Partly built. A step you run again has its earlier pass taken back, and the choice of Source follows both that and your verdict. The rest of the design, and what stands in the way, is in [`../Procedural-Ecosystem.md`](../Procedural-Ecosystem.md), "Retroactive scoring".
 
 ## The values and how they are tuned (`ScoreValues.kt`)
 
@@ -97,7 +97,7 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 - **The point values** are in `ScoreValues` and tuned by the app (above).
 - **The keeper's verdict:** once a run the Queen planned has finished or failed, the chat shows **Good result** / **Poor result** over the feed until one is tapped, and Swarm › **Past hives** asks the same of any earlier one that has none. One verdict a run, a line of its own (`ApplicationRuntime.giveRunVerdict`, reached only from those two controls; no tool or protocol calls it). It asks for nothing: no badge.
 - **The breakdown** goes into her planning packet (`scoreBreakdown`), one entry per run with its total and lines, the last 8 runs. The Evolve panel shows the overall total.
-- **The app's side:** each success a test or CI confirmed, and each failure, is kept as a choice record (role, provider, model, retries, cost). Nothing picks by them yet.
+- **The app's side:** each success a test or CI confirmed, and each failure, is kept as a choice record (role, provider, model, retries, cost). A step the keeper left to the app goes mostly to the Source that has done best in that role, and about one time in seven to another, one not tried yet if there is one (`ChoiceOutcomeLedger.selectCandidate`, called by `AgentProviderRegistry.select`). A retry counts as a failed attempt. What a Source is expected to do is worked out from the whole record at every choice (`standingOutcomes`): a success taken back by a retry or by the keeper running the step again, or whose run the keeper's latest verdict calls poor, stops counting at once. A pin and the keeper's own order of Sources come first. The command-line engine keeps no record, so it takes Sources by turn.
 - The memory layer does not read the ledger.
 - Per-delivery memory records (origin, size, uptake, session outcome): `memory/MemoryDeliveryLedger.kt`, shown in the Memory place.
 - Opt-in sharing of those counts, proposal counts and typed notes: Settings > This device, [`../PRIVACY.md`](../PRIVACY.md).
@@ -105,7 +105,7 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 
 ## Gaps
 
-- Nothing tunes itself from these records or from task outcomes (`ChoiceOutcomeLedger.selectCandidate` has no caller).
+- The app picks only the Source by its record: not the role, the model, a procedure or a habit.
 - A verdict can be given only on the run on screen, and only until the next one starts.
 - A process that can drive the app's own screen or edit its stored settings could give a verdict or change values; nothing defends against that.
 - A refused plea, habit replays and revocations are not scored.

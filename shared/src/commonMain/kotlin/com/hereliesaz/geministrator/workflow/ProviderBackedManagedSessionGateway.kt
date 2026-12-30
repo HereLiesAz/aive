@@ -1257,6 +1257,15 @@ class ProviderBackedManagedSessionGateway(
                     } finally {
                         withContext(NonCancellable) {
                             mailbox.finish(claim, outcome, specialist)
+                            // An accepted activation is both: the specialist had the note, and its answer reached the asker.
+                            when (outcome) {
+                                PeerDelivery.Accepted -> {
+                                    recordCognitiveEvent(claim, CognitiveEventKind.NoteSent, null)
+                                    recordCognitiveEvent(claim, CognitiveEventKind.NoteAcknowledged, null)
+                                }
+                                PeerDelivery.Rejected -> recordCognitiveEvent(claim, CognitiveEventKind.NoteRejected, null)
+                                else -> recordCognitiveEvent(claim, CognitiveEventKind.NoteUncertain, null)
+                            }
                             activity.record(sender.activityKey(), SessionActivityKind.Consultation,
                                 "Advisory activation: ${outcome.name.lowercase()}")
                         }
@@ -1275,6 +1284,36 @@ class ProviderBackedManagedSessionGateway(
             activationJobs[sender] = worker
             worker.start()
         }
+    }
+
+    /**
+     * Those of [pool] the directory knows to have spoken of [expertise], by [known]: in this run if any has, else in the project's other
+     * runs. The directory gives who and how often, never what was said, and it neither adds anyone to the pool nor grants anything.
+     */
+    private suspend fun <T> experiencedAmong(
+        pool: List<T>, origin: PeerConsultationContext, expertise: String,
+        known: suspend (T, List<com.hereliesaz.geministrator.memory.CollectiveExpertiseMatch>) -> Boolean,
+    ): List<T> {
+        val here = runCatchingCancellable { memoryContext.managedExpertise(origin.projectId, origin.runId, expertise) }.getOrDefault(emptyList())
+        pool.filter { known(it, here) }.takeIf { it.isNotEmpty() }?.let { return it }
+        val elsewhere = runCatchingCancellable { memoryContext.projectExpertise(origin.projectId, origin.runId, expertise) }.getOrDefault(emptyList())
+        return if (elsewhere.isEmpty()) emptyList() else pool.filter { known(it, elsewhere) }
+    }
+
+    /**
+     * How the finished work of each of [roles] on [provider] has turned out, from -1 to 1: its closed results where there are enough, else
+     * its passed checks (which only ever help). A role with neither is absent.
+     */
+    private suspend fun provenWork(roles: Collection<RoleDefinition>, provider: AgentProviderId): Map<String, Double> {
+        val reliability = providerRegistry.reliabilityOf(roles.map { it.id.value }, provider)
+        val skills = runCatchingCancellable { providerRegistry.specialistProfiles.skills() }.getOrDefault(emptyList())
+        return roles.mapNotNull { role ->
+            val closed = reliability[role.id.value]?.let { it * 2.0 - 1.0 }
+            val passed = com.hereliesaz.geministrator.queen.verifiedSkillCount(skills,
+                com.hereliesaz.geministrator.queen.specialistInstanceId(role,
+                    listOf(com.hereliesaz.geministrator.queen.ModelUse(provider.value, null, false)), "managed-v1"), role.id.value)
+            (closed ?: if (passed > 0) passed / (passed + 3.0) else null)?.let { role.id.value to it }
+        }.toMap()
     }
 
     /**
@@ -1312,10 +1351,7 @@ class ProviderBackedManagedSessionGateway(
                 )
             }
         if (candidates.isEmpty()) return recruitCrossRun(sender, origin, request) ?: recruitDormant(sender, origin, request)
-        val experience = runCatchingCancellable {
-            memoryContext.managedExpertise(origin.projectId, origin.runId, expertise)
-        }.getOrDefault(emptyList())
-        val experienced = candidates.filter { candidate ->
+        val experienced = experiencedAmong(candidates, origin, expertise) { candidate, experience ->
             val role = roster.single { it.id.value == candidate.id }
             val current = com.hereliesaz.geministrator.queen.specialistInstanceId(role,
                 listOf(com.hereliesaz.geministrator.queen.ModelUse(sender.providerId.value, null, false)), "managed-v1")
@@ -1378,16 +1414,22 @@ class ProviderBackedManagedSessionGateway(
                 })
                 if (ranked.size == tied.size && ranked.first().let { top -> ranked.count { it.score == top.score } == 1 }) ranked.first().id
                 else {
-                    // Last, additive tie-break: a unique highest verified-skill count for the role. Never gates addressing.
-                    val skills = runCatchingCancellable { providerRegistry.specialistProfiles.skills() }.getOrDefault(emptyList())
-                    val counts = tied.map { candidate ->
-                        val role = roster.single { it.id.value == candidate.id }
-                        val current = com.hereliesaz.geministrator.queen.specialistInstanceId(role,
-                            listOf(com.hereliesaz.geministrator.queen.ModelUse(sender.providerId.value, null, false)), "managed-v1")
-                        candidate.id to com.hereliesaz.geministrator.queen.verifiedSkillCount(skills, current, candidate.id)
+                    // Next, closed results, only when each tied peer has enough of them: a newcomer is unknown, not unreliable.
+                    val reliability = providerRegistry.reliabilityOf(tied.map { it.id }, sender.providerId)
+                    val mostReliable = reliability.values.maxOrNull()?.takeIf { reliability.size == tied.size }
+                        ?.let { best -> reliability.entries.singleOrNull { it.value == best }?.key }
+                    if (mostReliable != null) mostReliable else {
+                        // Last, additive tie-break: a unique highest verified-skill count for the role. Never gates addressing.
+                        val skills = runCatchingCancellable { providerRegistry.specialistProfiles.skills() }.getOrDefault(emptyList())
+                        val counts = tied.map { candidate ->
+                            val role = roster.single { it.id.value == candidate.id }
+                            val current = com.hereliesaz.geministrator.queen.specialistInstanceId(role,
+                                listOf(com.hereliesaz.geministrator.queen.ModelUse(sender.providerId.value, null, false)), "managed-v1")
+                            candidate.id to com.hereliesaz.geministrator.queen.verifiedSkillCount(skills, current, candidate.id)
+                        }
+                        val best = counts.maxOf { it.second }
+                        counts.singleOrNull { it.second == best }?.takeIf { best > 0 }?.first ?: baseline
                     }
-                    val best = counts.maxOf { it.second }
-                    counts.singleOrNull { it.second == best }?.takeIf { best > 0 }?.first ?: baseline
                 }
             } else scores.sortedWith(compareByDescending<Pair<String, Int>> { it.second }
                 .thenBy { it.first != baseline }.thenBy { it.first }).first().first
@@ -1445,10 +1487,7 @@ class ProviderBackedManagedSessionGateway(
             )
         }
         if (candidates.isEmpty()) return null
-        val experience = runCatchingCancellable {
-            memoryContext.managedExpertise(origin.projectId, origin.runId, expertise)
-        }.getOrDefault(emptyList())
-        val experienced = candidates.filter { (context, _) ->
+        val experienced = experiencedAmong(candidates, origin, expertise) { (context, _), experience ->
             val role = roster.getValue(context.roleId)
             val current = com.hereliesaz.geministrator.queen.specialistInstanceId(role,
                 listOf(com.hereliesaz.geministrator.queen.ModelUse(sender.providerId.value, null, false)), "managed-v1")
@@ -1484,8 +1523,9 @@ class ProviderBackedManagedSessionGateway(
 
     /**
      * A fallback only when live recruitment has no candidate. Rank unused exact activation grants
-     * by retained same-run experience of the current managed role revision, then description
-     * relevance. The host still decides whether a non-billed advisory model is admissible.
+     * by retained experience of the current managed role revision (in this run, else in the project's
+     * other runs), then description relevance and how the role's finished work has turned out. The
+     * host still decides whether a non-billed advisory model is admissible.
      */
     private suspend fun recruitDormant(
         sender: ManagedSessionHandle,
@@ -1510,10 +1550,7 @@ class ProviderBackedManagedSessionGateway(
                         (if (grant.route.paidActivation) role.effectiveTokenBudget() != null else role.effectiveTokenBudget() == null) }
             }
         if (roster.isEmpty()) return null
-        val experience = runCatchingCancellable {
-            memoryContext.managedExpertise(origin.projectId, origin.runId, expertise)
-        }.getOrDefault(emptyList())
-        val experienced = roster.filter { role ->
+        val experienced = experiencedAmong(roster, origin, expertise) { role, experience ->
             val current = com.hereliesaz.geministrator.queen.specialistInstanceId(role,
                 listOf(com.hereliesaz.geministrator.queen.ModelUse(sender.providerId.value, null, false)), "managed-v1")
             experience.any { it.roleId == role.id.value && it.specialistId == current && it.matchedEpisodes > 0 }
@@ -1529,7 +1566,8 @@ class ProviderBackedManagedSessionGateway(
         val ranked = PeerAttention.rank(expertise, pool.values.map { role ->
             PeerAttentionCandidate(role.id.value, "${role.name} ${role.description}".take(1024),
                 pendingNotes = providerRegistry.peerMailbox.pendingCount(origin.copy(roleId = role.id.value), sender.providerId.value))
-        }, uncertainty = partnerUncertainty, explorationBudget = PeerAttention.EXPLORATION_BUDGET)
+        }, uncertainty = partnerUncertainty, explorationBudget = PeerAttention.EXPLORATION_BUDGET,
+            proven = provenWork(pool.values, sender.providerId))
         val selected = ranked.firstOrNull()?.let { pool[it.id] } ?: return null
         if (peerRoster().singleOrNull { it.id == selected.id } != selected) return null
         val grant = grants.single { it.route.targetRole == selected.id.value &&
@@ -1591,7 +1629,7 @@ class ProviderBackedManagedSessionGateway(
             try {
                 if (providerRegistry.peerMailbox.acknowledge(mail.id, handle.providerRunId.value)) {
                     recordRelationship(mail, RelationshipEvent.Acknowledged)
-                    recordCognitiveEvent(mail, CognitiveEventKind.NoteAcknowledged)
+                    recordCognitiveEvent(mail, CognitiveEventKind.NoteAcknowledged, handle.taskRunId.value)
                 }
             } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
         }
@@ -1599,7 +1637,7 @@ class ProviderBackedManagedSessionGateway(
 
     /** Durable sender-to-recipient tally between the two specialist instances, when the host attributed both. */
     @OptIn(ExperimentalTime::class)
-    private suspend fun recordCognitiveEvent(mail: PeerMail, kind: CognitiveEventKind) {
+    private suspend fun recordCognitiveEvent(mail: PeerMail, kind: CognitiveEventKind, toTask: String?) {
         try {
             providerRegistry.cognitiveEvents.append(CognitiveEvent(
                 at = Clock.System.now().toEpochMilliseconds(), kind = kind,
@@ -1608,7 +1646,7 @@ class ProviderBackedManagedSessionGateway(
                 noteId = mail.id, replyTo = mail.replyTo, alsoCauses = mail.alsoCauses, intent = mail.intent,
                 text = if (kind == CognitiveEventKind.NoteSent || kind == CognitiveEventKind.NoteRejected || kind == CognitiveEventKind.NoteUncertain)
                     com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.text).trim() else "",
-                run = mail.run, fromTaskRun = mail.senderTask,
+                run = mail.run, fromTask = mail.senderTask, toTask = toTask, recruited = mail.recruitmentKey != null,
             ))
         } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
     }
@@ -1685,7 +1723,7 @@ class ProviderBackedManagedSessionGateway(
                     PeerDelivery.Accepted -> CognitiveEventKind.NoteSent
                     PeerDelivery.Rejected -> CognitiveEventKind.NoteRejected
                     else -> CognitiveEventKind.NoteUncertain
-                })
+                }, handle.taskRunId.value)
                 if (outcome == PeerDelivery.Accepted && mail.basis != null) try {
                     peerClaimSink?.invoke(mail.run, mail.senderRole, mail.text, mail.basis.name, mail.evidence)
                 } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }

@@ -59,6 +59,9 @@ internal data class CollectiveAnswer(
 internal data class CollectiveVoice(val role: String, val model: QueenModel,
     val specialistId: String? = null)
 
+/** How a joined program's question is labelled in memory, so it is never taken for the Keeper's own words. */
+internal const val PROGRAM_QUESTION_LABEL = "Question from a joined program"
+
 /**
  * Captures actual, redacted contributions in the existing crash journal before the next model
  * call. Deposits into recallable memory wait until the turn exits, preserving independence.
@@ -73,6 +76,8 @@ internal class CollectiveMemoryCapture(
     private val provider: MemoryPromptContextProvider = MemoryRuntimeBridge.promptContextProvider,
     /** A host wake has no new Keeper utterance to capture. */
     private val keeperAuthoredQuestion: Boolean = true,
+    /** Set when a joined program asked: its question is kept, as that program's message. */
+    private val askedByProgram: Boolean = false,
 ) {
     private val turn = Random.nextLong().toString()
     private val contributions = mutableListOf<MemoryBankRequest>()
@@ -109,8 +114,8 @@ internal class CollectiveMemoryCapture(
     private fun keeperQuestion(time: Long): MemoryBankRequest = MemoryBankRequest(
             sourceSessionId = "$conversationId:turn:$turn:keeper",
             text = question.trim(),
-            label = "Keeper question",
-            sourceKind = MemorySourceKind.UserPrompt,
+            label = if (askedByProgram) PROGRAM_QUESTION_LABEL else "Keeper question",
+            sourceKind = if (askedByProgram) MemorySourceKind.Message else MemorySourceKind.UserPrompt,
             scope = MemoryBankScope(workflowRunId = conversationId),
             bankedAtEpochMillis = time,
             occurredAtEpochMillis = time,

@@ -42,7 +42,7 @@ object SelfImprovementLoop {
     const val ESCAPING = "Fields are separated by space, pipe, space, and a line has exactly seven. If a field's own text needs a pipe, write it as \\| . The new text is at most 1200 characters; a line with a longer one is not read."
 
     /** What a proposal may be about. */
-    const val KINDS = "role-instruction (target: a role id), hive-step (target: <hive id>/<task id>), schedule, loop-definition, evidence-rule, other"
+    const val KINDS = "role-instruction (target: a role id), hive-step (target: <hive id>/<task id>), schedule, loop-definition, evidence-rule, decision-rule (target: dispute-rounds; new text: 2, 3 or 4), other"
 
     /** The kinds that make a proposal about the loop itself (a proposal also is, by its target; see [isOwn]). */
     val metaKinds: List<String> = listOf(ImprovementKind.LoopDefinition.label, ImprovementKind.EvidenceRule.label)

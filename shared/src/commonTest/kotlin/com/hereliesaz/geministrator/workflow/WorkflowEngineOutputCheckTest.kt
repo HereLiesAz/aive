@@ -128,6 +128,26 @@ class WorkflowEngineOutputCheckTest {
     }
 
     @Test
+    fun aLadderLevelWhoseDocumentIsNotSoundGoesBackAndASoundOneStands() = runBlocking {
+        val def = definition(task("write--rl-level-1", VerificationPolicy.Deterministic("aive.ladder.level.v1")))
+        suspend fun outcome(text: String): com.hereliesaz.geministrator.domain.TaskRun {
+            val gateway = CompletingGateway(done = setOf("Do write--rl-level-1"), text = text, kind = ArtifactKind.TaskPlan)
+            // No registry: the ladder's check belongs to the engine, which holds the level above.
+            val engine = WorkflowEngine(gateway, BuiltInRoles.all, InMemoryWorkflowEventSink())
+            val started = engine.dispatchReadyTasks(project, def, newRun(def), nowEpochMillis = 10L)
+            return engine.reconcile(def, started.run, started.handles, 20L, ids).taskRuns.getValue(TaskDefinitionId("write--rl-level-1"))
+        }
+
+        val prose = outcome("First we would build it.")
+        assertEquals(TASK_OUTPUT_REJECTED, prose.blockingReason?.code)
+        val noSteps = outcome("""{"level":1,"of":1,"summary":"Build","decisions":[{"id":"d1","statement":"Build it"}]}""")
+        assertEquals(TASK_OUTPUT_REJECTED, noSteps.blockingReason?.code)
+        assertTrue("must list steps" in noSteps.blockingReason!!.message)
+        val sound = outcome("""{"level":1,"of":1,"summary":"Build","steps":[{"id":"s1","summary":"Build it"}]}""")
+        assertEquals(TaskRunStatus.Completed, sound.status)
+    }
+
+    @Test
     fun anUnknownCheckIdIsAViolationNotAPass() = runBlocking {
         val def = definition(task("write", VerificationPolicy.Deterministic("not-registered")))
         val gateway = CompletingGateway(done = setOf("Do write"), text = "all OK here")
@@ -176,7 +196,9 @@ class WorkflowEngineOutputCheckTest {
 }
 
 /** Starts every session; a session whose objective is in [done] reports Completed with one artifact of [text]. */
-private class CompletingGateway(private val done: Set<String>, private val text: String) : ManagedSessionGateway {
+private class CompletingGateway(
+    private val done: Set<String>, private val text: String, private val kind: ArtifactKind = ArtifactKind.Specification,
+) : ManagedSessionGateway {
     private val providerId = AgentProviderId("scripted")
     private val objectives = mutableMapOf<TaskRunId, String>()
 
@@ -200,7 +222,7 @@ private class CompletingGateway(private val done: Set<String>, private val text:
     override suspend fun approvePlan(handle: ManagedSessionHandle) = ProviderActionResult.Accepted
     override suspend fun artifacts(handle: ManagedSessionHandle): List<ProviderArtifact> =
         if (objectives[handle.taskRunId] in done) {
-            listOf(ProviderArtifact(kind = ArtifactKind.Specification, label = "out", textContent = text))
+            listOf(ProviderArtifact(kind = kind, label = "out", textContent = text))
         } else {
             emptyList()
         }

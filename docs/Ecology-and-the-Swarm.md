@@ -30,6 +30,11 @@ What a life event is read from today:
 | Roaming | The run moving on to the next task of the same role |
 | The Antagonist's attack and takeover | The run's record of its case and its grant |
 | Spores and the clerks | Memory nodes made from a finished task's episodes |
+| Violet light from one creature to another | A delivered note, for twelve seconds after it |
+| Violet glow on the receiver | The note asked for a skill and the app chose this creature for it |
+| Red glow on the queen and two creatures | A dispute between them is being settled |
+
+A note between creatures is not a dependency, so nothing is delivered along it: the light shows the moment it was sent, and a thin strand of its own stays between the two for the run. A refused or unconfirmed note is not drawn. A dormant specialist that answers has no body, so its answer is only in the creature's card and in the notes between agents.
 
 These are read by `TissueLife.kt`, and drawn as [marks and strands](#light-in-the-spatial-hive):
 
@@ -43,7 +48,7 @@ These are read by `TissueLife.kt`, and drawn as [marks and strands](#light-in-th
 | Necrosis, and its clearing | A failed task; and a completed task whose condition was that failure |
 | Low glucose | A role with 20 percent or less of its token budget left; for the whole hive, a run stopped by a spend cap |
 | Wake and sleep of the whole hive | The memory layer's [sleep state](architecture/SLEEP.md): anything but awake is asleep |
-| Consultation | A peer note recorded as sent or acknowledged in this run, with the sender's task. A note to a role that two tasks share is not drawn, because which one heard it is not recorded |
+| Consultation | A peer note recorded as sent or acknowledged in this run, with the sender's task. The receiver is the task that heard it |
 
 Intended, and not built. Each must not be drawn from anything else:
 
