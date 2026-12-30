@@ -329,6 +329,24 @@ Selection acts twice:
 
 There is **no single champion**. The best colony is kept for each kind of climate.
 
+### Confidence is a second score
+
+**Echo lowers a confidence score** (the owner, 2026-12-30). So a result carries two numbers, and they answer different questions.
+
+| | The result's score | Confidence |
+|---|---|---|
+| Asks | What became of it? | How much was there to go on when we believed it? |
+| Comes from | The world | How it was reached |
+| Echo | Does not touch it | Lowers it |
+
+A result can be right with low confidence, as a clone's usually is. It can be wrong with high confidence, and that is the more interesting failure: everything that should have caught it was in place. *Proposed:*
+
+- **Raises it:** different models or memories reaching the same place without hearing each other, and claims that were answered and held.
+- **What the world says overtakes it.** A result still holding after long use needs no confidence borrowed from how it was made. Until then, confidence is the best the hive has.
+- **It is checked against what happens.** If low-confidence results hold as often as high-confidence ones, the hive is measuring the wrong things, and that shows in the ledger.
+- **The generator and you see it. The agents do not,** as with every score.
+- **It is not a memory's `confidence`.** That field already exists (`K/memory/MemoryModels.kt`) and helps decide what a fold keeps. This one must not feed it.
+
 ### Retroactive scoring
 
 **1. A score is worked out, not added up.** What is kept is the record: what was done, who said what, what became of it. A score, and everything drawn from it, is read from that record. When the record grows, they are worked out again.
@@ -436,7 +454,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 - **It is a risk, not a ban.** Close parents may still breed, and the child may be fine.
 - **A clone is not a mutation.** It should be the same agent as its parent (the owner). *Proposed:* one that has mutated is no longer a clone but a variant, which is already what the hatchery calls it.
 - **With a clone, echo is near certain, and that says nothing against its work** (the owner). A decent model will probably be right even when it is the only one telling itself so. A clone's work is used, judged and scored like any other.
-- **Echo says where to look, not what to think.** Clones are where the problems an echo chamber causes are likeliest to be found. *Proposed:* when a result falls short, the places that rested on one voice repeated are looked at first. Until then echo costs nobody anything: it lowers no score and holds nothing back.
+- **Echo says where to look, not what to think.** Clones are where the problems an echo chamber causes are likeliest to be found. *Proposed:* when a result falls short, the places that rested on one voice repeated are looked at first. It lowers the **confidence** in a result (the owner), never the result's own score, and it holds nothing back.
 - *Proposed:* the ledger records who descends from whom, and which genes they share, so that this can be seen afterwards. Today one added line of advice takes a clone from 100 to 70, under the 95 that marks a near-clone, and the record no longer shows what it was (`configurationKinship`, `NEAR_CLONE_KINSHIP` in `K/CreatureNeeds.kt`).
 - *Proposed:* the match is the share of genes the parents have in common, replacing today's score, which is mostly model and instructions.
 - *Proposed:* the harm is real and in the genes: a tool lost, a shorter reach, less room. Nobody is told to do worse. Whether a mutation *was* harmful is known only from what becomes of the child's results.
@@ -519,7 +537,7 @@ Then take the winners, remove each false claim, and run the rest again. If the a
 4. **Does a place open at the first line, or wait for more?** Whoever requested the work judges the lines as they compile it, so they need them together. *Proposed:* it waits for every line still running, and a line that falls does not hold it up.
 5. **When has a claim fallen?** *Proposed:* when everyone relying on it says so. If some still hold it, it stays with them.
 6. **May a clue change a score by itself,** or only mark it doubted until you or a check says so? *Proposed:* only mark it.
-7. **Does the quarantine go?** Today a creature whose Echo reaches 85 has its output held until the queen checks it, so what that output would have done is never seen. It treats echo as if it were bad work. *Proposed:* it goes, and Echo is only recorded, as a place to look first.
+7. **Does the quarantine go?** Today a creature whose Echo reaches 85 has its output held until the queen checks it, so what that output would have done is never seen. It treats echo as if it were bad work. *Proposed:* it goes, and Echo lowers confidence instead, and marks a place to look first.
 
 ## 9. What this would replace
 
