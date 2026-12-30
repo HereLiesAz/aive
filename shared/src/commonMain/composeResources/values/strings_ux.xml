@@ -453,6 +453,16 @@
     <string name="mempanel_bank_expand_by">you</string>
     <string name="mempanel_bank_expand_done">%1$s includes %2$s.</string>
 
+    <string name="notelist_title">Every note</string>
+    <string name="notelist_lead">The heaviest first</string>
+    <string name="notelist_some">The heaviest %1$d of %2$d. The search line in the memory network finds the rest.</string>
+    <string name="notemap_title">Map of the notes</string>
+    <string name="notemap_summary">Laid flat, with their links</string>
+    <string name="notemap_lead">Drag it, pinch to come closer, tap a note to read it.</string>
+    <string name="notemap_described">Map of %1$d notes</string>
+    <string name="notemap_closer">Closer</string>
+    <string name="notemap_farther">Farther</string>
+    <string name="notemap_whole">Show all of it</string>
     <string name="mempanel_inspect_title">Look at one memory</string>
     <string name="mempanel_inspect_lead">Pick a memory to see its earlier wordings, its links and the summary levels it sits under.</string>
     <string name="mempanel_inspect_none">Nothing to look at yet.</string>

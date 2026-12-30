@@ -178,6 +178,16 @@
      "what": "every memory control, setting and status lives on one of the Memory place's pages; a link from elsewhere (Ref.MemorySection, WorldPlaceState.openMemory) opens that page"
     },
     {
+     "id": "memory.notes-list",
+     "symbol": "MemoryNotesList",
+     "what": "every note of the shown swarm, the heaviest first; one opens its note"
+    },
+    {
+     "id": "memory.notes-map",
+     "symbol": "MemoryNotesMap",
+     "what": "the notes laid flat with their links: drag, pinch, and tap one to read it"
+    },
+    {
      "id": "memory.habit-offers",
      "symbol": "HabitOffersPanel",
      "what": "the habits offered as a step in a hive, adopted or dismissed on the Habits page (not in Evolve)"

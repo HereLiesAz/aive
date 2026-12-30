@@ -116,7 +116,7 @@ private fun MemoryWritePages(keeper: MemoryKeeperActions) {
     )
 }
 
-/** Banks and history: which swarm is shown, widening a neighborhood, and looking at one memory. */
+/** Banks and history: which swarm is shown, its notes as a list and as a map, widening a neighborhood, and looking at one memory. */
 @Composable
 private fun MemoryBankPages(keeper: MemoryKeeperActions) {
     val bank = shownBank(keeper.controller)
@@ -124,6 +124,8 @@ private fun MemoryBankPages(keeper: MemoryKeeperActions) {
     SubScreens(
         listOf(
             MenuScreen(stringResource(Res.string.mempanel_bank_title), shown, "memory-page-bank") { MemoryBankPanel(keeper) },
+            MenuScreen(stringResource(Res.string.notelist_title), stringResource(Res.string.notelist_lead), "memory-page-notes") { MemoryNotesList(keeper) },
+            MenuScreen(stringResource(Res.string.notemap_title), stringResource(Res.string.notemap_summary), "memory-page-map") { MemoryNotesMap(keeper) },
             MenuScreen(stringResource(Res.string.mempanel_bank_expand_title), stringResource(Res.string.rowlead_widen), "memory-page-widen") { MemoryWidenPanel(keeper) },
             MenuScreen(stringResource(Res.string.mempanel_inspect_title), shown, "memory-page-inspect") { MemoryInspectPanel(keeper) },
         ),

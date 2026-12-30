@@ -76,6 +76,16 @@ class MemoryMenusTest {
     }
 
     @Test
+    fun theNotesAreAListAndAMapAndSayWhenThereAreNone() {
+        for (row in listOf("memory-page-notes", "memory-page-map")) runComposeUiTest {
+            setContent { LoadAzphaltFonts(); SectionScreen(SettingsSection.MemoryBanks, memory()) }
+            onNodeWithTag(row).performClick()
+            waitForIdle()
+            onNodeWithText("Nothing to look at yet.").assertExists()
+        }
+    }
+
+    @Test
     fun whatWasDeliveredIsUnderQueueAndWork() = runComposeUiTest {
         setContent { LoadAzphaltFonts(); SectionScreen(SettingsSection.MemoryQueue, memory()) }
         onNodeWithTag("memory-page-delivered").performClick()
