@@ -34,7 +34,7 @@ Banks a finished chat as **one episode** of the run, then consolidates until idl
 aive memory cues --bank-dir <dir> --run <id> [--parent <id> ...] [--project <id>] [--repository <id>] [--attention <0..1>] [--text-file <file>] [--json]
 ~~~
 
-Reads text on stdin (or `--text-file`) and prints the cue cloud the app would add to that message: `⟦memory⟧ #tag #tag ...`, then key phrases as `- ` lines. Nothing is printed when nothing surfaces. It takes the app's own path (`annotateUserMessage`). The run's heredity is searched and nothing else: its lineage, then, read-only, the banks of its project and repository. `--attention` sets the dial. No note about how to treat the text is added.
+Reads text on stdin (or `--text-file`) and prints the cue cloud the app would add to that message: `⟦memory⟧ #tag #tag ...`, then key phrases as `- ` lines. Nothing is printed when nothing surfaces. It takes the app's own path (`annotateUserMessage`). The run's heredity is searched and nothing else: its lineage, then, read-only, the banks of the runs that continue it and of its project and repository. `--attention` sets the dial. No note about how to treat the text is added.
 
 It is read-only: it opens a scratch copy of each bank, taken only when the file did not change while it was copied, and writes no bank and no index. A run with no bank reads as empty.
 

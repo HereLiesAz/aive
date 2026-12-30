@@ -186,7 +186,7 @@ object MemoryRuntimeBridge {
 
     /** The body of an action habit by its sidecar address, for the run's workflow; null while memory is not attached or there is none. */
     var actionBodyReader: (suspend (workflowId: String, address: String) -> com.hereliesaz.geministrator.memory.procedural.ActionBody?)? = null
-    /** Project and repository bank ids above [workflowId] (or [projectId] when planning a new run); empty while memory is not attached. */
+    /** The bank ids of the runs that continue [workflowId], then of its project and repository ([projectId] when planning a new run); empty while memory is not attached. */
     var heredityBanks: suspend (workflowId: String, projectId: String?) -> List<String> = { _, _ -> emptyList() }
     /**
      * What the uses of the action habit [operation] were: whether it asks before it replays, and whether it only reads. Null while

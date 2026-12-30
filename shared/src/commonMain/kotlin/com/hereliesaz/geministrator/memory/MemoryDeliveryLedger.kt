@@ -20,7 +20,7 @@ import kotlinx.serialization.json.Json
 /** Where a delivered memory came from, seen from the run that received it. */
 @Serializable
 enum class MemoryOrigin {
-    /** The run's own bank or an ancestor's. */
+    /** The run's own bank, an ancestor's, or that of a run that continues it. */
     Lineage,
 
     /** A bank of the run's project. */

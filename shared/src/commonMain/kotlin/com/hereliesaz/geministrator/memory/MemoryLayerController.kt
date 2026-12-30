@@ -383,8 +383,9 @@ class MemoryLayerController(
             val levels = readers.map { lineage.heredityLevelsOf(it, projectId) }
             when {
                 readers.any { bank in lineage.ancestorsOf(it) } -> MemoryOrigin.Lineage
-                levels.any { bank in it.first } -> MemoryOrigin.Project
-                levels.any { bank in it.second } -> MemoryOrigin.Repository
+                levels.any { bank in it.descendants } -> MemoryOrigin.Lineage
+                levels.any { bank in it.project } -> MemoryOrigin.Project
+                levels.any { bank in it.repository } -> MemoryOrigin.Repository
                 else -> MemoryOrigin.Outside
             }
         }.getOrDefault(MemoryOrigin.Outside)
@@ -884,8 +885,8 @@ class MemoryLayerController(
     }
 
     /**
-     * The retained banks within [roots]' heredity: each root and its ancestors, then the banks of their projects and of their
-     * repositories ([MemoryLineage.heredityOf]). Recall that reaches a model before a prompt searches these and no other bank
+     * The retained banks within [roots]' heredity: each root and its ancestors, the runs that continue it, then the banks of their projects
+     * and of their repositories ([MemoryLineage.heredityOf]). Recall that reaches a model before a prompt searches these and no other bank
      * (the owner's ruling, 2026-12-25). Every bank is still retained; [recallFor], an explicit search, reads them all.
      */
     private suspend fun heredityReach(roots: List<String>): List<String> {
@@ -3266,8 +3267,7 @@ class MemoryLayerController(
         MemoryRuntimeBridge.observer = observer
         MemoryRuntimeBridge.promptContextProvider = promptContextProvider
         MemoryRuntimeBridge.heredityBanks = { workflowId, projectId ->
-            val (project, repository) = lineage.heredityLevelsOf(workflowId, projectId)
-            project + repository
+            lineage.heredityLevelsOf(workflowId, projectId).all
         }
         MemoryRuntimeBridge.procedureTraceSink = procedureTraceSink
         MemoryRuntimeBridge.procedureTraceReader = procedureTraceReader
@@ -3284,12 +3284,9 @@ class MemoryLayerController(
         MemoryRuntimeBridge.bisociationCandidates = { goal, runIds, projectId ->
             val known = banks.known()
             val continued = runIds.filter { it in known }
-            // These go into the planner's prompt, so they stop at heredity: the continued runs' lineages, then the banks of the
-            // project and repository. A goal that continues no run has the latter only, and without a project none.
-            val inherited = runIds.ifEmpty { listOf("") }.flatMap {
-                val (project, repository) = lineage.heredityLevelsOf(it, projectId)
-                project + repository
-            }.distinct().filter { it in known && it !in continued }
+            // These go into the planner's prompt, so they stop at heredity: the continued runs' lineages, the runs that already continue them, then the banks
+            // of the project and repository. A goal that continues no run has the latter only, and without a project none.
+            val inherited = runIds.ifEmpty { listOf("") }.flatMap { lineage.heredityLevelsOf(it, projectId).all }.distinct().filter { it in known && it !in continued }
             BisociateAction.plannerPairsOf(continued + inherited, goal, BisociationReachStore.device.reach) {
                 if (it in continued) lineageStore(it) else banks.store(it)
             }

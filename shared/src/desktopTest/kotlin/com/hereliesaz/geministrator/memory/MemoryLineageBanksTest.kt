@@ -229,6 +229,25 @@ class MemoryLineageBanksTest {
         assertEquals(listOf("q1"), w.banks.store("cousin").read().nodes.map { it.id.value })
     }
 
+    /** What a finished run remembers is for its ancestors too, whether or not either has a project. */
+    @Test
+    fun aRunWithNoProjectRecallsFromTheRunsThatContinueIt() = runBlocking<Unit> {
+        val w = World()
+        w.memory.registerWorkflow("stranger", null)
+        w.memory.registerWorkflow("parent", null)
+        w.memory.registerWorkflow("child", null, parents = listOf("parent"))
+        w.memory.registerWorkflow("grandchild", "P", parents = listOf("child"))
+        w.write("grandchild", "g1" to "The keystore moved to the vault.")
+
+        assertEquals(listOf("child", "grandchild"), w.lineage.heredityOf("parent"))
+        assertEquals(listOf("child", "grandchild"), w.lineage.readOnlyNeighboursOf("parent"))
+        assertEquals(emptyList(), w.lineage.heredityOf("stranger"))
+        assertEquals(emptyList(), w.lineage.heredityOf("grandchild"), "an ancestor is read through the lineage bank, not beside it")
+        val hit = w.memory.recallFor("parent", "keystore").single()
+        assertEquals("g1" to "grandchild", hit.node.id.value to hit.provenance?.readOnlyFromWorkflow)
+        assertEquals(emptyList(), w.banks.store("parent").read().nodes, "nothing is written into an ancestor's bank")
+    }
+
     @Test
     fun repositoryLinksAreAddOnlyAndKeyedByForgeOwnerAndName() = runBlocking<Unit> {
         val settings = MapSettings()

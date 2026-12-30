@@ -187,13 +187,13 @@ Memory is organised like version-control history.
   of runs read through, not a copy. The link is recorded when a session of the project starts
   (`MemoryLineage.linkRepository`) and is never removed: a project whose repository is changed
   belongs to both.
-- **The walk.** Recall reads the run (its lineage bank), then the banks of its project, then those of
+- **The walk.** Recall reads the run (its lineage bank), then the banks of the runs that continue it, then those of its project and of
   its repository (`MemoryLineage.heredityOf`). Relevance still ranks; the walk
   orders equal hits. Nothing is deduplicated between banks. Habits read, read-only, the newest 12
-  banks of the project and the newest 12 of the repository (`readOnlyNeighboursOf`).
+  banks of its continuations, of the project and of the repository (`readOnlyNeighboursOf`).
 - **Delivery is measured** ([Delivery measurement](architecture/MEMORY_BANKING_AND_ATTENTION.md#delivery-measurement)).
 - **Access.** Recall before a prompt stops at heredity (the owner's ruling, 2026-12-25): the run's
-  lineage, then its project's and repository's banks. That covers the entry recall, cue clouds, the
+  lineage in both directions, then its project's and repository's banks. That covers the entry recall, cue clouds, the
   triggers in an agent's own text, direct-chat tags, the word counts the memory query is planned from
   and the planner's bisociation candidates. A run records its project, parents and repository at its
   first prompt. A conversation or inference with no run inherits no bank; a bank outside every

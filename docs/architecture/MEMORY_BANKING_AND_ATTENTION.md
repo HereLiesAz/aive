@@ -51,7 +51,7 @@ What an agent asks for by its own words (a `#tag`, "let me see what I remember a
 
 Every memory put in front of a model is recorded once per delivery (`MemoryDeliveryLedger`), to answer how often a memory from outside heredity is delivered, and at what size. It is measurement only: it holds no memory text, and nothing reads it back into recall, so no memory is ranked down, gated or hidden by it.
 
-- **Origin:** the run's lineage, its project's banks, its repository's banks, or outside heredity. A direct conversation attached to no run is `unscoped`, since it has no heredity to be inside.
+- **Origin:** the run's lineage (the runs it continues and those that continue it), its project's banks, its repository's banks, or outside heredity. A direct conversation attached to no run is `unscoped`, since it has no heredity to be inside.
 - **Size:** tag, key phrase, gist, summary or detail. A memory pulled deeper after it was first supplied small gets its own record.
 - **Delivered:** what the entry recall built is recorded when the session starts with those blocks (a block context packing dropped is not counted); mid-session messages when the provider accepts them, and otherwise when they arrive with a later prompt; plan drafts and direct-chat tags when supplied.
 - **Uptake:** `confirmed` (the provider accepted the message, or reported that it rendered the whole prompt), `followed` (the agent's later words took up the delivered tag), or `unknown`. Nothing shows that a memory was not used.
