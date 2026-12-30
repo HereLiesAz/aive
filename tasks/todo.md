@@ -6,8 +6,8 @@ The plan of the work in hand. Everything else that is open is in [the roadmap](.
 
 On `main`:
 
-- [ ] See #2028 compile and pass, the Rust check included (its eight failures are fixed in #2029; the Rust check failed again there, its log is awaited)
-- [ ] Pass the live Android check (its packaging fault is fixed in #2029; dispatch it again after that merges)
+- [ ] See #2032 compile and pass, the Rust check included
+- [ ] Pass the live Android check (dispatch it when the Kotlin compiles)
 
 One branch each, reviewed and merged to `main` as it finishes; the tests run there:
 
@@ -22,5 +22,12 @@ One branch each, reviewed and merged to `main` as it finishes; the tests run the
 - [x] More of the app in Rust (section 8)
 - [x] Encrypted memory banks in git, for the Claude Code plugin (the other plugins stay on the roadmap)
 - [x] Play bundle's manifest read; library reporting switched off
-- [ ] Several swarms live at once, after the others are in
+- [x] llama.cpp fetched by the desktop app
+- [ ] Several swarms live at once
+- [ ] What the swarm learns, part two: role, model, procedure and habit; the evaluation tasks; training a small model
+- [ ] Memory banks in git for the other plugins; the embedder's reference files
+- [ ] Relay host on the desktop, A2A server on Android, starting over the relay while the app is closed
+- [ ] Role kits for the rest: plugins on a phone, commands, hooks and servers
+- [ ] The ecology ledger: fever and crowded prompts
+- [ ] Rust tests that have not run on `main` since the memory rebuild, read against the code
 - [ ] Roadmap, changelog and to-do page brought up to date

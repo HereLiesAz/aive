@@ -53,7 +53,7 @@ New controls need the keeper's agreement first.
 - **Owner.** Put the store's real public key in the repository. Until then a device trusts the keys the store names the first time it asks.
 - **Open, in the controller.** Not audited: the Play build steps in `HereLiesAz/workflows`.
 - **Owner.** Protect `main`: it has no branch protection. Require `unit-tests` and `build`.
-- **Open.** Add `gradle/verification-metadata.xml`, so Gradle checks its dependencies. Making it needs a Gradle run.
+- **Owner.** Add `gradle/verification-metadata.xml`, so Gradle checks its dependencies. It is written by one Gradle run on a computer with the Android SDK: `./gradlew --write-verification-metadata sha256 :androidApp:assembleDebug :desktopApp:assemble`. A dependency that only another system or task downloads must be added from a run there, or CI refuses it.
 - **Open, in the controller.** Play publishing does not wait for this repository's CI to pass.
 
 ## 6. Collective intelligence and learning
@@ -68,22 +68,22 @@ The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). T
 None of this blocks 1.0.
 
 - **Owner.** Publish the eight language model packages in `docs/azphalt-packages` (Qwen3 0.6B, 1.7B, 4B and 8B and gpt-oss-20b for llama.cpp; Qwen3 0.6B, 1.7B and 4B for LiteRT-LM). `npm install && npm run build` at the root makes unsigned `build/azp/<slug>-1.0.0.azp` files; `azp-sign-release` in the workflows repository signs them once they are in a release. Until then the Store's list is empty.
-- **Open.** The memory the LiteRT-LM packages ask for (Qwen3 0.6B and 4B) is an estimate, not a measurement.
+- **Watch.** The memory the LiteRT-LM packages ask for (Qwen3 0.6B and 4B) is an estimate. The first run on a phone (section 10) gives the real number.
 - **Open.** A release pipeline for small specialist models. No specialist is released: exact code does those jobs. Prompts 12 to 18 of [the orchestration layer](Orchestration_layer.md) were never run.
-- **Open.** BITCOS: its fused kernels and tokenizer are not built, and no model uses it ([BITCOS](architecture/BITCOS.md)).
-- **Open.** The BitNet comparison needs BitNet models trained for the same tasks. None exist.
+- **Owner.** Keep BITCOS, or delete it? Its converter, decoder and dot product are built and ship in the app. Its fast kernels, tokenizer and model runner are not, and no model uses it ([BITCOS](architecture/BITCOS.md)). llama.cpp already has ternary formats of its own, and the app now runs GGUF models with it. *Proposed:* delete BITCOS, and publish a ternary GGUF model in the Store if one proves good.
+- **Watch.** The BitNet comparison waits for BitNet models trained for the same tasks. None exist.
 
 ## 8. Rust
 - **Owner.** Send MCP over HTTP through Rust (`MCP_HTTP_CARRIER` in `NativeMcpHttp.kt`)? It is built and off. It would carry MCP tokens through a cryptography library nobody has audited, trust only the root certificates it ships with, ignore a system proxy, and need a processor with AES instructions ([runtime design](RUST-RUNTIME-DESIGN.md)). One-shot model calls stay in Kotlin.
 - **Watch.** UTF-16 rules that exist only to match live Kotlin go when that Kotlin goes; none can go yet ([list](RUST-DE-JAVA.md)).
 - **Open.** The memory embedder's two reference files still come from Java scripts, not from the app's Kotlin.
-- **Open.** The speed of the Rust run loop on a phone is not measured.
+- **Watch.** The speed of the Rust run loop on a phone is not measured. It needs a phone (section 10).
 
 ## 9. Platforms
 Desktop reaches 1.0 after Android.
 
 - **Owner.** An Apple Developer ID to sign and notarize the .dmg, and a certificate to sign the .msi. The signing steps in CI follow.
-- **Open.** Drop `includeAllModules = true` in `desktopApp/build.gradle.kts` after 1.0; it makes the installers larger.
+- **Watch.** After 1.0, drop `includeAllModules = true` in `desktopApp/build.gradle.kts`; it makes the installers larger.
 
 ## 10. Built but never tried for real
 Each needs one real run. Write the result in the changelog and delete the line.
