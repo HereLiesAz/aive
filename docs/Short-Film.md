@@ -66,7 +66,7 @@ Frames are filed by the **film**, not by the run: `~/.aive/film/frames/film-<16 
 
 1. shots with no picture (a failed shot, a deleted file),
 2. shots the **frame review** sent back, and
-3. shots named in the frames step's own objective, if you edited it: a line `regenerate-shots: s03, s07` and **Run again from here** on the frames step's card. (The world has no way to edit a step's objective yet, so today the frame review is the way to send shots back.) The line stays in the swarm's text, so it is acted on **once per run** (the same set of shots is not drawn again after a restart or a repeated check by the engine); name a different set, or send the shots back from the frame review, to draw them again.
+3. shots named in the frames step's own objective, if you edited it: a line `regenerate-shots: s03, s07` and **Run again from here** on the frames step's card. (A step's objective is changed on a copy of the hive, **Swarm** → **Orchestrate** → **Edit a copy**, and applies to the runs that copy starts. For a run already started, the frame review is the way to send shots back.) The line stays in the swarm's text, so it is acted on **once per run** (the same set of shots is not drawn again after a restart or a repeated check by the engine); name a different set, or send the shots back from the frame review, to draw them again.
 
 The reviewer states its result as a JSON object (or a line `regenerate-shots: s03, s07`); `FilmFrameReview.parse` reads it and keeps only valid ids:
 

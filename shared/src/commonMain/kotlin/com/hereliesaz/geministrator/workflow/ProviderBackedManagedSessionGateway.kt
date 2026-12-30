@@ -986,7 +986,7 @@ class ProviderBackedManagedSessionGateway(
                 is AgentEvent.Message -> {
                     responseDigests.getOrPut(handle) { ResponseDigestChain(handle.providerRunId.value) }
                         .record("msg|${effectiveEvent.content}")
-                    if (AgentUi.isRequest(effectiveEvent.content)) {
+                    if (effectiveEvent.asksKeeper || AgentUi.isRequest(effectiveEvent.content)) {
                         current.copy(
                             keeperQuestion = effectiveEvent.content.take(AgentUi.MAX_MESSAGE_CHARS + 1),
                             questionKnown = true,
@@ -1608,6 +1608,7 @@ class ProviderBackedManagedSessionGateway(
                 noteId = mail.id, replyTo = mail.replyTo, alsoCauses = mail.alsoCauses, intent = mail.intent,
                 text = if (kind == CognitiveEventKind.NoteSent || kind == CognitiveEventKind.NoteRejected || kind == CognitiveEventKind.NoteUncertain)
                     com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.text).trim() else "",
+                run = mail.run, fromTaskRun = mail.senderTask,
             ))
         } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
     }

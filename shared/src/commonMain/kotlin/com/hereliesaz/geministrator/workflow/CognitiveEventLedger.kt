@@ -28,6 +28,9 @@ internal data class CognitiveEvent(
     val text: String = "",
     /** Further causes the note cited (validated by the mailbox); shown as links, never used to nest. Events kept before it existed read as none. */
     val alsoCauses: List<String> = emptyList(),
+    /** The run the note was sent in and the sender's task run in it, so the world can draw who consulted whom. */
+    val run: String? = null,
+    val fromTaskRun: String? = null,
 )
 
 /** Bounded, durable ring of [CognitiveEvent]s. Newest last; the oldest fall away at [LIMIT]. Holds no memory, prompt or permission. */

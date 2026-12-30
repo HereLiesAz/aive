@@ -77,6 +77,15 @@ import com.hereliesaz.geministrator.domain.keeperName
 import com.hereliesaz.geministrator.workflow.humanReadable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.hereliesaz.geministrator.resources.hive_edit_job
+import com.hereliesaz.geministrator.resources.hive_edit_role
+import com.hereliesaz.geministrator.resources.hive_edit_objective
+import com.hereliesaz.geministrator.resources.hive_edit_objective_hint
+import com.hereliesaz.geministrator.resources.hive_edit_criteria
+import com.hereliesaz.geministrator.resources.hive_edit_criteria_hint
+import com.hereliesaz.geministrator.resources.hive_edit_job_apply
+import com.hereliesaz.geministrator.resources.hive_edit_share_card
+import com.hereliesaz.geministrator.resources.hive_edit_share_failed
 
 internal data class HiveEditorSeed(val definition: WorkflowDefinition, val roles: List<RoleDefinition>)
 
@@ -127,12 +136,13 @@ internal fun HiveDependencyEditor(
     var newName by remember(seed) { mutableStateOf("") }
     var renaming by remember(seed) { mutableStateOf("") }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val share = LocalShareText.current
     val cardCopied = stringResource(Res.string.hive_edit_card_copied)
     val cardTooBig = stringResource(Res.string.hive_edit_card_refused)
     val scope = rememberLoggedScope()
     val downstream = definition.tasks.firstOrNull { it.id == selected }
     // A step's screens need a step: an Undo that takes it away leaves the rows showing.
-    val shown = if (downstream == null && (screen == HiveEditorScreen.Step || screen == HiveEditorScreen.Prerequisite)) HiveEditorScreen.Root else screen
+    val shown = if (downstream == null && screen in STEP_SCREENS) HiveEditorScreen.Root else screen
     val picking = shown == HiveEditorScreen.Prerequisite
     fun go(to: HiveEditorScreen) {
         screen = to
@@ -201,7 +211,7 @@ internal fun HiveDependencyEditor(
     fun back() {
         when (hiveEditorBack(shown, saving, changed = definition != seed.definition)) {
             HiveEditorBack.Stay -> Unit
-            HiveEditorBack.Up -> go(if (shown == HiveEditorScreen.Prerequisite) HiveEditorScreen.Step else HiveEditorScreen.Root)
+            HiveEditorBack.Up -> go(if (shown in STEP_SCREENS && shown != HiveEditorScreen.Step) HiveEditorScreen.Step else HiveEditorScreen.Root)
             HiveEditorBack.Confirm -> go(HiveEditorScreen.Discard)
             HiveEditorBack.Cancel -> onCancel()
         }
@@ -231,6 +241,8 @@ internal fun HiveDependencyEditor(
             HiveEditorScreen.Steps -> stringResource(Res.string.hive_edit_choose_step)
             HiveEditorScreen.Step -> downstream?.let { name(it.id) }.orEmpty()
             HiveEditorScreen.Prerequisite -> stringResource(Res.string.hive_dep_add_prerequisite)
+            HiveEditorScreen.Job -> stringResource(Res.string.hive_edit_job)
+            HiveEditorScreen.Role -> stringResource(Res.string.hive_edit_role)
             HiveEditorScreen.Add -> stringResource(Res.string.hive_edit_add_step)
             HiveEditorScreen.Keep -> stringResource(Res.string.hive_edit_keep_title)
             HiveEditorScreen.Discard -> stringResource(Res.string.hive_edit_discard_title)
@@ -300,6 +312,11 @@ internal fun HiveDependencyEditor(
                         }
                     }
                     HudAction(stringResource(Res.string.hive_dep_add_prerequisite), { go(HiveEditorScreen.Prerequisite) }, enabled = !saving, tag = "hive-edit-prerequisite")
+                    NavRow(stringResource(Res.string.hive_edit_job), downstream.objective.take(JOB_PREVIEW_CHARS), { go(HiveEditorScreen.Job) }, tag = "hive-edit-job")
+                    if (downstream.effectiveExecutor().isAgent) NavRow(
+                        stringResource(Res.string.hive_edit_role), seed.roles.firstOrNull { it.id == downstream.roleId }?.keeperName(),
+                        { go(HiveEditorScreen.Role) }, tag = "hive-edit-role",
+                    )
                     HudField(renaming, { renaming = it }, stringResource(Res.string.hive_edit_rename_hint), stringResource(Res.string.hive_edit_rename_hint))
                     Row {
                         HudAction(stringResource(Res.string.hive_edit_rename), {
@@ -311,6 +328,27 @@ internal fun HiveDependencyEditor(
                         HudAction(stringResource(Res.string.hive_edit_remove_step), {
                             editCopy({ HiveStructureEdits.remove(it, downstream.id, seed.roles) }) { selected = null; go(HiveEditorScreen.Root) }
                         }, enabled = !saving, tag = "hive-edit-remove-step")
+                    }
+                }
+                HiveEditorScreen.Job -> if (downstream != null) {
+                    // They follow the step, so an Undo shows the words it brought back.
+                    var objective by remember(downstream.id, downstream.objective) { mutableStateOf(downstream.objective) }
+                    var criteria by remember(downstream.id, downstream.acceptanceCriteria) { mutableStateOf(downstream.acceptanceCriteria.joinToString("\n") { it.description }) }
+                    HudCaption(stringResource(Res.string.hive_edit_objective))
+                    HudField(objective, { objective = it }, stringResource(Res.string.hive_edit_objective_hint), stringResource(Res.string.hive_edit_objective))
+                    HudCaption(stringResource(Res.string.hive_edit_criteria))
+                    HudField(criteria, { criteria = it }, stringResource(Res.string.hive_edit_criteria_hint), stringResource(Res.string.hive_edit_criteria))
+                    HudAction(stringResource(Res.string.hive_edit_job_apply), {
+                        editCopy({ HiveStructureEdits.job(it, downstream.id, objective, criteria.lines(), seed.roles) }) { go(HiveEditorScreen.Step) }
+                    }, enabled = !saving && objective.isNotBlank(), tag = "hive-edit-job-apply")
+                }
+                HiveEditorScreen.Role -> if (downstream != null) {
+                    val roles = seed.roles.filter { it.enabled && it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
+                    if (roles.isEmpty()) Text(stringResource(Res.string.hive_edit_no_roles), color = HudDim)
+                    for (role in roles) {
+                        ChoiceRow(role.keeperName(), role.id == downstream.roleId, {
+                            editCopy({ HiveStructureEdits.recast(it, downstream.id, role, seed.roles) }) { go(HiveEditorScreen.Step) }
+                        }, tag = "hive-edit-role-${role.id.value}")
                     }
                 }
                 HiveEditorScreen.Add -> {
@@ -354,6 +392,13 @@ internal fun HiveDependencyEditor(
                             is com.hereliesaz.geministrator.a2a.HiveCardExport.Refused -> feedback = HiveFeedback(null, raw = cardTooBig)
                         }
                     }, enabled = !saving, tag = "hive-edit-copy-card")
+                    if (share != null) HudAction(stringResource(Res.string.hive_edit_share_card), {
+                        feedback = when (val card = com.hereliesaz.geministrator.a2a.A2aHiveCard.export(definition, seed.roles)) {
+                            is com.hereliesaz.geministrator.a2a.HiveCardExport.Ready ->
+                                if (runCatching { share(card.text) }.isSuccess) null else HiveFeedback(Res.string.hive_edit_share_failed)
+                            is com.hereliesaz.geministrator.a2a.HiveCardExport.Refused -> HiveFeedback(null, raw = cardTooBig)
+                        }
+                    }, enabled = !saving, tag = "hive-edit-share-card")
                 }
                 HiveEditorScreen.Discard -> {
                     Text(stringResource(Res.string.hive_edit_discard_text), color = HudInk)
@@ -374,7 +419,13 @@ internal fun HiveDependencyEditor(
 }
 
 /** The editor's screens: its rows, and what they lead to. */
-internal enum class HiveEditorScreen { Root, Steps, Step, Prerequisite, Add, Keep, Discard }
+internal enum class HiveEditorScreen { Root, Steps, Step, Job, Role, Prerequisite, Add, Keep, Discard }
+
+/** The screens about one chosen step. */
+private val STEP_SCREENS = setOf(HiveEditorScreen.Step, HiveEditorScreen.Job, HiveEditorScreen.Role, HiveEditorScreen.Prerequisite)
+
+/** How much of a step's objective its row shows. */
+private const val JOB_PREVIEW_CHARS = 80
 
 /** What Back does in the editor. */
 internal enum class HiveEditorBack { Stay, Up, Confirm, Cancel }

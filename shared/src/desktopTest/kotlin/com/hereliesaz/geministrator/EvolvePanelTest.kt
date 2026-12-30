@@ -75,6 +75,18 @@ class EvolvePanelTest {
         onNodeWithTag("evolve-adopt-hatch-run-7").assertIsDisplayed()
     }
 
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun theKeeperSwitchesStarvedRolesOffFromDecisions() = androidx.compose.ui.test.runComposeUiTest {
+        val prune = androidx.compose.runtime.mutableStateOf(false)
+        val actions = WorldPlaceActions(runs = { emptyList() }, openRun = {}, train = { _, _ -> false }, pruneStarved = prune)
+        setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, onClose = {}) }
+        onNodeWithTag("evolve-prune-starved").assertDoesNotExist()
+        onNodeWithTag("evolve-open-starved").performClick()
+        onNodeWithTag("evolve-prune-starved").performClick()
+        assertTrue(prune.value)
+    }
+
     @Test
     fun anAdoptionSaysWhyOnlyWhenItDidNotGo() {
         kotlinx.coroutines.runBlocking {

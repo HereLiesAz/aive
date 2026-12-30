@@ -450,6 +450,7 @@ internal fun SpatialHiveField(
                         linked = scene.connections.count { it.from == cr.id || it.to == cr.id }, actions = waitingNow,
                         notes = memory?.let { memoryNoteRefs(cr.id, signals, it.made, givenTitles) }.orEmpty(),
                         canMessage = canMessageTask(run.taskRuns[TaskDefinitionId(cr.id)], run.status.isFinished()),
+                        held = keeperHoldOf(run, cr.id),
                         canRerun = run.status.isFinished() && run.taskRuns[TaskDefinitionId(cr.id)]?.status.let { it == TaskRunStatus.Completed || it == TaskRunStatus.Failed },
                     )
                 }
@@ -483,6 +484,7 @@ internal fun SpatialHiveField(
                         drag = { hudDrag = it },
                         rerun = creatureActionsNow?.rerunFrom?.let { go -> { marked?.id?.let(go) } },
                         message = creatureActionsNow?.message?.let { go -> { text -> marked?.id?.let { id -> go(id, text) } } },
+                        hold = creatureActionsNow?.hold?.let { go -> { on -> marked?.id?.let { id -> go(id, on) } } },
                         pick = ::selectAgent,
                         closeCard = { memoryId = null; swarmFocusId = null; queenSelection?.open = false; camera = camera.clearFocus(); onEmpty() },
                         openNote = { id ->

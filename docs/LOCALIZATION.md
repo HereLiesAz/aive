@@ -38,14 +38,15 @@ The app's own words (Source, Rest, Wake, Nanny, Memory, Neighborhood) are fixed 
 
 `shared/localization-literals-baseline.txt` lists every file that still passes a literal to `Text(`, `HudAction(`, `HudCaption(`, `HudField(` or `HudIconButton(`, with its count: 7 in all, most of them not UI text.
 
-`LocalizationLiteralsTest` keeps the count from growing: a literal with a letter in it passed to one of those calls, in a file not in the baseline or above its count, fails the test; so does a file whose count fell without its baseline line being lowered. After moving strings to `strings.xml`, run `UPDATE_LOCALIZATION_BASELINE=1 ./gradlew :shared:desktopTest --tests '*LocalizationLiteralsTest'` and commit the rewritten baseline (or edit its lines by hand). The scan sees only the call's own line (or the next, when the call ends its line), so a literal passed through a variable, a `label =` argument or a `DeviceSwitch(` is not counted; it still belongs in resources.
+`LocalizationLiteralsTest` keeps the count from growing: a literal with a letter in it passed to one of those calls, in a file not in the baseline or above its count, fails the test; so does a file whose count fell without its baseline line being lowered. After moving strings to `strings.xml`, run `UPDATE_LOCALIZATION_BASELINE=1 ./gradlew :shared:desktopTest --tests '*LocalizationLiteralsTest'` and commit the rewritten baseline (or edit its lines by hand). This count sees only the call's own line (or the next, when the call ends its line).
+
+The same test checks the names of controls, with no baseline (`controlNamesComeFromResources`). In every file with a composable it reads the whole call, however many lines it takes, of each control (`HudAction(`, `HudSwitch(`, `ChoiceRow(`, `NavRow(`, `ConfirmAction(`, `DeviceSwitch(` and the rest of its list), of `tappable(` and `clickable(`, every argument named `label`, `onClickLabel`, `contentDescription`, `title` and the like, and every `clickLabel` function. A literal there that has a letter and is not shaped like a test tag (`lower-case-words`) fails the test. Add a new control to the list when you make one. Text passed through a variable is still not seen, and still belongs in resources.
 
 ## Intentionally not localized
 
 - Prompts, system prompts and objectives sent to models, workflow/role definitions and demo workflow data, the `⟦memory⟧` marker and memory-clerk text.
 - Log messages (`platformDebugLog`), exception messages from `error(...)`/`require(...)`, protocol strings, metadata keys, IDs, file names, animation labels and composable seeds.
 - Catalog display names that are data (`ProviderCatalog`, `RepositoryServiceCatalog`, Azphalt package metadata), the theme ground names (`Mustard`, `Navy`, ...; also used as a persisted key), and the app name `The Aive` in the desktop window title.
-- The screen-reader words of an in-app link (`Ref.clickLabel` in `References.kt`), which are English literals.
 - Workflow engine text shown in the UI but produced outside the UI layer (task/artifact labels, run step messages in `workflow/` and `ApplicationRuntime*`).
 
 ## Locale-sensitive formatting

@@ -23,6 +23,19 @@ import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.card_fact_attempt
 import com.hereliesaz.geministrator.workflow.schedule.InMemoryWorkflowScheduleStore
 import kotlin.test.Test
+import com.hereliesaz.geministrator.workflow.schedule.ScheduleCadence
+import com.hereliesaz.geministrator.workflow.schedule.ScheduleTrigger
+import com.hereliesaz.geministrator.workflow.schedule.WorkflowSchedule
+import kotlinx.coroutines.runBlocking
+import kotlin.test.assertEquals
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTextInput
+import com.hereliesaz.geministrator.a2a.A2aHiveCard
+import com.hereliesaz.geministrator.a2a.HiveCardExport
 
 /** A destination is side tabs; a menu inside one is rows, and what they lead to is on a screen of its own. */
 @OptIn(ExperimentalTestApi::class)
@@ -66,6 +79,26 @@ class MenuRowsTest {
     }
 
     @Test
+    fun anEarlierHiveWithoutAVerdictTakesOneFromPastHives() = runComposeUiTest {
+        val given = mutableListOf<Pair<String, Boolean>>()
+        val open = mutableSetOf("a")
+        val actions = WorldPlaceActions(
+            runs = { listOf(pastRun("a"), pastRun("b")) }, openRun = {}, train = { _, _ -> false },
+            verdict = RunVerdictActions(isOpen = { it.value in open }, give = { id, good -> given += id.value to good; open.remove(id.value) }),
+        )
+        setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Swarm, actions, null, null, null, onClose = {}) }
+        waitForIdle()
+        onNodeWithTag("work-past").performClick()
+        waitForIdle()
+        onNodeWithTag("work-judge-b").assertDoesNotExist()
+        onNodeWithTag("work-judge-a").performClick()
+        onNodeWithTag("work-verdict-a-poor").performClick()
+        waitForIdle()
+        assertEquals(listOf("a" to false), given.toList())
+        onNodeWithTag("work-judge-a").assertDoesNotExist()
+    }
+
+    @Test
     fun aNewScheduleHasAScreenOfItsOwn() = runComposeUiTest {
         setContent { LoadAzphaltFonts(); DialogFrame("Schedules") { SchedulesSection(schedules) } }
         onNodeWithTag("schedule-make").assertDoesNotExist()
@@ -73,6 +106,24 @@ class MenuRowsTest {
         onNodeWithTag("schedule-make").assertExists()
         onNodeWithTag("schedule-new").assertDoesNotExist()
         onNodeWithTag("schedule-back").performClick()
+        onNodeWithTag("schedule-new").assertExists()
+    }
+
+    @Test
+    fun whatStartsAScheduleIsChangedOnAScreenOfItsOwn() = runComposeUiTest {
+        val mail = ScheduleTrigger(ScheduleTrigger.Kind.EmailArrival)
+        val store = InMemoryWorkflowScheduleStore()
+        runBlocking { store.put(WorkflowSchedule("s", "hive", "Mail", "Read it", ScheduleCadence.daily(7), enabled = true, createdAtEpochMillis = 1, trigger = mail)) }
+        setContent { LoadAzphaltFonts(); DialogFrame("Schedules") { SchedulesSection(SchedulesActions(store, hives = { emptyList() }, vet = { null })) } }
+        waitForIdle()
+        onNodeWithTag("schedule-start-s").performClick()
+        onNodeWithTag("schedule-gap-more").performClick()
+        onNodeWithTag("schedule-cap-less").performClick()
+        onNodeWithTag("schedule-start-save").performClick()
+        waitForIdle()
+        val saved = runBlocking { store.all().single() }
+        assertEquals(mail.copy(minIntervalMinutes = 10, dailyCap = 10), saved.trigger)
+        assertEquals(true, saved.enabled)
         onNodeWithTag("schedule-new").assertExists()
     }
 
@@ -92,6 +143,55 @@ class MenuRowsTest {
         onNodeWithTag("hive-edit-rename").assertExists()
         onNodeWithTag("hive-edit-back").performClick()
         onNodeWithTag("hive-edit-selected").assertExists()
+    }
+
+    @Test
+    fun aCopiedStepsJobAndRoleHaveTheirOwnScreens() = runComposeUiTest {
+        setContent {
+            LoadAzphaltFonts()
+            HiveDependencyEditor(HiveEditorSeed(definition, listOf(role)), HiveEditorActions({ null }, { _, _ -> }), onCancel = {}, onSaved = {}, world = false)
+        }
+        onNodeWithTag("hive-edit-steps").performClick()
+        onNodeWithTag("hive-edit-pick-build").performClick()
+        onNodeWithTag("hive-edit-role").performClick()
+        onNodeWithTag("hive-edit-role-${role.id.value}").assertExists()
+        onNodeWithTag("hive-edit-back").performClick()
+        onNodeWithTag("hive-edit-job").performClick()
+        onNodeWithTag("hive-edit-undo").assertDoesNotExist()
+        onNodeWithContentDescription("Acceptance criteria").performTextInput("It builds")
+        onNodeWithTag("hive-edit-job-apply").performClick()
+        onNodeWithTag("hive-edit-rename").assertExists()
+        onNodeWithTag("hive-edit-undo").assertExists()
+    }
+
+    @Test
+    fun aHivesCardGoesToTheShareSheetOnlyWhereThereIsOne() = runComposeUiTest {
+        var shared by mutableStateOf<String?>(null)
+        var sheet by mutableStateOf<((String) -> Unit)?>(null)
+        setContent {
+            LoadAzphaltFonts()
+            CompositionLocalProvider(LocalShareText provides sheet) {
+                HiveDependencyEditor(HiveEditorSeed(definition, listOf(role)), HiveEditorActions({ null }, { _, _ -> }), onCancel = {}, onSaved = {}, world = false)
+            }
+        }
+        onNodeWithTag("hive-edit-keep").performClick()
+        onNodeWithTag("hive-edit-copy-card").assertExists()
+        onNodeWithTag("hive-edit-share-card").assertDoesNotExist()
+        sheet = { shared = it }
+        waitForIdle()
+        onNodeWithTag("hive-edit-share-card").performClick()
+        assertEquals((A2aHiveCard.export(definition, listOf(role)) as HiveCardExport.Ready).text, shared)
+    }
+
+    @Test
+    fun damagedDataIsSavedBesideStartFresh() = runComposeUiTest {
+        val damaged = ApplicationRuntimeState.ResumeFailed("bad row", isCorrupted = true)
+        setContent { LoadAzphaltFonts(); StartupNoticeCard(damaged, onRetry = {}, onStartFresh = {}, onSaveDamaged = { "Saved to copy.json." }) }
+        onNodeWithTag("startup-reset").assertExists()
+        onNodeWithTag("startup-save-damaged").performClick()
+        waitForIdle()
+        onNodeWithText("Saved to copy.json.").assertExists()
+        onNodeWithTag("startup-reset").assertExists()
     }
 
     @Test

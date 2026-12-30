@@ -43,21 +43,13 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 ## 3. World and controls
 New controls need the keeper's agreement first.
 
-- **Open.** Schedules: no control sets a trigger's smallest gap or daily cap, or changes what starts an existing schedule (`SchedulesSection.kt`; the engine has all three in `ScheduleTriggers.kt`).
-- **Open.** No control lets the keeper hold and release a creature's output (`setTerrariumHold` has no caller).
-- **Open.** No control turns on pruning of starved roles (`trophic.prune`, read in `App.kt`).
 - **Open.** OpenRouter and device-code sign-in are built for Android (`MainActivity.kt`) and no screen offers them.
 - **Open.** The engine has these and the world has no screen for them: workflow composition, add-on screens (`AddonScreen`), the Agent Directory, and a role's execution source and surfaces.
-- **Open.** Not back since the old interface: the Entire clone and its card, saving all artifacts at once, a box for a remote agent that asks for input, suggested agents, the 2D memory map and the notes list. No gesture or button for these creature verbs: message, connect, bud, fork, release.
-- **Partly.** The keeper's verdict on a run is asked when it finishes. Giving one to an earlier run from the history is not built.
-- **Partly.** Editing a copied hive can rename, duplicate, add and remove steps (`HiveStructureEdits.kt`). It cannot change a step's role, objective or acceptance criteria.
-- **Partly.** A hive's card can be copied to the clipboard (`A2aHiveCard.export`). It cannot go through the share sheet.
-- **Open.** The startup notice offers Retry and Start fresh, but no export of the damaged data (`StartupNotice.kt`).
+- **Open.** Not back since the old interface: the Entire clone and its card, saving all artifacts at once, suggested agents, the 2D memory map and the notes list. No gesture or button for these creature verbs: message, connect, bud, fork, release.
 - **Open.** One run is active at a time: forking a live run cancels it (`ApplicationRuntime.forkFromTick`). Parallel live runs are not built.
-- **Open.** No control: opening, folding and inlining a nested hive; a budget class; requiring review; choosing which parts of an `.ive` file to import; a scheduled swarm's delegation offers; `rehearsalFrames`, `addTerrariumCreature` and `removeTerrariumCreatures`.
+- **Open.** No control: opening, folding and inlining a nested hive; a budget class; requiring review; a scheduled swarm's delegation offers; `rehearsalFrames`, `addTerrariumCreature` and `removeTerrariumCreatures`.
 - **Owner.** Two of the queen's suggestions still say "Keeper's room" (`strings.xml`). That place is now Settings and Evolve; choose the words.
-- **Open.** Some events in the ecology ledger are never drawn ([ecology](Ecology-and-the-Swarm.md), "The ledger").
-- **Open.** Text passed to a control's label or click label is not checked for translation ([localization](LOCALIZATION.md)).
+- **Partly.** Three events in the ecology ledger are not drawn ([ecology](Ecology-and-the-Swarm.md), "The ledger"): capillaries need a design from the owner, and nothing records a provider's delay (fever) or how crowded a prompt was.
 
 ## 4. Providers, agents and integrations
 - **Owner.** Finish the Claude connector. The Worker is deployed, but `GOOGLE_CLIENT_ID` is empty in `connector/wrangler.toml`, so nobody can sign in. Create the Google OAuth client, set the id, add `GOOGLE_CLIENT_SECRET` and `CONNECTOR_KEK` to `HereLiesAz/workflows`, then submit it to the directory ([steps](../connector/README.md)).

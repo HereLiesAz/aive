@@ -73,6 +73,12 @@ interface ProjectFileService {
      */
     suspend fun saveMemoryBackupAs(fileName: String, content: String): ProjectFileDescriptor? = null
 
+    /** Whether [saveJsonAs] has a save picker here. */
+    val canSaveJson: Boolean get() = false
+
+    /** Save picker for a plain `.json` file. Null when the keeper cancelled or the platform has no save picker. Not remembered as a project file. */
+    suspend fun saveJsonAs(fileName: String, content: String): ProjectFileDescriptor? = null
+
     /** Open picker for a sealed memory backup; read once, not remembered. Null on cancellation or where the platform has no picker. */
     suspend fun chooseAndReadMemoryBackup(): ProjectFileReadResult? = null
 }
@@ -88,6 +94,11 @@ internal fun fileNameStem(text: String, fallback: String): String =
         .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]+"), "-")
         .trim('.', ' ')
         .ifEmpty { fallback }
+
+fun String.asJsonFileName(): String {
+    val clean = fileNameStem(this, "data")
+    return if (clean.endsWith(".json", ignoreCase = true)) clean else "$clean.json"
+}
 
 fun String.asIveFileName(): String {
     val clean = fileNameStem(this, "project")

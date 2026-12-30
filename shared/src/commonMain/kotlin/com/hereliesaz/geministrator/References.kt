@@ -9,6 +9,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.hereliesaz.geministrator.resources.Res
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import com.hereliesaz.geministrator.resources.ref_show
+import com.hereliesaz.geministrator.resources.ref_open
+import com.hereliesaz.geministrator.resources.ref_go_to
+import com.hereliesaz.geministrator.resources.ref_open_in_memory
 
 /**
  * Something the interface's words can name that is somewhere else in the app. Any text that names one is a link to it
@@ -32,13 +39,12 @@ internal sealed interface Ref {
     data class MemorySection(val section: SettingsSection) : Ref
 }
 
-/** The words a screen reader says for a tap on [ref], with the name the text showed. */
-internal fun Ref.clickLabel(name: String): String = when (this) {
-    is Ref.Creature -> "Show $name"
-    is Ref.Note -> "Open $name"
-    is Ref.Place -> "Go to $name"
-    is Ref.MemorySection -> "Open $name in Memory"
-    Ref.Hive -> "Go to $name"
+/** The words a screen reader says for a tap on a reference: a resource that takes the name the text showed. */
+internal fun Ref.clickLabel(): StringResource = when (this) {
+    is Ref.Creature -> Res.string.ref_show
+    is Ref.Note -> Res.string.ref_open
+    is Ref.Place, Ref.Hive -> Res.string.ref_go_to
+    is Ref.MemorySection -> Res.string.ref_open_in_memory
 }
 
 /**
@@ -82,6 +88,6 @@ internal fun RefText(
     if (nav == null) { Text(text, style = bold, modifier = modifier, maxLines = maxLines, overflow = overflow); return }
     Text(
         text, style = bold.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), maxLines = maxLines, overflow = overflow,
-        modifier = modifier.tappable({ if (nav.go(ref)) afterGo() }, label = ref.clickLabel(text)),
+        modifier = modifier.tappable({ if (nav.go(ref)) afterGo() }, label = stringResource(ref.clickLabel(), text)),
     )
 }

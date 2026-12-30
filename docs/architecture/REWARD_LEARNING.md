@@ -95,7 +95,7 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 | End of run | Finished, failed or stopped, with the cost in the line |
 
 - **The point values** are in `ScoreValues` and tuned by the app (above).
-- **The keeper's verdict:** once a run the Queen planned has finished or failed, the chat shows **Good result** / **Poor result** over the feed until one is tapped. One verdict a run, a line of its own (`ApplicationRuntime.giveRunVerdict`, reached only from that control; no tool or protocol calls it). It asks for nothing: no badge.
+- **The keeper's verdict:** once a run the Queen planned has finished or failed, the chat shows **Good result** / **Poor result** over the feed until one is tapped, and Swarm › **Past hives** asks the same of any earlier one that has none. One verdict a run, a line of its own (`ApplicationRuntime.giveRunVerdict`, reached only from those two controls; no tool or protocol calls it). It asks for nothing: no badge.
 - **The breakdown** goes into her planning packet (`scoreBreakdown`), one entry per run with its total and lines, the last 8 runs. The Evolve panel shows the overall total.
 - **The app's side:** each success a test or CI confirmed, and each failure, is kept as a choice record (role, provider, model, retries, cost). Nothing picks by them yet.
 - The memory layer does not read the ledger.

@@ -182,6 +182,22 @@ internal class DesktopProjectFileService(
         return requireNotNull(descriptor(selected))
     }
 
+    override val canSaveJson: Boolean get() = true
+
+    override suspend fun saveJsonAs(fileName: String, content: String): ProjectFileDescriptor? {
+        val chooser = JFileChooser().apply {
+            fileSelectionMode = JFileChooser.FILES_ONLY
+            fileFilter = FileNameExtensionFilter("JSON (*.json)", "json")
+            selectedFile = setupDirectory().resolve(fileName.asJsonFileName()).toFile()
+        }
+        if (chooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) return null
+        var selected = chooser.selectedFile.toPath().toAbsolutePath().normalize()
+        selected = selected.resolveSibling(selected.fileName.toString().asJsonFileName())
+        selected.parent?.let(Files::createDirectories)
+        writeAtomically(selected, content)
+        return requireNotNull(descriptor(selected))
+    }
+
     override suspend fun chooseAndReadMemoryBackup(): ProjectFileReadResult? {
         val chooser = memoryBackupChooser().apply {
             dialogTitle = "Open a sealed memory backup"

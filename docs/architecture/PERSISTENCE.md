@@ -11,7 +11,7 @@ A workflow must survive Android process death, a desktop restart, or a provider 
 
 One writer works at a time, and a change to several rows is one transaction. A decision on an escalated failure updates the gate, the run and the event together, so they cannot come back in a split state.
 
-**Damaged rows.** A row that cannot be decoded is set aside, not treated as a damaged store. Reads skip it, its payload is kept in the `meta` table under a `quarantine:` key, and `quarantinedRecords` lists it. One bad row therefore never leads to `recoverFromCorruption()`, which clears every record.
+**Damaged rows.** A row that cannot be decoded is set aside, not treated as a damaged store. Reads skip it, its payload is kept in the `meta` table under a `quarantine:` key, and `quarantinedRecords` lists it. One bad row therefore never leads to `recoverFromCorruption()`, which clears every record. Where the store itself cannot be read, the startup card offers **Try again**, **Save a copy** (`exportDamaged()`: every record that can be read, as raw text, in one JSON file the keeper places; it is not sealed) and **Start fresh**.
 
 **The JSON format.** Rows hold the JSON defined with `SettingsWorkflowPersistence`, and whole-store snapshots and `.ive` files use the same (`PersistenceSnapshots.kt`). `SettingsWorkflowPersistence` is also a complete store, one snapshot in platform settings with a journal of events for each run. The apps do not use it as their store.
 
@@ -55,9 +55,9 @@ One stored definition is repaired on resume. A `node-creature-rig-pipeline` whos
 A project file has the extension **`.ive`**. It is a versioned wrapper around the workflow format for one project: its definitions, runs, events, artifacts, gates and the roles it needs. It never holds credentials.
 
 - **Export:** Settings › Setup file writes the current project to a file. The same section exports and imports the app's setup, which is a different file.
-- **Import:** when the app starts with no project, it takes the first project file that imports from the platform's Aive project directory, or one it remembers (`ProjectFileService.detected`, `ApplicationRuntime.importProjectFile`). There is no control that picks a project file to import.
+- **Import:** when the app starts with no project, it takes the first project file that imports from the platform's Aive project directory, or one it remembers (`ProjectFileService.detected`, `ApplicationRuntime.importProjectFile`). **Settings › Setup file › Import a neighborhood** picks any other file (`ProjectFileService.chooseAndRead`), says what is in it (`previewProjectFile`) and brings in the parts the keeper leaves switched on: each hive (with the hives it runs and the roles it names), the past runs of those hives, and every other role (`ProjectFileChoice`, `partsToImport`).
 
-An import merges the project into the local store and leaves other projects alone. The runtime is then rebuilt, so the imported roles and workflows are active before the project opens.
+An import merges the project into the local store and leaves other projects alone. At the first start the runtime is then rebuilt, so the imported roles and workflows are active before the project opens. An import the keeper chose never replaces a project, hive, run or role that is already here, and leaves the swarm on screen alone; with no project here, it opens the imported one. A past run of a hive that differs here carries the file's own validated hive, so it is drawn as it ran.
 
 ## Other durable state
 

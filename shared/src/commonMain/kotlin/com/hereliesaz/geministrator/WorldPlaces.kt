@@ -134,6 +134,13 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import com.hereliesaz.geministrator.resources.affordance_on
+import com.hereliesaz.geministrator.resources.affordance_off
+import com.hereliesaz.geministrator.resources.places_starved_roles
+import com.hereliesaz.geministrator.resources.places_starved_roles_switch
+import com.hereliesaz.geministrator.resources.places_starved_roles_note
+import com.hereliesaz.geministrator.resources.run_verdict_title
+import androidx.compose.runtime.MutableState
 
 /**
  * The HUD's places beyond the swarm and the memory. Each is drawn only while there is something to do in it, and each does what it
@@ -173,6 +180,10 @@ internal class WorldPlaceActions(
     val revise: (suspend (String) -> String?)? = null,
     /** The newest observed peer-note events (read about every few seconds for the creature card); empty where none are served. */
     val peerEvents: suspend () -> List<com.hereliesaz.geministrator.workflow.CognitiveEvent> = { emptyList() },
+    /** Whether a hatched role nobody's work uses is switched off when a swarm ends; null where it cannot be set. */
+    val pruneStarved: MutableState<Boolean>? = null,
+    /** The keeper's verdict on an earlier run, given from Past hives; null where none is kept. */
+    val verdict: RunVerdictActions? = null,
     /** Formatted summary of the Queen's append-only score breakdown for Evolve; null when no scores exist yet. */
     val queenScoreSummary: suspend () -> String? = { null },
 )
@@ -483,14 +494,28 @@ private fun RunSearch(kept: List<Pair<Project, WorkflowRun>>?, query: String, on
     }
 }
 
-/** The hives this keeper has run, newest first: the one on show is in full ink, and tapping another opens it. */
+/** The hives this keeper has run, newest first: the one on show is in full ink, and tapping another opens it. One that ended without a verdict takes it here. */
 @Composable
 private fun PastHives(actions: WorldPlaceActions, kept: List<Pair<Project, WorkflowRun>>?, liveRunId: WorkflowRunId?, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
     RunSearch(kept, query) { query = it }
+    val shown = shownRuns(kept.orEmpty(), query)
+    // The ended swarms still without a verdict, asked again after each one given.
+    var given by remember { mutableIntStateOf(0) }
+    val ended = shown.map { it.second }.filter { it.status == WorkflowRunStatus.Completed || it.status == WorkflowRunStatus.Failed }.map { it.id }
+    val unjudged by produceState<Set<WorkflowRunId>>(emptySet(), actions, ended, given) {
+        value = actions.verdict?.let { verdict -> ended.filter { verdict.isOpen(it) }.toSet() }.orEmpty()
+    }
+    var judging by remember { mutableStateOf<WorkflowRunId?>(null) }
+    val scope = rememberLoggedScope()
     Column {
-        for ((project, run) in shownRuns(kept.orEmpty(), query)) {
+        for ((project, run) in shown) {
             TapItem({ actions.openRun(run.id); onClose() }, project.name, tag = "work-run-${run.id.value}") { RunLines(project, run, run.id == liveRunId) }
+            val verdict = actions.verdict
+            if (verdict != null && run.id in unjudged) {
+                if (judging != run.id) HudAction(stringResource(Res.string.run_verdict_title), { judging = run.id }, tag = "work-judge-${run.id.value}")
+                else RunVerdictWords("work-verdict-${run.id.value}") { approved -> scope.launch { verdict.give(run.id, approved); judging = null; given++ } }
+            }
         }
     }
 }
@@ -828,7 +853,17 @@ private fun EvolvePanel(
                     }
                 }
             }.takeIf { children.isNotEmpty() || proposals.isNotEmpty() || openScreen.value == "evolve-open-waiting" }
-            SubScreens(listOfNotNull(queue, score), openTag = openScreen)
+            val starved = actions.pruneStarved?.let { setting ->
+                MenuScreen(stringResource(Res.string.places_starved_roles), stringResource(if (setting.value) Res.string.affordance_on else Res.string.affordance_off), "evolve-open-starved") {
+                    val name = stringResource(Res.string.places_starved_roles_switch)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
+                        HudSwitch(setting.value, { setting.value = it }, name, tag = "evolve-prune-starved")
+                    }
+                    Text(stringResource(Res.string.places_starved_roles_note), style = deviceDim)
+                }
+            }
+            SubScreens(listOfNotNull(queue, score, starved), openTag = openScreen)
         })
     }
 }

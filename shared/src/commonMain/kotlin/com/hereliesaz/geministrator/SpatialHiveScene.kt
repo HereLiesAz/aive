@@ -38,14 +38,23 @@ internal data class SpatialConnection(
     val from: String, val to: String, val kind: H2g2TerrariumRelationshipKind, val activeTransfer: Boolean,
     /** What this tether waits for when it is not simply on success (`OnFailure`, `OnAnyOutcome`); null for on success. */
     val knot: String? = null,
+    /** How thick its strand is drawn, from what crossed it over the hive's settled runs ([synapseStrength]); 1 where nothing is recorded. */
+    val strength: Float = 1f,
 )
 
-/** Marks on a creature, from the tissue's own records (docs/Ecology-and-the-Swarm.md): its Echo state, a held output, waiting on the keeper, failed work. */
+/** Marks on a creature, from the tissue's own records (docs/Ecology-and-the-Swarm.md): its Echo state, a held output, waiting on the keeper, failed work, and what [TissueLife] reads. */
 internal const val SPATIAL_MARK_INSANE = "Insane"
 internal const val SPATIAL_MARK_FEVERED = "Fevered"
 internal const val SPATIAL_MARK_HELD = "Held"
 internal const val SPATIAL_MARK_SURFACE = "Surface"
 internal const val SPATIAL_MARK_FAILED = "Failed"
+internal const val SPATIAL_MARK_CLEARED = "Cleared"
+internal const val SPATIAL_MARK_CUT_OFF = "CutOff"
+internal const val SPATIAL_MARK_REFIRING = "Refiring"
+internal const val SPATIAL_MARK_OVERDRIVEN = "Overdriven"
+internal const val SPATIAL_MARK_CROWDED = "Crowded"
+internal const val SPATIAL_MARK_LOW_BUDGET = "LowBudget"
+internal const val SPATIAL_MARK_ASLEEP = "Asleep"
 
 /** The marks the tissue records for [id]. Echo's two quiet states (grounded, self-absorbed) draw nothing, as before. */
 internal fun spatialMarks(tissue: TissueScene, id: String): List<String> = buildList {
@@ -56,7 +65,19 @@ internal fun spatialMarks(tissue: TissueScene, id: String): List<String> = build
     }
     if (id in tissue.held) add(SPATIAL_MARK_HELD)
     if (id in tissue.atSurface) add(SPATIAL_MARK_SURFACE)
-    if (id in tissue.failed) add(SPATIAL_MARK_FAILED)
+    // A failure its recovery step has dealt with is no longer left in the graph.
+    if (id in tissue.life.cleared) add(SPATIAL_MARK_CLEARED) else if (id in tissue.failed) add(SPATIAL_MARK_FAILED)
+    if (id in tissue.life.cutOff) add(SPATIAL_MARK_CUT_OFF)
+    if (id in tissue.life.refiring) add(SPATIAL_MARK_REFIRING)
+    if (id in tissue.life.overdriven) add(SPATIAL_MARK_OVERDRIVEN)
+    if (id in tissue.life.crowded) add(SPATIAL_MARK_CROWDED)
+    if (id in tissue.life.lowBudget) add(SPATIAL_MARK_LOW_BUDGET)
+}
+
+/** The marks the queen wears for the whole hive: a spend cap that stopped it, and its sleep. */
+internal fun queenMarks(tissue: TissueScene): List<String> = buildList {
+    if (tissue.life.spendStopped) add(SPATIAL_MARK_LOW_BUDGET)
+    if (tissue.asleep) add(SPATIAL_MARK_ASLEEP)
 }
 
 /**
@@ -75,6 +96,8 @@ internal data class SpatialHiveScene(
     val attacked: SpatialAttackedTissue? = null,
     /** The bodies of shared creatures (`CreatureRoam.kt`), each with the task it came from; null when it has not moved. */
     val riders: Map<String, String?> = emptyMap(),
+    /** Who consulted whom, as (asker, asked) creature ids: a strand of its own, never a dependency. */
+    val consultations: List<Pair<String, String>> = emptyList(),
 )
 
 /**
@@ -133,7 +156,7 @@ internal fun projectSpatialHive(
     val positions = if (persistLayout) layout.resolve(run.workflowDefinitionId, sites, queen.node.id)
         else spatialCreaturePositions(run.workflowDefinitionId.value, sites, queen.node.id)
     val nucleus = SpatialCreature(queen.node.id, queen.node.label, queen.node.subtitle, SpatialPoint.Origin,
-        spatialSeed(queen.identitySeed), queen.node.state, SpatialForm.Nucleus)
+        spatialSeed(queen.identitySeed), queen.node.state, SpatialForm.Nucleus, marks = queenMarks(tissue))
     val creatures = projection.subjects.mapNotNull { subject ->
         val node = subject.node
         if (node.id == nucleus.id) return@mapNotNull null
@@ -154,7 +177,8 @@ internal fun projectSpatialHive(
     val connections = relationships.filter { it.from in visible && it.to in visible }.map { link ->
         // A tether that waits for something other than success is drawn dashed; the tissue records it from upstream to downstream.
         val knot = (tissue.knots[link.from to link.to] ?: tissue.knots[link.to to link.from])?.takeIf { it != TerrariumKnot.OnSuccess }
-        SpatialConnection(link.from, link.to, link.kind, link.kind == H2g2TerrariumRelationshipKind.Transfer && link.active, knot?.name)
+        SpatialConnection(link.from, link.to, link.kind, link.kind == H2g2TerrariumRelationshipKind.Transfer && link.active, knot?.name,
+            synapseStrength(tissue.synapses[link.from to link.to]))
     }
     val everywhere = positions + (nucleus.id to SpatialPoint.Origin)
     val attacked = attackedTissue(run, connections, everywhere)
@@ -165,7 +189,8 @@ internal fun projectSpatialHive(
     val riders = creatures.mapNotNull { creature ->
         (tissue.roaming.roam[creature.id] as? CreatureRoam.Rider)?.let { creature.id to it.from?.takeIf(visible::contains) }
     }.toMap()
-    return SpatialHiveScene(run.id.value, run.workflowDefinitionId.value, nucleus, if (atWork) creatures + antagonist else creatures, connections, memory, attacked, riders)
+    return SpatialHiveScene(run.id.value, run.workflowDefinitionId.value, nucleus, if (atWork) creatures + antagonist else creatures, connections, memory, attacked, riders,
+        tissue.consultations.filter { (asker, asked) -> asker in visible && asked in visible })
 }
 
 /** How far from a host creature's centre the Antagonist's body lies once it has taken the creature's role. */

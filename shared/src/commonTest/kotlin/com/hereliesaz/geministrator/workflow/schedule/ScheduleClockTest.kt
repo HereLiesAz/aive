@@ -64,6 +64,27 @@ class ScheduleClockTest {
     }
 
     @Test
+    fun changingWhatStartsAScheduleNeverMakesAPastSlotDue() {
+        val s = schedule(cadence = ScheduleCadence.weekly(dayOfWeek = 1, hourUtc = 7), created = sunday, last = sunday + day + 7 * hour)
+        val at = sunday + 4 * day + 9 * hour
+        val daily = s.startedBy(ScheduleCadence.daily(7), s.trigger, at)
+        assertEquals(sunday + 5 * day + 7 * hour, ScheduleClock.nextDue(daily), "the daily slots since the last start are not owed")
+        // Saving it as it was changes nothing about when it is due.
+        assertEquals(s, s.startedBy(s.cadence, s.trigger, at))
+    }
+
+    @Test
+    fun aChangeOfTriggerKeepsTodaysCountAndLooksAtTheMailboxAfresh() {
+        val mail = ScheduleTrigger(ScheduleTrigger.Kind.EmailArrival, mailFilter = "from:bank")
+        val ledger = TriggerLedger(listOf("m1"), dayIndex = 3, firedToday = 4, lastFiredAtEpochMillis = 5, lastMailCheckAtEpochMillis = 6)
+        val s = schedule().copy(trigger = mail, triggerLedger = ledger)
+        assertEquals(ledger.copy(lastMailCheckAtEpochMillis = null), s.startedBy(s.cadence, mail.copy(mailFilter = "from:work"), 9).triggerLedger)
+        val limits = s.startedBy(s.cadence, mail.copy(minIntervalMinutes = 60, dailyCap = 2), 9)
+        assertEquals(ledger, limits.triggerLedger)
+        assertEquals(60 to 2, limits.trigger.minIntervalMinutes to limits.trigger.dailyCap)
+    }
+
+    @Test
     fun manyMissedSlotsStartOnceAndTheMostOverdueGoesFirst() {
         val late = schedule("late", ScheduleCadence.everyHours(1), created = sunday)
         val later = schedule("later", ScheduleCadence.everyHours(24), created = sunday)

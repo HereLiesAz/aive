@@ -4,9 +4,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.getString
 
 /** Each kind of reference goes to its own destination, and one with nowhere wired does nothing and says so. */
 class RefNavigatorTest {
+    private fun said(ref: Ref, name: String): String = runBlocking { getString(ref.clickLabel(), name) }
+
     @Test
     fun eachKindGoesToItsDestination() {
         val went = mutableListOf<String>()
@@ -35,7 +39,7 @@ class RefNavigatorTest {
         assertTrue(nav.go(Ref.MemorySection(SettingsSection.MemoryHabits)))
         assertEquals(listOf(SettingsSection.MemoryHabits), went)
         assertFalse(RefNavigator().go(Ref.MemorySection(SettingsSection.MemoryWrite)))
-        assertEquals("Open Habits in Memory", Ref.MemorySection(SettingsSection.MemoryHabits).clickLabel("Habits"))
+        assertEquals("Open Habits in Memory", said(Ref.MemorySection(SettingsSection.MemoryHabits), "Habits"))
     }
 
     @Test
@@ -59,8 +63,9 @@ class RefNavigatorTest {
 
     @Test
     fun clickLabelsNameTheThing() {
-        assertEquals("Show Scout", Ref.Creature("c").clickLabel("Scout"))
-        assertEquals("Open Episode 1", Ref.Note("n").clickLabel("Episode 1"))
-        assertEquals("Go to Swarm", Ref.Place(HudPlace.Swarm).clickLabel("Swarm"))
+        assertEquals("Show Scout", said(Ref.Creature("c"), "Scout"))
+        assertEquals("Open Episode 1", said(Ref.Note("n"), "Episode 1"))
+        assertEquals("Go to Swarm", said(Ref.Place(HudPlace.Swarm), "Swarm"))
+        assertEquals("Go to Aive", said(Ref.Hive, "Aive"))
     }
 }

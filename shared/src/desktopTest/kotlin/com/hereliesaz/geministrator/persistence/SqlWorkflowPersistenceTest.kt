@@ -34,6 +34,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class SqlWorkflowPersistenceTest {
     private val project = Project(ProjectId("project"), "Project", createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L)
@@ -151,6 +154,25 @@ class SqlWorkflowPersistenceTest {
         assertNull(restored.lastCorruptionError)
         // The export still works and carries everything readable.
         assertTrue("healthy" in restored.exportJson())
+    }
+
+    @Test
+    fun theDamagedDataIsExportedRawAndLeftWhereItIs() = runBlocking {
+        val file = tempDatabase()
+        val first = desktopSqlWorkflowPersistence(file)
+        first.projects.put(project)
+        first.runs.put(run("damaged", updatedAt = 2L))
+        java.sql.DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}").use { connection ->
+            connection.prepareStatement("UPDATE run SET payload = '{\"truncated' WHERE id = 'damaged'").executeUpdate()
+        }
+
+        val restored = desktopSqlWorkflowPersistence(file)
+        val exported = kotlinx.serialization.json.Json.parseToJsonElement(checkNotNull(restored.exportDamaged())).jsonObject
+        val records = exported.getValue("records").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("Project", "WorkflowRun"), records.map { it.getValue("kind").jsonPrimitive.content })
+        assertEquals("{\"truncated", records.last().getValue("text").jsonPrimitive.content)
+        assertEquals(project, restored.projects.get(project.id))
+        assertNull(desktopSqlWorkflowPersistence(tempDatabase()).exportDamaged())
     }
 
     @Test
