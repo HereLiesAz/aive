@@ -20,7 +20,9 @@ internal const val BACKGROUND_EVIDENCE_RETRY_MILLIS = 10L * 60_000L
 @Serializable
 internal data class CollectiveTurn(val question: String, val result: CollectiveAnswer,
     /** Host-initiated reconsideration of an earlier question, not a new Keeper utterance. */
-    val automaticReconsideration: Boolean = false)
+    val automaticReconsideration: Boolean = false,
+    /** The label of the joined program that asked; null when the question is the Keeper's own. */
+    val askedBy: String? = null)
 
 /** One local conversation; its identity also scopes participant attention. */
 @Serializable
@@ -46,7 +48,11 @@ internal data class CollectiveConversation(
      */
     fun context(): String {
         val dialogue = turns.joinToString("\n") {
-            val author = if (it.automaticReconsideration) "Host reconsideration of earlier question" else "Keeper"
+            val author = when {
+                it.automaticReconsideration -> "Host reconsideration of earlier question"
+                it.askedBy != null -> "Another program (${it.askedBy})"
+                else -> "Keeper"
+            }
             "$author: ${it.question}\nAive: ${it.result.answer.orEmpty()}"
         }
         val assessments = turns.lastOrNull { it.result.assessments.isNotEmpty() }
@@ -85,7 +91,9 @@ internal data class CollectiveConversation(
                     occurredAtEpochMillis = null,
                 ))
             }
-            if (!turn.automaticReconsideration)
+            if (turn.askedBy != null)
+                addUtterance("program", turn.question, null, "$PROGRAM_QUESTION_LABEL (retained transcript)", MemorySourceKind.Message)
+            else if (!turn.automaticReconsideration)
                 addUtterance("keeper", turn.question, null, "Keeper question (retained transcript)", MemorySourceKind.UserPrompt)
             turn.result.assessments.forEachIndexed { slot, assessment ->
                 if (assessment.role.isNotBlank()) addUtterance("assessment:$slot", assessment.text,
@@ -142,7 +150,7 @@ internal class CollectiveConversationStore(settings: Settings, private val now: 
 
     /** Refuse a missing/deleted conversation rather than resurrect it with an in-flight answer. */
     suspend fun append(id: String, question: String, result: CollectiveAnswer,
-        automaticReconsideration: Boolean = false): CollectiveConversation? = mutex.withLock {
+        automaticReconsideration: Boolean = false, askedBy: String? = null): CollectiveConversation? = mutex.withLock {
         val book = read()
         val old = book.conversations.singleOrNull { it.id == id } ?: return@withLock null
         fun clean(text: String, max: Int) = ControlRedaction.scrub(text).take(max)
@@ -155,7 +163,7 @@ internal class CollectiveConversationStore(settings: Settings, private val now: 
                     specialistId = it.specialistId?.takeIf { id -> id.matches(Regex("[a-f0-9]{64}")) })
             },
             unavailable = result.unavailable.take(16).map { clean(it, 128) },
-        ), automaticReconsideration)
+        ), automaticReconsideration, askedBy?.let { clean(it, 60) })
         val updated = old.copy(turns = (old.turns + turn).takeLast(MAX_TURNS))
         write(Book(listOf(updated) + book.conversations.filterNot { it.id == id }))
         updated

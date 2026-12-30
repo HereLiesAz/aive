@@ -160,9 +160,10 @@ The primary interaction is a durable conversation with The Aive. A prompt is a q
 
 The control server exposes the conversation as one model: `POST /v1/chat/completions` and `GET /v1/models` ([MCP.md](../MCP.md)). Remote requests are external content, cannot lift approvals or spend stops, and never see private reasoning, unrelated memory or credentials.
 
+- **One identity per client.** A client's own label maps to one stored conversation, so the same dialogue goes on whichever door it comes through. The local endpoint uses its `user` label. A joined session uses its session id, on this computer or another one (`aive_session_ask`), and goes on with the same conversation after a rejoin or a restart. A session sees only its own conversation, and its questions are kept as a program's words, not the Keeper's.
 - **Pointers to experience.** Participants see at most sixteen looked-up and six shown pointers to who worked on a topic: role and instance, never memory text or a claim of skill.
 - **Counts.** Each instance's answered, empty, failed and timed-out calls are kept (128 instances). They describe availability, not quality or truth.
-- **What is banked.** The Keeper's question once, as theirs, and each reply whole, as an unverified agent note. Deleting a conversation does not delete what was banked from it.
+- **What is banked.** The Keeper's question once, as theirs (a joined program's question once, as that program's), and each reply whole, as an unverified agent note. Deleting a conversation does not delete what was banked from it.
 
 ## 9. Procedural intelligence and Hermes adoption
 
@@ -216,7 +217,7 @@ A phase is done only when a real caller and automated coverage exist; a class, a
 
 The engine for these exists, but the app draws no control for them ([Architecture](ARCHITECTURE.md#the-world) says what the world shows):
 
-- the conversation with The Aive (Ask The Aive), its history and its time budget: only the control server reaches it
+- the conversation with The Aive (Ask The Aive), its history and its time budget: only the control server and joined sessions reach it
 - the evidence ledger: recording, linking, verifying and retracting, and the two evidence permissions, so both stay off
 - granting cross-run routes and dormant or paid activation, so `WAKE`, `WAKE-PAID` and cross-run mail cannot happen
 

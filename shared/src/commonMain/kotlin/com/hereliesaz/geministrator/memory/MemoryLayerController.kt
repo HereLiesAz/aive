@@ -2376,7 +2376,7 @@ class MemoryLayerController(
         /** Validate the host-owned bank and attribution for both capture and release. */
         private fun validateCollectiveRequests(conversationId: String, requests: List<MemoryBankRequest>) {
             require(conversationId.startsWith("collective:") && conversationId.length <= 128)
-            require(requests.isNotEmpty() && requests.count { it.sourceKind == MemorySourceKind.UserPrompt } <= 1)
+            require(requests.isNotEmpty() && requests.count { it.sourceKind != MemorySourceKind.AgentNote } <= 1)
             require(requests.map { it.sourceSessionId }.distinct().size == requests.size)
             require(requests.all { request ->
                 val scope = request.scope
@@ -2384,6 +2384,7 @@ class MemoryLayerController(
                     scope == MemoryBankScope(workflowRunId = conversationId, roleId = scope.roleId) &&
                     when (request.sourceKind) {
                         MemorySourceKind.UserPrompt -> scope.roleId == null && request.label == "Keeper question"
+                        MemorySourceKind.Message -> scope.roleId == null && request.label == com.hereliesaz.geministrator.queen.PROGRAM_QUESTION_LABEL
                         MemorySourceKind.AgentNote -> !scope.roleId.isNullOrBlank()
                         else -> false
                     }
@@ -2511,6 +2512,7 @@ class MemoryLayerController(
                     request.occurredAtEpochMillis == null &&
                     when (request.sourceKind) {
                         MemorySourceKind.UserPrompt -> scope.roleId == null && request.label == "Keeper question (retained transcript)"
+                        MemorySourceKind.Message -> scope.roleId == null && request.label == com.hereliesaz.geministrator.queen.PROGRAM_QUESTION_LABEL + " (retained transcript)"
                         MemorySourceKind.AgentNote -> !scope.roleId.isNullOrBlank()
                         else -> false
                     }

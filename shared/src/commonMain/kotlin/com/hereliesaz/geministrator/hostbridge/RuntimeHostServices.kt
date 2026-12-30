@@ -1,6 +1,8 @@
 package com.hereliesaz.geministrator.hostbridge
 
 import com.hereliesaz.geministrator.ApplicationRuntime
+import com.hereliesaz.geministrator.control.ControlErrorCode
+import com.hereliesaz.geministrator.control.ControlException
 import com.hereliesaz.geministrator.domain.RoleExecutionSource
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.activeRoles
@@ -36,6 +38,15 @@ object RuntimeHostServices {
 
     fun hiveExists(runtime: () -> ApplicationRuntime?): suspend (String) -> Boolean = { id ->
         runtime()?.persistence?.definitions?.get(WorkflowDefinitionId(id)) != null
+    }
+
+    /** The collective, for joined sessions. Before the app has finished starting it says so rather than losing the question. */
+    fun conversations(runtime: () -> ApplicationRuntime?): SessionConversations = object : SessionConversations {
+        private fun dialogues() = runtime()?.sessionDialogues
+            ?: throw ControlException(ControlErrorCode.Unavailable, "The app has not finished starting; try again shortly")
+
+        override suspend fun ask(sessionId: String, askedBy: String, question: String) = dialogues().ask(sessionId, askedBy, question)
+        override suspend fun latest(sessionId: String) = dialogues().latest(sessionId)
     }
 
     /** Linked repositories: one entry per project that has one. The id is the project's id. Read-only. */

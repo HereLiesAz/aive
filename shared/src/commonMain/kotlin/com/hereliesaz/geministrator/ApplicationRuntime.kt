@@ -612,6 +612,17 @@ class ApplicationRuntime private constructor(
         providerRegistry.conversationAliases.bind(transport, externalId, fresh)
         return fresh
     }
+    /** What joined sessions (on this computer or another) ask the collective; each session id keeps its own conversation. */
+    internal val sessionDialogues: com.hereliesaz.geministrator.queen.SessionDialogues by lazy {
+        com.hereliesaz.geministrator.queen.SessionDialogues(
+            conversationFor = { sessionId -> collectiveConversationFor("session", sessionId) },
+            conversationOf = { sessionId ->
+                providerRegistry.conversationAliases.resolve("session", sessionId)?.let { collectiveConversations.get(it) }
+            },
+            advise = { question, id, askedBy -> collectiveAdvisory(question, id, askedBy = askedBy) },
+            launch = { block -> runtimeScope.launch { block() } },
+        )
+    }
     internal suspend fun newCollectiveConversation() = collectiveChatMutex.withLock { collectiveConversations.create() }
     internal suspend fun setCollectiveAutomaticEvidence(id: String, enabled: Boolean): com.hereliesaz.geministrator.queen.CollectiveConversation? {
         collectiveBackgroundJob.value?.cancel()
@@ -877,6 +888,8 @@ class ApplicationRuntime private constructor(
     internal suspend fun collectiveAdvisory(
         question: String, conversationId: String,
         timeBudgetMillis: Long = com.hereliesaz.geministrator.queen.DEFAULT_DELIBERATION_MILLIS,
+        /** The label of the joined program that asks; null for the Keeper. */
+        askedBy: String? = null,
     ): com.hereliesaz.geministrator.queen.CollectiveConversation {
         collectiveBackgroundJob.value?.cancel()
         return collectiveChatMutex.withLock {
@@ -884,7 +897,7 @@ class ApplicationRuntime private constructor(
             val observations = runCatchingCancellable { collectiveEvidence.linkedObservations(conversationId, automatic = conversation.automaticEvidence) }
             .onFailure { com.hereliesaz.geministrator.log.AppLog.record("evidence", "Linked observations unavailable: ${it::class.simpleName}") }
                 .getOrDefault(com.hereliesaz.geministrator.queen.LinkedConversationObservations())
-            collectiveAdvisoryLocked(question, conversation, timeBudgetMillis, observations)
+            collectiveAdvisoryLocked(question, conversation, timeBudgetMillis, observations, askedBy = askedBy)
         }
     }
 
@@ -895,6 +908,7 @@ class ApplicationRuntime private constructor(
         timeBudgetMillis: Long,
         observations: com.hereliesaz.geministrator.queen.LinkedConversationObservations,
         automaticReconsideration: Boolean = false,
+        askedBy: String? = null,
     ): com.hereliesaz.geministrator.queen.CollectiveConversation {
         require(question.isNotBlank() && question.length <= 1500)
         val conversationId = conversation.id
@@ -910,7 +924,7 @@ class ApplicationRuntime private constructor(
             roster.any { it.id.value == match.roleId && it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
         }
         val capture = com.hereliesaz.geministrator.queen.CollectiveMemoryCapture(conversationId, question, ::nowEpochMillis,
-            keeperAuthoredQuestion = !automaticReconsideration)
+            keeperAuthoredQuestion = !automaticReconsideration, askedByProgram = askedBy != null)
         var captureAvailable = true
         val evidenceIssue = collectiveEvidence.issueId()
         fun voice(role: com.hereliesaz.geministrator.domain.RoleDefinition, model: com.hereliesaz.geministrator.queen.QueenModel):
@@ -981,7 +995,7 @@ class ApplicationRuntime private constructor(
         }
         // A refused or wholly unavailable wake consumes its retry interval but adds no empty turn.
         return if (automaticReconsideration && result.assessments.isEmpty() && result.answer == null) conversation
-        else requireNotNull(collectiveConversations.append(conversationId, question, result, automaticReconsideration))
+        else requireNotNull(collectiveConversations.append(conversationId, question, result, automaticReconsideration, askedBy))
         } finally {
             // Already returned replies remain experience even if a later participant is cancelled.
             // Only local queue deposits run here; no model call or consolidation is awaited.

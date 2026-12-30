@@ -264,6 +264,27 @@ class MemoryControllerCuePipelineTest {
     }
 
     @Test
+    fun aJoinedProgramsQuestionIsKeptAsItsOwnAndNeverAsTheKeepers(): Unit = runBlocking {
+        val conversation = "collective:program"
+        val bank = rustMemoryStore()
+        val controller = MemoryLayerController(
+            banks = rustMemoryBanks(mapOf(conversation to bank)),
+            settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined), nowEpochMillis = { 1000L },
+        )
+        controller.drainHeld = true
+        val capture = com.hereliesaz.geministrator.queen.CollectiveMemoryCapture(
+            conversation, "Which route?", { 1000L }, controller.promptContextProvider, askedByProgram = true)
+        capture.record(com.hereliesaz.geministrator.queen.CollectiveVoice("reviewer", QueenModel { "X" }, "reviewer-instance"), "Route X.")
+        capture.flush()
+        val question = bank.read().episodes.single { it.roleId == null }.chunks.single()
+        assertEquals("Which route?", question.text)
+        assertEquals(MemorySourceKind.Message, question.kind)
+        assertEquals(com.hereliesaz.geministrator.queen.PROGRAM_QUESTION_LABEL, question.label)
+    }
+
+    @Test
     fun reciprocalAdvisoryRepliesReleaseTogetherWithKeeperQuestion() = runBlocking {
         val conversation = "collective:revision"
         val bank = rustMemoryStore()

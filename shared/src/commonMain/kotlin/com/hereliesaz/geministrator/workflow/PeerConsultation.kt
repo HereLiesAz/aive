@@ -71,8 +71,8 @@ internal data class PeerConsultationNote(
     /** The sender's own label for what the claim rests on; never a host finding or verification. */
     val basis: com.hereliesaz.geministrator.queen.DeclaredBasis? = null,
     /**
-     * Up to [MAX_ALSO] more messages this one answers besides [replyTo], cited by the sender; the mailbox keeps only those that exist in this
-     * project and run and that the sender sent or received. Advisory causality, never authority.
+     * Up to [MAX_ALSO] more messages this one answers besides [replyTo], cited by the sender; the mailbox keeps only those of this
+     * project and Source that the sender sent or received in this run, a granted cross-run message included. Advisory causality, never authority.
      */
     val alsoCauses: List<String> = emptyList(),
 ) {
