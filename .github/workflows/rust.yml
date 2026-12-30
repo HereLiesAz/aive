@@ -1,5 +1,5 @@
 # central-source-path: .github/workflows/rust.yml
-# central-source-sha256: f4ed700f778e0dc83a7cfe0dc1e7eecfca57ad8303e170de95d1f6c9cb66f1bc
+# central-source-sha256: a2273fe27e264c2b9df398c7643cdb5357f7f12c543a6b84668083ce78fb0f92
 # This file intentionally contains no repository secrets.
 # central-run-tracker: HereLiesAz/workflows
 name: Rust workspace
