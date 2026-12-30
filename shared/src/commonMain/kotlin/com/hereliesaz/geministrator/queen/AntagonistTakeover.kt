@@ -5,21 +5,18 @@ import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.RoleExecutionSource
 import com.hereliesaz.geministrator.domain.RoleTakeover
 import com.hereliesaz.geministrator.domain.TaskRun
-import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.domain.effectiveTokenBudget
 import com.hereliesaz.geministrator.workflow.roleTokensSpent
+import kotlinx.serialization.Serializable
 
 /**
  * What an Antagonist is told before it pleads. It may take over one role in a hive run, once, and may put its case twice; the
  * takeover ends with the run and a rerun starts without it; it stays the Antagonist while it acts; and it needs the queen or the
  * keeper to be persuaded.
  */
-const val ANTAGONIST_TAKEOVER_RULES: String =
-    "You may take over one role in this hive run, once, and you may put your case for it twice. It ends when this run ends; a rerun " +
-        "starts without it, and you may not ask for a second role. You stay the Antagonist while you act: the role keeps its " +
-        "authorities and tools, and only work that has not started passes to you. It happens only if the queen or the user is persuaded."
+val ANTAGONIST_TAKEOVER_RULES: String get() = residualLimits.takeoverRules
 
 private fun ended(run: WorkflowRun) =
     run.status in setOf(WorkflowRunStatus.Completed, WorkflowRunStatus.Failed, WorkflowRunStatus.Cancelled)
@@ -45,19 +42,29 @@ private fun hostFacts(run: WorkflowRun, host: RoleDefinition, seat: Int) = HostF
 /** Why the Antagonist in [seat] has no takeover left to ask for, whatever the role; null when it has. */
 fun takeoverSpent(run: WorkflowRun, seat: Int): String? = antagonistSpentNatively(seatFacts(run, seat))
 
+@Serializable
+private data class ResidualAttackOf(val seat: Int, val host: String)
+
+@Serializable
+private data class ResidualOthers(val takeovers: List<String>, val attacks: List<ResidualAttackOf>, val seat: Int)
+
 /** The roles no Antagonist but [seat]'s may go for: taken over, or with a case being made against them. */
 fun rolesSpokenFor(run: WorkflowRun, seat: Int): List<com.hereliesaz.geministrator.domain.RoleDefinitionId> =
-    (run.takeovers.map { it.hostRoleId } + run.antagonistAttacks.filter { it.seat != seat }.map { it.hostRoleId }).distinct()
+    askQueenRules<ResidualOthers, List<String>>(
+        "residual.spokenFor",
+        ResidualOthers(
+            run.takeovers.map { it.hostRoleId.value },
+            run.antagonistAttacks.map { ResidualAttackOf(it.seat, it.hostRoleId.value) },
+            seat,
+        ),
+    ).map { com.hereliesaz.geministrator.domain.RoleDefinitionId(it) }
 
 /** Why the Antagonist in [seat] cannot put a case for [host] now; null when it can. No two go after the same role. */
 fun takeoverRefusal(run: WorkflowRun, host: RoleDefinition?, seat: Int = 0): String? =
     antagonistCaseRefusalNatively(seatFacts(run, seat), host?.let { hostFacts(run, it, seat) })
 
 /** Work passes only while it has not begun, so nothing executes twice. */
-fun TaskRun.canPassToTakeover(): Boolean = when (status) {
-    TaskRunStatus.Created, TaskRunStatus.Blocked, TaskRunStatus.Ready -> true
-    else -> false
-}
+fun TaskRun.canPassToTakeover(): Boolean = status in residualLimits.passableStatuses
 
 /**
  * The role that acts on [taskRun] for a takeover: the Antagonist's own identity and instructions, so everything the task does,
@@ -93,23 +100,37 @@ fun grantTakeover(
     val ceiling = antagonistCeilingNatively(host.effectiveTokenBudget(), run.roleTokensSpent(host.id), own)
     return run.copy(
         takeovers = run.takeovers + RoleTakeover(
-            host.id, approvedBy, plea.take(1200), nowEpochMillis, ceiling, run.roleTokensSpent(host.id), seat,
+            host.id, approvedBy, plea.take(residualLimits.caseMaxChars), nowEpochMillis, ceiling, run.roleTokensSpent(host.id), seat,
         ),
         antagonistAttacks = run.antagonistAttacks.filter { it.seat != seat },
     )
 }
+
+@Serializable
+private data class ResidualAttack(val seat: Int, val hostRoleId: String, val sinceEpochMillis: Long)
+
+@Serializable
+private data class ResidualNewAttack(
+    val ended: Boolean, val taken: Boolean, val attacks: List<ResidualAttack>, val host: String, val seat: Int, val now: Long,
+)
+
+@Serializable
+private data class ResidualSince(val since: Long)
 
 /** The case of the Antagonist in [seat] against [host] at [stage]; the run is unchanged once it has ended or that one has its takeover. */
 fun withAttack(
     run: WorkflowRun, host: com.hereliesaz.geministrator.domain.RoleDefinitionId, stage: com.hereliesaz.geministrator.domain.AntagonistStage,
     nowEpochMillis: Long, seat: Int = 0,
 ): WorkflowRun {
-    if (run.takeovers.any { it.seat == seat } ||
-        run.status in setOf(WorkflowRunStatus.Completed, WorkflowRunStatus.Failed, WorkflowRunStatus.Cancelled)
-    ) return run
-    val made = run.antagonistAttacks.firstOrNull { it.seat == seat && it.hostRoleId == host }
-    // The same case keeps when it began.
-    val attack = com.hereliesaz.geministrator.domain.AntagonistAttack(host, stage, made?.sinceEpochMillis ?: nowEpochMillis, seat)
+    val began = askQueenRules<ResidualNewAttack, ResidualSince?>(
+        "residual.attack",
+        ResidualNewAttack(
+            ended(run), run.takeovers.any { it.seat == seat },
+            run.antagonistAttacks.map { ResidualAttack(it.seat, it.hostRoleId.value, it.sinceEpochMillis) },
+            host.value, seat, nowEpochMillis,
+        ),
+    ) ?: return run
+    val attack = com.hereliesaz.geministrator.domain.AntagonistAttack(host, stage, began.since, seat)
     return run.copy(antagonistAttacks = (run.antagonistAttacks.filter { it.seat != seat } + attack).sortedBy { it.seat })
 }
 

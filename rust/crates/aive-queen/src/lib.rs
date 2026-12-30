@@ -18,6 +18,7 @@ mod nanny;
 mod plan;
 mod plan_loop;
 mod planning;
+mod residual;
 mod review;
 mod revision;
 mod scoring;
@@ -46,6 +47,7 @@ pub fn call(op: &str, json: &str) -> Result<String, String> {
         Some(("eval", name)) => eval::call(name, json),
         Some(("plan_loop", name)) => plan_loop::call(name, json),
         Some(("dispute", name)) => dispute::call(name, json),
+        Some(("residual", name)) => residual::call(name, json),
         _ => Err(unknown(op)),
     }
 }

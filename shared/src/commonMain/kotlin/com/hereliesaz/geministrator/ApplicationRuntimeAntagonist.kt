@@ -8,6 +8,8 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.queen.AntagonistReply
 import com.hereliesaz.geministrator.queen.CollectiveVoice
 import com.hereliesaz.geministrator.queen.antagonistCount
+import com.hereliesaz.geministrator.queen.askQueenRules
+import com.hereliesaz.geministrator.queen.residualLimits
 import com.hereliesaz.geministrator.queen.casesPut
 import com.hereliesaz.geministrator.queen.rolesSpokenFor
 import com.hereliesaz.geministrator.queen.takeoverGateSeat
@@ -35,13 +37,18 @@ import com.hereliesaz.geministrator.queen.withoutAttack
 import com.hereliesaz.geministrator.workflow.WorkflowRuntimeState
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
-private const val REVIEW_TIMEOUT_MILLIS = 90_000L
+@Serializable
+private data class ResidualTried(val settled: Int, val ended: Boolean)
 
-/** The most looks at one run that are tried, whether or not they came to anything. */
-private const val MAX_REVIEW_ATTEMPTS = 8
+@Serializable
+private data class ResidualLook(
+    val inFlight: Boolean, val waiting: Boolean, val tried: List<ResidualTried>, val settled: Int, val ended: Boolean,
+)
+
 private const val ANTAGONIST_VOICE = "Antagonist"
 private const val QUEEN_VOICE = "Queen"
 
@@ -86,15 +93,21 @@ internal class AntagonistWatch {
     private val attempts = mutableMapOf<String, MutableSet<Pair<Int, Boolean>>>()
 
     /**
-     * Starts a look at the run as it stands ([settled] task runs ended, [final] when it has ended), unless one is already in flight,
-     * what the last one left has not been applied yet (the run would not show it), or this very look has been tried: a look that records nothing (no model, a reply that is no review, a timeout) is not tried again
-     * until new work has ended, so a failing model costs one call per Antagonist per look and never one a second. At most
-     * [MAX_REVIEW_ATTEMPTS] a run.
+     * Starts a look at the run as it stands ([settled] task runs ended, [final] when it has ended), unless the queen's rule refuses
+     * it: one is in flight, what the last one left has not been applied yet (the run would not show it), this very look has been
+     * tried, or its tries are spent (`rust/crates/aive-queen`, `residual`).
      */
     suspend fun begin(runId: String, settled: Int, final: Boolean): Boolean = lock.withLock {
         val tried = attempts.getOrPut(runId) { mutableSetOf() }
-        if (runId in inFlight || waiting(runId) || (settled to final) in tried || tried.size >= MAX_REVIEW_ATTEMPTS) false
-        else { tried += settled to final; inFlight.add(runId) }
+        val may = askQueenRules<ResidualLook, Boolean>(
+            "residual.beginLook",
+            ResidualLook(runId in inFlight, waiting(runId), tried.map { ResidualTried(it.first, it.second) }, settled, final),
+        )
+        if (may) {
+            tried += settled to final
+            inFlight.add(runId)
+        }
+        may
     }
     /** Whether an Antagonist still has anything in progress or waiting to be applied for this run. */
     suspend fun hasWork(runId: String): Boolean = lock.withLock { runId in inFlight || waiting(runId) }
@@ -216,7 +229,7 @@ private suspend fun ApplicationRuntime.reviewRunAsAntagonist(run: WorkflowRun, f
             seen, roles, takeoverSpent(seen, seat), final, com.hereliesaz.geministrator.workflow.SessionActivityFeeds.Shared.feeds.value,
             spokenFor,
         )
-        val reply = askWithin(voice, prompt, REVIEW_TIMEOUT_MILLIS, models.mayCall)?.let(::parseAntagonistReply) ?: continue
+        val reply = askWithin(voice, prompt, residualLimits.reviewTimeoutMillis, models.mayCall)?.let(::parseAntagonistReply) ?: continue
         antagonistWatch.leaveReview(run.id.value, LeftReview(seat, reply, final, settledTaskCount(run)))
         val roleId = reply.takeoverRoleId ?: continue
         val host = seen.roleSnapshot.firstOrNull { it.id.value == roleId } ?: continue
@@ -242,9 +255,9 @@ private suspend fun ApplicationRuntime.pleadForTakeover(
     try {
         val audit = askWithin(
             voice, antagonistAuditPrompt(seen, host, reply.findings, com.hereliesaz.geministrator.workflow.SessionActivityFeeds.Shared.feeds.value),
-            REVIEW_TIMEOUT_MILLIS, mayCall,
+            residualLimits.reviewTimeoutMillis, mayCall,
         )?.trim()?.takeIf { it.isNotBlank() } ?: return seen
-        val argued = reply.copy(case = com.hereliesaz.geministrator.control.ControlRedaction.scrub(audit).take(1200))
+        val argued = reply.copy(case = com.hereliesaz.geministrator.control.ControlRedaction.scrub(audit).take(residualLimits.caseMaxChars))
         // The audit is made: the queen hears both sides, and it is burrowed into that tissue. It does not enter the creature yet.
         antagonistWatch.leaveAttack(id, seat, host.id, AntagonistStage.Assessing)
         antagonistWatch.leaveCase(id, seat)
@@ -256,10 +269,10 @@ private suspend fun ApplicationRuntime.pleadForTakeover(
             specialists = listOf(CollectiveVoice(ANTAGONIST_VOICE, voice), CollectiveVoice(QUEEN_VOICE, queen)),
             facilitator = CollectiveVoice("Facilitator", queen),
             admit = { _, _ -> mayCall() },
-            timeBudgetMillis = REVIEW_TIMEOUT_MILLIS,
+            timeBudgetMillis = residualLimits.reviewTimeoutMillis,
         )
         // She decides whether it is hers or the keeper's; an unreadable or failed answer goes to the person, never to a grant.
-        val escalate = askWithin(queen, queenEscalationPrompt(host.name, argued.case), REVIEW_TIMEOUT_MILLIS, mayCall)
+        val escalate = askWithin(queen, queenEscalationPrompt(host.name, argued.case), residualLimits.reviewTimeoutMillis, mayCall)
             ?.let(::parseEscalation)
         when (takeoverRoute(queenPersuaded(answer, ANTAGONIST_VOICE, QUEEN_VOICE), escalate)) {
             TakeoverRoute.Grant -> antagonistWatch.leaveTakeover(id, GrantedTakeover(seat, host.id, TakeoverApprover.Queen, argued.case))
