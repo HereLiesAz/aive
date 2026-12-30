@@ -119,7 +119,7 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [ ] 8. improvement: ImprovementLedger, CycleIngest, ProposalMirrors, ImprovementApplier, SelfImprovementLoop, ImprovementAdoption.
 - [ ] 9. review: SwarmReview, SwarmEvidence.
 - [x] 10. evidence: CollectiveEvidenceLedger, ExternalAnchors, CollectiveSpecialists, CollectiveConversationStore, SpecialistProfileStore, QueenWording, DecisionRules.
-- [ ] 11. revision: WorkflowRevision, WorkflowNegotiation.
+- [x] 11. revision: WorkflowRevision, WorkflowNegotiation.
 - [ ] 12. dispute (step function): Disputes, DeliberationRecord, DeliberationNotes, ReplicationRecord, DisputeTestSwarm.
 - [ ] 13. collective (step function): CollectiveAnswer. After 10.
 - [ ] 14. plan loop (step function): reviewUntilApproved, planAndDecide. After 2.
@@ -142,3 +142,6 @@ memory planning the engine also uses) are the queen.
 - [ ] The gate matches `VERDICT:` case-sensitively and the relay does not: `verdict: approve` is refused, then reported unreadable.
 - [ ] An Antagonist `pass` naming no report counts for the relay but not for the pause: she says nothing and no pause opens.
 - [ ] Two Nanny findings with one id carry two rows with that id; a template draft uses the first one's solutions for both.
+- [ ] The revision gate accepts a proposal that drops a step's dependency on a human approval, turns off `holdOutput`, changes
+      a `condition` so an approval or check may never run, swaps the verifier role, criteria, `validatorId` or role-approval
+      authority within one policy kind, or adds a `Distributed` placement.
