@@ -121,7 +121,7 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] 10. evidence: CollectiveEvidenceLedger, ExternalAnchors, CollectiveSpecialists, CollectiveConversationStore, SpecialistProfileStore, QueenWording, DecisionRules.
 - [x] 11. revision: WorkflowRevision, WorkflowNegotiation.
 - [ ] 12. dispute (step function): Disputes, DeliberationRecord, DeliberationNotes, ReplicationRecord, DisputeTestSwarm.
-- [ ] 13. collective (step function): CollectiveAnswer. After 10.
+- [x] 13. collective (step function): CollectiveAnswer. After 10.
 - [ ] 14. plan loop (step function): reviewUntilApproved, planAndDecide. After 2.
 - [ ] 15. training loop (step function): TrainingDriver and its runtime files. After 6 and 12.
 - [ ] 16. residual: the decisions still inline in ApplicationRuntime*.kt, QueenMending, OrchestrationRepairActions, PlanRejectionActions.
