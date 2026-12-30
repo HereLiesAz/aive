@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.providers.llm
 
+import com.hereliesaz.geministrator.NativeStreamFormat
 import com.hereliesaz.geministrator.PromptImages
 import com.hereliesaz.geministrator.ThinkingAmount
 import com.hereliesaz.geministrator.net.boundedBodyText
@@ -203,6 +204,8 @@ class OpenAiResponsesApi(
     thinking: ThinkingAmount? = null,
     /** Called when the model turned [thinking] down and the request went without it. */
     onThinkingRefused: () -> Unit = {},
+    /** What carries a streamed answer; only streams have a choice. */
+    private val streamTransport: HostedStreamTransport = HOSTED_STREAM_TRANSPORT,
 ) : ToolCallingTextGenerationApi {
     companion object {
         const val DEFAULT_MODEL: String = "gpt-5.6"
@@ -305,26 +308,30 @@ class OpenAiResponsesApi(
         amount: ThinkingAmount?,
         onChunk: suspend (TextGenerationChunk) -> Unit,
     ): TextGenerationResult {
+        val url = "$baseUrl/responses"
+        val operation = "stream OpenAI response"
+        val request = OpenAiResponseRequest(
+            model = model,
+            input = prompt,
+            stream = true,
+            reasoning = if (reasoning || amount != null) OpenAiReasoning("auto".takeIf { reasoning }, amount?.word) else null,
+        )
+        if (streamTransport == HostedStreamTransport.Native) {
+            val headers = mapOf(HttpHeaders.Authorization to "Bearer ${apiKeyProvider.requireKey("OpenAI-compatible")}")
+            return streamNatively(NativeStreamFormat.Responses, url, operation, headers, promptBodyBytes(ImageWire.Responses, prompt, request), onChunk)
+        }
         val onChunk = onChunk.cappedOutput("OpenAI")
         val text = StringBuilder()
         val thinking = StringBuilder()
         var usage: OpenAiUsage? = null
         var completed = false
         client.postServerSentEvents(
-            url = "$baseUrl/responses",
-            operation = "stream OpenAI response",
+            url = url,
+            operation = operation,
             configure = {
                 bearer(apiKeyProvider)
                 contentType(ContentType.Application.Json)
-                setPromptBody(
-                    ImageWire.Responses, prompt,
-                    OpenAiResponseRequest(
-                        model = model,
-                        input = prompt,
-                        stream = true,
-                        reasoning = if (reasoning || amount != null) OpenAiReasoning("auto".takeIf { reasoning }, amount?.word) else null,
-                    ),
-                )
+                setPromptBody(ImageWire.Responses, prompt, request)
             },
         ) { _, data ->
             val event = streamJson.decodeFromString<OpenAiStreamEvent>(data)
@@ -392,6 +399,8 @@ class XaiResponsesApi(
     thinking: ThinkingAmount? = null,
     /** Called when the model turned [thinking] down and the request went without it. */
     onThinkingRefused: () -> Unit = {},
+    /** What carries a streamed answer; only streams have a choice. */
+    streamTransport: HostedStreamTransport = HOSTED_STREAM_TRANSPORT,
 ) : ToolCallingTextGenerationApi {
     companion object {
         const val DEFAULT_MODEL: String = "grok-4.6"
@@ -404,6 +413,7 @@ class XaiResponsesApi(
         client = client,
         thinking = thinking,
         onThinkingRefused = onThinkingRefused,
+        streamTransport = streamTransport,
     )
 
     override val modelId: String get() = model
@@ -437,6 +447,8 @@ class AnthropicMessagesApi(
     thinking: ThinkingAmount? = null,
     /** Called when the model turned [thinking] down and the request went without it. */
     onThinkingRefused: () -> Unit = {},
+    /** What carries a streamed answer; only streams have a choice. */
+    private val streamTransport: HostedStreamTransport = HOSTED_STREAM_TRANSPORT,
 ) : ToolCallingTextGenerationApi {
     private val client = client.config { followRedirects = false }
     private val thinking = ThinkingOption(thinking, if (thinking == ThinkingAmount.Off) SWITCH_REFUSAL else EFFORT_REFUSAL, onThinkingRefused)
@@ -628,6 +640,13 @@ class AnthropicMessagesApi(
         amount: ThinkingAmount?,
         onChunk: suspend (TextGenerationChunk) -> Unit,
     ): TextGenerationResult {
+        val url = "$baseUrl/messages"
+        val operation = "stream Claude response"
+        val request = messageRequest(prompt, STREAM_MAX_TOKENS, amount, stream = true, thinking = thinking)
+        if (streamTransport == HostedStreamTransport.Native) {
+            val headers = mapOf("x-api-key" to apiKeyProvider.requireKey("Anthropic"), "anthropic-version" to "2023-06-01")
+            return streamNatively(NativeStreamFormat.Anthropic, url, operation, headers, promptBodyBytes(ImageWire.Anthropic, prompt.text, request), onChunk)
+        }
         val onChunk = onChunk.cappedOutput("Claude")
         val text = StringBuilder()
         val reasoning = StringBuilder()
@@ -636,13 +655,13 @@ class AnthropicMessagesApi(
         var stopReason: String? = null
         var stopped = false
         client.postServerSentEvents(
-            url = "$baseUrl/messages",
-            operation = "stream Claude response",
+            url = url,
+            operation = operation,
             configure = {
                 header("x-api-key", apiKeyProvider.requireKey("Anthropic"))
                 header("anthropic-version", "2023-06-01")
                 contentType(ContentType.Application.Json)
-                setPromptBody(ImageWire.Anthropic, prompt.text, messageRequest(prompt, STREAM_MAX_TOKENS, amount, stream = true, thinking = thinking))
+                setPromptBody(ImageWire.Anthropic, prompt.text, request)
             },
         ) { _, data ->
             val event = streamJson.decodeFromString<AnthropicStreamEvent>(data)
@@ -719,6 +738,8 @@ class GeminiGenerateContentApi(
     thinking: ThinkingAmount? = null,
     /** Called when the model turned [thinking] down and the request went without it. */
     onThinkingRefused: () -> Unit = {},
+    /** What carries a streamed answer; only streams have a choice. */
+    private val streamTransport: HostedStreamTransport = HOSTED_STREAM_TRANSPORT,
 ) : ToolCallingTextGenerationApi {
     companion object {
         const val DEFAULT_MODEL: String = "gemini-3.8-flash"
@@ -840,24 +861,28 @@ class GeminiGenerateContentApi(
         amount: ThinkingAmount?,
         onChunk: suspend (TextGenerationChunk) -> Unit,
     ): TextGenerationResult {
+        val url = "$baseUrl/models/$model:streamGenerateContent?alt=sse"
+        val operation = "stream Gemini response"
+        val request = GeminiGenerateContentRequest(
+            contents = listOf(GeminiContent(parts = listOf(GeminiPart(text = prompt)))),
+            generationConfig = thinkingConfig(amount, thoughts)?.let { GeminiGenerationConfig(it) },
+        )
+        if (streamTransport == HostedStreamTransport.Native) {
+            val headers = mapOf("x-goog-api-key" to apiKeyProvider.requireKey("Gemini"))
+            return streamNatively(NativeStreamFormat.Gemini, url, operation, headers, promptBodyBytes(ImageWire.Gemini, prompt, request), onChunk)
+        }
         val onChunk = onChunk.cappedOutput("Gemini")
         val text = StringBuilder()
         val reasoning = StringBuilder()
         var usage: GeminiUsageMetadata? = null
         var finishReason: String? = null
         client.postServerSentEvents(
-            url = "$baseUrl/models/$model:streamGenerateContent?alt=sse",
-            operation = "stream Gemini response",
+            url = url,
+            operation = operation,
             configure = {
                 header("x-goog-api-key", apiKeyProvider.requireKey("Gemini"))
                 contentType(ContentType.Application.Json)
-                setPromptBody(
-                    ImageWire.Gemini, prompt,
-                    GeminiGenerateContentRequest(
-                        contents = listOf(GeminiContent(parts = listOf(GeminiPart(text = prompt)))),
-                        generationConfig = thinkingConfig(amount, thoughts)?.let { GeminiGenerationConfig(it) },
-                    ),
-                )
+                setPromptBody(ImageWire.Gemini, prompt, request)
             },
         ) { _, data ->
             val chunk = streamJson.decodeFromString<GeminiGenerateContentResponse>(data)

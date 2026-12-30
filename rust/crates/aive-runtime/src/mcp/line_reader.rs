@@ -1,5 +1,5 @@
 //! Newline-terminated lines from a child's stdout without ever holding more
-//! than `max_line_bytes` of one line. Ports `StdioLineReader.kt`.
+//! than `max_line_bytes` of one line.
 
 use std::fmt;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt};
@@ -85,7 +85,6 @@ mod tests {
         LineReader::new(BufReader::new(text.as_bytes()), max)
     }
 
-    /// Mirrors `StdioLineReaderTest.readsLinesAndStripsReturns`.
     #[tokio::test]
     async fn reads_lines_and_strips_returns() {
         let mut r = reader("one\r\ntwo\nthree", 100);
@@ -95,7 +94,6 @@ mod tests {
         assert!(r.read_line().await.unwrap().is_none());
     }
 
-    /// Mirrors `StdioLineReaderTest.aLineAtTheCapIsAccepted`.
     #[tokio::test]
     async fn a_line_at_the_cap_is_accepted() {
         assert_eq!(
@@ -104,7 +102,6 @@ mod tests {
         );
     }
 
-    /// Mirrors `StdioLineReaderTest.aLineOverTheCapFailsBeforeItIsHeldInFull`.
     #[tokio::test]
     async fn a_line_over_the_cap_fails() {
         assert!(matches!(
@@ -117,8 +114,7 @@ mod tests {
         ));
     }
 
-    /// Mirrors `StdioLineReaderTest.anEndlessLineIsAbandonedAfterTheFirstByteBeyondTheCap`:
-    /// an endless stream is abandoned having read only what one buffer fill took.
+    /// An endless stream is abandoned having read only what one buffer fill took.
     #[tokio::test]
     async fn an_endless_line_is_abandoned_after_one_buffer_fill() {
         use std::pin::Pin;

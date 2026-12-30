@@ -1,20 +1,26 @@
-//! A local MCP server over stdio. Ports `McpStdioTransport.kt`: the keeper's
+//! A local MCP server over stdio, behind Kotlin's `McpStdioTransport`: the keeper's
 //! command started as a fixed argument list (no shell), one JSON-RPC message
-//! per line each way, a `pending` map from request id to a waiting caller, a
-//! write lock, stderr kept as a bounded tail, and a reader whose stop fails
-//! every waiting call and refuses later ones.
+//! per line each way, a `pending` map from request id to a waiting caller,
+//! stderr kept as a bounded tail, and a reader whose stop fails every waiting
+//! call and refuses later ones.
 //!
-//! Differences from Kotlin, all deliberate:
-//! - The server is ended with one group `SIGKILL` (Windows: job object) instead of
-//!   "destroy, wait 2 s, destroy forcibly", the same trade the supervisor makes.
+//! Messages cross as the text the caller wrote and the server sent; only the
+//! envelope (`id`, `method`) is read here.
+//!
+//! One task owns the server's stdin and writes whole lines in the order they were
+//! handed over, so a caller that is cancelled mid-write never leaves half a line.
+//!
+//! Differences from the Kotlin it replaced, all deliberate:
+//! - The whole process group is ended (Windows: job object), so children that were
+//!   re-parented are ended too.
 //! - The reader waits briefly for the stderr drain to finish before it builds the
 //!   "stopped" message, so the message carries the server's last words reliably.
-//! - The environment is whatever the caller passes (an allowlist, as the supervisor
-//!   takes it); porting `ChildProcessEnvironment.allowed` is a separate step.
+//! - The environment is whatever the caller passes; the allowlist is the caller's.
 
 use super::command::require_usable;
-use super::jsonrpc::{id_as_i64, id_of, is_request, notification, parse};
+use super::jsonrpc::{notification, parse, Envelope};
 use crate::tree::Tree;
+use serde_json::value::RawValue;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;
@@ -24,8 +30,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{ChildStdin, Command};
-use tokio::sync::oneshot;
-use tokio::task::JoinHandle;
+use tokio::runtime::Handle;
+use tokio::sync::{mpsc, oneshot};
+use tokio::task::{AbortHandle, JoinHandle};
+use tokio_util::sync::CancellationToken;
 
 use super::line_reader::{LineError, LineReader};
 
@@ -67,7 +75,12 @@ impl Default for StdioConfig {
     }
 }
 
-type Answer = Result<Value, McpProtocolError>;
+/// How long a server gets to exit after its input closes, and again after it is asked to end.
+const GRACE: Duration = Duration::from_secs(2);
+/// Lines waiting to be written; a caller past this waits its turn.
+const WRITE_QUEUE: usize = 16;
+
+type Answer = Result<String, McpProtocolError>;
 
 #[derive(Default)]
 struct State {
@@ -76,11 +89,21 @@ struct State {
     stopped: Option<McpProtocolError>,
 }
 
+/// One line for the server, and where to say how writing it went.
+struct Line {
+    bytes: Vec<u8>,
+    written: Option<oneshot::Sender<std::io::Result<()>>>,
+}
+
 struct Shared {
     state: Mutex<State>,
     stderr_tail: Mutex<VecDeque<u8>>,
-    writer: tokio::sync::Mutex<Option<ChildStdin>>,
+    lines: mpsc::Sender<Line>,
+    /// Cancelled when the client closes: the writer lets go of stdin at once.
+    closing: CancellationToken,
     tree: tokio::sync::Mutex<Tree>,
+    /// The runtime the client lives on; a caller may be polled, or dropped, off it.
+    runtime: Handle,
 }
 
 impl Shared {
@@ -104,31 +127,46 @@ impl Shared {
         format!(". Its last output: {tail}")
     }
 
-    /// One compact JSON line, written under the write lock and flushed.
-    async fn write(&self, message: &Value) -> std::io::Result<()> {
-        let mut line = serde_json::to_vec(message).map_err(std::io::Error::other)?;
-        line.push(b'\n');
-        let mut guard = self.writer.lock().await;
-        let stdin = guard
-            .as_mut()
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::BrokenPipe, "stdin closed"))?;
-        stdin.write_all(&line).await?;
-        stdin.flush().await
+    /// Hands a line over without waiting for it to be written.
+    async fn post(&self, message: &Value) {
+        if let Ok(bytes) = serde_json::to_vec(message) {
+            let line = Line {
+                bytes,
+                written: None,
+            };
+            let _ = self.lines.send(line).await;
+        }
     }
 
     async fn alive(&self) -> bool {
-        matches!(self.tree.lock().await.try_wait(), Ok(None))
+        !self.closing.is_cancelled() && matches!(self.tree.lock().await.try_wait(), Ok(None))
     }
 
+    /// Ends the server: a request first, then for good.
     async fn stop_process(&self) {
-        self.tree.lock().await.kill_tree().await;
+        let mut tree = self.tree.lock().await;
+        tree.terminate();
+        let _ = tokio::time::timeout(GRACE, tree.wait()).await;
+        tree.kill_tree().await;
+    }
+
+    /// Records why no more answers will come and fails every waiting call; the first reason stays.
+    fn stop(&self, reason: McpProtocolError) {
+        let (reason, waiting): (_, Vec<_>) = {
+            let mut state = self.state.lock().expect("state lock");
+            let reason = state.stopped.get_or_insert(reason).clone();
+            (reason, state.pending.drain().map(|(_, tx)| tx).collect())
+        };
+        for tx in waiting {
+            let _ = tx.send(Err(reason.clone()));
+        }
     }
 }
 
-/// A running local MCP server.
+/// A running local MCP server. Dropping it ends the server and everything it started, without the grace [`close`](Self::close) gives.
 pub struct McpStdioClient {
     shared: Arc<Shared>,
-    tasks: Vec<JoinHandle<()>>,
+    aborts: Vec<AbortHandle>,
 }
 
 impl fmt::Debug for McpStdioClient {
@@ -138,12 +176,12 @@ impl fmt::Debug for McpStdioClient {
 }
 
 /// Removes the pending call when the caller stops waiting, and if the call was
-/// still unanswered tells the server to stop working on it
+/// sent and still unanswered tells the server to stop working on it
 /// (`notifications/cancelled`), as Kotlin does on a timeout or cancelled run.
 struct PendingGuard {
     shared: Arc<Shared>,
     id: i64,
-    answered: bool,
+    tell_server: bool,
 }
 
 impl Drop for PendingGuard {
@@ -154,28 +192,25 @@ impl Drop for PendingGuard {
             .expect("state lock")
             .pending
             .remove(&self.id);
-        if self.answered {
+        if !self.tell_server {
             return;
         }
-        let Ok(handle) = tokio::runtime::Handle::try_current() else {
-            return;
-        };
         let shared = Arc::clone(&self.shared);
         let id = self.id;
-        handle.spawn(async move {
-            if shared.alive().await {
-                let cancel = notification(
+        self.shared.runtime.spawn(async move {
+            shared
+                .post(&notification(
                     "notifications/cancelled",
                     Some(json!({"requestId": id, "reason": "The Aive stopped waiting for this request"})),
-                );
-                let _ = shared.write(&cancel).await;
-            }
+                ))
+                .await;
         });
     }
 }
 
 impl McpStdioClient {
     /// Starts `command` directly (no shell). Fails when it is refused or cannot start.
+    /// Must be called within a tokio runtime; the client lives on that runtime.
     pub fn start(command: &[String], config: StdioConfig) -> Result<Self, McpProtocolError> {
         require_usable(command).map_err(|e| McpProtocolError(e.to_string()))?;
         let (program, args) = command.split_first().expect("require_usable checked");
@@ -193,16 +228,22 @@ impl McpStdioClient {
         }
         let mut tree = Tree::spawn(cmd)
             .map_err(|e| McpProtocolError(format!("The MCP server could not be started: {e}")))?;
-        let stdin = tree.stdin();
+        let stdin = tree.stdin().expect("stdin piped");
         let stdout = tree.stdout().expect("stdout piped");
         let stderr = tree.stderr().expect("stderr piped");
+        let (lines, queue) = mpsc::channel(WRITE_QUEUE);
+        let closing = CancellationToken::new();
         let shared = Arc::new(Shared {
             state: Mutex::new(State::default()),
             stderr_tail: Mutex::new(VecDeque::new()),
-            writer: tokio::sync::Mutex::new(stdin),
+            lines,
+            closing: closing.clone(),
             tree: tokio::sync::Mutex::new(tree),
+            runtime: Handle::current(),
         });
+        let write_task = tokio::spawn(write_loop(stdin, queue, closing));
         let err_task = tokio::spawn(drain_stderr(Arc::clone(&shared), stderr));
+        let err_abort = err_task.abort_handle();
         let read_task = tokio::spawn(read_loop(
             Arc::clone(&shared),
             stdout,
@@ -211,16 +252,45 @@ impl McpStdioClient {
         ));
         Ok(Self {
             shared,
-            tasks: vec![read_task],
+            aborts: vec![
+                read_task.abort_handle(),
+                err_abort,
+                write_task.abort_handle(),
+            ],
         })
     }
 
-    /// Sends `message`. A message with a whole-number id waits for its answer; anything
-    /// else (a notification) is written and `Ok(None)` is returned. Dropping the
-    /// returned future cancels the wait and tells the server (see [`PendingGuard`]).
+    /// [`exchange_text`](Self::exchange_text) for a message held as a tree.
     pub async fn exchange(&self, message: Value) -> Result<Option<Value>, McpProtocolError> {
-        let Some(id) = id_of(&message).and_then(id_as_i64) else {
-            self.write(&message).await?;
+        let answer = self.exchange_text(message.to_string().into_bytes()).await?;
+        answer
+            .map(|text| {
+                parse(&text).ok_or_else(|| {
+                    McpProtocolError("The MCP server sent an answer that cannot be read".into())
+                })
+            })
+            .transpose()
+    }
+
+    /// Sends one message, given as a single line of JSON. A message with a whole-number id waits
+    /// for its answer, returned as the server wrote it; anything else (a notification) is written
+    /// and `Ok(None)` is returned. Dropping the returned future cancels the wait and tells the
+    /// server (see [`PendingGuard`]). May be polled outside the runtime.
+    pub async fn exchange_text(
+        &self,
+        message: Vec<u8>,
+    ) -> Result<Option<String>, McpProtocolError> {
+        if message.contains(&b'\n') {
+            return Err(McpProtocolError(
+                "A message to an MCP server must be a single line".into(),
+            ));
+        }
+        let id = std::str::from_utf8(&message)
+            .ok()
+            .and_then(Envelope::read)
+            .and_then(|envelope| envelope.numeric_id());
+        let Some(id) = id else {
+            self.write(message, || ()).await?;
             return Ok(None);
         };
         let (tx, rx) = oneshot::channel();
@@ -236,7 +306,7 @@ impl McpStdioClient {
         let mut guard = PendingGuard {
             shared: Arc::clone(&self.shared),
             id,
-            answered: false,
+            tell_server: false,
         };
         if !self.shared.alive().await {
             return Err(McpProtocolError(format!(
@@ -244,33 +314,52 @@ impl McpStdioClient {
                 self.shared.stderr_note()
             )));
         }
-        self.write(&message).await?;
+        // From the moment the line is queued the server will see it, so a cancelled call must be called off.
+        self.write(message, || guard.tell_server = true).await?;
         let answer = rx.await;
-        guard.answered = true;
+        guard.tell_server = false;
         match answer {
-            Ok(Ok(v)) => Ok(Some(v)),
-            Ok(Err(e)) => Err(e),
+            Ok(answer) => answer.map(Some),
             Err(_) => Err(McpProtocolError(STOPPED.into())),
         }
     }
 
-    async fn write(&self, message: &Value) -> Result<(), McpProtocolError> {
-        self.shared
-            .write(message)
-            .await
-            .map_err(|e| McpProtocolError(format!("Writing to the MCP server failed: {e}")))
+    async fn write(&self, bytes: Vec<u8>, queued: impl FnOnce()) -> Result<(), McpProtocolError> {
+        let failed =
+            |why: String| McpProtocolError(format!("Writing to the MCP server failed: {why}"));
+        let (written, outcome) = oneshot::channel();
+        let line = Line {
+            bytes,
+            written: Some(written),
+        };
+        if self.shared.lines.send(line).await.is_err() {
+            return Err(failed("its input is closed".into()));
+        }
+        queued();
+        match outcome.await {
+            Ok(result) => result.map_err(|e| failed(e.to_string())),
+            Err(_) => Err(failed("its input is closed".into())),
+        }
     }
 
-    /// Closes stdin, gives the server two seconds to exit, then ends it and everything it started.
-    pub async fn close(mut self) {
-        // Closing stdin first: a launcher that exits when its input closes may leave its server running.
-        drop(self.shared.writer.lock().await.take());
+    /// Closes stdin, gives the server two seconds to exit, asks it to end, gives it two more, then
+    /// ends it and everything it started. Every waiting call fails. Closing again does nothing more.
+    pub async fn close(&self) {
+        // The input first: that is how a stdio server is told to end.
+        self.shared.closing.cancel();
         {
             let mut tree = self.shared.tree.lock().await;
-            let _ = tokio::time::timeout(Duration::from_secs(2), tree.wait()).await;
+            if tokio::time::timeout(GRACE, tree.wait()).await.is_err() {
+                tree.terminate();
+                let _ = tokio::time::timeout(GRACE, tree.wait()).await;
+            }
             tree.kill_tree().await;
         }
-        for task in self.tasks.drain(..) {
+        self.shared.stop(McpProtocolError(format!(
+            "{STOPPED}{}",
+            self.shared.stderr_note()
+        )));
+        for task in &self.aborts {
             task.abort();
         }
     }
@@ -278,9 +367,39 @@ impl McpStdioClient {
 
 impl Drop for McpStdioClient {
     fn drop(&mut self) {
-        for task in &self.tasks {
+        self.shared.closing.cancel();
+        for task in &self.aborts {
             task.abort();
         }
+        // The aborted tasks let go of the process in their own time; it is ended now.
+        if let Ok(mut tree) = self.shared.tree.try_lock() {
+            tree.kill_now();
+        }
+    }
+}
+
+/// Writes queued lines whole and in order until the client closes; letting go of `stdin` closes it.
+async fn write_loop(
+    mut stdin: ChildStdin,
+    mut queue: mpsc::Receiver<Line>,
+    closing: CancellationToken,
+) {
+    let write_all = async {
+        while let Some(mut line) = queue.recv().await {
+            line.bytes.push(b'\n');
+            let mut result = stdin.write_all(&line.bytes).await;
+            if result.is_ok() {
+                result = stdin.flush().await;
+            }
+            if let Some(written) = line.written {
+                let _ = written.send(result);
+            }
+        }
+    };
+    tokio::select! {
+        biased;
+        () = closing.cancelled() => {}
+        () = write_all => {}
     }
 }
 
@@ -309,16 +428,15 @@ async fn read_loop(
     loop {
         match reader.read_line().await {
             Ok(Some(line)) => {
-                let Some(message) = parse(&line) else {
+                let Some(envelope) = Envelope::read(&line) else {
                     continue;
                 };
-                if is_request(&message) {
-                    answer_server_request(&shared, &message);
-                } else if let Some(id) = id_of(&message) {
-                    let waiter = id_as_i64(id)
-                        .and_then(|i| shared.state.lock().expect("state lock").pending.remove(&i));
+                if envelope.is_request() {
+                    answer_server_request(&shared, &envelope);
+                } else if let Some(id) = envelope.numeric_id() {
+                    let waiter = shared.state.lock().expect("state lock").pending.remove(&id);
                     if let Some(tx) = waiter {
-                        let _ = tx.send(Ok(message));
+                        let _ = tx.send(Ok(line));
                     }
                 } // notifications about in-flight requests are not used
             }
@@ -326,41 +444,42 @@ async fn read_loop(
             Err(LineError::TooLong(_)) => {
                 // The stream cannot be resynchronised after an oversized line.
                 too_large = true;
-                shared.stop_process().await;
                 break;
             }
         }
     }
+    if too_large {
+        shared.stop(McpProtocolError(
+            "The MCP server sent a message that is too large; it was stopped".into(),
+        ));
+        shared.stop_process().await;
+        return;
+    }
     // Let the stderr drain finish so the message can quote the server's last words.
     let _ = tokio::time::timeout(Duration::from_millis(500), stderr_task).await;
-    let failure = if too_large {
-        McpProtocolError("The MCP server sent a message that is too large; it was stopped".into())
-    } else {
-        McpProtocolError(format!("{STOPPED}{}", shared.stderr_note()))
-    };
-    let waiting: Vec<_> = {
-        let mut state = shared.state.lock().expect("state lock");
-        state.stopped = Some(failure.clone());
-        state.pending.drain().map(|(_, tx)| tx).collect()
-    };
-    for tx in waiting {
-        let _ = tx.send(Err(failure.clone()));
-    }
+    shared.stop(McpProtocolError(format!(
+        "{STOPPED}{}",
+        shared.stderr_note()
+    )));
 }
 
 /// Handshake-era servers may send requests; only `ping` is answered, the rest declined.
-fn answer_server_request(shared: &Arc<Shared>, request: &Value) {
-    let Some(id) = id_of(request).cloned() else {
+fn answer_server_request(shared: &Arc<Shared>, request: &Envelope) {
+    // The id goes back exactly as it came.
+    let Some(id) = request.raw_id().map(RawValue::get) else {
         return;
     };
-    let reply = if request.get("method").and_then(Value::as_str) == Some("ping") {
-        json!({"jsonrpc": "2.0", "id": id, "result": {}})
+    let body = if request.is_method("ping") {
+        r#""result":{}"#
     } else {
-        json!({"jsonrpc": "2.0", "id": id, "error": {
-            "code": -32601, "message": "The Aive does not offer this to MCP servers"}})
+        r#""error":{"code":-32601,"message":"The Aive does not offer this to MCP servers"}"#
     };
-    let shared = Arc::clone(shared);
+    let line = Line {
+        bytes: format!(r#"{{"jsonrpc":"2.0","id":{id},{body}}}"#).into_bytes(),
+        written: None,
+    };
+    let lines = shared.lines.clone();
     tokio::spawn(async move {
-        let _ = shared.write(&reply).await;
+        let _ = lines.send(line).await;
     });
 }

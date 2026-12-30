@@ -83,3 +83,11 @@ internal inline fun <reified T> HttpRequestBuilder.setPromptBody(
 ) {
     if (images.isEmpty()) setBody(body) else setBody(streamJson.encodeToJsonElement(body).jsonObject.withImages(wire, images))
 }
+
+/** The bytes [setPromptBody] would send, for a request Kotlin's HTTP client does not carry. */
+internal inline fun <reified T> promptBodyBytes(
+    wire: ImageWire,
+    prompt: String,
+    body: T,
+    images: List<PromptImage> = PromptImages.inPrompt(prompt),
+): ByteArray = streamJson.encodeToJsonElement(body).jsonObject.withImages(wire, images).toString().encodeToByteArray()

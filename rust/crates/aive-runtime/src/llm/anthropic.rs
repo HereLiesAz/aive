@@ -3,7 +3,7 @@
 
 use super::chat::{ChatFailure, ChatResult, LlmChunk, Usage};
 use super::client::ChatRequest;
-use super::decode::{require_terminated, OutputCap, StreamDecoder};
+use super::decode::{parse_event, require_terminated, OutputCap, StreamDecoder};
 use serde_json::Value;
 
 /// A request for `{base_url}/messages` with Anthropic's headers
@@ -17,7 +17,7 @@ pub fn anthropic_request(base_url: &str, api_key: &str, body: Value) -> ChatRequ
             ("x-api-key".into(), api_key.into()),
             ("anthropic-version".into(), "2023-06-01".into()),
         ],
-        body,
+        body: body.to_string().into_bytes(),
     }
 }
 
@@ -91,8 +91,7 @@ impl StreamDecoder for AnthropicDecoder {
         data: &str,
         out: &mut Vec<LlmChunk>,
     ) -> Result<(), ChatFailure> {
-        let v: Value = serde_json::from_str(data)
-            .map_err(|e| ChatFailure(format!("Claude stream sent unreadable data: {e}")))?;
+        let v: Value = parse_event(data, "Claude")?;
         match v.get("type").and_then(Value::as_str).unwrap_or("") {
             "message_start" => {
                 self.input = v
@@ -159,7 +158,7 @@ impl StreamDecoder for AnthropicDecoder {
                     .and_then(|e| e.get("message"))
                     .and_then(Value::as_str)
                     .map_or_else(|| data.chars().take(300).collect(), String::from);
-                return Err(ChatFailure(format!("Claude stream error: {msg}")));
+                return Err(ChatFailure::plain(format!("Claude stream error: {msg}")));
             }
             _ => {}
         }
@@ -170,15 +169,24 @@ impl StreamDecoder for AnthropicDecoder {
         require_terminated(self.stopped, "Claude")?;
         match self.stop_reason.as_deref() {
             Some("max_tokens") => {
-                return Err(ChatFailure(
-                    "Claude response was truncated at the token limit; output is incomplete".into(),
+                return Err(ChatFailure::truncated(
+                    "Claude response was truncated at the token limit; output is incomplete",
+                    self.usage(),
                 ));
             }
-            Some("refusal") => return Err(ChatFailure("Claude declined this request".into())),
+            Some("refusal") => {
+                return Err(ChatFailure::spent(
+                    "Claude declined this request",
+                    self.usage(),
+                ))
+            }
             _ => {}
         }
         if self.text.trim().is_empty() {
-            return Err(ChatFailure("Claude response did not contain text".into()));
+            return Err(ChatFailure::spent(
+                "Claude response did not contain text",
+                self.usage(),
+            ));
         }
         let thinking = self.reasoning.trim();
         Ok(ChatResult {
@@ -192,6 +200,7 @@ impl StreamDecoder for AnthropicDecoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::llm::chat::FailureNature::{Plain, Spent, Truncated};
 
     fn run(events: &[&str]) -> (Vec<LlmChunk>, Result<ChatResult, ChatFailure>) {
         let mut d: Box<dyn StreamDecoder> = Box::new(AnthropicDecoder::new(1000));
@@ -244,25 +253,31 @@ mod tests {
     fn terminal_and_stop_reason_rules() {
         let text = r#"{"type":"content_block_delta","delta":{"type":"text_delta","text":"x"}}"#;
         let (_, cut) = run(&[START, text]);
-        assert!(cut.unwrap_err().0.contains("output is incomplete"));
+        assert!(cut.unwrap_err().message.contains("output is incomplete"));
         let (_, max) = run(&[
             START,
             text,
             r#"{"type":"message_delta","delta":{"stop_reason":"max_tokens"}}"#,
             STOP,
         ]);
-        assert!(max.unwrap_err().0.contains("truncated at the token limit"));
+        assert!(max
+            .unwrap_err()
+            .message
+            .contains("truncated at the token limit"));
         let (_, refused) = run(&[
             START,
             text,
             r#"{"type":"message_delta","delta":{"stop_reason":"refusal"}}"#,
             STOP,
         ]);
-        assert_eq!(refused.unwrap_err().0, "Claude declined this request");
+        assert_eq!(refused.unwrap_err().message, "Claude declined this request");
         let (_, empty) = run(&[START, STOP]);
-        assert_eq!(empty.unwrap_err().0, "Claude response did not contain text");
+        assert_eq!(
+            empty.unwrap_err().message,
+            "Claude response did not contain text"
+        );
         let (_, err) = run(&[r#"{"type":"error","error":{"message":"Overloaded"}}"#]);
-        assert_eq!(err.unwrap_err().0, "Claude stream error: Overloaded");
+        assert_eq!(err.unwrap_err().message, "Claude stream error: Overloaded");
     }
 
     #[test]
@@ -277,5 +292,27 @@ mod tests {
             .headers
             .contains(&("anthropic-version".into(), "2023-06-01".into())));
         assert!(r.api_key.is_none());
+    }
+
+    #[test]
+    fn a_failure_says_its_kind_and_what_was_billed() {
+        let billed = Usage {
+            prompt_tokens: Some(35),
+            completion_tokens: Some(7),
+            cached_tokens: Some(20),
+        };
+        for (reason, nature) in [
+            ("max_tokens", Truncated),
+            ("refusal", Spent),
+            ("end_turn", Spent),
+        ] {
+            let delta = format!(
+                r#"{{"type":"message_delta","delta":{{"stop_reason":"{reason}"}},"usage":{{"output_tokens":7}}}}"#
+            );
+            let f = run(&[START, &delta, STOP]).1.unwrap_err();
+            assert_eq!((f.nature, f.usage), (nature, billed), "{reason}");
+        }
+        let f = run(&[START]).1.unwrap_err();
+        assert_eq!((f.nature, f.usage), (Plain, Usage::default()));
     }
 }

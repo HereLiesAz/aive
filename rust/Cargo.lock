@@ -65,10 +65,12 @@ dependencies = [
  "aive-core",
  "aive-memory",
  "aive-rules",
+ "aive-runtime",
  "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
  "uniffi",
 ]
 
@@ -102,14 +104,17 @@ version = "0.1.0"
 dependencies = [
  "aive-core",
  "aive-rules",
+ "close_fds",
  "fancy-regex 0.22.0",
  "futures-util",
+ "graviola",
  "nix",
  "process-wrap",
  "rcgen",
  "reqwest",
  "rustls",
  "rustls-graviola",
+ "serde",
  "serde_json",
  "tokio",
  "tokio-rustls",
@@ -578,6 +583,16 @@ name = "clap_lex"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
+
+[[package]]
+name = "close_fds"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3bc416f33de9d59e79e57560f450d21ff8393adcf1cdfc3e6d8fb93d5f88a2ed"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
 
 [[package]]
 name = "cobs"
@@ -2270,6 +2285,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
 dependencies = [
  "once_cell",
+ "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
