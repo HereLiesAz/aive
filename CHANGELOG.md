@@ -4,12 +4,13 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
-## Five faults (2026-12-30)
+## Six faults (2026-12-30)
 
 - **Fixed** a swarm the Hall Monitor froze stayed frozen. The Nanny now brings its review to you as a card, and your answer moves it on.
 - **Fixed** adopting a habit said a step was added and added none. Adopt now asks which of your hives takes the step and adds it there; Revert takes it out.
 - **Fixed** a failed agent looked like a healthy one. Two crossed dull red rings now bar it.
 - **Fixed** a GitLab agent could change its project's CI files. A change that touches one is refused before anything is written.
+- **Fixed** recall dropped memories before ranking them. It now ranks every one it finds, and returns as many as before.
 - **Fixed** the desktop and the headless control server both used port 41243. The headless one now defaults to 41246.
 
 ## Secrets, and habits that do not ask (2026-12-30)

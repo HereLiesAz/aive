@@ -56,7 +56,8 @@ layer (the clerks' searching of the chat's ongoing text) is not banked.
 > way those memories are processed by agents WILL slowly fix them.
 
 - It does not police repetition: no deduplication, no repeat detection, no anti-abuse weighting.
-- It does not judge: no per-memory trust or importance verdicts and no relevance gating of its own. Recalled
+- It does not judge: no trusted or untrusted verdict on a memory. Weighing by importance, and the attention gate, are not judgments
+  (the owner, 2026-12-20): they are mechanical results of consolidation and the graph, and they stay. Recalled
   text is supplied without a note on how to treat it, as `Memory-layer.md` says.
 - There is no memory wipe, and there should be none: "There is no memory wipe. There SHOULD BE NO MEMORY WIPE."
 

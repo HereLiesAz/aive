@@ -33,7 +33,7 @@ The caller's own words (each also in its WordNet base forms, plus adjacent pairs
 
 The query's vector is compared with the memories' saved vectors. A memory found only by meaning, with no word or tag in common, is seeded at
 its similarity × 0.5, so a match in words of the same strength ranks first. When a second, better vector model is installed, it adds
-0.25 × its similarity to the order of the seeds. Recall as of a past time skips the vectors.
+0.25 × its similarity to its relevance. Recall as of a past time skips the vectors.
 
 ## What is added at the end
 
@@ -41,7 +41,7 @@ After the ranked results come up to three memories whose surroundings are like t
 
 ## Ranking
 
-Hits are ordered by weighted reciprocal rank fusion (k = 10) over relevance (weight 2), scope affinity (0.4, scoped queries only), salience (0.15), confidence (0.1), recency (0.15), the tag's score (0.5) when the query hit a tag, and nearness in meaning (1.0) when there are vectors: each signal ranks the candidates and contributes w / (k + rank). Nothing is added to a score and clamped; a memory's returned score is its relevance (lexical match carried along the graph), so the attention gate's threshold means how strongly it matched. Scope, salience and recency can reorder near-equal matches but cannot outrank a clearly stronger one, and cannot create a match.
+Hits are ordered by weighted reciprocal rank fusion (k = 10) over relevance (weight 2), scope affinity (0.4, scoped queries only), salience (0.15), confidence (0.1), recency (0.15), the tag's score (0.5) when the query hit a tag, and nearness in meaning (1.0) when there are vectors. Every memory the question's words, tags or meaning reach is ranked; none is cut before that. Of memories equally relevant, the ones nearer the question in words rank first. Each signal ranks the candidates and contributes w / (k + rank). Nothing is added to a score and clamped; a memory's returned score is its relevance (lexical match carried along the graph), so the attention gate's threshold means how strongly it matched. Scope, salience and recency can reorder near-equal matches but cannot outrank a clearly stronger one, and cannot create a match.
 
 ## Divergent partners travel together
 

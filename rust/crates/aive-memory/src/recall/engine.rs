@@ -262,33 +262,14 @@ impl<'l, 'r, 'c> Scope<'l, 'r, 'c> {
 struct Seed {
     key: Key,
     score: f32,
-    salience: f32,
-    confidence: f32,
 }
 
-impl Seed {
-    fn of(lineage: &Lineage<'_, '_>, key: Key, score: f32) -> Result<Self> {
-        let light = lineage.light(key)?;
-        Ok(Self {
-            key,
-            score,
-            salience: light.salience,
-            confidence: light.confidence,
-        })
-    }
-
-    /// Descending salience, then confidence.
-    fn telling(&self, other: &Self) -> std::cmp::Ordering {
-        other
-            .salience
-            .total_cmp(&self.salience)
-            .then_with(|| other.confidence.total_cmp(&self.confidence))
-    }
-}
-
-/// Descending score, then salience, then confidence. Stable: ties stay in candidate order.
-fn sort_seeds(seeds: &mut [Seed]) {
-    seeds.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.telling(b)));
+/// How near memories are to a question, each way it was measured.
+#[derive(Debug, Default)]
+struct Nearness {
+    words: HashMap<Key, f32>,
+    tags: HashMap<Key, f32>,
+    meaning: HashMap<Key, f32>,
 }
 
 /// `keys` in the order their memories were written, own bank first.
@@ -496,16 +477,15 @@ impl GraphRecall {
             }
         }
         alike.sort_by(|a, b| b.2.total_cmp(&a.2));
-        let k = (query.max_results * 4).max(24);
         let mut nearest: HashMap<Key, f32> = HashMap::new();
         for (key, hash, closeness) in alike {
-            if nearest.len() == k || closeness <= 0.0 {
+            if closeness <= 0.0 {
                 break;
             }
             if nearest.contains_key(&key) || !scope.admits(key)? {
                 continue;
             }
-            let node = lineage.node(key)?;
+            let node = lineage.read(key)?;
             if hash.is_none_or(|h| h == text_hash(&node.text)) {
                 nearest.insert(key, closeness);
             } else if embedder.embeds_memories() {
@@ -528,7 +508,7 @@ impl GraphRecall {
         Ok(nearest)
     }
 
-    /// `seeds` re-ordered by the second stage's vectors, where it has made any for them.
+    /// `seeds` scored by the second stage's vectors too, where it has made any for them.
     fn reranked(
         &self,
         lineage: &Lineage<'_, '_>,
@@ -555,7 +535,6 @@ impl GraphRecall {
                 seed.score += SECOND_RERANK_WEIGHT * alike.max(0.0);
             }
         }
-        sort_seeds(&mut out);
         Ok(out)
     }
 
@@ -738,8 +717,7 @@ impl GraphRecall {
         if query_lower.chars().nth(2).is_some() {
             candidates.extend(lineage.may_say(&query_lower)?);
         }
-        let mut merged: Vec<Seed> = Vec::new();
-        // How near each is to the question in words.
+        let mut seeds: Vec<Seed> = Vec::new();
         let mut words: HashMap<Key, f32> = HashMap::new();
         for key in as_written(lineage, candidates)? {
             if !scope.admits(key)? {
@@ -749,11 +727,9 @@ impl GraphRecall {
             let lexical = lexical_score(&weights, &query_lower, &node, &scoring);
             if lexical > 0.0 {
                 words.insert(key, lexical);
-                merged.push(Seed {
+                seeds.push(Seed {
                     key,
                     score: lexical,
-                    salience: node.salience,
-                    confidence: node.confidence,
                 });
             }
         }
@@ -770,7 +746,7 @@ impl GraphRecall {
                 keywords.insert(key, KEYWORD_RELEVANCE);
             }
         }
-        for seed in &mut merged {
+        for seed in &mut seeds {
             seed.score = seed
                 .score
                 .max(keywords.get(&seed.key).copied().unwrap_or(0.0));
@@ -778,29 +754,29 @@ impl GraphRecall {
         let semantic = self.semantic_matches(&scope, query, remade)?;
         let by_tag = keywords.keys().filter(|k| !words.contains_key(k));
         for key in by_id(lineage, by_tag)? {
-            merged.push(Seed::of(lineage, key, KEYWORD_RELEVANCE)?);
+            seeds.push(Seed {
+                key,
+                score: KEYWORD_RELEVANCE,
+            });
         }
         // Meaning without a shared word: a seed whose relevance is its similarity, scaled down so a lexical match of the same strength ranks first.
         let by_meaning = semantic
             .keys()
             .filter(|k| !words.contains_key(k) && !keywords.contains_key(k));
         for key in by_id(lineage, by_meaning)? {
-            merged.push(Seed::of(lineage, key, semantic[&key] * SEMANTIC_RELEVANCE)?);
+            seeds.push(Seed {
+                key,
+                score: semantic[&key] * SEMANTIC_RELEVANCE,
+            });
         }
-        // One keyword in common scores as much as every word in common, so many tie: of those, the ones nearer the query in words and in
-        // meaning are kept.
-        let nearer = |s: &Seed| {
-            words.get(&s.key).copied().unwrap_or(0.0) + semantic.get(&s.key).copied().unwrap_or(0.0)
+        // Every one of them is a seed: none is left out before the ranking has seen it.
+        let seeds = self.reranked(lineage, seeds, &query.text)?;
+        let near = Nearness {
+            words,
+            tags: keywords,
+            meaning: semantic,
         };
-        merged.sort_by(|a, b| {
-            b.score
-                .total_cmp(&a.score)
-                .then_with(|| nearer(b).total_cmp(&nearer(a)))
-                .then_with(|| a.telling(b))
-        });
-        merged.truncate((query.max_results * 4).max(24));
-        let seeds = self.reranked(lineage, merged, &query.text)?;
-        let mut found = recall_from_seeds(&scope, query, &seeds, &keywords, &semantic)?;
+        let mut found = recall_from_seeds(&scope, query, &seeds, &near)?;
         self.with_context(&scope, &mut found)?;
         let mut named = query_tokens_and_runs(&query.text);
         named.extend(
@@ -841,13 +817,10 @@ impl GraphRecall {
                 }
                 let score = tag_address_score(&phrases, &terms, &*lineage.read(key)?);
                 if score > 0.0 {
-                    seeds.push(Seed::of(lineage, key, score)?);
+                    seeds.push(Seed { key, score });
                 }
             }
-            sort_seeds(&mut seeds);
-            seeds.truncate((query.max_results * 4).max(24));
-            let none = HashMap::new();
-            let mut found = recall_from_seeds(&scope, &query, &seeds, &none, &none)?;
+            let mut found = recall_from_seeds(&scope, &query, &seeds, &Nearness::default())?;
             self.with_context(&scope, &mut found)?;
             self.with_tags(&scope, &phrases, &mut found)?;
             found.told(lineage)
@@ -1090,66 +1063,59 @@ fn tag_address_score(phrases: &[String], terms: &HashSet<String>, node: &MemoryN
 }
 
 /// Orders recall candidates by weighted reciprocal rank fusion (Cormack et al.): relevance (weight 2), scope
-/// affinity (0.4, when the query is scoped), salience (0.15), confidence (0.1), recency (0.15) and, when
-/// present, keyword weight (0.5) and semantic similarity (1.0), each as Σ w / (k + rank) with k = 10 and
-/// competition ranking (equal values share the better rank). The returned score stays the relevance itself.
+/// affinity (0.4, when the query is scoped), salience (0.15), confidence (0.1), recency (0.15) and, when present, keyword weight (0.5) and
+/// semantic similarity (1.0), each as Σ w / (k + rank) with k = 10 and competition ranking (equal values
+/// share the better rank). A tag in common scores as much as every word in common, so many are equally relevant: of
+/// those, the ones nearer the question in words rank first. The returned score stays the relevance itself.
 /// Ties end in the memory id, so the order is total. The first `query.max_results` are returned.
 fn fused_order(
     scope: &Scope<'_, '_, '_>,
     query: &MemoryQuery,
     candidates: Vec<(Key, f32)>,
-    keywords: &HashMap<Key, f32>,
-    semantic: &HashMap<Key, f32>,
+    near: &Nearness,
 ) -> Result<Vec<(Key, f32)>> {
-    let mut lights = Vec::with_capacity(candidates.len());
-    for (key, _) in &candidates {
-        lights.push(scope.lineage.light(*key)?);
-    }
     let of = |held: &HashMap<Key, f32>| -> Vec<f64> {
         candidates
             .iter()
             .map(|c| f64::from(held.get(&c.0).copied().unwrap_or(0.0)))
             .collect()
     };
-    let mut signals: Vec<(f64, Vec<f64>)> = vec![
-        (
-            FUSION_RELEVANCE,
-            candidates.iter().map(|c| c.1 as f64).collect(),
-        ),
-        (
-            FUSION_SALIENCE,
-            lights.iter().map(|l| l.salience as f64).collect(),
-        ),
-        (
-            FUSION_CONFIDENCE,
-            lights.iter().map(|l| l.confidence as f64).collect(),
-        ),
-        (
-            FUSION_RECENCY,
-            lights.iter().map(|l| l.created_at as f64).collect(),
-        ),
-    ];
-    if query.has_affinity() {
-        let near = candidates.iter().map(|c| scope.affinity(c.0) as f64);
-        signals.insert(1, (FUSION_SCOPE, near.collect()));
-    }
-    if !keywords.is_empty() {
-        signals.push((FUSION_KEYWORDS, of(keywords)));
-    }
-    if !semantic.is_empty() {
-        signals.push((FUSION_SEMANTIC, of(semantic)));
-    }
     let mut fused = vec![0f64; candidates.len()];
-    for (weight, values) in &signals {
-        let mut sorted = values.clone();
-        sorted.sort_by(|a, b| b.total_cmp(a));
-        let mut rank_of: HashMap<u64, usize> = HashMap::new();
-        for (rank, v) in sorted.iter().enumerate() {
-            rank_of.entry(v.to_bits()).or_insert(rank);
-        }
-        for (i, v) in values.iter().enumerate() {
-            fused[i] += weight / (FUSION_K + 1.0 + rank_of[&v.to_bits()] as f64);
-        }
+    let relevance: Vec<(f64, f64)> = candidates
+        .iter()
+        .map(|c| f64::from(c.1))
+        .zip(of(&near.words))
+        .collect();
+    add_ranks(&mut fused, FUSION_RELEVANCE, &relevance);
+    let mut add = |weight: f64, values: Vec<f64>| {
+        let values: Vec<(f64, f64)> = values.into_iter().map(|v| (v, 0.0)).collect();
+        add_ranks(&mut fused, weight, &values);
+    };
+    if query.has_affinity() {
+        let affinities = candidates.iter().map(|c| f64::from(scope.affinity(c.0)));
+        add(FUSION_SCOPE, affinities.collect());
+    }
+    let mut lights = Vec::with_capacity(candidates.len());
+    for (key, _) in &candidates {
+        lights.push(scope.lineage.light(*key)?);
+    }
+    add(
+        FUSION_SALIENCE,
+        lights.iter().map(|l| f64::from(l.salience)).collect(),
+    );
+    add(
+        FUSION_CONFIDENCE,
+        lights.iter().map(|l| f64::from(l.confidence)).collect(),
+    );
+    add(
+        FUSION_RECENCY,
+        lights.iter().map(|l| l.created_at as f64).collect(),
+    );
+    if !near.tags.is_empty() {
+        add(FUSION_KEYWORDS, of(&near.tags));
+    }
+    if !near.meaning.is_empty() {
+        add(FUSION_SEMANTIC, of(&near.meaning));
     }
     let mut order: Vec<usize> = (0..candidates.len()).collect();
     let ranked = |a: usize, b: usize| {
@@ -1169,12 +1135,25 @@ fn fused_order(
     Ok(first.map(|i| candidates[i]).collect())
 }
 
+/// Adds to each of `fused` what its value's rank among `values` is worth at `weight`; the second number tells equal first ones apart.
+fn add_ranks(fused: &mut [f64], weight: f64, values: &[(f64, f64)]) {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| b.1.total_cmp(&a.1)));
+    let bits = |v: &(f64, f64)| (v.0.to_bits(), v.1.to_bits());
+    let mut rank_of: HashMap<(u64, u64), usize> = HashMap::new();
+    for (rank, v) in sorted.iter().enumerate() {
+        rank_of.entry(bits(v)).or_insert(rank);
+    }
+    for (sum, v) in fused.iter_mut().zip(values) {
+        *sum += weight / (FUSION_K + 1.0 + rank_of[&bits(v)] as f64);
+    }
+}
+
 fn recall_from_seeds(
     scope: &Scope<'_, '_, '_>,
     query: &MemoryQuery,
     seeds: &[Seed],
-    keywords: &HashMap<Key, f32>,
-    semantic: &HashMap<Key, f32>,
+    near: &Nearness,
 ) -> Result<Found> {
     let target_kinds = query.resolution.node_kinds();
     let mut walk = scope.lineage.walk();
@@ -1224,7 +1203,7 @@ fn recall_from_seeds(
     }
     let candidates = projected.into_iter().collect();
     Ok(Found {
-        hits: fused_order(scope, query, candidates, keywords, semantic)?,
+        hits: fused_order(scope, query, candidates, near)?,
         query: query.clone(),
     })
 }

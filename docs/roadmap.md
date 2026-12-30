@@ -36,8 +36,6 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 - **Partly.** Deep sleep runs each bank's upkeep (`MemoryLayerController.runLongTermWhileDeepRem`). Consolidating across the banks of a lineage is not built ([sleep](architecture/SLEEP.md)).
 - **Open.** Encrypted memory banks as git commits, for the LLM plugin only ([design](architecture/MEMORY_GIT_BANKS.md)). Nothing is built. Left to settle: how a new bank is announced, the Android route, and the workflow that runs it.
 - **Open, later.** Sync across devices through a private repository in the keeper's own GitHub, encrypted on the device. `MemoryBackupCrypto` and `MemoryBackupDestination` exist, with a local file as the only destination. The questions to settle first are in section 11.
-- **Open.** A memory's importance still changes its rank and length in recall (`recall/engine.rs`, `MemoryGist.kt`, `consolidate/salience.rs`). The owner's design says it must not.
-- **Open.** Recall cuts its list of candidates before ranking them (`recall/engine.rs`, `recall/index.rs`, `MemoryLayerController.kt`), so a memory can be left out unseen.
 - **Open.** Thinking in a language without Latin letters never triggers recall (`MemoryCueWatcher.kt`, `BisociationSource.kt`).
 - **Open.** A run with no project cannot reach its child's bank (`MemoryLineage.kt`).
 - **Open.** The on-device agent drops recalled blocks past 2,400 characters (`OnDeviceTextAgentProvider.kt`), and role lessons past 2,000 characters are silently not proposed (`RoleInstructionProposals.kt`).
