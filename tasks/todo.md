@@ -108,17 +108,17 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] Map every queen file. Pure rules move behind one export, `queen_call(op, json)`; conversations with models become
       step functions (state and input in, state and effects out); Kotlin keeps model calls (Ktor), stores, screens and words.
       Kotlin signatures stay, so the existing Kotlin tests check the port.
-- [ ] 0. `aive-queen`, the export, `askQueenRules`, her text rules.
-- [ ] 1. planning: PlanningGate, NeedsKeeper, Missing, PlanningRecord, DisputeWiring, QueenCallContext.
+- [x] 0. `aive-queen`, the export, `askQueenRules`, her text rules.
+- [x] 1. planning: PlanningGate, NeedsKeeper, Missing, PlanningRecord, DisputeWiring, QueenCallContext.
 - [ ] 2. plan: PlanReview, Requirements, PlanSizing, PlanParents, PlanningStage, QueenStaffing, ResearchInvestigation, QueenRevisionProposer.
-- [ ] 3. nanny: NannyRelay, NannyFindings, NannyTemplateFindings, QuarantineReview, the queen's part of HallMonitorGovernanceService.
-- [ ] 4. lifecycle: Blockers, Guidance, HiveLifecycle, TutorialNotes, TutorialFailures, RevisionAdvisoryNotes, SwarmQueen.
+- [x] 3. nanny: NannyRelay, NannyFindings, NannyTemplateFindings, QuarantineReview, the queen's part of HallMonitorGovernanceService.
+- [x] 4. lifecycle: Blockers, Guidance, HiveLifecycle, TutorialNotes, TutorialFailures, RevisionAdvisoryNotes, SwarmQueen.
 - [ ] 5. signals: QueenSignals, QueenSuggestions, QueenUpdate.
 - [ ] 6. training: TrainingLoop, TrainingSwarm, TrainingSuggestion, SpecialistAdoption.
-- [ ] 7. scoring: QueenScoring, ScoreValues, QueenScoreLedger, SettingsQueenScoreStore.
+- [x] 7. scoring: QueenScoring, ScoreValues, QueenScoreLedger, SettingsQueenScoreStore.
 - [ ] 8. improvement: ImprovementLedger, CycleIngest, ProposalMirrors, ImprovementApplier, SelfImprovementLoop, ImprovementAdoption.
 - [ ] 9. review: SwarmReview, SwarmEvidence.
-- [ ] 10. evidence: CollectiveEvidenceLedger, ExternalAnchors, CollectiveSpecialists, CollectiveConversationStore, SpecialistProfileStore, QueenWording, DecisionRules.
+- [x] 10. evidence: CollectiveEvidenceLedger, ExternalAnchors, CollectiveSpecialists, CollectiveConversationStore, SpecialistProfileStore, QueenWording, DecisionRules.
 - [ ] 11. revision: WorkflowRevision, WorkflowNegotiation.
 - [ ] 12. dispute (step function): Disputes, DeliberationRecord, DeliberationNotes, ReplicationRecord, DisputeTestSwarm.
 - [ ] 13. collective (step function): CollectiveAnswer. After 10.
@@ -133,3 +133,12 @@ types carry `"type"` with the full class name; clock and random ids are inputs; 
 
 Open: whether the local orchestration specialists (`orchestration/Local*`, `ModelBacked*`, about 2,400 lines of context and
 memory planning the engine also uses) are the queen.
+
+### Found while porting (carried over unchanged; fix after the port, each as its own change)
+
+- [ ] Default hive signs drop "nothing failed" when the plan has six or more final steps.
+- [ ] The eight-blocker limit counts Done and Dropped blockers, so a hive that has settled eight never gains another.
+- [ ] The Nanny gate accepts `VERDICT:` anywhere on the first line ("I cannot say VERDICT: APPROVE" approves).
+- [ ] The gate matches `VERDICT:` case-sensitively and the relay does not: `verdict: approve` is refused, then reported unreadable.
+- [ ] An Antagonist `pass` naming no report counts for the relay but not for the pause: she says nothing and no pause opens.
+- [ ] Two Nanny findings with one id carry two rows with that id; a template draft uses the first one's solutions for both.

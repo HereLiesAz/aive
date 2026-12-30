@@ -4,8 +4,8 @@ import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.RoleExecutionSource
 import com.hereliesaz.geministrator.domain.promptInstructions
-import com.hereliesaz.geministrator.orchestration.bySimilarityTo
 import com.hereliesaz.geministrator.memory.CollectiveExpertiseMatch
+import kotlinx.serialization.Serializable
 
 /**
  * Rank distinct eligible roles from the current catalog for initial and requested advisory recruitment.
@@ -15,6 +15,7 @@ import com.hereliesaz.geministrator.memory.CollectiveExpertiseMatch
  * At most one slot prefers a relevant previously observed exact instance; the other remains
  * description-ranked for independent exploration. No observed episode proves competence.
  * Factory calls construct text-only adapters, not inference calls.
+ * The ranking and the choice are the queen's, in Rust (`aive-queen`, `evidence`).
  */
 /** Ninety days: a pointer older than this is aged below an equally relevant fresh one. */
 internal const val DEFAULT_POINTER_STALE_MILLIS: Long = 90L * 24 * 60 * 60 * 1000
@@ -33,74 +34,70 @@ internal fun selectCollectiveSpecialists(
     nowEpochMillis: Long? = null,
     staleAfterMillis: Long = DEFAULT_POINTER_STALE_MILLIS,
 ): List<Pair<RoleDefinition, QueenModel>> {
-    val candidates = roster.filter {
-        it.enabled && it.executionSource == RoleExecutionSource.Agent && it.id != BuiltInRoles.Orchestrator.id
-    }.groupBy { it.id }.values.mapNotNull { it.singleOrNull() }
-        .sortedWith(bySimilarityTo<RoleDefinition>(question) { "${it.name} ${it.description}" }.thenBy { it.id.value })
-    val used = mutableSetOf<String>()
-    val usedModels = mutableSetOf<String>()
+    val order = askQueenRules<RecruitRoster, List<Int>>("evidence.candidates", RecruitRoster(question, roster.map {
+        RecruitRole(it.id.value, it.name, it.description, it.enabled, it.executionSource == RoleExecutionSource.Agent)
+    }, BuiltInRoles.Orchestrator.id.value))
+    val candidates = order.map(roster::get)
     val sourceIds = (modelFor?.invoke(null)?.uses.orEmpty() + facilitatorSources).map { it.sourceId }.distinct()
-    val selected = mutableListOf<Pair<RoleDefinition, QueenModel>>()
-    // Resolve a historical pointer only against the current eligible role revision and route.
-    // Preserve pins and never grant a role/model solely because its past identity was observed.
-    val matches = candidates.mapNotNull { role ->
-        val ids = experience.filter { it.roleId == role.id.value && it.matchedEpisodes > 0 }
-            .map { it.specialistId }.toSet()
-        if (ids.isEmpty()) return@mapNotNull null
+    // Every model a candidate could be given, and who it would then be; the choice among them is hers.
+    val built = mutableMapOf<String, QueenModel?>()
+    val offered = candidates.map { role ->
         val pin = role.preferredProviderId?.value
-        val possible = if (modelFor == null) {
-            listOfNotNull(fallback[role.id.value]?.takeIf { model ->
-                pin == null || (model.uses.isNotEmpty() && model.uses.all { it.sourceId == pin })
-            })
-        } else {
-            (pin?.let { listOf(it) } ?: sourceIds).mapNotNull { source ->
-                modelFor(source)?.takeIf { it.uses.isNotEmpty() && it.uses.all { use -> use.sourceId == source } }
-                    ?.let { voiceModel(it, role.name, role.promptInstructions()) }
-            }
+        if (modelFor == null) listOfNotNull(fallback[role.id.value]?.let { null to it })
+        else (pin?.let { listOf(it) } ?: sourceIds).mapNotNull { source ->
+            built.getOrPut(source) { modelFor(source) }?.let { source to it }
         }
-        possible.firstOrNull { specialistInstanceId(role, it.uses) in ids }?.let { role to it }
     }
-    // Candidates are relevance-ordered; only among those exactly as relevant as the first may verified skill reorder.
-    val relevance = bySimilarityTo<RoleDefinition>(question) { "${it.name} ${it.description}" }
-    val experienced = matches.firstOrNull()?.let { top ->
-        matches.filter { relevance.compare(it.first, top.first) == 0 }
-            .maxWithOrNull(
-                compareBy<Pair<RoleDefinition, QueenModel>> { verifiedSkills[specialistInstanceId(it.first, it.second.uses)] ?: 0L }
-                    .thenBy { pair ->
-                        val seen = experience.firstOrNull { it.specialistId == specialistInstanceId(pair.first, pair.second.uses) }
-                        if (nowEpochMillis != null && seen?.isStale(nowEpochMillis, staleAfterMillis) == true) 0 else 1
-                    }
-                    .thenBy { pair -> experience.firstOrNull { it.specialistId == specialistInstanceId(pair.first, pair.second.uses) }?.lastEpisodeAtEpochMillis ?: Long.MIN_VALUE },
-            )
+    val picks = askQueenRules<RecruitSelection, List<RecruitPick>>("evidence.specialists", RecruitSelection(
+        question,
+        candidates.mapIndexed { index, role ->
+            RecruitCandidate(role.id.value, role.name, role.description, role.preferredProviderId?.value,
+                offered[index].map { (source, model) ->
+                    RecruitOffer(source, model.uses.map { RecruitUse(it.sourceId, it.modelId, it.billsPerToken) },
+                        specialistInstanceId(role, model.uses))
+                })
+        },
+        sourceIds,
+        modelFor != null,
+        experience.map {
+            RecruitEpisode(it.roleId, it.specialistId, it.matchedEpisodes, it.lastEpisodeAtEpochMillis,
+                nowEpochMillis != null && it.isStale(nowEpochMillis, staleAfterMillis))
+        },
+        returningInstances,
+        verifiedSkills,
+    ))
+    return picks.map {
+        val role = candidates[it.role]
+        val chosen = offered[it.role][it.offer].second
+        val model = if (modelFor == null) chosen else voiceModel(chosen, role.name, role.promptInstructions())
+        role to model
     }
-    val ordered = listOfNotNull(experienced?.first) + candidates.filterNot { it.id == experienced?.first?.id }
-    for (role in ordered) {
-        val pin = role.preferredProviderId?.value
-        val choices = if (pin != null) listOf(pin) else sourceIds.sortedBy { it in used }
-        val model = if (modelFor == null) {
-            fallback[role.id.value]?.takeIf {
-                pin == null || (it.uses.isNotEmpty() && it.uses.all { use -> use.sourceId == pin })
-            }
-        } else {
-            val available = choices.mapNotNull { source ->
-                modelFor(source)?.takeIf { it.uses.isNotEmpty() && it.uses.all { use -> use.sourceId == source } }
-            }
-            // Prefer distinct configured identifiers among unused Sources; unknown is not diversity.
-            val returning = available.firstOrNull { specialistInstanceId(role, it.uses) in returningInstances }
-            val chosen = returning ?: available.firstOrNull { candidate ->
-                experienced != null && experienced.first.id == role.id && candidate.uses == experienced.second.uses
-            } ?: if (usedModels.isEmpty() || pin != null) available.firstOrNull()
-            else available.sortedWith(compareBy<QueenModel> { candidate ->
-                candidate.uses.any { it.sourceId in used }
-            }.thenBy { candidate ->
-                val ids = candidate.uses.mapNotNull { it.modelId?.takeIf(String::isNotBlank) }
-                ids.isEmpty() || ids.any { it in usedModels }
-            }).firstOrNull()
-            chosen?.let { voiceModel(it, role.name, role.promptInstructions()) }
-        } ?: continue
-        selected += role to model
-        used += model.uses.map { it.sourceId }
-        usedModels += model.uses.mapNotNull { it.modelId?.takeIf(String::isNotBlank) }
-    }
-    return selected
 }
+
+@Serializable
+private data class RecruitRole(val id: String, val name: String, val description: String, val enabled: Boolean, val agent: Boolean)
+
+@Serializable
+private data class RecruitRoster(val question: String, val roster: List<RecruitRole>, val excluded: String)
+
+@Serializable
+private data class RecruitUse(val sourceId: String, val modelId: String?, val billsPerToken: Boolean)
+
+@Serializable
+private data class RecruitOffer(val source: String?, val uses: List<RecruitUse>, val instanceId: String)
+
+@Serializable
+private data class RecruitCandidate(val id: String, val name: String, val description: String, val pin: String?,
+    val offers: List<RecruitOffer>)
+
+@Serializable
+private data class RecruitEpisode(val roleId: String, val specialistId: String, val matchedEpisodes: Int,
+    val lastEpisodeAt: Long?, val stale: Boolean)
+
+@Serializable
+private data class RecruitSelection(val question: String, val candidates: List<RecruitCandidate>, val sourceIds: List<String>,
+    val factory: Boolean, val experience: List<RecruitEpisode>, val returningInstances: Set<String>,
+    val verifiedSkills: Map<String, Long>)
+
+@Serializable
+private data class RecruitPick(val role: Int, val offer: Int)

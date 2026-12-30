@@ -13,9 +13,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.random.Random
 
-/** Durable unattended retry spacing; failed or cancelled attempts also consume this interval. */
-internal const val BACKGROUND_EVIDENCE_RETRY_MILLIS = 10L * 60_000L
-
 /** A completed advisory turn, not a record of executed work. */
 @Serializable
 internal data class CollectiveTurn(val question: String, val result: CollectiveAnswer,
@@ -37,8 +34,8 @@ internal data class CollectiveConversation(
     val lastBackgroundEvidenceAttempt: Long? = null,
 ) {
     /** A retry interval, not an argument quota; wall-clock rollback fails closed. */
-    fun backgroundEvidenceDue(now: Long): Boolean = automaticEvidence && backgroundEvidence &&
-        (lastBackgroundEvidenceAttempt?.let { now >= it && now - it >= BACKGROUND_EVIDENCE_RETRY_MILLIS } ?: true)
+    fun backgroundEvidenceDue(now: Long): Boolean = askQueenRules<ConversationDueRequest, Boolean>("evidence.due",
+        ConversationDueRequest(automaticEvidence, backgroundEvidence, lastBackgroundEvidenceAttempt, now))
 
     /**
      * Keep recent dialogue and a separately bounded sample of each specialist's latest actual
@@ -46,72 +43,50 @@ internal data class CollectiveConversation(
      * not verified facts or a record of resolved disagreement. A failed turn cannot erase them.
      * Full redacted assessments remain in their original retained turns.
      */
-    fun context(): String {
-        val dialogue = turns.joinToString("\n") {
-            val author = when {
-                it.automaticReconsideration -> "Host reconsideration of earlier question"
-                it.askedBy != null -> "Another program (${it.askedBy})"
-                else -> "Keeper"
-            }
-            "$author: ${it.question}\nAive: ${it.result.answer.orEmpty()}"
-        }
-        val assessments = turns.lastOrNull { it.result.assessments.isNotEmpty() }
-            ?.result?.assessments.orEmpty()
-        if (assessments.isEmpty()) return dialogue.takeLast(1800)
-        val latest = assessments.asReversed().distinctBy { it.role }.asReversed()
-        val sample = latest.takeLast(4)
-        val notes = sample.joinToString("\n") {
-            val persuasion = it.persuadedBy?.let { number ->
-                val source = assessments.getOrNull(number - 1)
-                source?.let { previous -> " (reports persuaded by ${previous.role.take(40)}: ${previous.text.take(100)})" }
-            }.orEmpty()
-            "${it.role.take(40)}$persuasion: ${it.text.take(225)}"
-        } + if (latest.size > sample.size) "\nAdditional participants' positions omitted." else ""
-        val reference = ("\nLatest available specialist assessment excerpts (unverified; may be from an earlier turn):\n$notes").take(1800)
-        return dialogue.takeLast(1800 - reference.length) + reference
-    }
+    fun context(): String =
+        askQueenRules<List<ConversationTurnFacts>, String>("evidence.context", turns.map { it.facts() })
 
     /**
      * Explicit import of retained transcript text only. Historical timestamps and the facilitator's
      * configured route were not recorded; never invent them or claim the excerpts are complete.
      * The controller must reject import into any previously registered conversation bank.
      */
-    fun historicalMemoryRequests(importedAt: Long): List<MemoryBankRequest> = buildList {
-        turns.takeLast(MAX_COLLECTIVE_HISTORY_TURNS).forEachIndexed { index, turn ->
-            fun addUtterance(slot: String, text: String, role: String?, label: String, kind: MemorySourceKind) {
-                val clean = text.trim()
-                if (clean.isBlank()) return
-                add(MemoryBankRequest(
-                    sourceSessionId = "$id:turn:transcript:$index:$slot",
-                    text = clean,
-                    label = label.take(512),
-                    sourceKind = kind,
-                    scope = MemoryBankScope(workflowRunId = id, roleId = role),
+    fun historicalMemoryRequests(importedAt: Long): List<MemoryBankRequest> =
+        askQueenRules<ConversationHistoryRequest, List<ConversationUtterance>>("evidence.history",
+            ConversationHistoryRequest(turns.map { it.facts() }, MAX_COLLECTIVE_HISTORY_TURNS,
+                PROGRAM_QUESTION_LABEL, BuiltInRoles.Orchestrator.id.value))
+            .map {
+                MemoryBankRequest(
+                    sourceSessionId = "$id:turn:transcript:${it.slot}",
+                    text = it.text,
+                    label = it.label,
+                    sourceKind = it.sourceKind,
+                    scope = MemoryBankScope(workflowRunId = id, roleId = it.roleId),
                     bankedAtEpochMillis = importedAt,
                     occurredAtEpochMillis = null,
-                ))
+                )
             }
-            if (turn.askedBy != null)
-                addUtterance("program", turn.question, null, "$PROGRAM_QUESTION_LABEL (retained transcript)", MemorySourceKind.Message)
-            else if (!turn.automaticReconsideration)
-                addUtterance("keeper", turn.question, null, "Keeper question (retained transcript)", MemorySourceKind.UserPrompt)
-            turn.result.assessments.forEachIndexed { slot, assessment ->
-                if (assessment.role.isNotBlank()) addUtterance("assessment:$slot", assessment.text,
-                    assessment.role, "Historical agent advisory excerpt (unverified); role=${assessment.role}; " +
-                        "instance=${assessment.specialistId ?: "unknown"}; configured Source=${assessment.sourceId ?: "unknown"}; " +
-                        "model=${assessment.modelId ?: "unknown"}; phase=${if (assessment.crossExamination) "cross-examination" else "initial"}; " +
-                        "utterance=${slot + 1}; respondsTo=${assessment.respondsTo ?: "not recorded"}; " +
-                        "persuadedBy=${assessment.persuadedBy ?: "not reported"}; " +
-                        "promptObservations=${assessment.observationIds.joinToString()}", MemorySourceKind.AgentNote)
-            }
-            turn.result.answer?.let { answer ->
-                addUtterance("facilitator", answer, BuiltInRoles.Orchestrator.id.value,
-                    "Historical facilitator advisory excerpt (unverified); instance, Source and model unknown",
-                    MemorySourceKind.AgentNote)
-            }
-        }
-    }
 }
+
+/** A turn as the queen's rules read it. */
+@Serializable
+private data class ConversationTurnFacts(val question: String, val answer: String?, val assessments: List<CollectiveAssessment>,
+    val automaticReconsideration: Boolean, val askedBy: String?)
+
+private fun CollectiveTurn.facts(): ConversationTurnFacts =
+    ConversationTurnFacts(question, result.answer, result.assessments, automaticReconsideration, askedBy)
+
+@Serializable
+private data class ConversationDueRequest(val automaticEvidence: Boolean, val backgroundEvidence: Boolean,
+    val lastAttempt: Long?, val now: Long)
+
+@Serializable
+private data class ConversationHistoryRequest(val turns: List<ConversationTurnFacts>, val maxTurns: Int,
+    val programLabel: String, val facilitatorRole: String)
+
+@Serializable
+private data class ConversationUtterance(val slot: String, val text: String, val label: String,
+    val sourceKind: MemorySourceKind, val roleId: String?)
 
 /**
  * Local-only, bounded transcript ledger. Callers never supply history or mint a resumed identity.

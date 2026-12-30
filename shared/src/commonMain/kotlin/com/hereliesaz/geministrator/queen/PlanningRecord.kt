@@ -2,7 +2,6 @@ package com.hereliesaz.geministrator.queen
 
 import com.hereliesaz.geministrator.ProviderCatalog
 import com.hereliesaz.geministrator.orchestration.PlanSuggestion
-import com.hereliesaz.geministrator.orchestration.PlanSuggestionKind
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementKind
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementProposal
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementSource
@@ -63,18 +62,33 @@ data class PlanningRecord(
 @Serializable
 data class PlanningNotes(val record: PlanningRecord, val suggestions: List<PlanSuggestion> = emptyList())
 
+@Serializable
+private data class SkippedReviewerAsk(val reason: GateReason?, val linkedSources: Int)
+
 /**
  * What is missing because the reviewer was not asked, with where to fix it (pure; no model). [linkedSources] is how many
  * Sources are linked: with no room and only one, a second Source is the fix. A reached call limit is not something to fix.
  */
-fun missingForSkippedReviewer(reason: GateReason?, linkedSources: Int): Missing? = when (reason) {
-    null, GateReason.CallLimit -> null
-    GateReason.UnpricedUnderCap, GateReason.UnpricedUsage -> Missing(MissingKind.ReviewerSkippedNoPrice, null, MissingFix.RaiseCap)
-    GateReason.OverHourlyCap -> Missing(MissingKind.ReviewerSkippedOverCap, null, MissingFix.RaiseCap)
-    GateReason.NoRoom ->
-        if (linkedSources <= 1) Missing(MissingKind.ReviewerSkippedNoSecondSource, null, MissingFix.ConnectSource)
-        else Missing(MissingKind.ReviewerSkippedNoRoom, null, MissingFix.ConnectSource)
-}
+fun missingForSkippedReviewer(reason: GateReason?, linkedSources: Int): Missing? =
+    askQueenRules("planning.missingForSkippedReviewer", SkippedReviewerAsk(reason, linkedSources))
+
+@Serializable
+private data class SuggestionRowsAsk(
+    val definitionId: String,
+    val suggestions: List<PlanSuggestion>,
+    val existingIds: List<String>,
+    val objectiveOutside: Boolean,
+)
+
+/** What her rules word for one new row; the rest of it is the same for every row. */
+@Serializable
+private data class SuggestionRowView(
+    val id: String,
+    val target: String,
+    val summary: String,
+    val expectedEffect: String,
+    val evidence: String,
+)
 
 /**
  * The ideas the reviewer had beyond the requirements, as rows for the improvement ledger (source QueenKept, kept for the NEXT
@@ -90,25 +104,24 @@ fun planSuggestionRows(
     now: Long,
     objectiveOutside: Boolean,
 ): List<ImprovementProposal> =
-    suggestions
-        .filter { !objectiveOutside || it.kind != PlanSuggestionKind.Other }
-        .map { idea ->
-            ImprovementProposal(
-                id = queenNoteId("plan-idea", definitionId, idea.kind.name, idea.stepId.orEmpty(), idea.text),
-                cycleRunId = runId,
-                kind = ImprovementKind.Other,
-                target = idea.stepId?.let { queenSlot(it, 60) } ?: idea.kind.name,
-                summary = queenText("The reviewer suggests (" + idea.kind.name + "): " + idea.text, 240),
-                newText = "",
-                expectedEffect = queenText(idea.why, 240),
-                undo = "",
-                meta = false,
-                createdAtEpochMillis = now,
-                source = ImprovementSource.QueenKept,
-                sourceRef = definitionId,
-                evidence = queenText("Offered while the plan was reviewed, before it started. For the next run, never applied to this one. " + idea.why, 300),
-                outside = objectiveOutside,
-            )
-        }
-        .distinctBy { it.id }
-        .filter { row -> existing.none { it.id == row.id } }
+    askQueenRules<SuggestionRowsAsk, List<SuggestionRowView>>(
+        "planning.suggestionRows",
+        SuggestionRowsAsk(definitionId, suggestions, existing.map { it.id }, objectiveOutside),
+    ).map { row ->
+        ImprovementProposal(
+            id = row.id,
+            cycleRunId = runId,
+            kind = ImprovementKind.Other,
+            target = row.target,
+            summary = row.summary,
+            newText = "",
+            expectedEffect = row.expectedEffect,
+            undo = "",
+            meta = false,
+            createdAtEpochMillis = now,
+            source = ImprovementSource.QueenKept,
+            sourceRef = definitionId,
+            evidence = row.evidence,
+            outside = objectiveOutside,
+        )
+    }

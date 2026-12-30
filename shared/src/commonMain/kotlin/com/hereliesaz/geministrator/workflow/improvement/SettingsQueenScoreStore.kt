@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator.workflow.improvement
 import com.hereliesaz.geministrator.persistence.ChunkedStringSettings
 import com.hereliesaz.geministrator.persistence.readQuarantining
 import com.hereliesaz.geministrator.persistence.refuseIfUnreadable
+import com.hereliesaz.geministrator.queen.askQueenRules
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -24,6 +25,7 @@ data class QueenScoreState(
 )
 
 /** What one look at a run adds: the queen's lines (their ids are given by the store) and the app's choice records. */
+@Serializable
 data class QueenScoreBatch(
     val scores: List<QueenScoreEntry> = emptyList(),
     val choices: List<ChoiceOutcomeRecord> = emptyList(),
@@ -33,34 +35,52 @@ data class QueenScoreBatch(
     val review: SwarmReview? = null,
 )
 
+/** A line already stored under a key. */
+@Serializable
+private data class KeyedLine(val key: String, val id: String)
+
+/** What appending reads of a line of the batch. */
+@Serializable
+private data class PendingLine(val key: String?, val reason: String, val correctsId: String?)
+
+@Serializable
+private data class AppendAsk(
+    val held: Int,
+    val keyed: List<KeyedLine>,
+    val choices: List<ChoiceOutcomeRecord>,
+    val scores: List<PendingLine>,
+    val newChoices: List<ChoiceOutcomeRecord>,
+)
+
+/** A line of the batch that goes in: its place in the batch and what the ledger gives it. */
+@Serializable
+private data class AddedLine(val from: Int, val id: String, val reason: String, val correctsId: String?)
+
+/** What goes in, by place in the batch. */
+@Serializable
+private data class Appended(val scores: List<AddedLine>, val choices: List<Int>)
+
 /**
  * [this] with [batch] appended; a line whose key is there already, and a choice record that is, are left out. A correction
  * that names a line by its key (one added in the same batch, which had no id yet) is given that line's id.
  */
 private fun QueenScoreState.plus(batch: QueenScoreBatch): QueenScoreState {
-    val keys = scores.mapNotNullTo(mutableSetOf()) { it.key }
-    val fresh = batch.scores.filter { entry -> entry.key?.let(keys::add) ?: true }
-    val ids = scores.mapNotNull { line -> line.key?.let { it to line.id } }.toMap().toMutableMap()
-    val added = fresh.mapIndexed { index, entry ->
-        val id = "qs-${scores.size + index + 1}"
-        entry.key?.let { ids[it] = id }
-        // A corrected line is always before its correction, so its id is known by now.
-        entry.copy(
-            id = id,
-            reason = entry.reason.take(QueenScoreLedger.MAX_REASON_CHARS),
-            correctsId = entry.correctsId?.let { ids[it] ?: it },
-        )
-    }
+    val appended = askQueenRules<AppendAsk, Appended>(
+        "scoring.append",
+        AppendAsk(
+            held = scores.size,
+            keyed = scores.mapNotNull { line -> line.key?.let { KeyedLine(it, line.id) } },
+            // Only a batch that brings choice records needs the stored ones to compare them with.
+            choices = if (batch.choices.isEmpty()) emptyList() else choices,
+            scores = batch.scores.map { PendingLine(it.key, it.reason, it.correctsId) },
+            newChoices = batch.choices,
+        ),
+    )
     return QueenScoreState(
-        scores = scores + added,
-        // The same outcome read again is the same record, even if the cost known for it has since grown.
-        choices = choices + batch.choices.filterNot { new ->
-            choices.any {
-                it.runId == new.runId && it.taskId == new.taskId &&
-                    it.atEpochMillis == new.atEpochMillis && it.succeeded == new.succeeded && it.withdraws == new.withdraws && it.checked == new.checked &&
-                    sameKindOfChoice(it.choiceKey, new.choiceKey)
-            }
+        scores = scores + appended.scores.map {
+            batch.scores[it.from].copy(id = it.id, reason = it.reason, correctsId = it.correctsId)
         },
+        choices = choices + appended.choices.map { batch.choices[it] },
         epochs = epochs + listOfNotNull(batch.epoch),
         reviews = reviews + listOfNotNull(batch.review),
     )

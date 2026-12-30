@@ -1,6 +1,9 @@
 package com.hereliesaz.geministrator.queen
 
+import kotlinx.serialization.Serializable
+
 /** Why a decision is the keeper's. A closed list: nothing outside it makes her stop and ask, and nothing on it is hers to decide. */
+@Serializable
 enum class KeeperReason {
     /** It would raise a cap, an allowance or a role budget. */
     RaisesALimit,
@@ -57,34 +60,47 @@ sealed interface Situation {
     data object ActsOnPin : Situation
 }
 
+/** A [Situation] as her rules read and write it: its kind by name, and that kind's own facts. */
+@Serializable
+private data class SituationView(
+    val kind: String,
+    val price: PriceStatus? = null,
+    val dollarCap: Boolean = false,
+    val approved: Boolean = false,
+    val thing: KeeperOwned? = null,
+    val settled: Boolean = false,
+    val readable: Boolean = false,
+)
+
+private fun Situation.view(): SituationView = when (this) {
+    Situation.RaisesLimit -> SituationView("RaisesLimit")
+    is Situation.Spends -> SituationView("Spends", price = price, dollarCap = dollarCap)
+    Situation.PassesGate -> SituationView("PassesGate")
+    is Situation.Adopts -> SituationView("Adopts", approved = approved)
+    is Situation.Changes -> SituationView("Changes", thing = thing)
+    is Situation.Disagreement -> SituationView("Disagreement", settled = settled)
+    is Situation.Ruling -> SituationView("Ruling", readable = readable)
+    Situation.ActsOnPin -> SituationView("ActsOnPin")
+}
+
 /**
  * The one place that decides whether she must hand a decision to the keeper (pure, deterministic: no clock, no model, and a
  * model's answer is never an input). Null means it is hers to decide. Every path of hers that stops to ask the keeper (a
  * priced call, an adoption, a suggestion she cannot apply, a dispute, a ruling) asks here, so the list is in one place and
  * cannot drift from its callers.
  */
-fun needsKeeper(situation: Situation): KeeperReason? = when (situation) {
-    Situation.RaisesLimit -> KeeperReason.RaisesALimit
-    is Situation.Spends -> if (situation.dollarCap && situation.price == PriceStatus.Unknown) KeeperReason.SpendsUnpriced else null
-    Situation.PassesGate -> KeeperReason.PassesAGate
-    is Situation.Adopts -> if (situation.approved) null else KeeperReason.NeedsApproval
-    is Situation.Changes -> if (situation.thing == KeeperOwned.Pin) KeeperReason.KeeperPinned else KeeperReason.BeyondHerAuthority
-    is Situation.Disagreement -> if (situation.settled) null else KeeperReason.Disputed
-    is Situation.Ruling -> if (situation.readable) null else KeeperReason.UnreadableRuling
-    Situation.ActsOnPin -> KeeperReason.KeeperPinned
-}
+fun needsKeeper(situation: Situation): KeeperReason? = askQueenRules("planning.needsKeeper", situation.view())
 
 /**
  * What accepting a suggestion of hers would be, when it is the keeper's to do: she only leads to where the keeper changes it
  * (a Source for a creature, a budget, an allowance). Null for what she applies herself or only keeps for next time.
  */
-internal fun QueenAction.keeperSituation(): Situation? = when (this) {
-    QueenAction.SwapSource -> Situation.Changes(KeeperOwned.Source)
-    QueenAction.RaiseBudget, QueenAction.RaiseAllowance -> Situation.RaisesLimit
-    QueenAction.RewordStep, QueenAction.RedoFromStep, QueenAction.Rest,
-    QueenAction.AddCheck, QueenAction.SplitStep, QueenAction.ReorderSteps, QueenAction.AddApproval,
-    QueenAction.TemplateChange,
-    -> null
-    // She only leads to the Roster; adopting what comes of it is never hers without the keeper's approval.
-    QueenAction.TrainSpecialist -> Situation.Adopts(approved = false)
-}
+internal fun QueenAction.keeperSituation(): Situation? =
+    askQueenRules<String, SituationView?>("planning.keeperSituation", name)?.let { view ->
+        when (view.kind) {
+            "RaisesLimit" -> Situation.RaisesLimit
+            "Changes" -> Situation.Changes(requireNotNull(view.thing))
+            "Adopts" -> Situation.Adopts(view.approved)
+            else -> error("Unknown situation for a suggestion: ${view.kind}")
+        }
+    }

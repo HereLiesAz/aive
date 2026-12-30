@@ -29,16 +29,34 @@ import com.hereliesaz.geministrator.providers.IsolationHint
 import com.hereliesaz.geministrator.providers.PromptContext
 import com.hereliesaz.geministrator.providers.PromptContextBlock
 import com.hereliesaz.geministrator.providers.ProviderActionResult
+import com.hereliesaz.geministrator.queen.askQueenRules
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 
 const val HALL_MONITOR_REPORT_ID_METADATA: String = "hall-monitor-report-id"
 const val HALL_MONITOR_REVIEW_VERDICT_METADATA: String = "hall-monitor-verdict"
 const val HALL_MONITOR_REVIEW_PASS: String = "pass"
 const val HALL_MONITOR_GLOBAL_PAUSE_CODE: String = "hall-monitor-global-pause"
 private const val ORCHESTRATOR_APPROVE = "APPROVE"
-private const val ORCHESTRATOR_REJECT = "REJECT"
+
+@Serializable
+private data class ReviewInstructions(val swarmInstructions: String, val roleInstructions: String)
+
+@Serializable
+private data class ReviewBlock(val label: String, val content: String)
+
+/** The Orchestrator's review as the queen's rules ask it. */
+@Serializable
+private data class ReviewAsk(
+    val objective: String,
+    val roleInstructions: String,
+    val acceptanceCriteria: List<String>,
+    val stablePrefix: List<ReviewBlock>,
+    val reportLabel: String,
+    val reviewLabel: String,
+)
 
 /**
  * Governs the Hall Monitor's escalation path:
@@ -270,33 +288,24 @@ class HallMonitorGovernanceService(
         }
         val taskRunId = orchestratorReviewTaskRunId(run, pause)
         val role = BuiltInRoles.Orchestrator
+        val asked = askQueenRules<ReviewInstructions, ReviewAsk>(
+            "nanny.orchestratorReview",
+            ReviewInstructions(swarmInstructions, role.instructions),
+        )
         val reviewRequest = AgentTaskRequest(
             taskRunId = taskRunId,
-            objective = """
-                Review the attached Nanny report after its Antagonist pass. Judge whether
-                the evidence and counter-evidence justify escalating its recommendations for user
-                consideration. Do not implement any recommendation. Your FIRST nonblank line must
-                be exactly `VERDICT: APPROVE` or `VERDICT: REJECT`. Then provide concise reasons,
-                unresolved counterpoints, and the specific evidence that determined the verdict.
-            """.trimIndent(),
-            roleInstructions = "$swarmInstructions\n\n${role.instructions}",
-            acceptanceCriteria = listOf(
-                AcceptanceCriterion("The first nonblank line is VERDICT: APPROVE or VERDICT: REJECT."),
-                AcceptanceCriterion("The review addresses both evidence and counter-evidence."),
-                AcceptanceCriterion("No model, role, workflow, or memory mutation is performed."),
-            ),
+            objective = asked.objective,
+            roleInstructions = asked.roleInstructions,
+            acceptanceCriteria = asked.acceptanceCriteria.map { AcceptanceCriterion(it) },
             contextArtifacts = listOf(report, antagonistReview),
             repository = project.repository,
             isolationHint = IsolationHint.Repoless,
             requirePlanApproval = false,
             promptContext = PromptContext(
-                stablePrefix = listOf(
-                    PromptContextBlock("Governance", "Ordinary workflow execution is globally paused."),
-                    PromptContextBlock("Role", role.instructions),
-                ),
+                stablePrefix = asked.stablePrefix.map { PromptContextBlock(it.label, it.content) },
                 dynamicContext = listOf(
-                    PromptContextBlock("Nanny report", report.textContent.orEmpty()),
-                    PromptContextBlock("Antagonist review", antagonistReview.textContent.orEmpty()),
+                    PromptContextBlock(asked.reportLabel, report.textContent.orEmpty()),
+                    PromptContextBlock(asked.reviewLabel, antagonistReview.textContent.orEmpty()),
                 ),
                 cacheNamespace = "${run.id.value}:hall-monitor-orchestrator-review",
             ),
@@ -522,11 +531,8 @@ class HallMonitorGovernanceService(
         return resumed
     }
 
-    private fun parseOrchestratorVerdict(reviewText: String): String? {
-        val first = reviewText.lineSequence().map(String::trim).firstOrNull(String::isNotEmpty) ?: return null
-        val value = first.substringAfter("VERDICT:", missingDelimiterValue = "").trim().uppercase()
-        return value.takeIf { it == ORCHESTRATOR_APPROVE || it == ORCHESTRATOR_REJECT }
-    }
+    private fun parseOrchestratorVerdict(reviewText: String): String? =
+        askQueenRules<String, String?>("nanny.orchestratorVerdict", reviewText)
 }
 
 private fun orchestratorReviewTaskRunId(run: WorkflowRun, pause: WorkflowGlobalPause) =

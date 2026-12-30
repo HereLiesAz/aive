@@ -2,81 +2,34 @@ package com.hereliesaz.geministrator.queen
 
 import com.hereliesaz.geministrator.HallMonitorPauseReviewState
 import com.hereliesaz.geministrator.decodeHallMonitorReportPayload
-import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ArtifactRef
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.HallMonitorReport
 import com.hereliesaz.geministrator.domain.HallMonitorRole
-import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
-import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.pauseInboxKey
-import com.hereliesaz.geministrator.workflow.ApprovalGateStatus
-import com.hereliesaz.geministrator.workflow.HALL_MONITOR_REPORT_ID_METADATA
-import com.hereliesaz.geministrator.workflow.HALL_MONITOR_REVIEW_PASS
-import com.hereliesaz.geministrator.workflow.HALL_MONITOR_REVIEW_VERDICT_METADATA
-
-private const val FINDING_QUOTE_MAX = 160
-private const val REASON_QUOTE_MAX = 160
-private const val TITLE_QUOTE_MAX = 80
-private const val MAX_PRACTICE_NOTES = 3
+import kotlinx.serialization.Serializable
 
 /** Where the Nanny's report has got, read from the run alone. */
 enum class NannyPhase { None, Checking, AwaitingReview, SentBack, Rejected, Frozen }
 
 internal fun hasNanny(definition: WorkflowDefinition, run: WorkflowRun): Boolean =
-    definition.tasks.any { it.roleId == HallMonitorRole.id } || run.taskRuns.values.any { it.assignedRoleId == HallMonitorRole.id }
+    askQueenRules("nanny.hasNanny", nannyScene(definition, run))
 
-internal fun latestReport(run: WorkflowRun): ArtifactRef? = run.taskRuns.values
-    .filter { it.assignedRoleId == HallMonitorRole.id && it.status == TaskRunStatus.Completed }
-    .flatMap { it.artifacts }
-    .filter { it.kind == ArtifactKind.HallMonitorReport }
-    .maxByOrNull { it.createdAtEpochMillis }
+@Serializable
+private data class NannyArtifactAt(val taskId: String, val index: Int)
 
-private fun reportId(report: ArtifactRef) = report.metadata[HALL_MONITOR_REPORT_ID_METADATA] ?: report.id.value
-
-/** The latest Antagonist verdict on [report]; a review that names another report is not about it. */
-private fun verdictOn(run: WorkflowRun, report: ArtifactRef): String? = run.taskRuns.values
-    .filter { it.assignedRoleId == BuiltInRoles.Antagonist.id && it.status == TaskRunStatus.Completed }
-    .flatMap { it.artifacts }
-    .filter { it.kind == ArtifactKind.HallMonitorReview || it.kind == ArtifactKind.Review }
-    .filter { it.metadata[HALL_MONITOR_REPORT_ID_METADATA].let { id -> id == null || id == reportId(report) } }
-    .filter { it.createdAtEpochMillis >= report.createdAtEpochMillis }
-    .maxByOrNull { it.createdAtEpochMillis }
-    ?.metadata?.get(HALL_MONITOR_REVIEW_VERDICT_METADATA)?.trim()?.lowercase()
+/** The Nanny's newest completed report. */
+internal fun latestReport(run: WorkflowRun): ArtifactRef? {
+    val at = askQueenRules<NannyRun, NannyArtifactAt?>("nanny.latestReport", run.nannyRun()) ?: return null
+    return run.taskRuns[TaskDefinitionId(at.taskId)]?.artifacts?.getOrNull(at.index)
+}
 
 /** The phase of the Nanny's work in [run]; [NannyPhase.None] when the swarm has no Nanny. */
-fun nannyPhase(definition: WorkflowDefinition, run: WorkflowRun): NannyPhase {
-    if (!hasNanny(definition, run)) return NannyPhase.None
-    if (run.globalPause != null) return NannyPhase.Frozen
-    val working = run.taskRuns.values.any {
-        it.assignedRoleId == HallMonitorRole.id &&
-            it.status in setOf(TaskRunStatus.Running, TaskRunStatus.Planning, TaskRunStatus.Verifying)
-    }
-    if (working) return NannyPhase.Checking
-    val report = latestReport(run) ?: return NannyPhase.None
-    return when (verdictOn(run, report)) {
-        null -> NannyPhase.AwaitingReview
-        HALL_MONITOR_REVIEW_PASS -> NannyPhase.None
-        "reject" -> NannyPhase.Rejected
-        else -> NannyPhase.SentBack
-    }
-}
-
-/** The first reason line of the queen's own review, when it gives a verdict. */
-internal fun queenVerdict(review: String?): Pair<Boolean, String?>? {
-    val lines = review?.lineSequence()?.map { it.trim() }?.filter { it.isNotEmpty() }?.toList().orEmpty()
-    val first = lines.firstOrNull() ?: return null
-    if (!first.startsWith("VERDICT:", ignoreCase = true)) return null
-    val value = first.substringAfter(':').trim().uppercase()
-    val rest = lines.drop(1).firstOrNull()
-    return when (value) {
-        "APPROVE" -> true to rest
-        "REJECT" -> false to rest
-        else -> null
-    }
-}
+fun nannyPhase(definition: WorkflowDefinition, run: WorkflowRun): NannyPhase =
+    NannyPhase.valueOf(askQueenRules<NannyScene, String>("nanny.phase", nannyScene(definition, run)))
 
 private fun decodedReport(run: WorkflowRun, review: HallMonitorPauseReviewState?): HallMonitorReport? {
     val pause = run.globalPause ?: return null
@@ -86,83 +39,90 @@ private fun decodedReport(run: WorkflowRun, review: HallMonitorPauseReviewState?
     return runCatching { decodeHallMonitorReportPayload(text) }.getOrNull()
 }
 
+@Serializable
+private data class NannyTrial(val id: String, val status: String?, val workflowRunId: String, val title: String)
+
+@Serializable
+private data class NannyReviews(
+    val orchestratorStatus: String,
+    val orchestratorReviewText: String?,
+    val userStatus: String,
+    val trials: List<NannyTrial>,
+)
+
+@Serializable
+private data class NannyRelayAsk(
+    val steps: List<NannyStep>,
+    val run: NannyRun,
+    val row: String?,
+    val pauseReportArtifactId: String?,
+    val observations: List<String>?,
+    val review: NannyReviews?,
+)
+
+@Serializable
+private data class NannyQuote(val label: String, val text: String)
+
+@Serializable
+private data class NannyNote(
+    val id: String,
+    val voice: String,
+    val args: List<String>,
+    val story: Boolean,
+    val runId: String?,
+    val quotes: List<NannyQuote>,
+    val attachedTo: String?,
+)
+
 /**
  * The queen relaying the Nanny, in her own voice. Silent without a Nanny step. Before a freeze the
  * notes are rows of their own; while frozen they are sentences on the freeze row, since the freeze
  * is the only row. Finding and review text is quoted on its own line and never put in a sentence.
  */
 fun nannyRelay(definition: WorkflowDefinition, run: WorkflowRun, review: HallMonitorPauseReviewState? = null): List<QueenNote> {
-    if (run.status == WorkflowRunStatus.Completed || run.status == WorkflowRunStatus.Failed || run.status == WorkflowRunStatus.Cancelled) return emptyList()
-    val id = run.id.value
-    return when (nannyPhase(definition, run)) {
-        NannyPhase.None, NannyPhase.Checking -> emptyList()
-        NannyPhase.AwaitingReview -> listOf(QueenNote(queenNoteId(id, "nanny", "report", latestReport(run)?.id?.value.orEmpty()), QueenVoice.NannyReport))
-        NannyPhase.SentBack -> listOf(QueenNote(queenNoteId(id, "nanny", "revise", latestReport(run)?.id?.value.orEmpty()), QueenVoice.NannyRevise, link = QueenLink.Story))
-        NannyPhase.Rejected -> listOf(QueenNote(queenNoteId(id, "nanny", "rejected", latestReport(run)?.id?.value.orEmpty()), QueenVoice.NannyRejected, link = QueenLink.Story))
-        NannyPhase.Frozen -> frozenRelay(run, review)
-    }
-}
-
-private fun frozenRelay(run: WorkflowRun, review: HallMonitorPauseReviewState?): List<QueenNote> {
-    val pause = run.globalPause ?: return emptyList()
-    val row = pauseInboxKey(run, pause)
-    val id = run.id.value
-    val report = decodedReport(run, review)
-    val notes = mutableListOf<QueenNote>()
-    val top = report?.findings?.firstOrNull()
-    notes += QueenNote(
-        queenNoteId(id, "nanny", "froze", pause.reportArtifactId.value),
-        QueenVoice.NannyFroze,
-        attachedTo = row,
-        quotes = top?.let { listOf(QueenQuote(QueenQuoteLabel.NannyFinding, queenQuoteText(it.observation, FINDING_QUOTE_MAX))) }.orEmpty(),
-    )
-    val more = (report?.findings?.size ?: 1) - 1
-    if (more > 0) {
-        notes += QueenNote(queenNoteId(id, "nanny", "more", more.toString()), QueenVoice.NannyMoreFindings, listOf(more.toString()), attachedTo = row)
-    }
-    if (review != null) {
-        notes += when (review.orchestratorStatus) {
-            ApprovalGateStatus.Pending, ApprovalGateStatus.Applying ->
-                QueenNote(queenNoteId(id, "queen", "reading"), QueenVoice.QueenReading, attachedTo = row)
-            ApprovalGateStatus.Approved ->
-                QueenNote(queenNoteId(id, "queen", "approves"), QueenVoice.QueenApproves, attachedTo = row)
-            ApprovalGateStatus.Rejected -> {
-                val verdict = queenVerdict(review.orchestratorReviewText)
-                if (verdict != null && !verdict.first) {
-                    QueenNote(
-                        queenNoteId(id, "queen", "rejects"),
-                        QueenVoice.QueenRejects,
-                        attachedTo = row,
-                        quotes = verdict.second?.let { listOf(QueenQuote(QueenQuoteLabel.QueenReason, queenQuoteText(it, REASON_QUOTE_MAX))) }.orEmpty(),
-                    )
-                } else {
-                    QueenNote(queenNoteId(id, "queen", "failed"), QueenVoice.QueenCouldNotRead, attachedTo = row)
-                }
-            }
-        }
-        review.solutionTrials.takeLast(MAX_PRACTICE_NOTES).forEach { trial ->
-            val voice = when (trial.status) {
-                WorkflowRunStatus.Completed -> QueenVoice.PracticeDone
-                WorkflowRunStatus.Failed, WorkflowRunStatus.Cancelled -> QueenVoice.PracticeEnded
-                else -> QueenVoice.PracticeRunning
-            }
-            notes += QueenNote(
-                queenNoteId(id, "practice", trial.id, voice.name),
-                voice,
-                link = QueenLink.Run(trial.workflowRunId.value),
-                attachedTo = row,
-                quotes = listOf(QueenQuote(QueenQuoteLabel.PracticeSolution, queenQuoteText(trial.solutionTitle, TITLE_QUOTE_MAX))),
+    val pause = run.globalPause
+    val asked = NannyRelayAsk(
+        steps = definition.nannySteps(),
+        run = run.nannyRun(),
+        row = pause?.let { pauseInboxKey(run, it) },
+        pauseReportArtifactId = pause?.reportArtifactId?.value,
+        observations = decodedReport(run, review)?.findings?.map { it.observation },
+        review = review?.let { state ->
+            NannyReviews(
+                orchestratorStatus = state.orchestratorStatus.name,
+                orchestratorReviewText = state.orchestratorReviewText,
+                userStatus = state.userStatus.name,
+                trials = state.solutionTrials.map { NannyTrial(it.id, it.status?.name, it.workflowRunId.value, it.solutionTitle) },
             )
-        }
-        if (!review.userStatus.let { it == ApprovalGateStatus.Approved || it == ApprovalGateStatus.Rejected }) {
-            notes += QueenNote(queenNoteId(id, "nanny", "decide"), QueenVoice.NannyYouDecide, attachedTo = row)
-        }
+        },
+    )
+    return askQueenRules<NannyRelayAsk, List<NannyNote>>("nanny.relay", asked).map { note ->
+        QueenNote(
+            id = note.id,
+            voice = QueenVoice.valueOf(note.voice),
+            args = note.args,
+            link = when {
+                note.runId != null -> QueenLink.Run(note.runId)
+                note.story -> QueenLink.Story
+                else -> null
+            },
+            quotes = note.quotes.map { QueenQuote(QueenQuoteLabel.valueOf(it.label), it.text) },
+            attachedTo = note.attachedTo,
+        )
     }
-    return notes
 }
 
 /** A disagreement between the Nanny and the Antagonist, read from the run alone: [key] is stable for one report. */
 class NannyDisputeCase(val key: String, val dispute: Dispute, val parties: List<Disputant>)
+
+@Serializable
+private data class NannyChoice(val id: String, val summary: String, val safe: Boolean)
+
+@Serializable
+private data class NannyFact(val id: String, val text: String)
+
+@Serializable
+private data class NannyCase(val key: String, val question: String, val options: List<NannyChoice>, val facts: List<NannyFact>)
 
 /**
  * The Antagonist has rejected the Nanny's report: two creatures disagree about whether it stands. Null in every other phase
@@ -170,21 +130,13 @@ class NannyDisputeCase(val key: String, val dispute: Dispute, val parties: List<
  * the report's own text; only setting the report aside or asking for a revision keeps every gate.
  */
 fun nannyDispute(definition: WorkflowDefinition, run: WorkflowRun): NannyDisputeCase? {
-    if (nannyPhase(definition, run) != NannyPhase.Rejected) return null
-    val report = latestReport(run) ?: return null
+    val case = askQueenRules<NannyScene, NannyCase?>("nanny.dispute", nannyScene(definition, run)) ?: return null
     return NannyDisputeCase(
-        key = "${run.id.value}:${reportId(report)}",
+        key = case.key,
         dispute = Dispute(
-            question = "The Antagonist rejected the Nanny's report. Does it stand?",
-            options = listOf(
-                DisputeOption("set-aside", "Set the Nanny's report aside and let the swarm go on", safe = true),
-                DisputeOption("revise", "Ask the Nanny for a revised report for the Antagonist to review again", safe = true),
-                DisputeOption("override", "Pass the Nanny's report to you without the Antagonist's pass", safe = false),
-            ),
-            facts = mapOf(
-                "f1" to "The Antagonist's latest review of the Nanny's report is a rejection.",
-                "f2" to "A report reaches the user's freeze only after the Antagonist has passed it.",
-            ),
+            question = case.question,
+            options = case.options.map { DisputeOption(it.id, it.summary, safe = it.safe) },
+            facts = case.facts.associate { it.id to it.text },
         ),
         parties = listOf(
             Disputant(HallMonitorRole.id.value, HallMonitorRole.definition.name),

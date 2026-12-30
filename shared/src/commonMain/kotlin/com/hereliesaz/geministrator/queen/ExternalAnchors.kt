@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.queen
 
+import kotlinx.serialization.Serializable
+
 /*
  * External corrective anchors: a ruling is checked against evidence that
  * did not come from the parties. Only two kinds of entry anchor anything: a host-observed local test result
@@ -7,6 +9,7 @@ package com.hereliesaz.geministrator.queen
  * against the source text. Opinions, hypotheses, peer claims and Keeper notes never anchor. A match is by exact
  * normalized text of the listed fact, a correspondence and not a truth verdict, and a Keeper retraction removes it.
  * The report informs the Keeper; it never overturns or confirms a ruling, and nothing here calls a model.
+ * The matching itself is the queen's, in Rust (`aive-queen`, `evidence`).
  */
 
 internal sealed interface FactAnchor {
@@ -30,24 +33,27 @@ internal fun anchorNoteFor(runId: String, caseKey: String, dispute: Dispute, res
     return anchorAdvisoryNote(runId, caseKey, summary)
 }
 
+@Serializable
+private data class AnchorEntryFacts(val id: String, val kind: EvidenceKind, val text: String,
+    /** Whether the local test behind the entry started; null when there is none. */
+    val started: Boolean?, val citation: EvidenceResearchCitation?)
+
+@Serializable
+private data class AnchorCheckRequest(val citedFactIds: List<String>, val facts: Map<String, String>,
+    val entries: List<AnchorEntryFacts>, val reviews: List<EvidenceReview>)
+
+@Serializable
+private data class AnchorCheckReply(val factId: String, val evidenceId: String?, val kind: EvidenceKind?)
+
 internal object ExternalAnchors {
-    private fun normal(text: String) = text.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
-
-    /** Whether this entry may anchor anything: host process observation, or a citation the host matched to its source. */
-    private fun anchors(entry: EvidenceEntry): Boolean =
-        (entry.kind == EvidenceKind.Observation && entry.localTest != null && entry.localTest.started) ||
-            (entry.kind == EvidenceKind.CitedClaim && entry.researchCitation?.matchesSourceText == true)
-
     /** For each fact in [citedFactIds] (looked up in [dispute]), the anchoring evidence, if any. An unknown fact id is Unanchored. */
-    fun check(dispute: Dispute, citedFactIds: List<String>, book: EvidenceBook): List<FactAnchor> {
-        val retracted = book.reviews.filter { it.relation == EvidenceRelation.RetractedByKeeper }.map { it.targetId }.toSet()
-        val usable = book.entries.filter { it.id !in retracted && anchors(it) }
-        return citedFactIds.distinct().map { id ->
-            val fact = dispute.facts[id]?.let(::normal)?.takeIf { it.isNotEmpty() }
-            val hit = fact?.let { f -> usable.firstOrNull { normal(it.text).contains(f) || normal(it.researchCitation?.sourceExcerpt.orEmpty()).contains(f) } }
-            if (hit == null) FactAnchor.Unanchored(id) else FactAnchor.Anchored(id, hit.id, hit.kind)
-        }
-    }
+    fun check(dispute: Dispute, citedFactIds: List<String>, book: EvidenceBook): List<FactAnchor> =
+        askQueenRules<AnchorCheckRequest, List<AnchorCheckReply>>("evidence.anchors", AnchorCheckRequest(citedFactIds, dispute.facts,
+            book.entries.map { AnchorEntryFacts(it.id, it.kind, it.text, it.localTest?.started, it.researchCitation) }, book.reviews))
+            .map {
+                if (it.evidenceId == null || it.kind == null) FactAnchor.Unanchored(it.factId)
+                else FactAnchor.Anchored(it.factId, it.evidenceId, it.kind)
+            }
 
     /** One line for the Keeper, or null when the ruling cited no facts. */
     fun summary(anchors: List<FactAnchor>): String? {

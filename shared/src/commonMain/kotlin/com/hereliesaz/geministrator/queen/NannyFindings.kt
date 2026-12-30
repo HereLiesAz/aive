@@ -1,18 +1,16 @@
 package com.hereliesaz.geministrator.queen
 
 import com.hereliesaz.geministrator.decodeHallMonitorReportPayload
-import com.hereliesaz.geministrator.domain.HallMonitorAction
 import com.hereliesaz.geministrator.domain.HallMonitorReport
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
-import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.template.TemplateRevisionDraft
+import com.hereliesaz.geministrator.template.TemplateRevisionRules
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementKind
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementProposal
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementSource
 import com.hereliesaz.geministrator.workflow.improvement.ProposalStatus
-
-private const val NANNY_SUMMARY_CHARS = 200
-private const val NANNY_EVIDENCE_CHARS = 600
+import kotlinx.serialization.Serializable
 
 /**
  * One finding of the Nanny's report, as the queen receives it. The Nanny works for the next hive or swarm; when she
@@ -33,44 +31,76 @@ data class NannyFinding(
     val solutions: List<String>,
 )
 
+/** The Nanny's newest completed report, or null when there is none or it cannot be read. */
+internal fun newestReport(run: WorkflowRun): HallMonitorReport? =
+    latestReport(run)?.textContent?.let { runCatching { decodeHallMonitorReportPayload(it) }.getOrNull() }
+
+@Serializable
+private data class NannyReading(val steps: List<NannyStep>, val report: HallMonitorReport)
+
+@Serializable
+private data class NannyPlace(val taskId: String?, val action: String?)
+
 /** The findings of the Nanny's newest completed report, or none (no Nanny, no report, a report that cannot be read). */
 fun nannyFindings(definition: WorkflowDefinition, run: WorkflowRun): List<NannyFinding> {
-    val artifact = latestReport(run) ?: return emptyList()
-    val report: HallMonitorReport = artifact.textContent?.let { runCatching { decodeHallMonitorReportPayload(it) }.getOrNull() }
-        ?: return emptyList()
-    return report.findings.map { finding ->
-        val task = definition.tasks.firstOrNull {
-            it.id.value == finding.subject || it.name.trim().equals(finding.subject.trim(), ignoreCase = true)
-        }
-        // Only a rerouting of one named step has a place on the queen's menu (a Source change, on the creature's Mind).
-        val reroute = task != null && finding.solutions.any { it.action == HallMonitorAction.Reroute }
+    val report = newestReport(run) ?: return emptyList()
+    val placed = askQueenRules<NannyReading, List<NannyPlace>>("nanny.findings", NannyReading(definition.nannySteps(), report))
+    return report.findings.zip(placed) { finding, place ->
         NannyFinding(
             id = finding.id,
             reportId = report.reportId,
             subject = finding.subject,
             observation = finding.observation,
-            taskId = task?.id?.value,
-            action = if (reroute) QueenAction.SwapSource else null,
+            taskId = place.taskId,
+            action = place.action?.let(QueenAction::valueOf),
             solutions = finding.solutions.map { it.title },
         )
     }
 }
 
+@Serializable
+private data class NannyCandidate(val action: String, val taskId: String, val voice: String, val args: List<String>)
+
 /** What the queen could suggest from the Nanny's findings: candidates only, which the pacing rules and the keeper decide. */
-internal fun nannyCandidates(definition: WorkflowDefinition, run: WorkflowRun): List<QueenCandidate> =
-    nannyFindings(definition, run).mapNotNull { finding ->
-        val taskId = finding.taskId ?: return@mapNotNull null
-        val action = finding.action ?: return@mapNotNull null
-        val name = definition.tasks.firstOrNull { it.id.value == taskId }?.name.orEmpty()
+internal fun nannyCandidates(definition: WorkflowDefinition, run: WorkflowRun): List<QueenCandidate> {
+    val report = newestReport(run) ?: return emptyList()
+    return askQueenRules<NannyReading, List<NannyCandidate>>("nanny.candidates", NannyReading(definition.nannySteps(), report)).map {
         QueenCandidate(
-            action, taskId, QueenVoice.SuggestNannyFinding,
-            listOf(stepNumber(definition, taskId).toString(), queenSlot(name)),
-            outsideFor(definition, run, taskId),
+            QueenAction.valueOf(it.action), it.taskId, QueenVoice.valueOf(it.voice), it.args,
+            outsideFor(definition, run, it.taskId),
         )
     }
+}
+
+/** A finding within its own report. */
+@Serializable
+internal data class NannyNumbered(val reportId: String, val id: String)
 
 /** The ledger id of a carried finding: the same report and finding give the same id, so it is carried once. */
-fun nannyCarriedId(finding: NannyFinding): String = "nanny:${finding.reportId}:${finding.id}"
+fun nannyCarriedId(finding: NannyFinding): String = askQueenRules("nanny.carriedId", NannyNumbered(finding.reportId, finding.id))
+
+@Serializable
+private data class NannyExisting(val id: String, val adopted: Boolean)
+
+@Serializable
+private data class NannyCarry(
+    val steps: List<NannyStep>,
+    val run: NannyRun,
+    val report: HallMonitorReport,
+    val targets: List<NannyTarget?>,
+    val existing: List<NannyExisting>,
+    val aimLabels: Map<String, String>,
+    val maxTools: Int,
+)
+
+@Serializable
+private data class NannyCarried(
+    val id: String,
+    val target: String,
+    val summary: String,
+    val evidence: String,
+    val draft: TemplateRevisionDraft?,
+)
 
 /**
  * Findings the queen did not use in this run, as rows of the one improvement ledger (source Nanny), the place the next
@@ -83,34 +113,36 @@ fun nannyCarryForward(
     existing: List<ImprovementProposal>,
     now: Long,
 ): List<ImprovementProposal> {
-    if (run.status != WorkflowRunStatus.Completed && run.status != WorkflowRunStatus.Failed && run.status != WorkflowRunStatus.Cancelled) return emptyList()
-    val report: HallMonitorReport? = latestReport(run)?.textContent?.let { runCatching { decodeHallMonitorReportPayload(it) }.getOrNull() }
-    return nannyFindings(definition, run).mapNotNull { finding ->
-        val id = nannyCarriedId(finding)
-        if (existing.any { it.id == id }) return@mapNotNull null
-        // A finding about a template or a role becomes a revision of its lineage, not a note.
-        if (report != null && templateTargetOf(finding) != null) {
-            templateProposalFor(finding, report, definition, run, now)?.let { return@mapNotNull it }
+    val report = newestReport(run) ?: return emptyList()
+    val asked = NannyCarry(
+        steps = definition.nannySteps(),
+        run = run.nannyRun(),
+        report = report,
+        targets = templateTargets(report.findings.map { it.subject }).map { it?.let(::nannyTarget) },
+        existing = existing.map { NannyExisting(it.id, it.status == ProposalStatus.Adopted) },
+        aimLabels = nannyAimLabels(),
+        maxTools = TemplateRevisionRules.MAX_CEILING_TOOLS,
+    )
+    return askQueenRules<NannyCarry, List<NannyCarried>>("nanny.carryForward", asked).map { row ->
+        val draft = row.draft
+        if (draft != null) {
+            nannyTemplateRow(row.id, draft, row.summary, row.evidence, definition, run, now)
+        } else {
+            ImprovementProposal(
+                id = row.id,
+                cycleRunId = run.id.value,
+                kind = ImprovementKind.Other,
+                target = row.target,
+                summary = row.summary,
+                newText = "",
+                expectedEffect = "",
+                undo = "",
+                meta = false,
+                createdAtEpochMillis = now,
+                source = ImprovementSource.Nanny,
+                sourceRef = definition.id.value,
+                evidence = row.evidence,
+            )
         }
-        val usedId = finding.taskId?.let { t -> finding.action?.let { a -> queenSuggestionId(run, a, t) } }
-        if (usedId != null && existing.any { it.id == usedId && it.status == ProposalStatus.Adopted }) return@mapNotNull null
-        ImprovementProposal(
-            id = id,
-            cycleRunId = run.id.value,
-            kind = ImprovementKind.Other,
-            target = finding.taskId ?: queenText(finding.subject, 60),
-            summary = queenText("Nanny: " + finding.observation, NANNY_SUMMARY_CHARS),
-            newText = "",
-            expectedEffect = "",
-            undo = "",
-            meta = false,
-            createdAtEpochMillis = now,
-            source = ImprovementSource.Nanny,
-            sourceRef = definition.id.value,
-            evidence = queenText(
-                "Not used in the run that found it. Solutions: " + finding.solutions.joinToString("; ").ifBlank { "none" },
-                NANNY_EVIDENCE_CHARS,
-            ),
-        )
     }
 }

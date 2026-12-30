@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.workflow.KeylessPacing
 import com.hereliesaz.geministrator.workflow.QUEEN_PACE_CALL_MILLIS
 import com.hereliesaz.geministrator.workflow.QUEEN_PACE_TOTAL_MILLIS
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
@@ -36,7 +37,7 @@ class QueenCallContext(
     fun callBudgetMillis(): Long {
         val dispute = pacingBudget(totalWaitMillis, waitedMillis, callWaitMillis)
         val spent = callWaitedMillis ?: return dispute
-        return minOf(dispute, maxOf(0L, callWaitMillis - spent))
+        return pacingBudget(callWaitMillis, spent, dispute)
     }
 
     /**
@@ -56,9 +57,12 @@ class QueenCallContext(
     companion object Key : CoroutineContext.Key<QueenCallContext>
 }
 
+@Serializable
+private data class PacingAsk(val totalMillis: Long, val waitedMillis: Long, val callMillis: Long)
+
 /** What one call may wait: [callMillis], but never more than what is left of [totalMillis] after [waitedMillis]. Pure. */
 fun pacingBudget(totalMillis: Long, waitedMillis: Long, callMillis: Long): Long =
-    minOf(callMillis, maxOf(0L, totalMillis - waitedMillis))
+    askQueenRules("planning.pacingBudget", PacingAsk(totalMillis, waitedMillis, callMillis))
 
 /** The enclosing dispute's call context, if any. */
 suspend fun currentQueenCallContext(): QueenCallContext? = coroutineContext[QueenCallContext]

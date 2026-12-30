@@ -154,3 +154,7 @@ Rules learned from corrections. Quoted words are the owner's.
 ## New rules go in Rust (2026-12-30)
 
 The owner: "kotlin? why? we've migrated to rust". The several-Antagonists rules were written in the Kotlin queen because the old code was there, and `RUST-ENGINE-RUNLOOP.md` said the queen stays Kotlin. Rule: a new or changed decision is written in a Rust crate and Kotlin calls it. Before editing Kotlin logic, ask whether it belongs in Rust; only model calls, storage, screens and words people read stay Kotlin.
+
+## Ask once (2026-12-30)
+
+The same offer (a controller change to the Play pipeline) was put at the end of message after message until the owner said no, hard. Rule: ask once. Unanswered means unanswered; keep working and do not repeat it.

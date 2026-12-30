@@ -61,14 +61,19 @@ internal data class SpecialistRelationship(
     val acknowledged: Long = 0,
 )
 
+@Serializable
+private data class ProfileSkillKindRequest(val roleId: String?, val validatorId: String)
+
 /** Skill kind for a task that passed an independent deterministic check: the role plus the check, never a model claim. */
 internal fun verifiedSkillKind(roleId: String?, validatorId: String): String =
-    "${roleId?.takeIf { it.isNotBlank() } ?: "unassigned"}:$validatorId".take(64)
+    askQueenRules("evidence.skillKind", ProfileSkillKindRequest(roleId, validatorId))
+
+@Serializable
+private data class ProfileSkillCountRequest(val skills: List<SpecialistSkill>, val specialist: String, val roleId: String)
 
 /** Verified completions of [specialist] under any kind recorded for [roleId]; counts of passed independent checks only. */
 internal fun verifiedSkillCount(skills: List<SpecialistSkill>, specialist: String, roleId: String): Long =
-    skills.filter { it.specialist == specialist && it.kind.startsWith("$roleId:") }
-        .fold(0L) { total, skill -> if (Long.MAX_VALUE - total < skill.verified) Long.MAX_VALUE else total + skill.verified }
+    askQueenRules("evidence.skillCount", ProfileSkillCountRequest(skills, specialist, roleId))
 
 /**
  * One observed skill entry: how often an instance finished a kind of task, and how often a result
@@ -107,6 +112,53 @@ internal fun narrowAllowedTools(allowed: List<String>?, restriction: IdentityRes
     else -> com.hereliesaz.geministrator.domain.effectiveAllowedTools(allowed, restriction.tools.distinct())
 }
 
+/*
+ * What the queen's counting rules (Rust, `aive-queen`, `evidence`) are asked and answer: which record a new one continues
+ * (`old`, a position), what its counts become and which others stay behind it (`keep`, positions in order).
+ */
+
+@Serializable
+private data class ProfileBoundRequest(val profiles: List<SpecialistProfile>, val bindings: Int, val id: String)
+
+@Serializable
+private data class ProfileBoundReply(val old: Int?, val managedSessions: Long, val keep: List<Int>, val keepBindings: Int)
+
+@Serializable
+private data class ProfileOutcomeRequest(val profiles: List<SpecialistProfile>, val id: String, val roleId: String,
+    val outcome: String)
+
+@Serializable
+private data class ProfileOutcomeReply(val refused: Boolean, val old: Int?, val answered: Long, val empty: Long,
+    val failed: Long, val timedOut: Long, val keep: List<Int>)
+
+@Serializable
+private data class ProfileRelationshipRequest(val relationships: List<SpecialistRelationship>, val from: String, val to: String,
+    val event: String)
+
+@Serializable
+private data class ProfileRelationshipReply(val old: Int?, val accepted: Long, val rejected: Long, val uncertain: Long,
+    val acknowledged: Long, val keep: List<Int>)
+
+@Serializable
+private data class ProfileSkillRequest(val skills: List<SpecialistSkill>, val specialist: String, val kind: String,
+    val verified: Boolean)
+
+@Serializable
+private data class ProfileSkillReply(val kind: String, val old: Int?, val completed: Long, val verified: Long,
+    val keep: List<Int>)
+
+@Serializable
+private data class ProfileProvisionRequest(val ids: List<String>, val id: String)
+
+@Serializable
+private data class ProfileProvisionReply(val old: Int?, val keep: List<Int>)
+
+@Serializable
+private data class ProfileLimitRequest(val ids: List<String>, val id: String, val noTools: Boolean, val tools: List<String>)
+
+@Serializable
+private data class ProfileLimitReply(val set: Boolean, val tools: List<String>, val keep: List<Int>)
+
 /**
  * Local bounded metadata ledger. No prompt, reply, private memory, or permission is stored.
  * Profiles outlive a conversation; current roster validation remains mandatory for each call.
@@ -139,13 +191,14 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
         book.bindings.singleOrNull { it.session == session }?.let { return@withLock it.specialist }
         val id = specialistInstanceId(role, listOf(ModelUse(provider, null, false)), "managed-v1")
         val time = now()
-        val old = book.profiles.singleOrNull { it.id == id } ?: SpecialistProfile(id, role.id.value.take(128), time, time)
-        val next = old.copy(lastSeen = time, managedSessions = if (old.managedSessions == Long.MAX_VALUE)
-            Long.MAX_VALUE else old.managedSessions + 1)
+        val counted = askQueenRules<ProfileBoundRequest, ProfileBoundReply>("evidence.managedBound",
+            ProfileBoundRequest(book.profiles, book.bindings.size, id))
+        val old = counted.old?.let(book.profiles::get) ?: SpecialistProfile(id, role.id.value.take(128), time, time)
+        val next = old.copy(lastSeen = time, managedSessions = counted.managedSessions)
         // Everything else in the book is kept: binding a session must never drop skills or provisioned identities.
         store.putString(KEY, Json.encodeToString(Book.serializer(), book.copy(
-            profiles = (listOf(next) + book.profiles.filterNot { it.id == id }).take(LIMIT),
-            bindings = (listOf(Binding(session, id)) + book.bindings).take(BINDING_LIMIT),
+            profiles = listOf(next) + counted.keep.map(book.profiles::get),
+            bindings = listOf(Binding(session, id)) + book.bindings.take(counted.keepBindings),
         )))
         id
     }
@@ -166,19 +219,14 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
         require(id.matches(Regex("[a-f0-9]{64}")) && roleId.isNotBlank())
         val book = read()
         val time = now()
-        val old = book.profiles.singleOrNull { it.id == id }
-            ?: SpecialistProfile(id, roleId.take(128), time, time)
-        require(old.roleId == roleId.take(128))
-        fun inc(value: Long) = if (value == Long.MAX_VALUE) value else value + 1
-        val next = old.copy(
-            lastSeen = time,
-            answered = if (outcome == SpecialistCallOutcome.Answered) inc(old.answered) else old.answered,
-            empty = if (outcome == SpecialistCallOutcome.Empty) inc(old.empty) else old.empty,
-            failed = if (outcome == SpecialistCallOutcome.Failed) inc(old.failed) else old.failed,
-            timedOut = if (outcome == SpecialistCallOutcome.TimedOut) inc(old.timedOut) else old.timedOut,
-        )
+        val counted = askQueenRules<ProfileOutcomeRequest, ProfileOutcomeReply>("evidence.callOutcome",
+            ProfileOutcomeRequest(book.profiles, id, roleId, outcome.name))
+        require(!counted.refused)
+        val old = counted.old?.let(book.profiles::get) ?: SpecialistProfile(id, roleId.take(128), time, time)
+        val next = old.copy(lastSeen = time, answered = counted.answered, empty = counted.empty, failed = counted.failed,
+            timedOut = counted.timedOut)
         store.putString(KEY, Json.encodeToString(Book.serializer(),
-            book.copy(profiles = (listOf(next) + book.profiles.filterNot { it.id == id }).take(LIMIT))))
+            book.copy(profiles = listOf(next) + counted.keep.map(book.profiles::get))))
     }
 
     suspend fun relationships(): List<SpecialistRelationship> = mutex.withLock { read().relationships }
@@ -189,17 +237,13 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
         require(from.matches(identity) && to.matches(identity) && from != to)
         val book = read()
         val time = now()
-        val old = book.relationships.singleOrNull { it.from == from && it.to == to } ?: SpecialistRelationship(from, to, time, time)
-        fun inc(value: Long) = if (value == Long.MAX_VALUE) value else value + 1
-        val next = old.copy(
-            lastSeen = time,
-            accepted = if (event == RelationshipEvent.Accepted) inc(old.accepted) else old.accepted,
-            rejected = if (event == RelationshipEvent.Rejected) inc(old.rejected) else old.rejected,
-            uncertain = if (event == RelationshipEvent.Uncertain) inc(old.uncertain) else old.uncertain,
-            acknowledged = if (event == RelationshipEvent.Acknowledged) inc(old.acknowledged) else old.acknowledged,
-        )
-        store.putString(KEY, Json.encodeToString(Book.serializer(), book.copy(
-            relationships = (listOf(next) + book.relationships.filterNot { it.from == from && it.to == to }).take(RELATIONSHIP_LIMIT))))
+        val counted = askQueenRules<ProfileRelationshipRequest, ProfileRelationshipReply>("evidence.relationship",
+            ProfileRelationshipRequest(book.relationships, from, to, event.name))
+        val old = counted.old?.let(book.relationships::get) ?: SpecialistRelationship(from, to, time, time)
+        val next = old.copy(lastSeen = time, accepted = counted.accepted, rejected = counted.rejected,
+            uncertain = counted.uncertain, acknowledged = counted.acknowledged)
+        store.putString(KEY, Json.encodeToString(Book.serializer(),
+            book.copy(relationships = listOf(next) + counted.keep.map(book.relationships::get))))
     }
 
     suspend fun skills(): List<SpecialistSkill> = mutex.withLock { read().skills }
@@ -210,18 +254,14 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
      */
     suspend fun observeSkill(specialist: String, kind: String, verified: Boolean = false) = mutex.withLock {
         require(specialist.matches(Regex("[a-f0-9]{64}")) && kind.isNotBlank())
-        val label = kind.trim().take(64)
         val book = read()
         val time = now()
-        val old = book.skills.singleOrNull { it.specialist == specialist && it.kind == label }
-            ?: SpecialistSkill(specialist, label, time, time)
-        fun inc(value: Long) = if (value == Long.MAX_VALUE) value else value + 1
-        val next = old.copy(lastSeen = time, completed = inc(old.completed),
-            verified = if (verified) inc(old.verified) else old.verified)
-        val others = book.skills.filterNot { it.specialist == specialist && it.kind == label }
-        val mine = (listOf(next) + others.filter { it.specialist == specialist }).take(SKILLS_PER_SPECIALIST)
-        val rest = others.filter { it.specialist != specialist }
-        store.putString(KEY, Json.encodeToString(Book.serializer(), book.copy(skills = (mine + rest).take(SKILL_LIMIT))))
+        val counted = askQueenRules<ProfileSkillRequest, ProfileSkillReply>("evidence.skill",
+            ProfileSkillRequest(book.skills, specialist, kind, verified))
+        val old = counted.old?.let(book.skills::get) ?: SpecialistSkill(specialist, counted.kind, time, time)
+        val next = old.copy(lastSeen = time, completed = counted.completed, verified = counted.verified)
+        store.putString(KEY, Json.encodeToString(Book.serializer(),
+            book.copy(skills = listOf(next) + counted.keep.map(book.skills::get))))
     }
 
     suspend fun provisioned(): List<ProvisionedIdentity> = mutex.withLock { read().provisioned }
@@ -236,10 +276,12 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
         val book = read()
         val time = now()
         val id = Sha256.hex("provisioned-v1:${clean.lowercase()}".encodeToByteArray())
-        val old = book.provisioned.singleOrNull { it.id == id }
+        val placed = askQueenRules<ProfileProvisionRequest, ProfileProvisionReply>("evidence.provisioned",
+            ProfileProvisionRequest(book.provisioned.map { it.id }, id))
+        val old = placed.old?.let(book.provisioned::get)
         val next = ProvisionedIdentity(id, old?.name ?: clean, role.id.value.take(128), old?.created ?: time, time)
         store.putString(KEY, Json.encodeToString(Book.serializer(), book.copy(
-            provisioned = (listOf(next) + book.provisioned.filterNot { it.id == id }).take(PROVISIONED_LIMIT))))
+            provisioned = listOf(next) + placed.keep.map(book.provisioned::get))))
         next
     }
 
@@ -251,9 +293,10 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
     suspend fun restrict(id: String, noTools: Boolean, tools: List<String> = emptyList()) = mutex.withLock {
         require(id.matches(Regex("[a-f0-9]{64}")))
         val book = read()
-        val clean = tools.map { it.trim().take(64) }.filter { it.isNotEmpty() }.distinct().take(32)
-        val others = book.restrictions.filterNot { it.id == id }
-        val next = if (!noTools && clean.isEmpty()) others else (listOf(IdentityRestriction(id, noTools, clean, now())) + others).take(RESTRICTION_LIMIT)
+        val limited = askQueenRules<ProfileLimitRequest, ProfileLimitReply>("evidence.restricted",
+            ProfileLimitRequest(book.restrictions.map { it.id }, id, noTools, tools))
+        val others = limited.keep.map(book.restrictions::get)
+        val next = if (!limited.set) others else listOf(IdentityRestriction(id, noTools, limited.tools, now())) + others
         store.putString(KEY, Json.encodeToString(Book.serializer(), book.copy(restrictions = next)))
     }
 
@@ -261,12 +304,5 @@ internal class SpecialistProfileStore(settings: Settings, private val now: () ->
 
     private companion object {
         const val KEY = "aive.collective.specialists.v1"
-        const val LIMIT = 128
-        const val BINDING_LIMIT = 512
-        const val RELATIONSHIP_LIMIT = 256
-        const val SKILLS_PER_SPECIALIST = 16
-        const val SKILL_LIMIT = 1024
-        const val PROVISIONED_LIMIT = 64
-        const val RESTRICTION_LIMIT = 128
     }
 }

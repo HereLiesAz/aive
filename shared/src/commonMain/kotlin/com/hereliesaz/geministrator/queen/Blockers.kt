@@ -1,11 +1,8 @@
 package com.hereliesaz.geministrator.queen
 
-import com.hereliesaz.geministrator.CreatureTab
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
-import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
-import com.hereliesaz.geministrator.domain.isTerminal
 import com.hereliesaz.geministrator.orchestration.OrchestrationPlan
 import com.hereliesaz.geministrator.template.BuiltInTemplates
 import com.hereliesaz.geministrator.template.StepInstantiation
@@ -31,9 +28,11 @@ import kotlinx.serialization.json.Json
  * the hive is not called reached while one is open (see hiveReached).
  */
 
+@Serializable
 enum class BlockerState { Open, InProgress, Done, Dropped }
 
 /** Who put a blocker on the hive, so Messages can say it in plain words. */
+@Serializable
 enum class BlockerOrigin { Planner, Queen, Nanny, Keeper }
 
 @Serializable
@@ -60,41 +59,103 @@ sealed interface BlockerAssignment {
     data class Rejected(val reason: String) : BlockerAssignment
 }
 
+@Serializable
+private data class BlockerTemplateFact(val id: String, val effectful: Boolean)
+
+/** The closed catalog, as far as a starting template is checked against it. */
+private fun blockerTemplates(): List<BlockerTemplateFact> = BuiltInTemplates.byId.values.map { BlockerTemplateFact(it.id, it.effectful) }
+
+@Serializable
+private data class BlockerStartingAsk(val templateId: String?, val byKeeper: Boolean, val templates: List<BlockerTemplateFact>)
+
+@Serializable
+private data class BlockerParsed(val sentence: String, val templateId: String?, val stepId: String?)
+
+@Serializable
+private data class BlockerPlanAsk(val stepIds: List<String>, val blockers: List<String>, val templates: List<BlockerTemplateFact>)
+
+@Serializable
+private data class BlockerWanted(
+    val id: String,
+    val sentence: String,
+    val templateId: String?,
+    val stepId: String?,
+    val byKeeper: Boolean,
+    val origin: BlockerOrigin?,
+    val forStep: String?,
+)
+
+@Serializable
+private data class BlockerAddAsk(val existing: List<Blocker>, val wanted: BlockerWanted, val templates: List<BlockerTemplateFact>)
+
+/** What became of the blocker at [at]: its state, and the step it now follows when that is new. */
+@Serializable
+private data class BlockerChange(val at: Int, val state: BlockerState, val stepId: String?)
+
+@Serializable
+private data class BlockerRunAsk(val swarm: LifecycleSwarm, val blockers: List<Blocker>)
+
+@Serializable
+private data class BlockerFinding(val subject: String, val observation: String, val taskId: String?)
+
+@Serializable
+private data class BlockerFindingsAsk(val existing: List<Blocker>, val findings: List<BlockerFinding>, val stepIds: List<String>)
+
+@Serializable
+private data class BlockerLiveAsk(val swarm: LifecycleSwarm, val blockers: List<Blocker>, val findings: List<BlockerFinding>)
+
+@Serializable
+private data class BlockerLived(val added: List<Blocker>, val changes: List<BlockerChange>)
+
+@Serializable
+private data class BlockerPortFact(val name: String, val required: Boolean)
+
+@Serializable
+private data class BlockerStartingStep(val effectful: Boolean, val inputs: List<BlockerPortFact>)
+
+@Serializable
+private data class BlockerStepAsk(val blocker: Blocker, val template: BlockerStartingStep?, val stepIds: List<String>, val byKeeper: Boolean)
+
+@Serializable
+private data class BlockerStepAnswer(val refused: String?, val stepId: String, val name: String, val port: String?)
+
+private fun blockerFinding(finding: NannyFinding): BlockerFinding = BlockerFinding(finding.subject, finding.observation, finding.taskId)
+
+private fun withChanges(blockers: List<Blocker>, changes: List<BlockerChange>): List<Blocker> {
+    if (changes.isEmpty()) return blockers
+    val out = blockers.toMutableList()
+    changes.forEach { out[it.at] = out[it.at].copy(state = it.state, stepId = it.stepId ?: out[it.at].stepId) }
+    return out
+}
+
+/** [definition] and [run], each step held for a missing input carrying the sentence that says so. */
+private fun heldSwarm(definition: WorkflowDefinition, run: WorkflowRun): LifecycleSwarm =
+    lifecycleSwarm(definition, run) { task ->
+        if (run.taskRuns[task.id]?.blockingReason?.code != WorkflowRunFactory.CONTRACT_INPUT_MISSING) return@lifecycleSwarm null
+        val needs = task.contract?.let(StepInstantiation::missingInputs).orEmpty()
+        if (needs.isEmpty()) null else queenText(task.name, 60) + " needs its " + needs.joinToString(", ")
+    }
+
+/** Which blockers are added and what state each is in is the queen's rule, in Rust (`lifecycle/blockers.rs`). */
 object Blockers {
     const val MAX = 8
-    const val MAX_SENTENCE = 160
-    private const val MAX_ID = 40
-
-    private fun cleanId(raw: String): String =
-        raw.trim().filter { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }.take(MAX_ID)
-
-    private fun cleanSentence(raw: String): String = queenText(raw, MAX_SENTENCE)
 
     /**
      * The starting template, kept only when it is in the closed catalog; for the queen only one that changes nothing
      * outside its own output (a keeper may name any). Anything else becomes "none".
      */
-    fun startingTemplate(templateId: String?, byKeeper: Boolean): String? {
-        val template = templateId?.trim()?.let { BuiltInTemplates.byId[it] } ?: return null
-        return if (byKeeper || !template.effectful) template.id else null
-    }
+    fun startingTemplate(templateId: String?, byKeeper: Boolean): String? =
+        askQueenRules("lifecycle.startingTemplate", BlockerStartingAsk(templateId, byKeeper, blockerTemplates()))
 
     /** `sentence`, `sentence => template-id` or `sentence => template-id @ step-id` as its three parts (the last two may be null). */
     fun parse(raw: String): Triple<String, String?, String?> {
-        val (head, step) = raw.substringBefore(" @ ").let { it to raw.substringAfter(" @ ", "").trim().ifEmpty { null } }
-        val sentence = head.substringBefore(" => ")
-        val template = head.substringAfter(" => ", "").trim().ifEmpty { null }
-        return Triple(sentence, template, step)
+        val parsed = askQueenRules<String, BlockerParsed>("lifecycle.parseBlocker", raw)
+        return Triple(parsed.sentence, parsed.templateId, parsed.stepId)
     }
 
     /** The blockers the planner named in [plan]: bounded, cleaned, no repeats; unknown templates and steps are dropped. */
-    fun nominated(plan: OrchestrationPlan): List<Blocker> {
-        val stepIds = plan.steps.map { it.id }.toSet()
-        return plan.blockers.fold(emptyList<Blocker>()) { acc, raw ->
-            val (sentence, templateId, stepId) = parse(raw)
-            add(acc, "", sentence, templateId, stepId?.takeIf { it in stepIds }, byKeeper = false)
-        }
-    }
+    fun nominated(plan: OrchestrationPlan): List<Blocker> =
+        askQueenRules("lifecycle.nominatedBlockers", BlockerPlanAsk(plan.steps.map { it.id }, plan.blockers, blockerTemplates()))
 
     /**
      * [existing] with one more blocker, or [existing] when the sentence is blank, already there, or the list is full.
@@ -110,29 +171,14 @@ object Blockers {
         origin: BlockerOrigin? = null,
         forStep: String? = null,
     ): List<Blocker> {
-        val line = cleanSentence(sentence)
-        if (line.isBlank() || existing.size >= MAX) return existing
-        if (existing.any { it.sentence.equals(line, ignoreCase = true) && it.state != BlockerState.Dropped }) return existing
-        val taken = existing.map { it.id }.toSet()
-        var chosen = cleanId(id)
-        if (chosen.isEmpty() || chosen in taken) {
-            var n = existing.size + 1
-            while ("b$n" in taken) n++
-            chosen = "b$n"
-        }
-        return existing + Blocker(
-            id = chosen,
-            sentence = line,
-            templateId = startingTemplate(templateId, byKeeper),
-            stepId = stepId?.trim()?.takeIf { it.isNotEmpty() },
-            origin = origin ?: if (byKeeper) BlockerOrigin.Keeper else BlockerOrigin.Planner,
-            forStep = forStep?.trim()?.takeIf { it.isNotEmpty() },
-        )
+        val wanted = BlockerWanted(id, sentence, templateId, stepId, byKeeper, origin, forStep)
+        val added = askQueenRules<BlockerAddAsk, Blocker?>("lifecycle.addBlocker", BlockerAddAsk(existing, wanted, blockerTemplates()))
+        return if (added == null) existing else existing + added
     }
 
     /** The keeper's own mark on blocker [id]: only Done or Dropped (the other states follow the run); unchanged for anything else or for no such blocker. */
     fun keeperMark(existing: List<Blocker>, id: String, state: BlockerState): List<Blocker> =
-        if (state == BlockerState.Done || state == BlockerState.Dropped) setState(existing, id, state) else existing
+        if (askQueenRules<BlockerState, Boolean>("lifecycle.keeperMarks", state)) setState(existing, id, state) else existing
 
     /** [existing] with blocker [id] in [state]; unchanged when there is none. The keeper's mark (Done, Dropped) holds. */
     fun setState(existing: List<Blocker>, id: String, state: BlockerState): List<Blocker> =
@@ -141,50 +187,16 @@ object Blockers {
     /**
      * What each blocker's state is now, from the run (pure). Done and Dropped are marks that hold. Otherwise a blocker with a
      * step follows that step: finished means Done, working means InProgress, failed or stopped means Open again; a
-     * step the swarm no longer has leaves the blocker as it was.
+     * step the swarm no longer has leaves the blocker as it was. One with no step of its own is resolved by what the
+     * creatures hand in.
      */
     fun resolved(blockers: List<Blocker>, definition: WorkflowDefinition, run: WorkflowRun): List<Blocker> {
-        // A finished step answers one blocker: the steps blockers already follow, or were answered by, are not offered again.
-        val claimed = blockers.mapNotNullTo(mutableSetOf()) { it.stepId }
-        return blockers.map { blocker ->
-            if (blocker.state == BlockerState.Done || blocker.state == BlockerState.Dropped) return@map blocker
-            val stepId = blocker.stepId ?: return@map resolvedWithoutStep(blocker, definition, run, claimed)
-            if (definition.tasks.none { it.id.value == stepId }) return@map blocker
-            val status = run.taskRuns.values.firstOrNull { it.taskDefinitionId.value == stepId }?.status
-            val state = when (status) {
-                TaskRunStatus.Completed -> BlockerState.Done
-                TaskRunStatus.Running, TaskRunStatus.Planning, TaskRunStatus.Verifying, TaskRunStatus.Retrying -> BlockerState.InProgress
-                TaskRunStatus.Failed, TaskRunStatus.Escalated, TaskRunStatus.Cancelled -> BlockerState.Open
-                else -> blocker.state
-            }
-            blocker.copy(state = state)
-        }
-    }
-
-    /**
-     * A blocker with no step of its own is resolved by what the creatures hand in: the step that was waiting on it
-     * ([Blocker.forStep]) is no longer held for the input, or a finished step made from its starting template has output.
-     */
-    private fun resolvedWithoutStep(
-        blocker: Blocker,
-        definition: WorkflowDefinition,
-        run: WorkflowRun,
-        claimed: MutableSet<String>,
-    ): Blocker {
-        val forStep = blocker.forStep
-        if (forStep != null) {
-            val waiting = run.taskRuns.values.firstOrNull { it.taskDefinitionId.value == forStep } ?: return blocker
-            val stillHeld = waiting.blockingReason?.code == WorkflowRunFactory.CONTRACT_INPUT_MISSING
-            return if (stillHeld) blocker else blocker.copy(state = BlockerState.Done)
-        }
-        val templateId = blocker.templateId ?: return blocker
-        val made = definition.tasks.firstOrNull { task ->
-            task.id.value !in claimed && task.contract?.template?.id == templateId &&
-                run.taskRuns[task.id]?.let { it.status == TaskRunStatus.Completed && it.artifacts.isNotEmpty() } == true
-        } ?: return blocker
-        claimed += made.id.value
-        // It now follows the step that answered it, so the same step never answers a second blocker.
-        return blocker.copy(state = BlockerState.Done, stepId = made.id.value)
+        if (blockers.isEmpty()) return blockers
+        val changes = askQueenRules<BlockerRunAsk, List<BlockerChange>>(
+            "lifecycle.resolveBlockers",
+            BlockerRunAsk(lifecycleSwarm(definition, run), blockers),
+        )
+        return withChanges(blockers, changes)
     }
 
     /**
@@ -192,32 +204,29 @@ object Blockers {
      * this hive needs is missing. One blocker per such step, never re-added (not even after the keeper dropped it); the
      * step's own Work tab, which leads to the swarm editor where its inputs are set, is where it is changed. No model.
      */
-    fun fromHeldSteps(existing: List<Blocker>, definition: WorkflowDefinition, run: WorkflowRun): List<Blocker> =
-        definition.tasks.fold(existing) { acc, task ->
-            val taskRun = run.taskRuns[task.id] ?: return@fold acc
-            if (taskRun.blockingReason?.code != WorkflowRunFactory.CONTRACT_INPUT_MISSING || taskRun.status.isTerminal()) return@fold acc
-            val needs = task.contract?.let(StepInstantiation::missingInputs).orEmpty()
-            if (needs.isEmpty() || acc.any { it.forStep == task.id.value }) return@fold acc
-            add(acc, "", queenText(task.name, 60) + " needs its " + needs.joinToString(", "), null, null, byKeeper = false, origin = BlockerOrigin.Queen, forStep = task.id.value)
-        }
-
-    /** A Nanny finding whose subject starts with this names something the hive needs: its observation is the sentence. */
-    const val NANNY_PREFIX = "missing:"
+    fun fromHeldSteps(existing: List<Blocker>, definition: WorkflowDefinition, run: WorkflowRun): List<Blocker> {
+        val added = askQueenRules<BlockerRunAsk, List<Blocker>>("lifecycle.heldBlockers", BlockerRunAsk(heldSwarm(definition, run), existing))
+        return if (added.isEmpty()) existing else existing + added
+    }
 
     /** The Nanny's findings that name something missing, added once each (also not after the keeper dropped it). */
-    fun fromNannyFindings(existing: List<Blocker>, findings: List<NannyFinding>, definition: WorkflowDefinition? = null): List<Blocker> =
-        findings.fold(existing) { acc, finding ->
-            if (!finding.subject.trim().startsWith(NANNY_PREFIX, ignoreCase = true)) return@fold acc
-            val line = cleanSentence(finding.observation)
-            if (line.isBlank() || acc.any { it.sentence.equals(line, ignoreCase = true) }) return@fold acc
-            // A finding about one of the swarm's steps follows that step, so the blocker has a way to be resolved.
-            val step = finding.taskId?.takeIf { id -> definition?.tasks?.any { it.id.value == id } == true }
-            add(acc, "", line, null, step, byKeeper = false, origin = BlockerOrigin.Nanny)
-        }
+    fun fromNannyFindings(existing: List<Blocker>, findings: List<NannyFinding>, definition: WorkflowDefinition? = null): List<Blocker> {
+        if (findings.isEmpty()) return existing
+        val added = askQueenRules<BlockerFindingsAsk, List<Blocker>>(
+            "lifecycle.nannyBlockers",
+            BlockerFindingsAsk(existing, findings.map(::blockerFinding), definition?.tasks?.map { it.id.value }.orEmpty()),
+        )
+        return if (added.isEmpty()) existing else existing + added
+    }
 
     /** The blockers as the run stands now: what the queen and the Nanny found added, then what the creatures made resolved. */
-    fun live(existing: List<Blocker>, definition: WorkflowDefinition, run: WorkflowRun, findings: List<NannyFinding>): List<Blocker> =
-        resolved(fromNannyFindings(fromHeldSteps(existing, definition, run), findings, definition), definition, run)
+    fun live(existing: List<Blocker>, definition: WorkflowDefinition, run: WorkflowRun, findings: List<NannyFinding>): List<Blocker> {
+        val lived = askQueenRules<BlockerLiveAsk, BlockerLived>(
+            "lifecycle.liveBlockers",
+            BlockerLiveAsk(heldSwarm(definition, run), existing, findings.map(::blockerFinding)),
+        )
+        return withChanges(if (lived.added.isEmpty()) existing else existing + lived.added, lived.changes)
+    }
 
     /** The blockers that still hold the hive. */
     fun unmet(blockers: List<Blocker>): List<Blocker> = blockers.filter { it.unmet }
@@ -228,7 +237,8 @@ object Blockers {
      * added the same way, through [add].
      */
     fun carryForward(finished: List<Blocker>): List<Blocker> =
-        unmet(finished).map { it.copy(state = BlockerState.Open, stepId = null) }.take(MAX)
+        askQueenRules<List<Blocker>, List<Int>>("lifecycle.carryForward", finished)
+            .map { finished[it].copy(state = BlockerState.Open, stepId = null) }
 
     /**
      * Gives [blocker] a step made from its starting template: the template's own contract, the version the catalog has now,
@@ -242,25 +252,28 @@ object Blockers {
         catalog: TemplateCatalog? = null,
         byKeeper: Boolean = false,
     ): BlockerAssignment {
-        val templateId = blocker.templateId ?: return BlockerAssignment.Rejected("This blocker has no starting template.")
-        val template = BuiltInTemplates.byId[templateId] ?: return BlockerAssignment.Rejected("Unknown starting template.")
-        if (template.effectful && !byKeeper) return BlockerAssignment.Rejected("Only the user may start a step that changes something.")
-        if (blocker.stepId != null && definition.tasks.any { it.id.value == blocker.stepId }) {
-            return BlockerAssignment.Rejected("This blocker already has a step.")
+        val template = blocker.templateId?.let { BuiltInTemplates.byId[it] }
+        val facts = template?.let { t -> BlockerStartingStep(t.effectful, t.inputs.map { BlockerPortFact(it.name, it.required) }) }
+        val seat = askQueenRules<BlockerStepAsk, BlockerStepAnswer>(
+            "lifecycle.blockerStep",
+            BlockerStepAsk(blocker, facts, definition.tasks.map { it.id.value }, byKeeper),
+        )
+        when (seat.refused) {
+            null -> Unit
+            "NoTemplate" -> return BlockerAssignment.Rejected("This blocker has no starting template.")
+            "UnknownTemplate" -> return BlockerAssignment.Rejected("Unknown starting template.")
+            "Effectful" -> return BlockerAssignment.Rejected("Only the user may start a step that changes something.")
+            "HasStep" -> return BlockerAssignment.Rejected("This blocker already has a step.")
+            else -> error("unknown refusal ${seat.refused}")
         }
-        val taken = definition.tasks.map { it.id.value }.toSet()
-        val stem = "blocker-" + cleanId(blocker.id).ifEmpty { "step" }
-        var stepId = stem
-        var n = 2
-        while (stepId in taken) stepId = "$stem-${n++}"
-        val port = template.inputs.firstOrNull { it.required }?.name
-        val inputs = if (port == null) emptyMap() else mapOf(port to blocker.sentence)
-        val base = catalog?.current(TemplateKind.Step, template.id) ?: template.base()
-        val task = StepInstantiation.task(template, base, TaskDefinitionId(stepId), queenSlot(blocker.sentence), inputs)
+        val made = checkNotNull(template)
+        val inputs = seat.port?.let { mapOf(it to blocker.sentence) }.orEmpty()
+        val base = catalog?.current(TemplateKind.Step, made.id) ?: made.base()
+        val task = StepInstantiation.task(made, base, TaskDefinitionId(seat.stepId), seat.name, inputs)
         val candidate = definition.copy(tasks = definition.tasks + task)
         val errors = WorkflowGraphValidator.validate(candidate)
         if (errors.isNotEmpty()) return BlockerAssignment.Rejected(errors.joinToString(" ") { it.humanReadable() })
-        return BlockerAssignment.Assigned(candidate, blocker.copy(stepId = stepId, state = BlockerState.InProgress))
+        return BlockerAssignment.Assigned(candidate, blocker.copy(stepId = seat.stepId, state = BlockerState.InProgress))
     }
 }
 
@@ -270,35 +283,11 @@ object Blockers {
  * quoted line, never in her sentence. A blocker links to its step when it has one, else to the step that waits on it (its
  * Work tab, which leads to where its inputs are set), else to the Story. Stable ids.
  */
-internal fun blockerNotes(runId: String, definition: WorkflowDefinition, run: WorkflowRun, blockers: List<Blocker>): List<QueenNote> =
-    Blockers.resolved(blockers, definition, run).mapNotNull { blocker ->
-        val has = { id: String? -> id != null && definition.tasks.any { it.id.value == id } }
-        val link = when {
-            has(blocker.stepId) -> QueenLink.Creature(blocker.stepId.orEmpty(), CreatureTab.Work)
-            has(blocker.forStep) -> QueenLink.Creature(blocker.forStep.orEmpty(), CreatureTab.Work)
-            else -> QueenLink.Story
-        }
-        val text = queenQuoteText(blocker.sentence, Blockers.MAX_SENTENCE)
-        when {
-            blocker.state == BlockerState.Done -> QueenNote(
-                id = queenNoteId(runId, "missing", "blocker", blocker.id, blocker.state.name),
-                voice = QueenVoice.BlockerMade,
-                link = link,
-                quotes = listOf(QueenQuote(QueenQuoteLabel.NowMade, text)),
-            )
-            blocker.unmet -> QueenNote(
-                id = queenNoteId(runId, "missing", "blocker", blocker.id, blocker.state.name),
-                voice = when (blocker.origin) {
-                    BlockerOrigin.Queen -> QueenVoice.BlockerAddedQueen
-                    BlockerOrigin.Nanny -> QueenVoice.BlockerAddedNanny
-                    BlockerOrigin.Planner, BlockerOrigin.Keeper -> QueenVoice.MissingBlocker
-                },
-                link = link,
-                quotes = listOf(QueenQuote(QueenQuoteLabel.StillMissing, text)),
-            )
-            else -> null
-        }
-    }
+internal fun blockerNotes(runId: String, definition: WorkflowDefinition, run: WorkflowRun, blockers: List<Blocker>): List<QueenNote> {
+    if (blockers.isEmpty()) return emptyList()
+    val swarm = lifecycleSwarm(definition, run).copy(runId = runId)
+    return askQueenRules<BlockerRunAsk, List<LifecycleNote>>("lifecycle.blockerNotes", BlockerRunAsk(swarm, blockers)).map { it.note() }
+}
 
 /** What the app keeps of every run's blockers across a restart: one JSON value, run id to its blockers. Unreadable reads as none. */
 object BlockerBook {
