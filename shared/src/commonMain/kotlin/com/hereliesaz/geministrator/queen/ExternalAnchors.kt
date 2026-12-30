@@ -1,7 +1,7 @@
 package com.hereliesaz.geministrator.queen
 
 /*
- * External corrective anchors (docs/roadmap.md, institutional adaptation): a ruling is checked against evidence that
+ * External corrective anchors: a ruling is checked against evidence that
  * did not come from the parties. Only two kinds of entry anchor anything: a host-observed local test result
  * ([EvidenceKind.Observation] carrying an [EvidenceLocalTest]) and a research citation whose excerpt the host checked
  * against the source text. Opinions, hypotheses, peer claims and Keeper notes never anchor. A match is by exact

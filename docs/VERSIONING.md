@@ -10,8 +10,7 @@ The first three components describe the product release line. The fourth compone
 exact build. Every release build therefore has a unique immutable version even when several builds
 belong to the same patch line.
 
-The checked-in `app.versionName` uses build `0` (for example `0.105.0.0`) as the local/development
-baseline. GitHub and desktop builds: CI replaces only the fourth component with `github.run_number`. Play builds are different: the central release run passes its own whole version name (the `version.properties` line, for example `0.60.7.1`) as `app.versionName`, so a Play install carries that number, not `gradle.properties`'s. The world shows no version of its own; Android's App info, the installer metadata and the file names carry the version the build was given. Re-running the same
+GitHub and desktop builds: CI replaces only the fourth component with `github.run_number`. Play builds are different: the central release run passes its own whole version name (the `version.properties` line, for example `0.60.7.1`) as `app.versionName`, so a Play install carries that number, not `gradle.properties`'s. The world shows no version of its own; Android's App info, the installer metadata and the file names carry the version the build was given. Re-running the same
 workflow run keeps the same build identity; a new workflow run receives a new build number.
 
 Maturity is encoded by the version number itself, not by prerelease suffixes:
@@ -66,7 +65,7 @@ publisher encounters them. Migration moves their assets into the minor release a
 old Release object; the exact four-part Git tags remain intact.
 
 The grouped tag is created when that minor line is first published and is not moved afterward. Exact
-build tags are also never moved. (The workflow step that publishes it is still named "Publish grouped patch release" in `multiplatform.yml`; the grouping the changelog and the central `minor-grouped-release` action describe is per `MAJOR.MINOR`.)
+build tags are also never moved.
 
 ## Centralized release policy
 
@@ -101,7 +100,3 @@ encoding is revised.
 
 The running app reads its own version back from the installer's (`DesktopUpdateOffer.LINE_FACTOR`) to tell whether a release is newer.
 `DesktopUpdateOfferEncodingTest` fails if the two factors ever differ.
-
-## Saved runs and newer entries
-
-`VerificationPolicy.Deterministic` (a step's compiled output check) is an additive entry of a stored type. A build that does not know it cannot read a saved swarm or run that holds one, so after a swarm that uses it has been saved, going back to an older build means starting that swarm again. `TaskDefinition.optional` and `TaskRun.lastFailure` are new fields with defaults and read as before in older data.

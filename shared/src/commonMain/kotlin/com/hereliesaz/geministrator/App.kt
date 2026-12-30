@@ -205,11 +205,6 @@ fun App(
     onExternalWorkflowLaunchHandled: (requestId: Long, failure: String?) -> Unit = { _, _ -> },
     /** Every runtime state, for observers outside the UI (the Android remote service). */
     onRuntimeStateChanged: (ApplicationRuntimeState) -> Unit = {},
-    /**
-     * When set, the shown run's event timeline after each runtime state change, for observers
-     * outside the UI (Android remote clients watching run events). Null, the default, loads nothing.
-     */
-    onRunTimelineChanged: ((List<com.hereliesaz.geministrator.events.WorkflowEvent>) -> Unit)? = null,
     /** The runtime once it exists (null while it is replaced), for hosts outside the UI (the desktop A2A server). */
     onRuntimeAvailable: (ApplicationRuntime?) -> Unit = {},
     /** The linked planner's swarm draft (null while there is none), for hosts outside the UI (the desktop control API, docs/MCP.md). */
@@ -598,7 +593,7 @@ fun App(
 
     // Where an adopted specialist's lessons are banked: the memory layer's per-role bank.
     LaunchedEffect(runtime, memoryLayer) { runtime?.attachRoleLessonBank(memoryLayer) }
-    // Idle creatures weighting memories (default off in Settings > Memory): the pass uses the queen's own model and the paged note source.
+    // Idle creatures weighting memories (default off in the Memory place): the pass uses the queen's own model and the paged note source.
     DisposableEffect(runtime, memoryLayer) {
         memoryLayer?.creatureSort = runtime?.let { rt -> { store, candidates -> rt.sortMemoryWithQueenModel(store, candidates) } }
         onDispose { memoryLayer?.creatureSort = null }
@@ -979,22 +974,6 @@ fun App(
             withContext(NonCancellable) { currentWebCall?.onWantedChange?.invoke(false) }
         }
     }
-    LaunchedEffect(runtime, onRunTimelineChanged) {
-        val observer = onRunTimelineChanged ?: return@LaunchedEffect
-        val activeRuntime = runtime ?: return@LaunchedEffect
-        snapshotFlow { runtimeState }.collectLatest { shown ->
-            if (shown !is ApplicationRuntimeState.Live) return@collectLatest
-            val timeline = try {
-                activeRuntime.loadRunTimeline()
-            } catch (failure: CancellationException) {
-                throw failure
-            } catch (failure: Exception) {
-                com.hereliesaz.geministrator.log.AppLog.record("App", "The run timeline could not be loaded: ${failure.message ?: failure::class.simpleName}")
-                return@collectLatest
-            }
-            observer(timeline)
-        }
-    }
     LaunchedEffect(runtime) { onRuntimeAvailable(runtime) }
     // Host-lifetime only: no service, alarm, headless wake or inference without the local opt-in.
     LaunchedEffect(runtime) {
@@ -1177,6 +1156,12 @@ fun App(
             }
         }
     }
+    // A swarm in the background asks here too: its agents' questions as they are, anything else through the swarm itself.
+    val liveSwarms by remember(runtime) { runtime?.liveSwarms ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList<LiveWorkflowPresentation>()) }.collectAsState()
+    val background = liveSwarms.filter { it.run.id != live?.run?.id }
+    val backgroundAsks = background.filter(::waitsBesidesQuestions).map { swarm ->
+        backgroundWaitAsk(swarm) { scope.launch { runtime?.switchToRun(swarm.run.id) } }
+    }
     val tutorialOffer = if (!tutorialOffered && firstRun && !launching && runtimeState !is ApplicationRuntimeState.Live) {
         val answered = { tutorialOffered = true; tutorialOfferSettings.putBoolean(TUTORIAL_OFFERED_KEY, true) }
         PlatformAsk(
@@ -1217,14 +1202,15 @@ fun App(
             Box(modifier = Modifier.fillMaxSize()) {
                 SpatialWorld(
                     asks = WorldAsks(
-                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(nannyAsk, tutorialOffer, standingAsk) + delegationAsks,
+                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(nannyAsk, tutorialOffer, standingAsk) + delegationAsks + backgroundAsks,
                         platformNotes = platformNotes,
                         updateSettled = updateSettled,
-                        answerQuestion = { taskId, questionKey, answer ->
+                        background = background,
+                        answerQuestion = { runId, taskId, questionKey, answer ->
                             val activeRuntime = runtime
                             if (activeRuntime == null) getString(Res.string.app_not_ready)
                             else try {
-                                when (val result = activeRuntime.answerKeeperQuestion(com.hereliesaz.geministrator.domain.TaskDefinitionId(taskId), questionKey, answer)) {
+                                when (val result = activeRuntime.answerKeeperQuestion(com.hereliesaz.geministrator.domain.WorkflowRunId(runId), com.hereliesaz.geministrator.domain.TaskDefinitionId(taskId), questionKey, answer)) {
                                     com.hereliesaz.geministrator.providers.ProviderActionResult.Accepted -> null
                                     is com.hereliesaz.geministrator.providers.ProviderActionResult.Rejected -> result.reason
                                 }

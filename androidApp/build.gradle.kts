@@ -306,9 +306,7 @@ android {
         }
         create("github") {
             dimension = "distribution"
-            // The GitHub-release flavor shares the product application ID with Play. Installs made
-            // under the previous (pre-rename) ID are a different package to Android and do not
-            // upgrade in place; keepers must install this build fresh.
+            // The GitHub-release flavor shares the product application ID with Play, so a device holds only one of them.
             applicationId = "com.hereliesaz.aive"
         }
     }

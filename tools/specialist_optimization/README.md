@@ -57,4 +57,4 @@ CI validates the release contract without model keys: `multiplatform.yml` runs `
 
 Nothing in the app loads a release from this pipeline, and none has been made.
 
-DSPy is pinned to stable 3.3.1 so optimizer behavior cannot silently drift underneath an evaluation corpus.
+DSPy is pinned in `requirements.txt` so optimizer behavior cannot silently drift underneath an evaluation corpus.

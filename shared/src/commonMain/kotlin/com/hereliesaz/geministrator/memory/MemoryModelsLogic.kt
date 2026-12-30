@@ -3,7 +3,7 @@ package com.hereliesaz.geministrator.memory
 import kotlin.math.round
 
 /*
- * The pure rules behind Settings > Memory > Models and engines (MemoryModelsPanel.kt): which on-device models are listed and in what
+ * The pure rules behind the Memory place > Models and engines (MemoryModelsPanel.kt): which on-device models are listed and in what
  * state, which engines a stage may be given, what an install or removal does to the stage's engine, the bounds of the consolidation
  * policy fields, and the default attention levels. Nothing here draws or touches a platform.
  */

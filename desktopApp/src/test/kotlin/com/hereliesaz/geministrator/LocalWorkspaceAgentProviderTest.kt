@@ -148,6 +148,23 @@ class LocalWorkspaceAgentProviderTest {
     }
 
     @Test
+    fun aStepThatCanCommitIsHeldForAnApprovedPlanWhateverItsRoleAsks() = withGitRepository { root ->
+        val provider = LocalWorkspaceAgentProvider(
+            id = AgentProviderId("local-workspace-gate-test"),
+            displayName = "Local workspace gate test",
+            api = QueueTextApi(),
+        )
+        val step = request(root = root, taskRunId = TaskRunId("gated"), requirePlanApproval = false)
+
+        runBlocking {
+            assertTrue(provider.requiresApprovedPlanFor(step))
+            assertTrue(provider.requiresApprovedPlanFor(step.copy(requiredArtifacts = setOf(ArtifactKind.CodeChange))))
+            assertFalse(provider.requiresApprovedPlanFor(step.copy(requiredArtifacts = setOf(ArtifactKind.AcceptanceTestPlan))), "writes text only")
+            assertFalse(provider.requiresApprovedPlanFor(step.copy(repository = null)))
+        }
+    }
+
+    @Test
     fun patchesThatReachGitControlFilesThroughHeadersGitParsesAreRejected() {
         val renameOntoAttributes = """
             diff --git a/README.md b/README.md

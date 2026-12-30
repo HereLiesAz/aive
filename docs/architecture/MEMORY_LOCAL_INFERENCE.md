@@ -2,8 +2,6 @@
 
 One memory model runs on the device: the vector model (all-MiniLM-L6-v2, int8 ONNX), behind the `AssociationLinker` role. It gives vectors to memories and tags. The other seven clerks (Sectioner, SalienceFilter, NounTagger, VerbTagger, PhraseSynthesizer, SummarySynthesizer, CategoryClassifier) are algorithms; a stage the keeper hands to a hosted model uses that model instead (`HostedMemoryGenerativeRuntime`).
 
-No clerk infers contradiction, truth or conflict resolution. Reconciling is an ordinary agent's, after recall, and returns to memory by normal session banking.
-
 What the vectors are used for, and what happens when the model is missing, is in [`VECTOR_STORES.md`](VECTOR_STORES.md).
 
 ## Installing

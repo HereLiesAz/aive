@@ -128,7 +128,7 @@ import kotlin.time.ExperimentalTime
 import com.hereliesaz.geministrator.resources.habits_then
 
 /*
- * Settings > Memory > Habits (docs/architecture/HABITS_AS_MEMORY.md, docs/architecture/PROCEDURAL_MEMORY.md), a row to each screen: the habits
+ * The Memory place > Habits (docs/architecture/HABITS_AS_MEMORY.md, docs/architecture/PROCEDURAL_MEMORY.md), a row to each screen: the habits
  * offered as steps; the habits and sequences the swarms have formed, with your own words on them; Approve and Revoke for replay; the formation
  * numbers; and the procedure library, a list of patterns found in what the swarms did that you can turn into a candidate, with an export and an
  * import of procedures. Nothing here hides or blocks a habit, and what cannot be read is said, never shown as none. Habit learning is always on.

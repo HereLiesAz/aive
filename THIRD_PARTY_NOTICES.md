@@ -61,7 +61,7 @@ Two files here are made from it and are under the same license, not Apache-2.0:
 Bundled as `shared/src/commonMain/composeResources/font/azrienoch_vf.ttf`, the variable build from
 https://github.com/HereLiesAz/azrienoch (release `1.2`, version 1.2.0, commit `672a5575ff869e761597b32f0e35c73911c16ec1`,
 `fonts/variable/Azrienoch-VF.ttf`, unmodified; SHA-256 `1932c8156fb65aee5c0ca05cb229ec78ee4f487240034c84595b359fdb8f46b4`), for titles and
-everything else, mapped in `AzphaltType`, with its serif axis (`SERF`) at 100 throughout. It is a Modified Version of Jost (with `c`, `e` and `s` derived from
+everything else, mapped in `AzphaltFonts`, with its serif axis (`SERF`) at 100 throughout. It is a Modified Version of Jost (with `c`, `e` and `s` derived from
 Arimo), licensed under the SIL Open Font License, Version 1.1; the font is not sold on its own.
 
 ~~~
@@ -164,7 +164,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## Linux runtime for CLI agents on Android (proot, fetched at build time; Termux bootstrap, downloaded at run time)
 
-Design reference: HG2Gui (github.com/HereLiesAz/HG2Gui, GPL-3.0, same author). No HG2Gui source is included in The Aive; only facts (release tag, URLs, hashes, package names, version pins) were reused, and the code is written separately. **Licensing question for the owner:** the bundled programs below are GPL/LGPL; they ship as separate executables in the APK's native libraries and are not linked into The Aive, but whether that is acceptable for each distribution is the owner's decision.
+Design reference: HG2Gui (github.com/HereLiesAz/HG2Gui, GPL-3.0, same author). No HG2Gui source is included in The Aive; only facts (release tag, URLs, hashes, package names, version pins) were reused, and the code is written separately. The bundled programs below are GPL/LGPL; they ship as separate executables in the APK's native libraries and are not linked into The Aive.
 
 | Component | Source | Licence | How it reaches the user |
 |---|---|---|---|

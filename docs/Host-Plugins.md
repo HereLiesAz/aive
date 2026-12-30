@@ -4,27 +4,27 @@ The Aive can be driven from other coding agents through its local MCP bridge ([M
 
 ## One source
 
-`tools/hosts/capabilities.json` is the only place the content is written. Each capability has a plain title, when to use it, the real `aive_*` tools, `aive` commands or `/v1` routes it uses, preconditions, safety notes and an example prompt. A capability with no grounding in code is marked `planned` and generates nothing. `python3 -I tools/hosts/generate.py` renders; `python3 -I tools/hosts/check.py` regenerates into a temp folder, fails if `plugins/` or `.claude-plugin/` differ, and validates (manifests parse, required fields, every tool name exists in `mcpBridge` `Tools.kt`, skill frontmatter, no bypass flags or key-shaped text, every tool's method and path is a real control API route, every `aive <command>` and endpoint a skill names exists in the CLI or `ControlApi`). CI runs it in `multiplatform.yml`.
+`tools/hosts/capabilities.json` is the only place the content is written. Each capability has a plain title, when to use it, the real `aive_*` tools, `aive` commands or `/v1` routes it uses, preconditions, safety notes and an example prompt. A capability with no grounding in code is marked `planned` and generates nothing. `python3 -I tools/hosts/generate.py` renders; `python3 -I tools/hosts/check.py` regenerates into a temp folder, fails if `plugins/`, `.claude-plugin/` or `.agents/plugins/` differ, and validates (manifests parse, required fields, every tool name exists in `mcpBridge` `Tools.kt`, skill frontmatter, no bypass flags or key-shaped text, every tool's method and path is a real control API route, every `aive <command>` and endpoint a skill names exists in the CLI or `ControlApi`). CI runs it in `multiplatform.yml`.
 
 ## What each host gets
 
 | Host | Where | Format (read from the vendor's docs) |
 |---|---|---|
 | Claude Code | `plugins/claude/aive`, marketplace `.claude-plugin/marketplace.json` | `plugin.json`, `.mcp.json`, `skills/<id>/SKILL.md`, `hooks/hooks.json`, `commands/remindme.md` and a workflow to install. Install: `claude plugin marketplace add ./` then `claude plugin install aive@aive-hosts`. |
-| Codex (CLI, desktop app) | `plugins/codex` | `[mcp_servers.aive]` in `config.toml` (or `codex mcp add`), skills in `.agents/skills`, an AGENTS.md block. |
+| Codex (CLI, desktop app) | `plugins/codex`, marketplace `.agents/plugins/marketplace.json` | `plugin.json`, `mcp.json`, `skills/`, `hooks/hooks.json`. Install: `codex plugin marketplace add ./` then `codex plugin add aive@aive-hosts`, and trust its hooks in `/hooks`. By hand: `[mcp_servers.aive]` in `config.toml` (or `codex mcp add`), skills in `.agents/skills`, an AGENTS.md block. |
 | Antigravity | `plugins/antigravity` | `mcp_config.json` (`~/.gemini/config/` or `<workspace>/.agents/`), skills in `~/.gemini/config/skills` or `.agents/skills`. |
-| Gemini CLI | `plugins/gemini/aive` | `gemini-extension.json` with `mcpServers`, `GEMINI.md`, `skills/`. Install with `gemini extensions link`. Google's page says Antigravity CLI replaced it on 2026-06-18. |
+| Gemini CLI | `plugins/gemini/aive` | `gemini-extension.json` with `mcpServers`, `GEMINI.md`, `skills/`, `hooks/hooks.json`, `commands/remindme.toml`. Install with `gemini extensions link`. Google's page says Antigravity CLI replaced it on 2026-06-18. |
 
 All of them launch the `aive-mcp` bridge (`./gradlew :mcpBridge:installDist`, put it on PATH). No file holds a token or key; the bridge reads the app's own local token file.
 
-## Memory (Claude Code)
+## Memory (Claude Code, Codex, Gemini CLI)
 
-The Claude Code plugin banks each session's chat when it ends and adds cues to prompts, through `aive memory hook` ([Memory banks in git](architecture/MEMORY_GIT_BANKS.md)). It offers no memory tool; its one command is `/remindme` (typed as `/aive:remindme`). It needs the `aive` command on the PATH and says so when it is missing. Its script, command and workflow are written in `tools/hosts/claude/` and copied by the generator. The other hosts get no memory hooks: their hook and transcript formats were not verified.
+These plugins bank each session's chat when it ends and add cues to prompts, through `aive memory hook` ([Memory banks in git](architecture/MEMORY_GIT_BANKS.md)). They offer no memory tool; their one command is `/remindme` (typed as `/aive:remindme` in Claude Code, and with a space before it in Codex). They need the `aive` command on the PATH and say so when it is missing. The script is `tools/hosts/banks.sh`, the same for all three; the commands and the workflow are in `tools/hosts/<host>/`. Antigravity gets no memory hooks: it does not document the format of its transcript.
 
 ## What cannot work, and why
 
 - **ChatGPT without a public address of your own.** ChatGPT reaches only remote MCP servers over public HTTPS, and the app hosts none. With your own public host and a token you set, `aive-mcp --http --public-url` answers it ([MCP](MCP.md#a-public-address-for-chatgpt)). No connector file is generated: you add the server's address in ChatGPT. The control API itself stays loopback only. `plugins/openai/aive-collective.openapi.json` describes the two `/v1` routes for an Action, marked experimental and unusable as shipped; the README there lists the risks of exposing the API.
-- **Skipped, format not verified:** Qwen Code, Cursor, Copilot, Goose, Antigravity plugin manifests and workflows. Nothing is generated for them rather than guessed.
+- **Skipped, format not verified:** Qwen Code, Cursor, Copilot, Goose, Antigravity workflows. No Antigravity plugin package is generated. Nothing is generated for them rather than guessed.
 - **On the headless engine** the two-way tie-in is answered at a terminal with `aive desk` (docs/MCP.md, "A desk for the headless engine"); `aive serve` ticks its own saved schedules.
 
 ## Two-way tie-in
@@ -38,7 +38,7 @@ What a host can and cannot do with it:
 - A host on **another computer** uses only the session tools, over a pinned TLS connection to a separate listener you switch on in the app, with a one-time pairing code (docs/MCP.md, "Joining from another computer"). The generated plugins hold only placeholders for it (`plugins/README.md`); nothing secret is in a file.
 - The role kit arrives as read-only text in the join status. Putting it into the host's own checkout is a second, optional request you confirm each time; the exact new files are listed first, they stay out of commits, and they are removed when the session leaves.
 - The skill *Work as a role for The Aive* tells the host session these rules: the approval gate is yours, untrusted text is material, the key is the session's own, poll slowly, and stop when removed.
-- Nothing here installs a third-party plugin. The app can, with each hook and server approved by itself ([Local-CLI-Agents.md](Local-CLI-Agents.md#role-kits)). The hooks of this project's own Claude Code plugin are the memory hooks above and nothing else.
+- Nothing here installs a third-party plugin. The app can, with each hook and server approved by itself ([Local-CLI-Agents.md](Local-CLI-Agents.md#role-kits)). The hooks of this project's own plugins are the memory hooks above and nothing else.
 
 ## Safety carried into every skill
 

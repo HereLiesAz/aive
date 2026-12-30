@@ -31,13 +31,13 @@ All four are read-only (`readOnlyHint` true, `destructiveHint` false, `idempoten
 | Tool | Host request | Returns |
 |---|---|---|
 | `get_device_status` | `ping` | Whether the device answered. |
-| `get_swarm_status` | `watch` (no events) | The run The Aive is showing (`run_status`) and recent queued-launch outcomes (`launch_outcome`). |
-| `get_story` | `watch` with `events`, optional `runId` and `afterSeq` | The ordered run events, newest `limit` (default 50, at most 200). |
-| `list_waiting_approvals` | `watch` with `events` | Gates and decisions still waiting, derived from the newest 200 events. |
+| `get_swarm_status` | `watch` (no events) | The run The Aive is showing (`run`), the other live runs (`otherRuns`) and recent queued-launch outcomes (`launch_outcome`). |
+| `get_story` | `watch` with `events`, optional `runId` and `afterSeq` | The ordered events of the run named, or of the one The Aive is showing, newest `limit` (default 50, at most 200). |
+| `list_waiting_approvals` | `watch` with `events` | Gates and decisions still waiting, derived from the newest 200 events of each live run. |
 
 **Starting a swarm is not offered.** The device has no request that starts a saved swarm: its `launch` request queues a new workflow from an objective, and it starts only when The Aive is next opened on the device. That is not "start a saved swarm", and adding one means changing the device's runtime, which this connector does not do.
 
-Each call opens a short WebSocket to the relay as a client, seals its requests, and closes when the device answers a final ping. Side effects on the device: a `watch` makes the host remember the client (up to 16, oldest dropped) and, for events, read the run's timeline for as long as a watcher is registered. `get_story` and `list_waiting_approvals` wait up to 1.5 seconds after the ping for events the device sends a moment later.
+Each call opens a short WebSocket to the relay as a client, seals its requests, and closes when the device answers a final ping. Side effects on the device: a `watch` makes the host remember the client (up to 16, oldest dropped) and, for events, read the live runs' timelines for as long as a watcher is registered. `get_story` and `list_waiting_approvals` wait up to 1.5 seconds after the ping for events the device sends a moment later.
 
 ## Untrusted content
 

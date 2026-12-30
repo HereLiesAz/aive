@@ -11,6 +11,7 @@ import com.hereliesaz.geministrator.resources.agent_question_your_answer
 import com.hereliesaz.geministrator.resources.agent_question_send
 import com.hereliesaz.geministrator.resources.agent_question_asks
 import com.hereliesaz.geministrator.resources.agent_question_answer_to
+import com.hereliesaz.geministrator.resources.agent_question_swarm
 import com.hereliesaz.geministrator.resources.Res
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,18 +50,19 @@ import kotlin.time.ExperimentalTime
 /**
  * What an agent asked the keeper mid-task (docs/Agent-UI.md), as cards in the Asks stack: the form it described, drawn from the host's
  * own few components (text, choices, short fields, buttons, a table), or its words with a line to answer in. [taskId] is the creature's
- * step; [message] is the question as the agent sent it.
+ * step in the run [runId]; [message] is the question as the agent sent it; [swarm] names the swarm when it is not the one on show.
  */
-internal class AgentQuestion(val taskId: String, val who: String, val message: String)
+internal class AgentQuestion(val runId: String, val taskId: String, val who: String, val message: String, val swarm: String? = null)
 
-/** The questions the live run's creatures are waiting on, oldest step first. */
-internal fun agentQuestionsOf(live: LiveWorkflowPresentation?): List<AgentQuestion> {
-    live ?: return emptyList()
-    return live.definition.tasks.mapNotNull { task ->
-        val run = live.run.taskRuns[task.id]?.takeIf { it.awaitsKeeperAnswer() } ?: return@mapNotNull null
-        AgentQuestion(task.id.value, task.name, run.keeperQuestion ?: return@mapNotNull null)
+/** The questions the creatures of [live] are waiting on, then those of the swarms in the [background], oldest step first in each. */
+internal fun agentQuestionsOf(live: LiveWorkflowPresentation?, background: List<LiveWorkflowPresentation> = emptyList()): List<AgentQuestion> =
+    (listOfNotNull(live) + background).flatMap { swarm ->
+        swarm.definition.tasks.mapNotNull { task ->
+            val taskRun = swarm.run.taskRuns[task.id]?.takeIf { it.awaitsKeeperAnswer() } ?: return@mapNotNull null
+            val question = taskRun.keeperQuestion ?: return@mapNotNull null
+            AgentQuestion(swarm.run.id.value, task.id.value, task.name, question, swarm = swarm.run.objective.takeIf { swarm !== live })
+        }
     }
-}
 
 /** The host's own Send, for a question that names no button. */
 private val OwnSend = AgentUiComponent.Action("aive-send", "", AgentUiRequest.DEFAULT_ACTION, primary = true)
@@ -91,15 +93,15 @@ private fun timestampNow(): String = Clock.System.now().toString()
 @Composable
 internal fun AgentQuestionCards(live: LiveWorkflowPresentation?, asks: WorldAsks?) {
     val answer = asks?.answerQuestion ?: return
-    val gone = remember { mutableStateMapOf<Pair<String, String>, Boolean>() }
-    agentQuestionsOf(live).forEach { question ->
+    val gone = remember { mutableStateMapOf<Triple<String, String, String>, Boolean>() }
+    agentQuestionsOf(live, asks?.background.orEmpty()).forEach { question ->
         val asked = AgentUi.questionKey(question.message)
-        val mine = question.taskId to asked
+        val mine = Triple(question.runId, question.taskId, asked)
         // Keyed by who asks what, so what is typed into one card never moves into another's when one is answered and gone.
-        key(question.taskId, asked) {
+        key(question.runId, question.taskId, asked) {
             if (gone[mine] != true) {
                 HudCard(Modifier.heightIn(max = 420.dp).scrollWithArrows()) {
-                    AgentQuestionCard(question) { text -> answer(question.taskId, asked, text).also { if (it == null) gone[mine] = true } }
+                    AgentQuestionCard(question) { text -> answer(question.runId, question.taskId, asked, text).also { if (it == null) gone[mine] = true } }
                 }
             }
         }
@@ -122,6 +124,7 @@ internal fun AgentQuestionCard(question: AgentQuestion, send: suspend (String) -
         }
     }
     HudCaption(stringResource(Res.string.agent_question_asks, question.who))
+    question.swarm?.let { Text(stringResource(Res.string.agent_question_swarm, it), style = hudCaps(10)) }
     when (parsed) {
         is AgentUiParse.Request -> {
             val request = parsed.request.let { r -> if (r.actions().isEmpty()) r.copy(components = r.components + (OwnSend.id to OwnSend)) else r }

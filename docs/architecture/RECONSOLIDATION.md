@@ -1,6 +1,6 @@
 # Remembering is part of the memory
 
-**As built**, but for the open points at the end. This is the owner's model of recall.
+**As built.** This is the owner's model of recall.
 
 ## The principle
 
@@ -44,10 +44,9 @@ banked with each session.
 The owner's rule: it follows the **size and importance of the memory**. The formula is `recallChars`:
 
 - **Size** is the length of the memory's text.
-- **Importance** is the contributor weight `w = confidence × (1 − (1 − salience)(1 − strength))`.
+- **Importance** is the contributor weight `w = confidence × (1 − (1 − salience)(1 − strength))`. Strength is that of a link the keeper made by hand (a bridge card), else zero.
 - How much of a recalled memory is shown, and so saved again, is its current text cut to `size × importance` (never below the gist line, never above the text), at the deepest level reached. The gist line (240 characters, 400 at the deepest level) is the floor; 1,500 characters a memory and 6,000 a block are the ceilings.
 
-## Open points
+## A recollection of a recollection
 
-- The owner confirmed the formula in principle ("that sounds right"). It is not the owner's own formula. Associative strength is that of a link the keeper made by hand (a bridge card), else zero.
-- Nothing is built specifically to stop a recollection of a recollection from growing. Two things limit it: an exact repeat adds no text when merged, and the novelty window holds back a memory already shown at the same depth.
+Nothing is built specifically to stop one from growing. Two things limit it: an exact repeat adds no text when merged, and the novelty window holds back a memory already shown at the same depth.

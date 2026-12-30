@@ -1,6 +1,6 @@
 # Rust and Kotlin float parity: the tolerance rule
 
-**Status: current.** How far a Rust function's floats may sit from the Kotlin original's, and why. Every float parity test asserts this rule.
+How far a Rust function's floats may sit from the Kotlin original's, and why. Every float parity test asserts this rule.
 
 ## What was measured
 
@@ -20,11 +20,11 @@ Two more fixtures cover the other Kotlin numbers the mesh depends on. `tests/kot
 ## The rule
 
 1. **Bit-for-bit equality with the JVM is not a goal, and could not be one**: the JVM does not agree with itself (`Math` against `StrictMath`).
-2. **`f64` `sin`/`cos` agree to 1 ulp.** The Rust test fails if any sample is further apart.
-3. **A Rust function that replaces a Kotlin one does the `f32` arithmetic in the same order**, so every difference between them comes from `sin`/`cos`, never from reassociation. (No fused multiply-add; the Rust build does not enable it and neither does the JVM.)
+2. **`f64` `sin`/`cos` agree to 1 ulp.** The Rust test fails if any sample is further apart. `substrate_noise` uses them; the mesh builders use the `f32` functions ([de-Java](RUST-DE-JAVA.md#mesh-builders-f32-order-and-vectorisation)).
+3. **A Rust function that replaces a Kotlin one does the `f32` arithmetic in the same order**, so every difference between them comes from the trigonometry, never from reassociation. (No fused multiply-add; the Rust build does not enable it and neither does the JVM.)
 4. **The parity test compares a result to the Kotlin oracle with a relative tolerance of `2e-5` (floor 1)** and requires the same shape (same number of vertices, same indices). A value 1 ulp of `f32` away is `1.2e-7`, so the tolerance is two orders of magnitude of slack and still catches any real mistake.
 5. **Discrete decisions** (a threshold such as `substrateNoise(n) > .93`, `(at * 100f).toInt()`, a loop that ends when `at < span`) can flip when the noise rounds to the neighbouring `f32`. That is a rate of about `2e-5` a call, and a flip moves one bead or tuft, not the mesh. The parity tests use fixed seeds, so a test either passes or fails every time on a machine; a failure there is to be read, not retried: if it is one flipped decision, the fix is a different seed or a stated exception, never a looser tolerance.
-6. **Once a function is in Rust it is the only implementation on Android and the desktop** (no fallback). A Kotlin version that is still in the source is the oracle of a test, and the Rust answer is the reference where they differ within the tolerance.
+6. **Once a function is in Rust it is the only implementation on Android and the desktop** (no fallback). A Kotlin version that is still in the source is only the other side of a test.
 
 ## Where the rule applies
 

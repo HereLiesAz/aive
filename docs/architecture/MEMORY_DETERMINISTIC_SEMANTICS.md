@@ -54,7 +54,7 @@ A paragraph's weight is wᵢ = 1 − (1 − eᵢ)(1 − salienceᵢ). The summar
 
 ## Contrast: frame and filler
 
-`aive_memory::consolidate::contrast` is the deterministic test that keeps similarity from swallowing a difference. A statement's **frame** is what it is about (its subject and the question or predicate it answers); its **filler** is what it says in that slot. Two statements with one frame and different fillers are a **contrast** ("I chose Postgres for the database" / "I chose MySQL for the database"), not a near-duplicate.
+`aive_memory::consolidate::contrast` is the deterministic test that notices a difference between two alike memories. A statement's **frame** is what it is about (its subject and the question or predicate it answers); its **filler** is what it says in that slot. Two statements with one frame and different fillers are a **contrast** ("I chose Postgres for the database" / "I chose MySQL for the database"), not a near-duplicate.
 
 - Tokens: words, identifiers (`config_a.yaml`, `node.js`), numbers, quoted strings. Spellings of one name fold through a small explicit alias table (`postgres`/`postgresql`/`psql`, `js`/`javascript`, `k8s`/`kubernetes`, …); folding is exact, so it never merges two different names.
 - Alignment: longest common subsequence over the folded tokens. Shared tokens form the frame (`frameKey`, with `_` per slot); each gap is a slot.
@@ -65,7 +65,7 @@ A paragraph's weight is wᵢ = 1 − (1 − eᵢ)(1 − salienceᵢ). The summar
   "red"/"blue") is a filler slot even when neither word looks like a filler. One concept under the other ("dog"/"canine") is a
   generalization, not a contrast. Until WordNet has loaded, detection runs without it.
 
-It is a heuristic over surface text, not a parser: it can miss a contrast phrased with different structure, and it can read two lowercase words it takes for values as a contrast. Erring toward a contrast only keeps two memories apart and marked; it never hides or ranks one. What the engine does with a contrast (divergence markers, the variant register) is in [The memory layer](../Memory-layer.md#contrast-variant-register-divergence-marker).
+It is a heuristic over surface text, not a parser: it can miss a contrast phrased with different structure, and it can read two lowercase words it takes for values as a contrast. A wrong contrast costs a mark and nothing else: it hides and ranks nothing, and marked memories are consolidated like any others. What the engine does with a contrast (divergence markers, the variant register) is in [The memory layer](../Memory-layer.md#contrast-variant-register-divergence-marker).
 
 ## Programmatic noun and verb clerks
 

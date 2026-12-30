@@ -1,6 +1,6 @@
 # The Rust workspace: ownership, rules and the ASCII engine
 
-**Status: current.** The rules that govern `rust/`: who owns what, which crate may depend on which, and what keeps the simulation deterministic. The crate map is in [`../rust/README.md`](../rust/README.md); the boundary with Kotlin is in [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md).
+The rules that govern `rust/`: who owns what, which crate may depend on which, and what keeps the simulation deterministic. The crate map is in [`../rust/README.md`](../rust/README.md); the boundary with Kotlin is in [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md).
 
 ## 1. Who owns what
 
@@ -23,7 +23,7 @@ The app does not run on the swarm simulation. Its live swarm is `aive_core::live
 3. `aive-ascii` depends only on `aive-core`'s read-only `RenderSnapshot`. It never touches tokio, HTTP, stdin or stdout, so a frame can be tested as text.
 4. `aive-cli` links its crates in-process and has nothing to do with `aive-ffi`.
 5. `aive-ffi` is the only crate that makes boundary glue, through UniFFI.
-6. No crate has `unsafe` of its own. `aive-memory` and `aive-rules` do not yet declare `#![forbid(unsafe_code)]`; the others do.
+6. Every crate declares `#![forbid(unsafe_code)]`.
 
 ## 3. `aive-core` invariants
 

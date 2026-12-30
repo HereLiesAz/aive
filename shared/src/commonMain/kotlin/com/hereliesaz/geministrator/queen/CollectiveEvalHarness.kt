@@ -1,7 +1,7 @@
 package com.hereliesaz.geministrator.queen
 
 /*
- * The runner that feeds CollectiveEvaluation.kt (docs/roadmap.md, "Research-informed collective evaluation"). It runs the same tasks in the
+ * The runner that feeds CollectiveEvaluation.kt. It runs the same tasks in the
  * three modes under one stated budget, with whatever agents it is given (a fake provider in tests; real providers in a live run, which is
  * the part this file cannot do), asks a deterministic verifier for each outcome, and records [Trial]s. It makes no claim about what the
  * numbers mean: the metrics only count verified outcomes, and a mode that could not afford a step simply does not take it.

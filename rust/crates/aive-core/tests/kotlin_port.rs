@@ -256,12 +256,12 @@ fn inherited_echo_from_a_birth() {
     let (a, b, c) = (10, 11, 12);
     let mut seed = EchoBirthSeed {
         contributors: BTreeSet::from([a, b, c]),
-        balances: BTreeMap::from([(a, 4_000), (b, 3_000), (c, 9_000)]),
+        balances: BTreeMap::from([(a, 1_000), (b, 2_000), (c, 9_000)]),
         kinships: BTreeMap::from([((a, b), 100), ((a, c), 50), ((b, c), 50)]),
     };
-    assert_eq!(seed.inherited(&[a, b, c]), Some(7_000));
+    assert_eq!(seed.inherited(&[a, b, c]), Some(9_000));
     seed.kinships.insert((a, b), 40);
-    assert_eq!(seed.inherited(&[a, b, c]), Some(16_000 / 12));
+    assert_eq!(seed.inherited(&[a, b, c]), Some(12_000 / 12));
     seed.kinships.clear();
     assert_eq!(seed.inherited(&[a, b, c]), None);
 
@@ -278,11 +278,14 @@ fn inherited_echo_from_a_birth() {
         balances: BTreeMap::from([(a, 1_200), (b, 2_400), (c, 3_600)]),
         kinships: BTreeMap::from([((a, b), 80)]),
     };
-    assert_eq!(hybrid.inherited(&[a, b]), Some(600));
+    assert_eq!(hybrid.inherited(&[a, b]), Some(3_600));
     assert_eq!(hybrid.inherited(&[a, c]), None);
     let mut missing = hybrid.clone();
     missing.balances.remove(&c);
     assert_eq!(missing.inherited(&[a, b]), None);
+    // Parents add nothing for being alike up to a 60% match, then more the closer they are.
+    let added = [0, 60, 61, 70, 80, 100].map(inbreeding_echo);
+    assert_eq!(added, [0, 0, 150, 1_500, 3_000, 6_000]);
     // A solo copy needs a sole contributor.
     assert_eq!(hybrid.inherited(&[a]), None);
     let solo = EchoBirthSeed {

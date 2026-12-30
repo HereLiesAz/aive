@@ -48,7 +48,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Settings > Memory: what the agents said to one another, as threads (docs/roadmap.md, "Real cognitive activity visualization").
+ * The Memory place: what the agents said to one another, as threads.
  * Only observed events are drawn: a note was sent, refused, left uncertain, or answered by its receiver. Nothing about thought is inferred.
  */
 

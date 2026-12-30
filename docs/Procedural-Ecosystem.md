@@ -1,14 +1,12 @@
 # The procedural ecosystem
 
-**Status: design. Nothing here is built, except where a line says so.** Part 1 says what The Aive is for and why it is an ecology. Part 2 is the blueprint: the generator, the procedure, and the changes the code needs.
+**Status: design.** The generator, the dish, places, claims, a confidence score and the risk from close parents are not built. Lines about today's code say what is. Part 1 says what The Aive is for and why it is an ecology. Part 2 is the blueprint: the generator, the procedure, and the changes the code needs.
 
 Source: a conversation with the owner (Az), 2026-12-30.
 
 - **The owner's:** that thinking of the hive as something living, and keeping it healthy, opens better ways to run it; that its conditions are generated, and used to test, reward and iterate; that agents play no parts and engage each other by argument, which is conflict, with victors and losers; that the ecology is how they are orchestrated and not how well they perform; that a fiction may be necessary; safety and longevity in numbers; **that scoring is retroactive, because real life, unlike a game, does not end**; that it is neurological and fungal, and is not to get hung up on predators and prey.
 - **Agreed there, or following from it, in the assistant's words:** the rest of Part 1.
-- **The assistant's draft, not ruled on:** Part 2. Lines marked *proposed* are the least settled, and section 8 lists what needs a ruling.
-
-What the code does today was read at `e9b2d694`; nothing was run.
+- **The assistant's draft, not ruled on:** Part 2, except where a line gives a ruling. Lines marked *proposed* are the least settled, and section 8 lists what needs a ruling.
 
 ---
 
@@ -24,24 +22,23 @@ What it has to survive is **argument**, and then **use**.
 
 The goal, in the owner's words (2026-12-30): "We're giving the app the means to do increasingly complex work through increasingly programmatic means. The goal is to use llm's for less and less work, saving on token cost. The goal is also to attempt some rudimentary AGI."
 
-## From thought to reflex
+## Less model, more code
 
 A model is for what has not been worked out yet. What has been worked out should stop needing one.
 
 ~~~text
-new problem ─▶ models argue ─▶ a way that holds ─▶ repeated ─▶ reflex: code does it, no model
+new problem ─▶ models argue ─▶ a way that holds ─▶ repeated ─▶ a habit or code does it, no model
                     ▲                                              │
                     └────────── it falls short, however late ──────┘
 ~~~
 
-Part of this exists. A habit replays with no model call, and without asking unless it handled something sensitive ([`HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md)), and programmatic steps already have a body in the world, the neuron. What is missing is the pressure that turns more of the work into reflexes, and the way back when one goes wrong. *Proposed:*
+Part of this exists. A habit replays with no model call, and without asking unless it handled something sensitive ([`HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md)), and programmatic steps already have a body in the world, the neuron. What is missing is the pressure that moves more of the work there, and the way back when it goes wrong. *Proposed:*
 
 - **How a step is carried out is one more thing the generator can change:** a large model, a small one, a habit, or code. Doing without a model is a mutation to try like any other, and the model is the old way to compare it with.
-- **Reflexes are built out of reflexes.** This is where complexity comes from without more tokens: what was once a whole argument becomes one step of the next one.
-- **Tokens saved are spent on what is new.** Argument, mutation and spares all cost tokens. They are the investment, and reflexes are the return. If the share of work done without a model does not rise, the investment is not paying.
-- **A reflex can be wrong cheaply, quickly and for ever.** That is why scoring has to be retroactive, and why a reflex that falls short goes back to being argued.
-- **A reflex agreeing with itself is not evidence.** Running the same code a thousand times raises no confidence in it. Results that go on holding do.
-- **A hive that is all reflex is stagnant,** and looks as if it is doing well. Constant mutation is what keeps it from settling there.
+- **Habits are built out of habits.** This is where complexity comes from without more tokens: what was once a whole argument becomes one step of the next one.
+- **Tokens saved are spent on what is new.** Argument, mutation and spares all cost tokens. If the share of work done without a model does not rise, the investment is not paying.
+- **A habit can be wrong cheaply, quickly and for ever.** That is why scoring has to be retroactive, and why one that falls short goes back to being argued.
+- **A habit agreeing with itself is not evidence.** Running the same code a thousand times raises no confidence in it. Results that go on holding do.
 
 ### What would count as rudimentary AGI
 
@@ -93,6 +90,7 @@ The owner, 2026-12-30: "Mutation is necessary for both advancement and detriment
 - **It happens to genes, never to work** (the owner). What an agent produces is not a mutation and is not good or bad for having come from one. Three things are kept apart: the **genes** of whoever did the work, the **echo** around it, and the **work** itself, which is scored only on what becomes of it.
 - **One process, both ends.** There is no good mutation and bad mutation to tell apart when it happens. What it was is known only from what becomes of it.
 - **The generator does it, to every hive** (the owner): "We're keeping it in the generator because stagnation, for this app, looks like a bunch of agents doing as well as they normally do." Every hive inherits mutation because every hive comes from the generator. No line can lose it or breed it away.
+- **Echo adds to it** (the owner): "In the end, there's a mutation amount applied by the generator, and echo itself adds to that. That's how inbred creatures carry more mutations than others." So the generator's amount reaches every hive, and inbreeding raises it through echo.
 - **Stagnation raises no alarm.** Nothing fails and no score falls, so nothing in the ledger would ever ask for a change. That is why mutation cannot wait for a failure. *Proposed:* repairing what went wrong and mutating are two separate jobs of the generator, and the second goes on when there is nothing to repair.
 - **It is constant.** Nothing tries to detect stagnation: results that have stopped moving can also mean the work is easy and well done, and the two look the same.
 - **One spare worth trying is the old way** (approved by the owner). Where the generator has changed how a step is arranged, a second line does it as it was arranged before, so both arrangements meet the same real task on the same day and can be compared. It costs about double on that step, and reads clearly only with one change to it. The generator tries it where it may raise the score; it is not automatic.
@@ -133,7 +131,7 @@ Agents have one way to affect each other: persuasion. An argument is a conflict,
 | Several separate arguments arrive at the same place | Threads fuse |
 | It persuades everyone, and the result later falls short | It won and was wrong. What it fed is taken back |
 
-There are no hunters and hunted. A fungus digests its own old threads to feed new ones, and a nervous system strips back its own connections. The hive is one body arguing with itself: whoever wins one exchange may lose the next, and what loses feeds what grows.
+A fungus digests its own old threads to feed new ones, and a nervous system strips back its own connections. The hive is one body arguing with itself: whoever wins one exchange may lose the next, and what loses feeds what grows.
 
 Given several claims and room to answer one, an agent has to choose. It will tend to go for the one that looks easiest to take apart, with no thought for what the hive needs, so it may bring down something everything else was resting on. Support makes a claim harder to answer. A claim with none is attacked more, but it is not condemned.
 
@@ -163,20 +161,7 @@ When more than one line arrives, **whoever requested the work judges, as they co
 
 ### How many lines
 
-What the losses should teach, not a rule to start from: a spare line is worth having when
-
-~~~text
-cost of the spare  <  (chance of losing the place without it − chance with it) × cost of arguing it again
-~~~
-
-An illustration, with invented numbers. Each line has a 10% chance of falling, and re-arguing the place costs 12 times one line.
-
-| Second line | Chance of losing the place | Worth | Cost |
-|---|---|---|---|
-| A different argument | 10% falls to 1% | 0.09 × 12 = 1.08 | 1 |
-| The same argument, reworded | stays 10% | 0 | 1 |
-
-Whatever answers an argument answers its copies too. Inbreeding needs no rule against it. It simply gives no protection.
+What the losses should teach. The same argument reworded is no spare: whatever answers an argument answers its copies too.
 
 When different arguments, made without hearing each other, arrive at the same place, that is a reason to trust the place without any one of them proving itself.
 
@@ -200,7 +185,7 @@ This is the look, and it is also the mechanism. Neither organism has a manager. 
 | A line kept for later | Quiet, not gone | Spore |
 | Finished work becoming memory | Consolidation in sleep | Decomposition |
 
-No fangs, herds or savannah. A claim losing is a thread going dark and being drawn back into the web that grew it. A place holding on is light rerouting through other threads. An answer arriving is a fruiting body coming up out of the dark.
+A claim losing is a thread going dark and being drawn back into the web that grew it. A place holding on is light rerouting through other threads. An answer arriving is a fruiting body coming up out of the dark.
 
 ## Energy, terrain, weather
 
@@ -357,7 +342,7 @@ One generation:
 
 ### Reward goes to the arrangement
 
-What the world reports changes **the web**: who is asked, who hears whom, how many lines, how much room. No agent is told a score, shown a reward or asked to earn one. An agent that knew it was being scored would start performing.
+What the world reports changes **the web**: who is asked, who hears whom, how many lines, how much room. No agent is told a score, shown a reward or asked to earn one, except the queen, who is shown hers broken down so that she knows how and where they were earned (the owner, 2026-12-21). An agent that knew it was being scored would start performing.
 
 Selection acts twice:
 
@@ -369,6 +354,8 @@ There is **no single champion**. The best colony is kept for each kind of climat
 ### Confidence is a second score
 
 **Echo lowers a confidence score** (the owner, 2026-12-30). So a result carries two numbers, and they answer different questions.
+
+"See, the document approving itself is a good example of Echo." (the owner, 2026-12-30). Something that vouches for itself is one voice heard twice: documents here were marked "current" or "checked", and earlier passes took that label as proof.
 
 | | The result's score | Confidence |
 |---|---|---|
@@ -386,7 +373,7 @@ A result can be right with low confidence, as a clone's usually is. It can be wr
 
 ### Retroactive scoring
 
-**1. A score is worked out, not added up.** What is kept is the record: what was done, who said what, what became of it. A score, and everything drawn from it, is read from that record. When the record grows, they are worked out again.
+**1. A score is worked out, not added up.** What is kept is the record: what was done, who said what, what became of it. A score, and everything drawn from it, is read from that record. When the record grows, they are worked out again. Choosing a Source, role, model, procedure or habit already works this way: `standingOutcomes` (`K/workflow/improvement/QueenScoreLedger.kt`) reads the whole record at each choice.
 
 **2. Everything built on a score knows which results it rests on.** A thickened connection, a bred creature, a tuned value and a line in the planner's packet each name the runs behind them. When one of those runs is re-scored, they are the list of what to revisit.
 
@@ -394,7 +381,7 @@ A result can be right with low confidence, as a clone's usually is. It can be wr
 
 | What shows a result fell short | Is it seen today? |
 |---|---|
-| You say so, at any time | Only while the run is on screen, once |
+| You say so, at any time | Once a run, at its end or later from Past hives |
 | You run a step of it again | Yes: the pass is taken back |
 | A later run fails, and the cause is traced to it | No |
 | A test or CI that covers it fails later | No |
@@ -473,21 +460,22 @@ The original text stays in the session's record and is banked whole. A fallen cl
 |---|---|
 | A creature is fed when a consumer *completes* with its output, and more when a reviewer approves (`K/Trophic.kt`) | Fed by being taken up. Approval is not food |
 | **Producers that feed one consumer split a single meal, so redundant ones starve first** (`trophicEvidence`) | Reverse this for lines to one place. As written, it selects against safety in numbers |
-| I found no strength on a run's connections that outcomes change | Thicken what carried an arrival |
+| The world draws a strand thicker when earlier runs crossed it (`synapseStrength`, `K/TissueLife.kt`). That follows delivery, not outcome, and changes only the drawing | Thicken what carried an arrival |
 
 ### F. Inbreeding
 
 | Today | Change |
 |---|---|
 | Echo comes from a formula. Two roles on one provider and model with different instructions score 50 to 70 kinship, which *lowers* Echo (`K/CreatureNeeds.kt`) | Measure **shared fate**: how often two lines fall to the same answer. With instructions gone, two agents on one model differ only by memory and what they have heard |
-| Unlike parents breed freely, and the pair that did the most work is used (`hatchFromRun` in `K/Hatchery.kt`). How alike they are changes nothing. Until 2026-12-30 it was backwards: the *most* alike pair was chosen, and those under 60% were refused | Above 60%, the rising risk in the owner's rule, below |
-| The chance of a mutation comes from Echo (2% to 8%), never from how alike the parents are. Its changes are one of three added lines of advice, one tool fewer, or, for a clone, another model | The generator sets the rate. How alike the parents are decides how likely a mutation is to be harmful |
+| Unlike parents breed freely, and the pair that did the most work is used (`hatchFromRun` in `K/Hatchery.kt`). How alike they are does not choose the pair. | Unchanged |
+| The chance of a mutation is a fixed 2%, and the child's own Echo at birth adds up to 6% more (`mutationChance`), no higher past Echo 60. Parents above a 60% match give their child more Echo, rising with the match (`inbreedingEcho`); the match compares configurations, not genes. The changes are one of three added lines of advice, one tool fewer, or, for a clone, another model | The generator sets the amount, and echo adds to it. The match is of shared genes |
+| A creature whose Echo reaches 85 has its output held until the queen checks it, and her prompt says the work may be wrong (`K/workflow/OutputQuarantine.kt`) | Nothing is held. Echo lowers confidence, and marks a place to look first |
 | Culling is off until the keeper switches it on (Evolve › Decisions › Starved roles, `trophic.prune`) | Dormancy, and a spore bank |
 
 **The owner's rule (2026-12-30):** parents with more than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations.
 
 - **Up to 60%:** no added risk. Being unlike is never a reason to refuse.
-- **Above 60%:** the risk starts and rises with the match.
+- **Above 60%:** the risk starts and rises with the match. It works through echo, which adds to the generator's amount.
 - **It is a risk, not a ban.** Close parents may still breed, and the child may be fine.
 - **A clone is not a mutation.** It should be the same agent as its parent (the owner). *Proposed:* one that has mutated is no longer a clone but a variant, which is already what the hatchery calls it.
 - **With a clone, echo is near certain, and that says nothing against its work** (the owner). A decent model will probably be right even when it is the only one telling itself so. A clone's work is used, judged and scored like any other.
@@ -502,7 +490,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 | Today | Change |
 |---|---|
 | `R/rng.rs` has a seeded generator (`DetRng`). The app does not use it | Build cultures from it, in a Rust module of their own |
-| `K/queen/CollectiveEvalHarness.kt` compares arrangements under one budget with a non-AI verifier. `aive eval` gives it real Sources and checked tasks ([how](Collective-Evaluation.md)); not yet run | Give it cultures. It is the start of the dish's runner |
+| `K/queen/CollectiveEvalHarness.kt` compares arrangements under one budget with a non-AI verifier. `aive eval` gives it real Sources and checked tasks ([how](Collective-Evaluation.md)) | Give it cultures. It is the start of the dish's runner |
 | The training swarm practises one domain and is judged by creatures (`K/queen/TrainingSwarm.kt`) | Leave it. The dish is separate, and judged by what becomes of the result |
 | No store for cultures, colonies or lineages | Add one: seeds, genomes, results, fossils |
 
@@ -535,8 +523,6 @@ The binding rule holds in both: nothing is drawn that did not happen. The memory
 | **5. The generator** | Terrain, climate, afterlife, held-back cultures, the store | Whether what is learned carries to new ground, and lasts |
 | **6. Evolution** | Section F, two levels of selection, spores | Whether generations improve |
 | **7. The return** | Release into the wild, fossils coming back | Whether the wild improves |
-
-Stage 3 changes `failure.rs` and `run.rs`, which PR #2022 is also changing. It should start after that lands.
 
 ### Stage 1, the experiment
 
@@ -574,13 +560,12 @@ Then take the winners, remove each false claim, and run the rest again. If the a
 4. **Does a place open at the first line, or wait for more?** Whoever requested the work judges the lines as they compile it, so they need them together. *Proposed:* it waits for every line still running, and a line that falls does not hold it up.
 5. **When has a claim fallen?** *Proposed:* when everyone relying on it says so. If some still hold it, it stays with them.
 6. **May a clue change a score by itself,** or only mark it doubted until you or a check says so? *Proposed:* only mark it.
-7. **Does the quarantine go?** Today a creature whose Echo reaches 85 has its output held until the queen checks it, so what that output would have done is never seen. It treats echo as if it were bad work. *Proposed:* it goes, and Echo lowers confidence instead, and marks a place to look first.
 
 ## 9. What this would replace
 
 If built, these documented rules change. Until then they stand.
 
-- [`Node-Creature-Genome.md`](Node-Creature-Genome.md): phagocytes attacking weak creatures, where here only claims are taken; producers splitting a consumer's meal; a child being given its parents' joined instructions; Echo's rates.
-- [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md): the binding rule gains the clause about the dish; integrity lost to a reviewer's rejection.
-- [`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md): its "one end point scores a whole run" becomes the first score and not the last. Its Queen reads her own scores, which this design would not give an agent. The two need reconciling.
+- [`Node-Creature-Genome.md`](Node-Creature-Genome.md): producers splitting a consumer's meal; a child being given its parents' joined instructions; Echo's rates.
+- [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md): the binding rule gains the clause about the dish; the septic quarantine.
+- [`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md): its "one end point scores a whole run" becomes the first score and not the last.
 - [`architecture/COLLECTIVE_COGNITION.md`](architecture/COLLECTIVE_COGNITION.md): not replaced. This is one way to build what it describes.

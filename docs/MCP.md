@@ -168,7 +168,7 @@ Code: `control/HostBridge.kt` (the host-facing interface behind `ControlHost.hos
 
 ### Memory is not a tool
 
-A host has no memory command of any kind: no search, no read, no proposing a note. The memory layer is a separate process from any agent or session; it supplies cues by itself, and a host plugin is only a conduit ([Memory for agents](Memory-for-agents.md), [Git banks](architecture/MEMORY_GIT_BANKS.md)). The agent's one memory command stays the bare `/remindme` in its own message. The Claude Code plugin's hooks bank chats and add cues beside the bridge, not through it. `BridgeAgainstControlApiTest` and `HostBridgeRoutesTest` pin that no tool or route names memory, and `tools/hosts/check.py` fails if a generated plugin offers one.
+A host has no memory command of any kind: no search, no read, no proposing a note. The memory layer is a separate process from any agent or session; it supplies cues by itself, and a host plugin is only a conduit ([Memory for agents](Memory-for-agents.md), [Git banks](architecture/MEMORY_GIT_BANKS.md)). The agent's one memory command stays the bare `/remindme` in its own message. The Claude Code, Codex and Gemini CLI plugins' hooks bank chats and add cues beside the bridge, not through it. `BridgeAgainstControlApiTest` and `HostBridgeRoutesTest` pin that no tool or route names memory, and `tools/hosts/check.py` fails if a generated plugin offers one.
 
 ### From a host to The Aive
 
@@ -268,9 +268,8 @@ POST /v1/chat/completions    {"model":"aive-collective","messages":[...],"user":
 
 ## Not built
 
-- A public, authenticated host for the Streamable HTTP transport: it serves this computer only.
 - Starting a run from a free-form objective with no saved hive. Use A2A, or create a hive and start it.
-- Creating or editing roles, scripts and repository operations; pause and resume.
+- Creating or editing roles, scripts and repository operations.
 - A certificate for the remote listener where the running Java has no `keytool`. Supply your own PKCS #12 file there.
 
 The two-way tie-in, `aive desk` and joining from another computer have been checked by tests only, not against a live host session, a real terminal or a real second computer.

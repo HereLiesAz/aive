@@ -30,6 +30,16 @@ class LfmLocalModelsTest {
     }
 
     @Test
+    fun imageInputIsAYesOrNoOrTheImagesTheModelTakes() {
+        fun images(value: String) =
+            LfmModelProfile.fromAsset(asset("""{"chatFormat":"lfm3","toolFormat":"lfm3-xml","imageInput":$value}"""))!!.imageInput
+        assertTrue(images("""{"width":512,"height":512,"max":1}"""))
+        assertTrue(images("true"))
+        assertFalse(images("false"))
+        assertFalse(images("null"))
+    }
+
+    @Test
     fun aModelInAnotherFormatIsNotAnLfm3Mind() {
         assertNull(LfmModelProfile.fromAsset(asset("""{"chatFormat":"chatml","toolFormat":"lfm3-xml"}""")))
         assertNull(LfmModelProfile.fromAsset(asset("""{"chatFormat":"lfm3"}""")))

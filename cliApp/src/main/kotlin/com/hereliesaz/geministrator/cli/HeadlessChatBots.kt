@@ -35,7 +35,7 @@ internal class EnvironmentChatSecretStore(private val env: Map<String, String>) 
 /**
  * Starts the Telegram and Discord bots inside `aive serve` when the environment switches them on
  * (`AIVE_CHAT_TELEGRAM=on`, `AIVE_CHAT_DISCORD=on`; docs/Chat-Bots.md). Off by default. A pairing code is printed on the
- * daemon's own output, the headless counterpart of the code the desktop app shows in the Keeper's room.
+ * daemon's own output, the headless counterpart of the code the desktop app shows in Settings › Chat bots.
  */
 internal class HeadlessChatBots private constructor(
     private val manager: ChatBotManager,

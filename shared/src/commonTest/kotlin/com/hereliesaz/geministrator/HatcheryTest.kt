@@ -118,6 +118,28 @@ class HatcheryTest {
     }
 
     @Test
+    fun echoAddsToTheGeneratorsAmountOfMutation() {
+        assertEquals(listOf(200, 350, 500, 800, 800), listOf(0, 1_500, 3_000, 6_000, 10_000).map(::mutationChance))
+    }
+
+    @Test
+    fun parentsMoreThanSixtyPercentAlikeHaveMoreMutatedChildren() {
+        assertEquals(listOf(0, 0, 150, 1_500, 3_000, 6_000), listOf(0, 60, 61, 70, 80, 100).map(::inbreedingEcho))
+        // The same run and the same parents but for their instructions, with no Echo known for either: this draw needs a 3.06% chance.
+        fun childOf(partner: RoleDefinition): RoleDefinition {
+            val roster = listOf(engineer, partner)
+            val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to partner), roster).copy(id = WorkflowRunId("mutation-0"))
+            return assertNotNull(hatchFromRun(source, roster, reports = evidence(source)))
+        }
+        val twin = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("twin"))
+        val unlike = twin.copy(instructions = "Something else entirely.", capabilitiesRequired = emptySet(),
+            surfaces = emptyList(), authorities = emptySet())
+        kotlin.test.assertNotEquals(engineer.instructions, childOf(twin).instructions)
+        assertEquals(50, configurationKinship(engineer, "a", unlike, "a", "m", "m"))
+        assertEquals(engineer.instructions + "\n\n" + unlike.instructions, childOf(unlike).instructions)
+    }
+
+    @Test
     fun toolMutationOnlyNarrowsANonemptyCeiling() {
         val parent = engineer.copy(toolCeiling = listOf("read", "search"))
         val source = run(WorkflowRunStatus.Completed, "a" to parent).copy(id = WorkflowRunId("tool-17"))
@@ -363,11 +385,11 @@ class HatcheryTest {
         val a = engineer.id
         val b = partner.id
         val c = extra.id
-        val seed = EchoBirthSeed(WorkflowRunId("r1"), setOf(a, b, c), mapOf(a to 4_000, b to 3_000, c to 9_000),
+        val seed = EchoBirthSeed(WorkflowRunId("r1"), setOf(a, b, c), mapOf(a to 1_000, b to 2_000, c to 9_000),
             mapOf(setOf(a, b) to 100, setOf(a, c) to 50, setOf(b, c) to 50))
-        assertEquals(7_000, seed.inherited(listOf(a, b, c))) // near-clone pair: their sum; the extra adds nothing
+        assertEquals(9_000, seed.inherited(listOf(a, b, c))) // near-clone pair: their sum and 60 for being identical; the extra adds nothing
         val distant = seed.copy(kinships = seed.kinships + (setOf(a, b) to 40))
-        assertEquals(16_000 / 12, distant.inherited(listOf(a, b, c))) // a quarter of the contributors' mean
+        assertEquals(12_000 / 12, distant.inherited(listOf(a, b, c))) // a quarter of the contributors' mean
         assertNull(seed.copy(kinships = emptyMap()).inherited(listOf(a, b, c)))
     }
 

@@ -94,12 +94,14 @@ internal class WorldAsks(
     val mcpConsent: PromptingMcpConsentGate? = null,
     val mcpElicitation: PromptingMcpElicitationGate? = null,
     val platform: List<PlatformAsk> = emptyList(),
-    /** Sends the keeper's answer to an agent's question: the step, the question's key, the answer text; null once it was taken, else why not. */
-    val answerQuestion: (suspend (taskId: String, questionKey: String, answer: String) -> String?)? = null,
+    /** Sends the keeper's answer to an agent's question: the run, the step, the question's key, the answer text; null once it was taken, else why not. */
+    val answerQuestion: (suspend (runId: String, taskId: String, questionKey: String, answer: String) -> String?)? = null,
     /** What the platform says in the message box: each is logged once, with its link. */
     val platformNotes: List<PlatformNote> = emptyList(),
     /** Whether the update check has given a definite answer (an offer, or none): until then no update notice is taken out of the log. */
     val updateSettled: Boolean = false,
+    /** The live swarms not on show: their agents' questions are asked here too. */
+    val background: List<LiveWorkflowPresentation> = emptyList(),
 )
 
 /**

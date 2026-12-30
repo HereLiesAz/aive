@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Settings > Memory: look at one memory of the shown swarm: its earlier wordings (the controller's history), its links with their
+ * The Memory place: look at one memory of the shown swarm: its earlier wordings (the controller's history), its links with their
  * pair summaries, the summary levels above it, the whole summary tree of its session (MemoryInspection) and the other sessions around the same time. The list is one screen and the
  * memory opened from it another, under the frame's one back. Read-only. Pure pieces are MemoryInspectLogic.kt.
  */

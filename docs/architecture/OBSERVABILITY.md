@@ -8,7 +8,7 @@ Source: `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/telemetry/`.
 
 Spans are derived from the run's workflow event journal (`WorkflowEventRepository.forRun`), not from instrumentation inside the engine. The engine already journals every step and every provider usage report (`ProviderUsageRecorded`); `WorkflowTraceBuilder` turns that journal into spans after the run ends. The engine never waits on export.
 
-`WorkflowTraceExport` watches the runs the runtime publishes. When a run is Completed, Failed or Cancelled, it reads that run's journal, builds its spans and puts them on the exporter's queue. A run is exported at most once (the last 500 exported run ids are remembered), and a run that ended before export was turned on is never sent: turning export on does not backfill history.
+`WorkflowTraceExport` watches the runs the runtime publishes. When a run is Completed, Failed or Cancelled, it reads that run's journal, builds its spans and puts them on the exporter's queue. A delivered run is not sent again (the last 500 exported run ids are remembered), and a run that ended before export was turned on is never sent: turning export on does not backfill history.
 
 ## Span tree
 
@@ -39,7 +39,7 @@ From the [OpenTelemetry GenAI semantic conventions](https://github.com/open-tele
 
 The Aive's own: `aive.usage.cost_usd` (the conventions have none for cost), `aive.usage.cache_hit_fraction`, `aive.provider.id`, `aive.provider.run_id`, `aive.workflow.run_id`, `aive.project.id`, `aive.task.id`, `aive.task.attempt`, `aive.executor.kind` (the executor's kind only, never a script's source or an approval's label), `aive.artifact.kind`, `aive.approval.approved`.
 
-`gen_ai.request.model` is set on a `chat` span when the journal records the model (`ProviderUsageRecorded.model`), and left out when it does not. The journal also keeps `requestSha256` and `requestChars`, the SHA-256 and length of the request text as sent; they are shown in the log's usage line (`Usage: <provider>, model …, request ab12cd34 (N chars), …`; `log/RunLog.kt`) and are **not** exported as span attributes. The prompt itself is never recorded. Only the hosted text providers (`TextLlmProvider`) fill them: the model is the one their API reports, and the fingerprint is of the prompt they render (with MCP tools, the first round's prompt; later rounds' tool results are not fingerprinted). CLI, A2A, on-device, GitLab, local-workspace and habit-replay providers, and plan drafts, leave all three null.
+`gen_ai.request.model` is set on a `chat` span when the journal records the model (`ProviderUsageRecorded.model`), and left out when it does not. The journal also keeps `requestSha256` and `requestChars`, the SHA-256 and length of the request text as sent; they are shown in the log's usage line (`Usage: <provider>, model …, request ab12cd34 (N chars), …`; `log/RunLog.kt`) and are **not** exported as span attributes. The prompt itself is never recorded. Only the hosted text providers (`TextLlmProvider`) fill all three: the model is the one their API reports, and the fingerprint is of the prompt they render (with MCP tools, the first round's prompt; later rounds' tool results are not fingerprinted). The GitLab and local-workspace providers fill the model only. CLI, A2A, on-device and habit-replay providers, and plan drafts, leave all three null.
 
 ## Content
 
@@ -58,7 +58,7 @@ Each is cut to 4,096 characters. Everything else (structure, timing, ids, token 
 - **Endpoint.** `https://` only; plain `http://` is accepted for `localhost`, `127.0.0.1` and `::1`. No user info, query or fragment. `/v1/traces` is appended unless present.
 - **Headers.** `name=value` pairs separated by commas or new lines (the `OTEL_EXPORTER_OTLP_HEADERS` form). `Content-Type`, `Content-Length`, `Host`, `Transfer-Encoding` and `Connection` are refused.
 - **Never blocks.** `enqueue` never suspends: spans go into a bounded queue (2,048) that drops the oldest when full. A worker coroutine drains it in batches of up to 256.
-- **Retry.** Network errors and HTTP 429, 502, 503 and 504 are retried up to 5 attempts with exponential backoff (1 s doubling, capped at 30 s). Any other non-2xx drops the batch. A batch that never gets through is dropped; nothing is persisted for later.
+- **Retry.** Network errors and HTTP 429, 502, 503 and 504 are retried up to 5 attempts with exponential backoff (1 s doubling, capped at 30 s). Any other non-2xx drops the batch for good. Nothing in the queue is kept across a restart.
 - Settings are re-read for every batch, so turning export off stops sending at once.
 
 ## Storage
@@ -67,5 +67,6 @@ Settings live in the app's local settings (`aive.telemetry.otlp.v1`; exported ru
 
 ## Limits
 
-- Only runs the runtime publishes as its live (or viewed) run are seen. A nested child run, or a run cancelled because another was launched over it, is not exported on its own.
-- A batch is handed over at most once: a run is marked exported when its spans are queued, so a batch dropped after retries is not sent again.
+- Only the run on show and runs that end in the background are seen. A nested child run is not exported on its own.
+- A run is marked exported once every span was delivered or refused for good. If a batch gave up after its retries, the run is sent again the next time the runtime publishes it, so a collector can receive some spans twice.
+- A trace with more spans than the queue holds loses its oldest ones.

@@ -45,7 +45,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Settings > Memory: bring in a chat export (MemoryLayerController.importChatArchives) and write a memory by hand
+ * The Memory place: bring in a chat export (MemoryLayerController.importChatArchives) and write a memory by hand
  * (MemoryLayerController.bankKeeperMemory). docs/Memory-layer.md ("chat-history import"), docs/Memory-Web.md ("Writing a memory").
  */
 
@@ -120,7 +120,7 @@ private fun WriteMemoryOutcome.line(): MemoryLine = when (this) {
     WriteMemoryOutcome.Failed -> MemoryLine(Res.string.memadd_write_failed)
 }
 
-/** Settings > Memory > Write and import: bring in a chat export. */
+/** The Memory place > Write and import: bring in a chat export. */
 @Composable
 internal fun ChatImportControls(keeper: MemoryKeeperActions) {
     val scope = rememberLoggedScope()
@@ -163,7 +163,7 @@ internal fun ChatImportControls(keeper: MemoryKeeperActions) {
     }
 }
 
-/** Settings > Memory > Write and import: a field to write a memory by hand. */
+/** The Memory place > Write and import: a field to write a memory by hand. */
 @Composable
 internal fun WriteMemoryControls(keeper: MemoryKeeperActions) {
     val scope = rememberLoggedScope()

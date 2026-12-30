@@ -40,10 +40,12 @@ Every dependency in a workflow is a synapse: one creature's task reads another's
 
 Echo (0 to 100) is how much of what a creature hears is itself. It builds from a creature's own output and a near-clone's, and falls only through challenge from something different: comfort does not lower it, being contradicted does. The rate for each delivered artifact is in [Cumulative delivery-based Echo](Ecology-and-the-Swarm.md#cumulative-delivery-based-echo).
 
+The higher a child's own Echo at birth, the likelier it is to mutate, up to Echo 60 ([mutation](#functional-instruction-locus-mutation)). On top of that:
+
 | Echo | State | Effect |
 |---|---|---|
 | under 30 | Grounded | none |
-| 30 to 60 | Self-absorbed | the mutation rate of its offspring rises, up to 4 times at 60 |
+| 30 to 60 | Self-absorbed | nothing more |
 | 60 to 85 | Fevered | returned criticism no longer lowers its Echo; only reading very different work does |
 | 85 and up | Insane (septic) | its output is quarantined, and reading it is contagious |
 
@@ -66,17 +68,17 @@ The remedy is offspring and strangers, not rest: a role's configuration does not
 
 ### Which pair, and Echo inheritance
 
-**Unlike parents are never refused, and likeness does not choose the pair** (the owner, 2026-12-30). Contributors are taken in order of completed tasks, then ID, and the first pair that can combine is used. *Proposed:* choosing by work done; the ruling only says that being unlike is no reason to refuse.
+**Unlike parents are never refused, and likeness does not choose the pair** (the owner, 2026-12-30). Contributors are taken in order of completed tasks, then ID, and the first pair that can combine is used. Taking them by work done is not part of the ruling, which says only that being unlike is no reason to refuse.
 
-**Ruled, not built:** parents with *more* than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations. Today nothing about a birth's risk depends on how alike the parents are. See [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md), "Inbreeding".
+**Inbreeding** (the owner, 2026-12-30): parents with *more* than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations. The generator applies an amount of mutation, and echo adds to it; that is how the inbred come to carry more. A pair above 60% gives its child 1.5 Echo for each point of match over 60 (`inbreedingEcho`), so 15 at 70% and 60 for identical parents, on top of what it inherits below. The rate is provisional. The match is configuration kinship, which mostly compares provider, model and instructions; it is to be shared genes once there are any. See [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md), "Inbreeding".
 
 Every completed session of a parent must name the same provider and model, or that parent cannot be compared. Two finite tool ceilings with nothing in common, or one surface alias bound two ways, make no child: an empty ceiling means unrestricted, so an empty intersection would widen authority.
 
-A clone inherits its parent's Echo. Near-clone parents pass on the sum of theirs, capped at 100. Any other pair passes on a quarter of the mean of all the completed contributors. A missing balance or kinship leaves the child's Echo unreported. The balances are those at the birth run's settlement, and reopening a run cannot apply them twice.
+A clone inherits its parent's Echo. Near-clone parents pass on the sum of theirs, capped at 100. Any other pair passes on a quarter of the mean of all the completed contributors. Either kind of pair adds what its likeness gives, and the whole is capped at 100. A missing balance or kinship leaves the child's Echo unreported. The balances are those at the birth run's settlement, and reopening a run cannot apply them twice.
 
 ### Functional instruction-locus mutation
 
-One draw, keyed to the run ID, can add one bounded work-method preference to the child's instructions (compare explanations against evidence, test a material assumption first, favour reversible choices). The chance is 2%, rising from Echo 30 to 8% at Echo 60 and capped there, by the highest known Echo among the parents. It changes how the child works, never what it may do. Whether a mutation helps is not measured.
+One draw, keyed to the run ID, can add one bounded work-method preference to the child's instructions (compare explanations against evidence, test a material assumption first, favour reversible choices). The chance is the generator's amount, a fixed 2% until there is a generator, plus what the child's own Echo at birth adds: 1% for each 10 points, up to 6% at Echo 60. Where a parent's Echo is unknown, only what the pair's likeness gives is counted. It changes how the child works, never what it may do. Whether a mutation helps is not measured.
 
 ### Tool and model-source mutation
 
@@ -114,7 +116,7 @@ Trophic factor is limited. A consumer releases one read's worth (4), or one appr
 
 ## The Antagonist
 
-A required agent, alongside the queen, and the hive's cure for feedback loops. It is always in the active roster, even when a saved roster leaves it out or marks it disabled; the keeper's edits to its instructions stand. It is known by its role ID as well as its name, so renaming it changes nothing here.
+A required agent, alongside the queen. It is always in the active roster, even when a saved roster leaves it out or marks it disabled; the keeper's edits to its instructions stand. It is known by its role ID as well as its name, so renaming it changes nothing here.
 
 **What it does not do.** It does not mutate, give birth, starve or die. It is never a parent or a pollinator, is never retired, and builds no Echo.
 

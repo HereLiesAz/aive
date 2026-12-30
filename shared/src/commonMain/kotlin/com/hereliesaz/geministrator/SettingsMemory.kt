@@ -30,7 +30,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Settings > Memory, below its two switches: what is held, exporting, and sealed backups (docs/Keepers-Room.md, docs/PRIVACY.md). Nothing here
+ * The Memory place, below its two switches: what is held, exporting, and sealed backups (docs/Keepers-Room.md, docs/PRIVACY.md). Nothing here
  * removes or overwrites memory: memory is never forgotten, cleared, trimmed or wiped, and a restore only adds to what is held.
  * The sealing itself is MemoryBackupCrypto; this file only asks for the passphrase and shows what happened.
  */

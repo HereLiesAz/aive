@@ -9,7 +9,7 @@ import com.hereliesaz.geministrator.memory.procedural.ProcedureSideEffect
 import com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState
 
 /*
- * The pure parts of the Habits panel in Settings > Memory (MemoryHabitsPanel.kt): which habits a search shows, which can be approved to replay,
+ * The pure parts of the Habits panel in the Memory place (MemoryHabitsPanel.kt): which habits a search shows, which can be approved to replay,
  * and how a discovered pattern becomes the names and read-only descriptors a candidate needs. Nothing here reads memory or draws.
  */
 internal object MemoryHabitsPanelLogic {

@@ -60,11 +60,13 @@ Intended, and not built. It must not be drawn from anything else:
 |---|---|---|
 | Capillaries | The provider each task was assigned to (`TissueScene.capillaries` holds it) | A form for a vessel in the spatial world |
 
-Of the keeper's own acts, the world has approving, rejecting and talking, the spend caps (Evolve › Sources), connecting a Source, and holding and releasing a creature's output (its card, while the swarm runs). Detaching a creature has no control.
+Of the keeper's own acts, the world has approving, rejecting and talking, the spend caps (Evolve › Sources), connecting a Source, and holding and releasing a creature's output (its card, while the swarm runs). Detaching a creature from a running swarm has no control.
 
 ## The central truth: Echo is real
 
-The most dangerous failure in a multi-agent system is an agent listening only to itself: a model reviewing its own output, agents with the same model and the same prompt checking each other, a pipeline whose every step is one model's voice repeated. Errors aren't caught; they're **agreed with**. Confidence rises while accuracy falls, and a hallucination that nobody different ever challenges travels downstream as fact.
+Echo is one voice heard more than once: a model reviewing its own output, agents with the same model and the same prompt checking each other, a pipeline whose every step is one model's voice repeated. Errors aren't caught; they're **agreed with**.
+
+Echo lowers confidence in a result. It says nothing against the work itself, which may well be right (the owner, 2026-12-30). That confidence score is not built ([the blueprint](Procedural-Ecosystem.md)).
 
 | Ecology | Swarm |
 |---|---|

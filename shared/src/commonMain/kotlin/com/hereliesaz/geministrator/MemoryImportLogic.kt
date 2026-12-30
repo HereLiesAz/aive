@@ -1,7 +1,7 @@
 package com.hereliesaz.geministrator
 
 /*
- * Pure pieces of the import line of Settings > Memory (SettingsMemoryImport.kt): whether a chosen file could be one bank's export,
+ * Pure pieces of the import line of the Memory place (SettingsMemoryImport.kt): whether a chosen file could be one bank's export,
  * and what failed. The controller's importJson does the real check (a whole graph, one swarm's own records).
  */
 

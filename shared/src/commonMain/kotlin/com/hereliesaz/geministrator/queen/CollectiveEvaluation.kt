@@ -3,7 +3,7 @@ package com.hereliesaz.geministrator.queen
 import kotlin.math.sqrt
 
 /*
- * Pure core of the collective-evaluation harness (docs/roadmap.md, "Research-informed collective evaluation").
+ * Pure core of the collective-evaluation harness.
  * No model calls, no clock, no storage. A live run feeds it like this: for each task and each mode, a runner spends
  * a stated budget, collects every agent's initial answer and the final recorded answers, a deterministic verifier
  * (a test, a checksum, a Keeper ruling) sets [verified], and the runner appends one [Trial]. Metrics use only

@@ -68,7 +68,7 @@ Exit: 0 ok, 2 usage, 3 bad input line, 4 directory busy, 5 run already banked, 6
         return try {
             when (args.first()) {
                 "git" -> return runBlocking { GitBankCommand(nowMillis = nowMillis).run(args.drop(1), stdin, out, err) }
-                "hook" -> return runBlocking { ClaudeCodeHooks(nowMillis = nowMillis).run(args.drop(1), stdin, out, err) }
+                "hook" -> return runBlocking { HostHooks(nowMillis = nowMillis).run(args.drop(1), stdin, out, err) }
             }
             val options = Options.parse(args.drop(1))
             when (args.first()) {

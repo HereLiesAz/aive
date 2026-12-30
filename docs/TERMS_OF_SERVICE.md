@@ -30,5 +30,3 @@ The Terms may be revised by publishing an updated version in this repository. Th
 
 ## 9. Contact
 For questions about these Terms, open an issue at [aive issues](https://github.com/HereLiesAz/aive/issues).
-
-These Terms are a general baseline and should be reviewed for app-specific features, distribution channels, and applicable legal requirements before public release.

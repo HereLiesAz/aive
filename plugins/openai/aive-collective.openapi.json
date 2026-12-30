@@ -16,7 +16,7 @@
   "paths": {
     "/v1/chat/completions": {
       "post": {
-        "description": "Only the last user message is the question (up to 1,500 characters). Requests that name tools or functions are refused with 400. `usage` is omitted.",
+        "description": "Only the last user message is the question (up to 1,500 characters). Requests that name tools or functions are refused with 400. `usage` adds up every model call of the turn, and is left out when one did not report its tokens.",
         "operationId": "askCollective",
         "requestBody": {
           "content": {

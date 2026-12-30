@@ -1,0 +1,2 @@
+description = "Send this session so far to memory now, rather than at its end"
+prompt = "/remindme"

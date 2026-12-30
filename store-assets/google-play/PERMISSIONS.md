@@ -1,6 +1,6 @@
 # Play flavor permission audit
 
-Read from `androidApp/src/main/AndroidManifest.xml` (the Play flavor has no manifest of its own; `src/github` adds the GitHub-only service, accessibility bridge, foreground-service and notification permissions, none of which reach Play). Checked on 2026-12-30 against the manifest inside the built Play bundle 0.105.52.4792: it holds these permissions, `com.android.vending.BILLING` (gone from the source since, with the Billing library) and the signature permission AndroidX adds for receivers that are not exported. The central release's post-build step already fails the Play bundle if it finds the accessibility bridge, `REQUEST_INSTALL_PACKAGES`, a FileProvider or the updater.
+Read from `androidApp/src/main/AndroidManifest.xml` (the Play flavor has no manifest of its own; `src/github` adds the GitHub-only service, accessibility bridge, foreground-service and notification permissions, none of which reach Play). The central release's post-build step fails the Play bundle if it finds the accessibility bridge, `REQUEST_INSTALL_PACKAGES`, a FileProvider or the updater.
 
 | Permission | Source | Needed for | Verdict |
 |---|---|---|---|
@@ -13,6 +13,6 @@ Read from `androidApp/src/main/AndroidManifest.xml` (the Play flavor has no mani
 
 Nothing requests location, contacts, camera, microphone, storage, SMS, phone, accounts or exact alarms. Files are written through the system file picker.
 
-That bundle also held ONNX Runtime's `TelemetryInitializer` provider, which sets up reporting to Microsoft. The app's manifest removes it now, and `MergedManifestTest` checks the merged manifest for it and for the Billing permission.
+The app's manifest removes ONNX Runtime's `TelemetryInitializer` provider, which sets up reporting to Microsoft. `MergedManifestTest` fails if it, or the Google Play Billing permission, is in the merged manifest.
 
-To confirm the merged list again: Play Console → App bundle explorer, or `base/manifest/AndroidManifest.xml` in the `aive-android-play-release` artifact of a Build and Deploy run.
+To confirm the merged list: Play Console → App bundle explorer, or `base/manifest/AndroidManifest.xml` in the `aive-android-play-release` artifact of a Build and Deploy run.
