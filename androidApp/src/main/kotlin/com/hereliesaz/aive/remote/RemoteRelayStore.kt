@@ -3,11 +3,12 @@ package com.hereliesaz.aive.remote
 import android.content.Context
 import com.hereliesaz.aive.AndroidDistributedComputeCredentialStore
 import com.hereliesaz.geministrator.loggingExceptionHandler
+import com.hereliesaz.geministrator.remote.RelayProtocol
+import com.hereliesaz.geministrator.remote.RemoteRelayPairing
+import com.hereliesaz.geministrator.remote.deleteRelayRoom
+import com.hereliesaz.geministrator.remote.normalizeRelayUrl
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
-import io.ktor.client.request.delete
-import io.ktor.client.request.header
-import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,7 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the settings screen shows of Remote access. */
 internal class RemoteAccessSnapshot(val enabled: Boolean, val pairingCode: String?)
@@ -135,18 +135,10 @@ internal object RemoteRelayAdmin {
         scope.launch {
             val client = HttpClient(CIO)
             try {
-                withTimeoutOrNull(DELETE_TIMEOUT_MILLIS) {
-                    client.delete("${pairing.relay}/v1/rooms/${pairing.room}") {
-                        header(HttpHeaders.Authorization, "Bearer ${pairing.hostToken}")
-                    }
-                }
-            } catch (_: Exception) {
-                // Best effort.
+                deleteRelayRoom(client, pairing)
             } finally {
                 client.close()
             }
         }
     }
-
-    private const val DELETE_TIMEOUT_MILLIS = 15_000L
 }

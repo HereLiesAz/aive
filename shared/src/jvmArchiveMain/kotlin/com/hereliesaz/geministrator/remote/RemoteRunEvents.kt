@@ -1,4 +1,4 @@
-package com.hereliesaz.aive.remote
+package com.hereliesaz.geministrator.remote
 
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
@@ -45,7 +45,7 @@ import com.hereliesaz.geministrator.events.WorkflowFailed
  * Free text is capped in UTF-8 bytes (see [RemoteRunEventLimits]) so a single event always fits a
  * Binder transaction and a sealed relay frame. Protocol: docs/Remote-API.md, "Run events".
  */
-internal sealed class RemoteRunEvent {
+sealed class RemoteRunEvent {
     abstract val runId: String
     abstract val eventSeq: Long
     abstract val atMillis: Long
@@ -232,7 +232,7 @@ internal sealed class RemoteRunEvent {
 }
 
 /** Field names of a run event, the same on the relay and the bound service. */
-internal object RemoteRunEventFields {
+object RemoteRunEventFields {
     const val TYPE = "type"
     const val RUN_ID = "runId"
     /** Long: the event's position in the run's timeline. Not the relay envelope's `seq`. */
@@ -267,7 +267,7 @@ internal object RemoteRunEventFields {
 }
 
 /** Size caps, in UTF-8 bytes, on the free text a run event carries. */
-internal object RemoteRunEventLimits {
+object RemoteRunEventLimits {
     const val PREVIEW_BYTES = 4_096
     const val PLAN_PREVIEW_BYTES = 4_096
     const val REASON_BYTES = 1_024
@@ -283,7 +283,7 @@ internal object RemoteRunEventLimits {
  * [generation] changes whenever the numbering starts over: another run is shown, or the run's
  * timeline got shorter (it was restored or re-imported), so a watcher knows to start again.
  */
-internal data class RemoteRunEventLog(
+data class RemoteRunEventLog(
     val generation: Long,
     val runId: String?,
     val timelineSize: Int,
@@ -323,7 +323,7 @@ internal data class RemoteRunEventLog(
  * id and the last [RemoteRunEvent.eventSeq] it received; anything else starts from the oldest
  * retained event.
  */
-internal class RemoteRunEventCursor(
+class RemoteRunEventCursor(
     private val resumeRunId: String? = null,
     private val resumeAfterSeq: Long = 0,
 ) {
@@ -343,7 +343,7 @@ internal class RemoteRunEventCursor(
 }
 
 /** [this] as a client-facing event, or null when it has nothing to tell a client. */
-internal fun WorkflowEvent.toRemoteRunEvent(
+fun WorkflowEvent.toRemoteRunEvent(
     eventSeq: Long,
     run: WorkflowRun,
     tasks: Map<TaskDefinitionId, TaskDefinition>,
@@ -456,7 +456,7 @@ internal fun WorkflowEvent.toRemoteRunEvent(
 }
 
 /** The longest prefix of [text] whose UTF-8 encoding fits [maxBytes], never splitting a character. */
-internal fun capUtf8(text: String, maxBytes: Int): String {
+fun capUtf8(text: String, maxBytes: Int): String {
     var bytes = 0
     var index = 0
     while (index < text.length) {

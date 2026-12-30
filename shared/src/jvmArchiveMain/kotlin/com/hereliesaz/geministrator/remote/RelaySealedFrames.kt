@@ -1,4 +1,4 @@
-package com.hereliesaz.aive.remote
+package com.hereliesaz.geministrator.remote
 
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
@@ -8,7 +8,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /** Constants of the sealed relay protocol (docs/Remote-API.md, "Sealed frames and messages"). */
-internal object RelayProtocol {
+object RelayProtocol {
     const val DEFAULT_RELAY_URL = "https://aive-relay.hereliesaz.workers.dev"
     const val DIR_CLIENT_TO_HOST = "c2h"
     const val DIR_HOST_TO_CLIENT = "h2c"
@@ -30,17 +30,17 @@ internal object RelayProtocol {
 }
 
 /** A frame that must be dropped: malformed, unauthentic, replayed or stale. */
-internal class RelayProtocolException(message: String) : Exception(message)
+class RelayProtocolException(message: String) : Exception(message)
 
 /** One opened frame: the sequence number from its prefix and the authenticated plaintext. */
-internal class OpenedFrame(val seq: Long, val plaintext: ByteArray)
+class OpenedFrame(val seq: Long, val plaintext: ByteArray)
 
 /**
  * Seals and opens relay frames: `<seq>.<base64url(nonce12 || ciphertext || tag16)>`, AES-256-GCM
  * with the pairing key, a fresh random nonce, and the direction, room and sequence number bound
  * in as associated data so a frame cannot be moved between rooms, directions or positions.
  */
-internal class RelayFrameCipher(key: ByteArray, private val room: String, private val random: SecureRandom = SecureRandom()) {
+class RelayFrameCipher(key: ByteArray, private val room: String, private val random: SecureRandom = SecureRandom()) {
     private val keySpec: SecretKeySpec
 
     init {
@@ -108,7 +108,7 @@ internal class RelayFrameCipher(key: ByteArray, private val room: String, privat
  * sessions (least recently used are forgotten), and rejects a message whose number is not strictly
  * greater or whose timestamp is more than [RelayProtocol.MAX_CLOCK_SKEW_MILLIS] from now.
  */
-internal class RelayReplayGuard(
+class RelayReplayGuard(
     private val maxSessions: Int = 256,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -133,5 +133,5 @@ internal class RelayReplayGuard(
     }
 }
 
-internal fun randomSessionId(random: SecureRandom = SecureRandom()): String =
+fun randomSessionId(random: SecureRandom = SecureRandom()): String =
     ByteArray(8).also(random::nextBytes).joinToString("") { "%02x".format(it) }

@@ -2,7 +2,6 @@ package com.hereliesaz.aive
 
 import com.hereliesaz.aive.remote.AiveRelayHostState
 import com.hereliesaz.aive.remote.AiveRemoteBridge
-import com.hereliesaz.aive.remote.RelayProtocol
 import com.hereliesaz.aive.remote.RemoteAccessController
 import android.Manifest
 import android.content.pm.PackageManager
@@ -32,6 +31,7 @@ import com.hereliesaz.geministrator.App
 import com.hereliesaz.geministrator.PlatformAsk
 import com.hereliesaz.geministrator.PlatformAskAction
 import com.hereliesaz.geministrator.AzphaltMotion
+import com.hereliesaz.geministrator.remote.RelayProtocol
 import com.hereliesaz.geministrator.shouldReduceMotion
 import com.hereliesaz.geministrator.CrashReportingSetting
 import com.hereliesaz.geministrator.KeylessDefaults
