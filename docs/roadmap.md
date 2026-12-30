@@ -44,7 +44,7 @@ New controls need the keeper's agreement first.
 - **Owner.** ChatGPT can use the plugin through `aive-mcp --http` on a public https address of your own, with a token you set ([how](MCP.md#a-public-address-for-chatgpt)). Its sign-in was built from OpenAI's documentation and not tried against ChatGPT.
 - **Owner.** Remote access in the Play build needs a foreground service declaration in the Play Console, with a video.
 - **Open.** On Android, a swarm that was working when its screen was destroyed, or when Android ended the process, stands still until the app is opened or another launch arrives ([platform parity](Platform-Parity.md)).
-- **Open.** The desktop app cannot start swarms with its window closed; it would have to stay in the tray. `aive serve` does this.
+- **Watch.** The desktop app stays in the tray with its window closed and starts swarms there ([how](Remote-API.md#with-the-window-closed)). Not tried on a real Windows, macOS or Linux desktop. Where the system has no tray, use `aive serve`.
 - **Owner.** Google Play's version has neither Remote access nor the agent server until the `specialUse` foreground service is declared in the Console.
 
 ## 5. Security
