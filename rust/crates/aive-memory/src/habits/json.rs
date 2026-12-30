@@ -62,7 +62,7 @@ impl Jv {
                     .iter()
                     .map(|(k, v)| (k.clone(), v.canonical()))
                     .collect();
-                sorted.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+                sorted.sort_by(|a, b| a.0.cmp(&b.0));
                 Jv::Obj(sorted)
             }
             Jv::Arr(items) => Jv::Arr(items.iter().map(Jv::canonical).collect()),
@@ -133,15 +133,6 @@ impl fmt::Display for Jv {
             }
         }
     }
-}
-
-/// A Kotlin `String` is UTF-16 and may hold a lone surrogate (`"\\ud83d"`, `"\\ud800\\u0041"`). It cannot be a Rust
-/// `String`; wherever Kotlin writes it as UTF-8 (the hash of an action's body, the bank) the encoder writes `?`, so that
-/// is what a lone surrogate becomes here.
-fn utf16_to_text(units: &[u16]) -> String {
-    char::decode_utf16(units.iter().copied())
-        .map(|r| r.unwrap_or('?'))
-        .collect()
 }
 
 struct Parser<'a> {
@@ -217,40 +208,55 @@ impl Parser<'_> {
         })
     }
 
+    /// The four hexadecimal digits of a `\u` escape.
+    fn hex(&mut self) -> Option<u32> {
+        let digits = self.s.get(self.i..self.i + 4)?;
+        if !digits.iter().all(u8::is_ascii_hexdigit) {
+            return None;
+        }
+        self.i += 4;
+        u32::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()
+    }
+
+    /// The character of a `\u` escape. JSON writes one above U+FFFF as two escapes, a surrogate pair; half a pair names no character and is `?`.
+    fn escaped(&mut self) -> Option<char> {
+        let first = self.hex()?;
+        if (0xD800..0xDC00).contains(&first) && self.s[self.i..].starts_with(b"\\u") {
+            let after = self.i;
+            self.i += 2;
+            let second = self.hex()?;
+            if (0xDC00..0xE000).contains(&second) {
+                return char::from_u32(0x1_0000 + ((first - 0xD800) << 10) + (second - 0xDC00));
+            }
+            self.i = after;
+        }
+        Some(char::from_u32(first).unwrap_or('?'))
+    }
+
     fn string(&mut self) -> Option<String> {
         self.eat(b'"').then_some(())?;
-        let mut units: Vec<u16> = Vec::new();
+        let mut out = String::new();
         loop {
             let b = *self.s.get(self.i)?;
             self.i += 1;
             match b {
-                b'"' => return Some(utf16_to_text(&units)),
+                b'"' => return Some(out),
                 b'\\' => {
                     let e = *self.s.get(self.i)?;
                     self.i += 1;
-                    let unit = match e {
-                        b'"' => b'"' as u16,
-                        b'\\' => b'\\' as u16,
-                        b'/' => b'/' as u16,
-                        b'b' => 8,
-                        b'f' => 12,
-                        b'n' => 10,
-                        b'r' => 13,
-                        b't' => 9,
-                        b'u' => {
-                            let hex = self.s.get(self.i..self.i + 4)?;
-                            if !hex.iter().all(u8::is_ascii_hexdigit) {
-                                return None;
-                            }
-                            self.i += 4;
-                            u16::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?
-                        }
+                    out.push(match e {
+                        b'"' | b'\\' | b'/' => e as char,
+                        b'b' => '\u{8}',
+                        b'f' => '\u{c}',
+                        b'n' => '\n',
+                        b'r' => '\r',
+                        b't' => '\t',
+                        b'u' => self.escaped()?,
                         _ => return None,
-                    };
-                    units.push(unit);
+                    });
                 }
                 // kotlinx takes a raw control character (tab, newline, U+0001) inside a string as it is.
-                b if b < 0x80 => units.push(b as u16),
+                b if b < 0x80 => out.push(b as char),
                 _ => {
                     // A multi-byte UTF-8 sequence: decode it whole.
                     let start = self.i - 1;
@@ -260,7 +266,7 @@ impl Parser<'_> {
                         _ => 4,
                     };
                     let chunk = std::str::from_utf8(self.s.get(start..start + len)?).ok()?;
-                    units.extend(chunk.encode_utf16());
+                    out.push_str(chunk);
                     self.i = start + len;
                 }
             }
@@ -353,6 +359,14 @@ mod tests {
         assert_eq!(Jv::parse(r#""\ud83d\ude00""#), Some(Jv::Str("😀".into())));
         assert_eq!(Jv::parse(r#""\ude00""#), Some(Jv::Str("?".into())));
         assert!(Jv::parse(r#""\u+123""#).is_none());
+        assert_eq!(
+            Jv::parse(r#""\ud83d\ud83d\ude00é\n""#),
+            Some(Jv::Str("?😀é\n".into()))
+        );
+        assert!(Jv::parse(r#""\ud83d\u12""#).is_none());
+        // The keys of an object are ordered by character: U+FF5E is below U+1F600.
+        let canonical = Jv::parse(r#"{"😀":1,"～":2}"#).unwrap().canonical();
+        assert_eq!(canonical.to_string(), r#"{"～":2,"😀":1}"#);
     }
 
     #[test]

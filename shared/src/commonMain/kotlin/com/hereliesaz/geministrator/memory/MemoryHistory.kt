@@ -12,5 +12,5 @@ fun MemorySnapshot.historyOf(nodeId: MemoryNodeId): List<MemoryNode> {
     while (queue.isNotEmpty()) {
         older[queue.removeFirst()].orEmpty().filter { it != nodeId && seen.add(it) }.forEach(queue::addLast)
     }
-    return seen.mapNotNull(nodesById::get).sortedWith(compareBy<MemoryNode> { it.createdAtEpochMillis }.thenBy { it.id.value })
+    return seen.mapNotNull(nodesById::get).sortedWith(compareBy<MemoryNode> { it.createdAtEpochMillis }.thenBy(CHARACTER_ORDER) { it.id.value })
 }

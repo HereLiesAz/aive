@@ -11,7 +11,7 @@ use super::blend::MIN_SHARE;
 use super::model::{Edge, Node, NodeKind, Relation};
 use super::sentences::memory_sentences;
 use super::synthesis::{content_words, summarize, SUMMARY_MAX_CHARS};
-use crate::text::{is_blank, len16, trim};
+use crate::text::{char_count, is_blank, trim};
 
 /// `ProgrammaticMemoryClerks.MODEL_PREFIX`.
 pub const MODEL_PREFIX: &str = "programmatic/";
@@ -321,7 +321,7 @@ pub fn summarize_packet(packet: &WorkPacket, now: i64) -> Result<MutationBatch, 
     let role = Role::SummarySynthesizer;
     let mut groups: Vec<(usize, Vec<&WorkItem>)> = Vec::new();
     for item in packet.items.iter().filter(|i| !is_blank(&i.text)) {
-        let length = len16(&item.text);
+        let length = char_count(&item.text);
         match groups.last_mut() {
             Some((held, members)) if *held + length <= SUMMARY_SPAN => {
                 *held += length;
@@ -520,7 +520,7 @@ mod tests {
         assert_eq!(batch.nodes_to_add.len(), 1);
         assert_eq!(batch.edges_to_add.len(), 2);
         let said = &batch.nodes_to_add[0].text;
-        assert!(len16(said) <= texts.iter().map(|t| len16(t)).sum::<usize>() / 2);
+        assert!(char_count(said) <= texts.iter().map(|t| char_count(t)).sum::<usize>() / 2);
         assert!(said.contains("build") && said.contains("deploy"), "{said}");
         let words: HashSet<&str> = texts.iter().flat_map(|t| t.split(' ')).collect();
         assert!(said.split(' ').all(|w| words.contains(w)), "{said}");

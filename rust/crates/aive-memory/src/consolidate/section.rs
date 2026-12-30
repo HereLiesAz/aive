@@ -7,7 +7,7 @@
 //!    words. A fence is never cut.
 //! 3. Neighbours that fit one section together share it.
 //!
-//! The patterns read ASCII classes. Lengths are UTF-16 units, as the app's limits are.
+//! The patterns read ASCII classes. Lengths are characters, as the app's limits are.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::LazyLock;
@@ -15,7 +15,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::sentences::{memory_sentences, WS};
-use crate::text::{is_blank, len16, lines, trim};
+use crate::text::{char_count, is_blank, lines, trim};
 
 /// `MemoryBlockType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -265,7 +265,7 @@ pub fn sections(text: &str, max_chars: usize) -> Vec<&str> {
     let mut packed: Vec<(usize, usize)> = Vec::new();
     for (from, until) in pieces {
         if let Some(last) = packed.last_mut() {
-            if len16(&text[last.0..until]) <= max_chars {
+            if char_count(&text[last.0..until]) <= max_chars {
                 last.1 = until;
                 continue;
             }
@@ -316,18 +316,13 @@ fn cuts(body: &str, kind: BlockType, max_chars: usize) -> Vec<usize> {
 /// Cuts `text` (which starts at `at`) so that no piece is longer than `max_chars`: at the first level's places, as few of them as will do,
 /// and at the next level's inside a piece that is still too long.
 fn cut_into(text: &str, at: usize, levels: &[Level], max_chars: usize, out: &mut Vec<usize>) {
-    if len16(text) <= max_chars {
+    if char_count(text) <= max_chars {
         return;
     }
     let Some((level, finer)) = levels.split_first() else {
-        let mut held = 0;
-        for (i, c) in text.char_indices() {
-            if held + c.len_utf16() > max_chars && held > 0 {
-                out.push(at + i);
-                held = 0;
-            }
-            held += c.len_utf16();
-        }
+        // A limit of nothing still leaves a character in each piece.
+        let places = text.char_indices().step_by(max_chars.max(1)).skip(1);
+        out.extend(places.map(|(i, _)| at + i));
         return;
     };
     let mut places = level(text);
@@ -335,11 +330,11 @@ fn cut_into(text: &str, at: usize, levels: &[Level], max_chars: usize, out: &mut
     let mut from = 0;
     let mut until = 0;
     for place in places {
-        if until > from && len16(text[from..place].trim_end()) > max_chars {
+        if until > from && char_count(text[from..place].trim_end()) > max_chars {
             out.push(at + until);
             from = until;
         }
-        if len16(text[from..place].trim_end()) > max_chars {
+        if char_count(text[from..place].trim_end()) > max_chars {
             cut_into(&text[from..place], at + from, finer, max_chars, out);
             if place < text.len() {
                 out.push(at + place);
@@ -389,7 +384,7 @@ fn starts_of(text: &str, sentences: &[&str]) -> Vec<usize> {
 
 /// Where each topic but the first starts, when the text is long enough to measure.
 fn topic_starts(text: &str) -> Vec<usize> {
-    if len16(text) < TEXTTILING_MIN_CHARS {
+    if char_count(text) < TEXTTILING_MIN_CHARS {
         return Vec::new();
     }
     let sentences = memory_sentences(text);
@@ -420,7 +415,7 @@ fn text_tiling<'a, 't>(sentences: &'a [&'t str]) -> Vec<&'a [&'t str]> {
     for sentence in sentences {
         for m in TILING_WORD.find_iter(&sentence.to_lowercase()) {
             let w = m.as_str();
-            if !TILING_STOPWORDS.contains(&w) && len16(w) > 2 {
+            if !TILING_STOPWORDS.contains(&w) && char_count(w) > 2 {
                 words.push(w.strip_suffix('s').unwrap_or(w).to_string());
             }
         }
@@ -558,7 +553,7 @@ mod tests {
         assert!(pieces.len() > 3);
         assert!(pieces
             .iter()
-            .all(|p| p.starts_with("2026") && len16(p) <= 300));
+            .all(|p| p.starts_with("2026") && char_count(p) <= 300));
     }
 
     #[test]
@@ -567,9 +562,18 @@ mod tests {
         let unbroken = "🎉".repeat(900);
         let text = format!("# Title\r\n\r\n{prose}\n\n```\nlet a = 1;\n\nlet b = 2;\n```\n- one\n- two\n\n{unbroken}");
         let pieces = sections(&text, 200);
-        assert!(pieces.iter().all(|p| text.contains(p) && len16(p) <= 200));
+        assert!(pieces
+            .iter()
+            .all(|p| text.contains(p) && char_count(p) <= 200));
         let solid = |s: &str| s.split_whitespace().collect::<String>();
         assert_eq!(solid(&pieces.concat()), solid(&text));
+    }
+
+    #[test]
+    fn text_with_no_place_to_cut_is_cut_every_so_many_characters() {
+        let mut cuts = Vec::new();
+        cut_into(&"🎉".repeat(7), 10, &[], 3, &mut cuts);
+        assert_eq!(cuts, [10 + 3 * 4, 10 + 6 * 4]);
     }
 
     #[test]

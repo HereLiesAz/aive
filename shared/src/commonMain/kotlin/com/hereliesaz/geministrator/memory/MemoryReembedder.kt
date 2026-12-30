@@ -49,7 +49,7 @@ internal class MemoryReembedder(
             if (nodes.isEmpty()) {
                 vectors.linkTags(space, tags, embedded)
             } else {
-                vectors.save(space, nodes.mapIndexed { i, node -> StoredVector(node.id.value, node.text.hashCode(), embedded[i]) })
+                vectors.save(space, nodes.mapIndexed { i, node -> StoredVector(node.id.value, memoryTextHash(node.text), embedded[i]) })
             }
             done += texts.size
             batches++

@@ -8,6 +8,7 @@ All notable changes to **The Aive** are documented here from the current product
 - The loop (`cycleLocked`) is a list of named phases. Parking and releasing system steps, and which way a failure goes, are decided in Rust; the Kotlin rules they replace are deleted.
 - **Changed:** a step of any kind found half-started goes to you, never back in line, even when its service is missing on this device.
 - What a run's records say to the hive's light (memories in use, deliveries, finished work) is read in Rust, in one call each time the run changes.
+- Memory text is hashed, measured, cut and sorted by character, in Rust and Kotlin alike, not by UTF-16 half. An emoji is never cut in two, and letters of every script can be searched. Bank schema 5: an older bank keeps every memory when opened; its search words and vectors are made again.
 - The encryption library in the Rust runtime was looked at again and stays. (Kotlin not compiled, tests not run.)
 
 ## Choose the model, and how much it thinks (2026-12-30)

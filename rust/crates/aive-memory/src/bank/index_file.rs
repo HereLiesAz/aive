@@ -5,7 +5,6 @@
 //! entries sorted by key. A string longer than 3,500 characters is stored as chunks:
 //! `<key>.__chunks` = `<generation>:<count>` and `<key>.__chunk.<generation>.<i>`; a small one is plain.
 
-use super::codec::cmp_utf16;
 use super::model::{MemoryError, Result};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -139,12 +138,11 @@ impl IndexFile {
         self.flush()
     }
 
-    /// The file's text: entries sorted by key in UTF-16 order, as `toSortedMap` writes them.
+    /// The file's text: its entries in the order of their keys.
     pub fn to_json(&self) -> String {
-        let mut entries: Vec<(&String, &(String, String))> = self.values.iter().collect();
-        entries.sort_by(|a, b| cmp_utf16(a.0, b.0));
-        let entries: Vec<Value> = entries
-            .into_iter()
+        let entries: Vec<Value> = self
+            .values
+            .iter()
             .map(|(k, (t, v))| json!({"k": k, "t": t, "v": v}))
             .collect();
         json!({"format": "aive-memory-index-v1", "entries": entries}).to_string()

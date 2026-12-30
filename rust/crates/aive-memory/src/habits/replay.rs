@@ -10,8 +10,7 @@ use super::invalid::Invalid;
 use super::ledger::HabitReplayLedger;
 use super::redact::scrub;
 use super::{cap, hit};
-use crate::bank::codec::cmp_utf16;
-use crate::text::{is_blank, is_digit, len16, lines, take16, trim, words};
+use crate::text::{char_count, is_blank, is_digit, lines, take_chars, trim, words};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
@@ -136,7 +135,7 @@ pub mod shape {
             .iter()
             .map(|c| trim(&digits.replace_all(&c.to_lowercase(), "#")).to_string())
             .collect();
-        masked.sort_by(|a, b| cmp_utf16(a, b));
+        masked.sort();
         masked.join("|")
     }
 
@@ -608,10 +607,13 @@ pub mod generalizer {
         let fixed_length: usize = units
             .iter()
             .filter(|u| *u != MARK && *u != NL)
-            .map(|u| len16(u) + 1)
+            .map(|u| char_count(u) + 1)
             .sum();
-        let average_length =
-            texts.iter().map(|t| len16(&join(t)) as f64).sum::<f64>() / texts.len() as f64;
+        let average_length = texts
+            .iter()
+            .map(|t| char_count(&join(t)) as f64)
+            .sum::<f64>()
+            / texts.len() as f64;
         if (fixed_length as f64) < min_skeleton_share * average_length {
             return no(
                 SkeletonTooSmall,
@@ -718,7 +720,7 @@ pub mod generalizer {
             *counts.entry(v.as_str()).or_default() += 1;
         }
         let mut ranked: Vec<(&str, usize)> = counts.into_iter().collect();
-        ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| cmp_utf16(a.0, b.0)));
+        ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
         let (best, n) = ranked[0];
         (n >= 2 && n * 2 > values.len() && kind.accepts(best)).then(|| ReplayBinder::Literal {
             value: best.to_string(),
@@ -1174,7 +1176,7 @@ pub fn catalogue(state: &ReplayLedgerState, executor_habits: &[FormedHabit]) -> 
             let line = format!(
                 "- {}: text for tasks like \"{}\", from {} accepted runs, {} inputs.",
                 h.reference(),
-                take16(&h.template.shape, 80),
+                take_chars(&h.template.shape, 80),
                 h.template.source_runs,
                 h.template.slots.len()
             );

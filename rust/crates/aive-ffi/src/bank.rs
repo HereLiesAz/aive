@@ -89,7 +89,7 @@ pub struct BankMutation {
 pub struct BankVector {
     /// The memory's id.
     pub node_id: String,
-    /// Java's `String.hashCode()` of the text the vector was made from.
+    /// The hash of the text the vector was made from: 64-bit FNV-1a over its UTF-8, folded into 32 (Kotlin `memoryTextHash`).
     pub text_hash: i32,
     /// The vector as the embedder returned it.
     pub vector: Vec<f32>,
@@ -572,7 +572,7 @@ mod tests {
             Err(FfiError::Memory { .. })
         ));
         assert!(!missing.exists());
-        // The recall-oracle fixture is from an older Kotlin jar (user_version 4), not a bank the current store writes.
+        // The recall-oracle fixture is from an older Kotlin jar (user_version 4 without `memory_text`), not a bank the current store writes.
         let old = format!("{FIXTURES}/recall-oracle/bank.db");
         assert!(matches!(bank_read(old), Err(FfiError::Memory { .. })));
     }
@@ -600,7 +600,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("owned.db");
         let path = file.to_string_lossy().into_owned();
-        // A directory that does not exist yet is made; the bank is created in the Rust-native layout (user_version 4).
+        // A directory that does not exist yet is made; the bank is created in the Rust-native layout.
         let nested = dir.path().join("banks/deeper/new.db");
         let created = NativeBank::open(nested.to_string_lossy().into_owned(), false).unwrap();
         assert_eq!(created.revision().unwrap(), 0);

@@ -6565,7 +6565,7 @@ data class BankVector (
     var `nodeId`: kotlin.String
     , 
     /**
-     * Java's `String.hashCode()` of the text the vector was made from.
+     * The hash of the text the vector was made from: 64-bit FNV-1a over its UTF-8, folded into 32 (Kotlin `memoryTextHash`).
      */
     var `textHash`: kotlin.Int
     , 

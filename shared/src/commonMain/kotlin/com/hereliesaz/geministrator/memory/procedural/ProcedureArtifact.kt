@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.memory.procedural
 
+import com.hereliesaz.geministrator.memory.characterCount
 import dev.whyoleg.cryptography.CryptographyProvider
 import dev.whyoleg.cryptography.algorithms.SHA256
 import kotlinx.serialization.Serializable
@@ -16,7 +17,7 @@ data class ProcedureArtifact(
     val source: String,
 ) {
     init {
-        require(workflowId.isNotBlank() && workflowId.length <= 256)
+        require(workflowId.isNotBlank() && workflowId.characterCount() <= 256)
         require(digest.matches(Regex("sha256:[0-9a-f]{64}")))
         require(source.isNotEmpty() && '\u0000' !in source)
         require(source.encodeToByteArray().size <= MAX_SOURCE_BYTES)

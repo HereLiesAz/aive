@@ -20,7 +20,7 @@ use super::sequences;
 use super::trace::{
     ProcedureTrace, ProcedureTraceOutcome, ProcedureTracePhase, ProcedureTraceVerification,
 };
-use crate::text::{is_blank, len16};
+use crate::text::{char_count, is_blank};
 use rusqlite::{params, Connection, OptionalExtension, ToSql, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -73,7 +73,7 @@ pub struct ProcedureReference {
 
 impl ProcedureReference {
     pub fn validate(&self) -> Result<(), Invalid> {
-        if is_blank(&self.workflow_id) || len16(&self.workflow_id) > 256 {
+        if is_blank(&self.workflow_id) || char_count(&self.workflow_id) > 256 {
             return Err(Invalid::Value("Invalid procedure workflow"));
         }
         if !hit(full!("[a-z][a-z0-9.-]{0,127}"), &self.name) {
@@ -167,7 +167,7 @@ pub struct EpisodeId {
 impl ProcedureDefinition {
     pub fn validate(&self) -> Result<(), Invalid> {
         self.reference.validate()?;
-        if is_blank(&self.summary) || len16(&self.summary) > 240 {
+        if is_blank(&self.summary) || char_count(&self.summary) > 240 {
             return Err(Invalid::Value("A summary is 1..240 characters"));
         }
         if !hit(full!("sha256:[0-9a-f]{64}"), &self.content_digest) {
@@ -209,17 +209,16 @@ impl ProcedureDefinition {
                 return Err(Invalid::Value("Step ids are unique"));
             }
             if is_blank(&step.executor_kind)
-                || len16(&step.executor_kind) > 64
+                || char_count(&step.executor_kind) > 64
                 || is_blank(&step.operation_id)
-                || len16(&step.operation_id) > 128
+                || char_count(&step.operation_id) > 128
             {
                 return Err(Invalid::Value("Invalid step executor or operation"));
             }
             if step.parameter_bindings.len() > 32
-                || step
-                    .parameter_bindings
-                    .iter()
-                    .any(|(k, v)| !hit(full!("[A-Za-z][A-Za-z0-9_]{0,63}"), k) || len16(v) > 256)
+                || step.parameter_bindings.iter().any(|(k, v)| {
+                    !hit(full!("[A-Za-z][A-Za-z0-9_]{0,63}"), k) || char_count(v) > 256
+                })
                 || step.depends_on.len() > 32
             {
                 return Err(Invalid::Value("Invalid step bindings"));
@@ -235,7 +234,7 @@ impl ProcedureDefinition {
                 .preconditions
                 .iter()
                 .chain(&self.verification_checks)
-                .any(|t| is_blank(t) || len16(t) > 256)
+                .any(|t| is_blank(t) || char_count(t) > 256)
         {
             return Err(Invalid::Value("Invalid preconditions or checks"));
         }
@@ -266,7 +265,7 @@ pub struct ProcedureEvidence {
 
 impl ProcedureEvidence {
     pub fn validate(&self) -> Result<(), Invalid> {
-        if is_blank(&self.id) || len16(&self.id) > 128 {
+        if is_blank(&self.id) || char_count(&self.id) > 128 {
             return Err(Invalid::Value("Invalid evidence id"));
         }
         self.procedure.validate()?;
@@ -274,9 +273,9 @@ impl ProcedureEvidence {
             return Err(Invalid::Value("Evidence names its source episode"));
         }
         if is_blank(&self.task_run_id)
-            || len16(&self.task_run_id) > 256
+            || char_count(&self.task_run_id) > 256
             || is_blank(&self.receipt_id)
-            || len16(&self.receipt_id) > 256
+            || char_count(&self.receipt_id) > 256
         {
             return Err(Invalid::Value("Invalid evidence receipt"));
         }
@@ -307,7 +306,7 @@ impl ProcedureArtifact {
     }
 
     pub fn validate(&self) -> Result<(), Invalid> {
-        if is_blank(&self.workflow_id) || len16(&self.workflow_id) > 256 {
+        if is_blank(&self.workflow_id) || char_count(&self.workflow_id) > 256 {
             return Err(Invalid::Value("Invalid artifact workflow"));
         }
         if !hit(full!("sha256:[0-9a-f]{64}"), &self.digest) {

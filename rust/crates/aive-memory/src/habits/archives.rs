@@ -10,7 +10,7 @@ use super::store::{
     ProcedureSnapshot,
 };
 use super::trace::ProcedureTrace;
-use crate::text::{len16, take16};
+use crate::text::{char_count, take_chars};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -56,7 +56,7 @@ pub fn decode(
     destination_workflow_id: &str,
     available_source_episodes: &HashSet<String>,
 ) -> Result<ProcedureSnapshot, Invalid> {
-    if len16(serialized) > MAX_ARCHIVE_CHARS {
+    if char_count(serialized) > MAX_ARCHIVE_CHARS {
         return Err(Invalid::Value("Procedure archive exceeds size limit"));
     }
     let archive: ProcedureArchive = serde_json::from_str(serialized)?;
@@ -113,12 +113,12 @@ pub fn decode(
 /// all of it, so the prefix always stands and two long ids never become one.
 fn prefixed(prefix: &str, id: &str, max: usize) -> String {
     let whole = format!("{prefix}{id}");
-    if len16(&whole) <= max {
+    if char_count(&whole) <= max {
         return whole;
     }
     let digest = sha256_hex(id.as_bytes());
     let tail = &digest[..16];
-    format!("{}-{tail}", take16(&whole, max - 17))
+    format!("{}-{tail}", take_chars(&whole, max - 17))
 }
 
 /// What importing `incoming` deposits into `held`: EVERY procedure version, evidence record and receipt it

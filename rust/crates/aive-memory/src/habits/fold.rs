@@ -23,7 +23,6 @@ use super::group_by;
 use super::replay::sha256_hex;
 use super::sequences::MAX_STEPS;
 use super::trace::*;
-use crate::bank::codec::cmp_utf16;
 
 /// The most steps that can follow a run in a sequence.
 pub const FOLLOWING: usize = MAX_STEPS - 1;
@@ -68,7 +67,7 @@ pub(super) fn finished(receipts: &[ProcedureTrace]) -> Vec<Run> {
         a.used
             .at
             .cmp(&b.used.at)
-            .then_with(|| cmp_utf16(&a.used.operation, &b.used.operation))
+            .then_with(|| a.used.operation.cmp(&b.used.operation))
     });
     runs
 }
@@ -123,7 +122,7 @@ pub(super) fn record_of(runs: &[Run], index: usize, followed: bool) -> Procedure
     t.recorded_at_epoch_millis = run.used.at;
     t.operation = Some(run.used.operation.clone());
     t.slots = run.used.slots.clone();
-    t.slots.sort_by(|a, b| cmp_utf16(&a.name, &b.name));
+    t.slots.sort_by(|a, b| a.name.cmp(&b.name));
     t.verification = run.used.verification;
     t.environment = run.used.environment.clone();
     t.folded = Some(ProcedureTraceFold {

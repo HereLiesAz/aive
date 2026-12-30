@@ -1,22 +1,18 @@
-//! The byte-level encodings a bank shares with Kotlin: vector blobs, Java's `String.hashCode`, the
-//! bank file stem's FNV hash, and the UTF-16 string order Kotlin sorts ids by.
+//! The byte-level encodings of a bank: vector blobs, and the hashes of text that ids, file names and saved vectors carry. Both hashes are
+//! 64-bit FNV-1a over UTF-8, as the text table's own key is ([`super::text`]). Kotlin works out the same two (`StableHash.kt`).
 
 use super::model::{MemoryError, Result};
-use std::cmp::Ordering;
+use super::text::text_key;
 
-/// Java's `String.hashCode()`: a 31-polynomial over UTF-16 code units, wrapping at 32 bits.
-/// `memory_vector.text_hash` and the hash inside episode and packet ids are this.
-pub fn java_string_hash(text: &str) -> i32 {
-    let mut h: i32 = 0;
-    for unit in text.encode_utf16() {
-        h = h.wrapping_mul(31).wrapping_add(unit as i32);
-    }
-    h
+/// FNV-1a over the UTF-8 of `text`, as lowercase hex: the end of an id made from what it says, and of a bank's file name.
+pub fn stable_hash(text: &str) -> String {
+    format!("{:x}", text_key(text))
 }
 
-/// [`java_string_hash`] as unsigned lowercase hex: the tag of a chain of habits (`seq-...`) and the end of a receipt's key.
-pub fn string_hash_hex(text: &str) -> String {
-    format!("{:x}", java_string_hash(text) as u32)
+/// The hash a saved vector keeps of the text it was made from (`memory_vector.text_hash`): [`stable_hash`]'s 64 bits folded into 32.
+pub fn text_hash(text: &str) -> i32 {
+    let key = text_key(text);
+    (key ^ (key >> 32)) as i32
 }
 
 /// Kotlin `Int.toString(16)`: signed, lowercase.
@@ -70,12 +66,6 @@ pub fn java_f32_string(value: f32) -> String {
         let frac = if digits.len() > 1 { &digits[1..] } else { "0" };
         format!("{sign}{}.{frac}E{exponent}", &digits[..1])
     }
-}
-
-/// Orders strings as Kotlin's `String.compareTo` does (by UTF-16 code unit), which differs from
-/// Rust's byte order only for characters outside the Basic Multilingual Plane.
-pub fn cmp_utf16(a: &str, b: &str) -> Ordering {
-    a.encode_utf16().cmp(b.encode_utf16())
 }
 
 /// `VectorCodec.Format` tag bytes.
@@ -190,37 +180,39 @@ pub fn normalized(vector: &[f32]) -> Vec<f32> {
     vector.iter().map(|v| v * scale).collect()
 }
 
-/// 64-bit FNV-1a over UTF-16 code units, as lowercase unsigned hex.
-pub fn stable_hash(text: &str) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for unit in text.encode_utf16() {
-        hash ^= unit as u64;
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    format!("{hash:x}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    // Expected values computed by the JVM (`String.hashCode`) and by the same FNV loop run in Java.
+    /// FNV-1a worked out from its definition, one byte at a time.
+    fn fnv(bytes: &[u8]) -> u64 {
+        bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+        })
+    }
+
     #[test]
-    fn hashes_match_the_jvm() {
-        assert_eq!(java_string_hash(""), 0);
-        assert_eq!(java_string_hash("a"), 97);
-        assert_eq!(string_hash_hex(""), "0");
-        assert_eq!(java_string_hash("hello"), 99162322);
-        assert_eq!(java_string_hash("The quick brown fox"), -1739336029);
-        assert_eq!(java_string_hash("héllo \u{1F600} wörld"), -22170944);
+    fn hashes_are_fnv_over_the_bytes_of_the_text() {
+        // The published test vectors of FNV-1a/64.
         assert_eq!(stable_hash(""), "cbf29ce484222325");
-        assert_eq!(stable_hash("hello"), "a430d84680aabd0b");
-        assert_eq!(stable_hash("héllo \u{1F600} wörld"), "fc1f1dd70fcf9669");
+        assert_eq!(stable_hash("a"), "af63dc4c8601ec8c");
+        assert_eq!(stable_hash("foobar"), "85944171f73967e8");
+        for text in ["", "hello", "é", "héllo \u{1F600} wörld", "日本語"] {
+            let hash = fnv(text.as_bytes());
+            assert_eq!(stable_hash(text), format!("{hash:x}"), "{text}");
+            let folded = (hash >> 32) as u32 ^ hash as u32;
+            assert_eq!(text_hash(text) as u32, folded, "{text}");
+        }
+        // The same values are pinned in Kotlin (`StableHashTest`).
+        assert_eq!(stable_hash("héllo \u{1F600} wörld"), "45b59458607fcae5");
+        assert_eq!(text_hash("héllo \u{1F600} wörld"), 634019517);
+        assert_eq!(text_hash(""), 1339080641);
+        assert_eq!(text_hash("hello"), 614098253);
     }
 
     #[test]
     fn signed_hex_keeps_its_sign() {
-        assert_eq!(int_to_hex(java_string_hash("hello")), "5e918d2");
+        assert_eq!(int_to_hex(99_162_322), "5e918d2");
         assert_eq!(int_to_hex(-255), "-ff");
     }
 
@@ -245,13 +237,6 @@ mod tests {
     }
 
     #[test]
-    fn strings_order_by_utf16_unit() {
-        // U+1F600 is the pair D83D DE00, below U+FF5E as units and above it as a character.
-        assert_eq!(cmp_utf16("\u{1F600}", "\u{FF5E}"), Ordering::Less);
-        assert_eq!("\u{1F600}".cmp("\u{FF5E}"), Ordering::Greater);
-    }
-
-    #[test]
     fn float32_blob_round_trips_little_endian() {
         let v = [1.0f32, -0.5, 0.25];
         let bytes = encode_vector(&v);
@@ -270,12 +255,5 @@ mod tests {
         assert_eq!(bytes[0], 3);
         let back = decode_vector(&bytes).unwrap();
         assert!((back[0] - 0.6).abs() < 0.01 && (back[1] - 0.8).abs() < 0.01);
-    }
-
-    #[test]
-    fn utf16_order_differs_from_utf8_order_above_the_bmp() {
-        // U+FF5E (BMP) sorts after U+1F600 in UTF-16 units (0xFF5E > 0xD83D) but before it in bytes.
-        assert_eq!(cmp_utf16("\u{FF5E}", "\u{1F600}"), Ordering::Greater);
-        assert_eq!("\u{FF5E}".cmp("\u{1F600}"), Ordering::Less);
     }
 }

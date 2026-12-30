@@ -163,7 +163,7 @@ fn what_does_not_fit_the_prompt_is_counted_and_named() {
             .collect()
     };
     let text = render(&offers(12), 0).unwrap();
-    assert!(crate::text::len16(&text) <= MAX_CHARS);
+    assert!(crate::text::char_count(&text) <= MAX_CHARS);
     let shown = text.matches("used 5 times").count();
     assert!((1..12).contains(&shown), "{shown}");
     assert!(

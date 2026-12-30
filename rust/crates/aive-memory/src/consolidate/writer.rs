@@ -7,7 +7,7 @@
 use super::contrast::turns;
 use super::language::PosTagger;
 use super::names::Names;
-use crate::text::len16;
+use crate::text::char_count;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Word {
@@ -232,7 +232,7 @@ pub fn candidates(a: &str, b: &str, tagger: &dyn PosTagger, names: &Names<'_>) -
         } else {
             format!("{initial}{}", letters.as_str())
         };
-        if len16(&one) < len16(a) + len16(b) && !out.contains(&one) {
+        if char_count(&one) < char_count(a) + char_count(b) && !out.contains(&one) {
             out.push(one);
         }
     }

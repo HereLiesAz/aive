@@ -22,7 +22,7 @@
 
 use super::action::{cli_operation_of, ActionGate, ActionRecord};
 use super::json::Jv;
-use crate::text::take16;
+use crate::text::take_chars;
 
 /// The most of one call's answer that is kept (the same cut as a Claude Code call's).
 pub const MAX_RESULT_CHARS: usize = 20_000;
@@ -130,7 +130,7 @@ pub fn call_of_line(line: &str) -> Option<CodexCall> {
     Some(CodexCall {
         tool,
         args,
-        result: take16(&result, MAX_RESULT_CHARS).to_string(),
+        result: take_chars(&result, MAX_RESULT_CHARS).to_string(),
         is_error: error,
     })
 }
