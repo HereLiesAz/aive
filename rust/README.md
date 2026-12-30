@@ -11,6 +11,7 @@ The standalone crates in `native/` (`bitcos`, `djl-tokenizer`) are not part of i
 |---|---|---|
 | `aive-core` | Pure and deterministic. The run machine (`workflow`), the live world's state, light and meshes, and the swarm simulation. No async, network or terminal. | forbidden |
 | `aive-memory` | The memory layer: bank, recall, consolidation, habits and macros, the [graph of tags](../docs/architecture/GRAPH_OF_TAGS.md). See [its README](crates/aive-memory/README.md). | forbidden |
+| `aive-queen` | The queen's decisions, prompts and reply parsers: one operation per call, JSON in and JSON out. Being filled ([RUST-ENGINE-RUNLOOP](../docs/RUST-ENGINE-RUNLOOP.md)). | forbidden |
 | `aive-rules` | The pure rules for provider failures, pacing, generation, reasoning and prompt-injection scanning. No dependencies. | forbidden |
 | `aive-runtime` | Subprocesses, MCP (client and server) and model streams on tokio. See [`docs/RUST-RUNTIME-DESIGN.md`](../docs/RUST-RUNTIME-DESIGN.md). | forbidden |
 | `aive-ffi` | The one boundary crate for Kotlin (UniFFI, `cdylib` and `rlib`). | forbidden; UniFFI's generated glue carries it |

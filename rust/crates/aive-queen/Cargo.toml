@@ -1,0 +1,16 @@
+[package]
+name = "aive-queen"
+description = "The Aive Rust workspace: the queen's decisions, prompts and reply parsers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+regex = "1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

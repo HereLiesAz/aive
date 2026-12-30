@@ -100,9 +100,36 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 
 - [x] One per five creatures, rounded up; two cases each; one takeover each; no two on one role. Rules in `aive-core::antagonist`, Kotlin calls them.
 - [x] Records as lists, one body per Antagonist, one token total (ABI 69).
-- [ ] Second-compiler findings, then merge; CI on main is the first compile of the Kotlin.
+- [x] Second-compiler findings fixed; merged (#2067, #2068).
+- [ ] CI on main green: #2068's run is the first compile of the Kotlin.
 
 ## Port the queen to Rust (the owner, 2026-12-30: "No, port the rest of the queen. This was supposed to be done already.")
 
-- [ ] Map every queen file: pure, needs a sans-IO machine, or stays (screens, storage, model calls).
-- [ ] Port in slices, each merged on its own; delete the Kotlin each one replaces.
+- [x] Map every queen file. Pure rules move behind one export, `queen_call(op, json)`; conversations with models become
+      step functions (state and input in, state and effects out); Kotlin keeps model calls (Ktor), stores, screens and words.
+      Kotlin signatures stay, so the existing Kotlin tests check the port.
+- [ ] 0. `aive-queen`, the export, `askQueenRules`, her text rules.
+- [ ] 1. planning: PlanningGate, NeedsKeeper, Missing, PlanningRecord, DisputeWiring, QueenCallContext.
+- [ ] 2. plan: PlanReview, Requirements, PlanSizing, PlanParents, PlanningStage, QueenStaffing, ResearchInvestigation, QueenRevisionProposer.
+- [ ] 3. nanny: NannyRelay, NannyFindings, NannyTemplateFindings, QuarantineReview, the queen's part of HallMonitorGovernanceService.
+- [ ] 4. lifecycle: Blockers, Guidance, HiveLifecycle, TutorialNotes, TutorialFailures, RevisionAdvisoryNotes, SwarmQueen.
+- [ ] 5. signals: QueenSignals, QueenSuggestions, QueenUpdate.
+- [ ] 6. training: TrainingLoop, TrainingSwarm, TrainingSuggestion, SpecialistAdoption.
+- [ ] 7. scoring: QueenScoring, ScoreValues, QueenScoreLedger, SettingsQueenScoreStore.
+- [ ] 8. improvement: ImprovementLedger, CycleIngest, ProposalMirrors, ImprovementApplier, SelfImprovementLoop, ImprovementAdoption.
+- [ ] 9. review: SwarmReview, SwarmEvidence.
+- [ ] 10. evidence: CollectiveEvidenceLedger, ExternalAnchors, CollectiveSpecialists, CollectiveConversationStore, SpecialistProfileStore, QueenWording, DecisionRules.
+- [ ] 11. revision: WorkflowRevision, WorkflowNegotiation.
+- [ ] 12. dispute (step function): Disputes, DeliberationRecord, DeliberationNotes, ReplicationRecord, DisputeTestSwarm.
+- [ ] 13. collective (step function): CollectiveAnswer. After 10.
+- [ ] 14. plan loop (step function): reviewUntilApproved, planAndDecide. After 2.
+- [ ] 15. training loop (step function): TrainingDriver and its runtime files. After 6 and 12.
+- [ ] 16. residual: the decisions still inline in ApplicationRuntime*.kt, QueenMending, OrchestrationRepairActions, PlanRejectionActions.
+- [ ] 17. eval harness: CollectiveEvaluation, CollectiveEvalHarness, ArrangementCultures, CollectiveEvalTasks, ArrangementExperiment.
+
+Traps for every slice: lengths are UTF-16 units; the JVM's `\s \d \b \w (?i)` are ASCII, Rust's are not; `round` is
+ties-to-even; keep insertion order and stable sorts; ids are `{"value":…}`; a map with id keys is a flat array; sealed
+types carry `"type"` with the full class name; clock and random ids are inputs; never write a whole record back.
+
+Open: whether the local orchestration specialists (`orchestration/Local*`, `ModelBacked*`, about 2,400 lines of context and
+memory planning the engine also uses) are the queen.

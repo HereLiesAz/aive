@@ -154,7 +154,7 @@ Records cross flat and by copy, one call per step and never one per task. A refu
 - Nested runs.
 - The world's screens, the Hall Monitor and governance.
 
-The queen and the Antagonist are being ported to Rust (the owner, 2026-12-30): their decisions, prompts and reply parsing go to Rust, and Kotlin keeps model calls, storage and screens. So far the Antagonist's counts and takeover rules have moved (`aive-core::antagonist`). Habits and the memory layer are already Rust (`aive-memory`).
+The queen and the Antagonist are being ported to Rust (the owner, 2026-12-30): their decisions, prompts and reply parsing go to Rust, and Kotlin keeps model calls, storage and screens. So far the Antagonist's counts and takeover rules (`aive-core::antagonist`) and the queen's text rules (`aive-queen`) have moved. Habits and the memory layer are already Rust (`aive-memory`).
 
 A failure is decided by two calls outside the machine. `route_task_failure` (`failure::route`) says what kind of failure it is: slow twice, no second try, output turned back, or the policy and its reason. `handle_task_failure` (`failure::handle_failure`) runs the policy: retry and its wait, escalate, reassign, or fail the run and cancel what waited. `failureStep` applies the answer.
 

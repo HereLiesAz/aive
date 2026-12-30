@@ -60,6 +60,12 @@ The signatures are in the source files; this is what each is for.
 | `habit_decisions_parse`, `action_body_of`, `action_body_parse`, `action_body_fields`, `action_fold`, `habit_refs_recall`, `event_cue_text`, `event_words`, `event_cue_words`, `event_cue_matches`, `codex_call_of_line` | Decisions, action bodies, slotted macros and the cues that recall them. A CLI agent's own call and the script sandbox make no body. A body says whether its call was gated and whether it handled something that looks like a credential. |
 | `habit_values_*`, `caution_recognize`, `caution_candidates` | Eligibility, selection and counts over formed habits, and the sentences that warn about the work. |
 
+### The queen (`queen.rs`)
+
+| Export | What it does |
+|---|---|
+| `queen_call` | One of the queen's operations (`aive-queen`), named `module.name`, JSON in and JSON out. Kotlin's `askQueenRules`. A ported rule adds an operation, not an export, so the bindings and the ABI number stay as they are. |
+
 ### Providers, text and the async runtime (`runtime.rs`, `pacing.rs`, `injection.rs`, `async_runtime.rs`)
 
 | Export | What it does |

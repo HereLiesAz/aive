@@ -66,6 +66,7 @@ version = "0.1.0"
 dependencies = [
  "aive-core",
  "aive-memory",
+ "aive-queen",
  "aive-rules",
  "aive-runtime",
  "rusqlite",
@@ -94,6 +95,15 @@ dependencies = [
  "tempfile",
  "tokenizers",
  "unicode-general-category",
+]
+
+[[package]]
+name = "aive-queen"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
