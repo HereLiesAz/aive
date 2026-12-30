@@ -68,7 +68,6 @@ The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). T
 None of this blocks 1.0.
 
 - **Owner.** Publish the eight language model packages in `docs/azphalt-packages` (Qwen3 0.6B, 1.7B, 4B and 8B and gpt-oss-20b for llama.cpp; Qwen3 0.6B, 1.7B and 4B for LiteRT-LM). `npm install && npm run build` at the root makes unsigned `build/azp/<slug>-1.0.0.azp` files; `azp-sign-release` in the workflows repository signs them once they are in a release. Until then the Store's list is empty.
-- **Open.** The desktop app runs GGUF models with a `llama-server` the keeper has installed ([local GGUF](Local-GGUF.md)). It does not download one: a pinned build needs its checksum.
 - **Open.** The memory the LiteRT-LM packages ask for (Qwen3 0.6B and 4B) is an estimate, not a measurement.
 - **Open.** A release pipeline for small specialist models. No specialist is released: exact code does those jobs. Prompts 12 to 18 of [the orchestration layer](Orchestration_layer.md) were never run.
 - **Open.** BITCOS: its fused kernels and tokenizer are not built, and no model uses it ([BITCOS](architecture/BITCOS.md)).

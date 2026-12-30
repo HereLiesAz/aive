@@ -1,7 +1,7 @@
 # Running a GGUF model from the Store on your own device
 
 A package of type `gguf` is a model file for llama.cpp. Evolve > Store > Installed shows **Run on this device** under it, on an Android phone with the Linux
-runtime (docs/Local-CLI-Agents.md, "On a phone") and on a computer that has llama.cpp. Evolve > Store > **Runs on this device** lists the models to choose from.
+runtime (docs/Local-CLI-Agents.md, "On a phone") and on a computer. Evolve > Store > **Runs on this device** lists the models to choose from.
 
 **Not run on a device.** The Termux package, the server's flags and the proot mapping are as documented upstream and may need adjusting on the first run.
 The desktop's run was not tried against a real `llama-server` either.
@@ -27,7 +27,7 @@ Models in the other format, which needs no llama.cpp and also runs in the Google
 
 The Store reads each model package's page (`AzphaltStoreService.deviceModels`) and shows what the app here can run, with the size of the download, the free
 memory it needs and whether that fits in what is free. What fits comes first, the smaller before the larger. A format this version of the app cannot run is not
-listed; where only llama.cpp is missing, the list says how to install it. A tap opens the package to read, as from Search.
+listed; where llama.cpp has no build for the computer, the list says how to install one. A tap opens the package to read, as from Search.
 
 ## What "Run on this device" does
 
@@ -35,7 +35,9 @@ listed; where only llama.cpp is missing, the list says how to install it. A tap 
 2. Makes `llama-server` ready.
    - On a phone it prepares the Linux runtime if it is not (a download of Termux's pinned bootstrap, the same one the CLI agents use) and installs `llama-cpp`
      from Termux's repository (`apt-get install llama-cpp`) if `llama-server` is not already there.
-   - On a computer it looks for `llama-server` on PATH and where Homebrew, winget and the like put it. The app downloads no program.
+   - On a computer it looks for `llama-server` on PATH and where Homebrew, winget and the like put it: that one may use the graphics card. If there
+     is none, the app downloads the official build for the processor (`DesktopLlamaInstaller`; release `b13368`, 15 to 26 MB) into `~/.aive/llama.cpp`. Its SHA-256
+     is pinned in the app, as the release page gave it on 2026-12-30, and an archive with another one is refused. There is no build for a Mac with an Intel chip.
 3. Starts it: `-m <model> [--mmproj <projector>] --host 127.0.0.1 --port <free port> -c 4096 --jinja`, on a phone with `-t <cores - 1, at most 6>` (a computer's
    server chooses). The files are read where the Store keeps them; a phone maps that folder into the guest as `/azphalt-models`.
 4. Waits for the server's health check (it answers 503 while the model loads), up to five minutes.
@@ -54,7 +56,7 @@ own files (`azphalt/models`).
 
 - "This model needs about N GB of free memory and this device has M GB free." Close other apps, or use a smaller package.
 - "This model needs N GB of free storage and this device has M GB." Said before the download starts.
-- "This computer has no llama.cpp. Install it, then come back": with `brew install llama.cpp` (Mac, Linux) or `winget install llama.cpp` (Windows).
+- "This computer has no llama.cpp. Install it, then come back" (an Intel Mac, or a system the release has no build for): with `brew install llama.cpp` (Mac, Linux) or `winget install llama.cpp` (Windows).
 - "The Linux runtime is not available in this build" / "needs a 64-bit ARM phone": the same reasons the CLI agents give.
 - "Installing llama.cpp failed: ...": no network, or Termux's repository moved on; the runtime's own install output is shown.
 - "The model server stopped: ...": an unsupported architecture or a corrupt file; the server's last words.
@@ -69,5 +71,4 @@ The health check is the one open path (the server's own design). Nothing leaves 
 ## Not built
 
 - More than one multimodal part: Omni's projector is passed to the server, but Audio's four files are not wired, and the app has no image or audio *input* path.
-- A llama.cpp the desktop downloads itself: the digests of an official release could not be read from the session that built this, and none is pinned unread.
 - Choosing the context size or threads.

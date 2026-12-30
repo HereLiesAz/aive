@@ -18,6 +18,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Models on your own device, and desktop updates (2026-12-30)
 
+- **Added** a computer without llama.cpp fetches its official build when you run a GGUF model, and refuses one with the wrong checksum. A llama.cpp you installed is still used first. An Intel Mac still needs one installed.
 - **Added** the Store lists language models that run on your own phone or computer and says which fit in memory. The desktop app can install and run them.
 - **Added** the desktop app can download an update, check it and open its installer when you ask.
 - **Added** on the desktop you can add the newest crash to the report you share with the maintainer.

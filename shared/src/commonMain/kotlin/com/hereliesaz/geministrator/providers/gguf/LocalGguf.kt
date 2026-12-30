@@ -31,10 +31,10 @@ data class StartedGguf(val endpoint: MyEndpoint, val apiKey: String)
 
 /**
  * What a platform provides to run a GGUF model on this device (docs/Local-GGUF.md): on Android, llama.cpp from the hidden Linux runtime; on a computer, its
- * own llama.cpp. Installed once at start-up ([LocalModelRunnerHost]); where there is none, the Store offers no way to run a model.
+ * own llama.cpp or one the app fetches. Installed once at start-up ([LocalModelRunnerHost]); where there is none, the Store offers no way to run a model.
  */
 interface LocalModelRunner {
-    /** Why this device cannot run a model (a build without the Linux runtime, a phone that is not 64-bit ARM, a computer without llama.cpp), or null. */
+    /** Why this device cannot run a model (a build without the Linux runtime, a phone that is not 64-bit ARM, a computer llama.cpp has no build for), or null. */
     fun unavailableReason(): String?
 
     /** The memory free on this device, or null when it cannot be read. */

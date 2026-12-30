@@ -271,8 +271,8 @@ fun main() {
     // Joining from another computer: a separate TLS listener, off until the Host desk turns it on, and off again at every start.
     val remoteJoin = com.hereliesaz.geministrator.remotejoin.DesktopRemoteJoin(hostBridge)
     val storeService = DesktopStore.service(httpClient, downloadClient)
-    // GGUF models from the Store run with this computer's llama.cpp, LiteRT-LM ones in the app (docs/Local-GGUF.md, docs/Liquid-LFM3.md).
-    val llamaRunner = DesktopLlamaRunner(DesktopStore.defaultModelRoot(), memoryScope, onDeviceResourceProbe)
+    // GGUF models from the Store run with this computer's llama.cpp or the one the app fetches, LiteRT-LM ones in the app (docs/Local-GGUF.md, docs/Liquid-LFM3.md).
+    val llamaRunner = DesktopLlamaRunner(DesktopStore.defaultModelRoot(), memoryScope, onDeviceResourceProbe, DesktopLlamaInstaller(DesktopResumableFileDownloader(downloadClient)))
     com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost.runner = llamaRunner
     com.hereliesaz.geministrator.providers.lfm.LocalLiteRtLmHost.runtime = com.hereliesaz.geministrator.providers.lfm.LocalLiteRtLmRuntime(
         DesktopLiteRtLmEngineLoader(liteRtLmCache), onDeviceResourceProbe, memoryScope,
