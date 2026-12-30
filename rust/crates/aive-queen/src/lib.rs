@@ -9,6 +9,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 mod collective;
+mod eval;
 mod evidence;
 mod improvement;
 mod lifecycle;
@@ -38,6 +39,7 @@ pub fn call(op: &str, json: &str) -> Result<String, String> {
         Some(("review", name)) => review::call(name, json),
         Some(("training", name)) => training::call(name, json),
         Some(("plan", name)) => plan::call(name, json),
+        Some(("eval", name)) => eval::call(name, json),
         _ => Err(unknown(op)),
     }
 }
