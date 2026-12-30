@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.ModelChoices
+import com.hereliesaz.geministrator.OPENCODE_ACTIONS_ID
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ArtifactKind
@@ -51,7 +53,8 @@ object OpenCodeAgentWorkflow {
  */
 class OpenCodeActionsAgentProvider(
     private val client: OpenCodeRunnerClient,
-    private val model: String = OpenCodeAgentWorkflow.DEFAULT_MODEL,
+    /** The model a run uses, read once when it starts: what the keeper chose beside the GitHub connection, or the usual one. */
+    private val model: () -> String = { ModelChoices.of(OPENCODE_ACTIONS_ID).model ?: OpenCodeAgentWorkflow.DEFAULT_MODEL },
     private val workflowTemplate: suspend () -> String = OpenCodeAgentWorkflow::template,
     private val pollIntervalMillis: Long = 3_000L,
     private val json: Json = Json { ignoreUnknownKeys = true },
@@ -60,6 +63,7 @@ class OpenCodeActionsAgentProvider(
 
     private class Session(
         val request: AgentTaskRequest,
+        val model: String,
         val approved: MutableStateFlow<Boolean>,
         /** Set once a person approved a plan that disclosed the workflow install/update. */
         var approvedWithWorkflowChange: Boolean = false,
@@ -109,7 +113,7 @@ class OpenCodeActionsAgentProvider(
             null -> "install"
             else -> "update"
         }
-        return planSummary(request, workflowChange, branch)
+        return planSummary(request, model(), workflowChange, branch)
     }
 
     override suspend fun start(request: AgentTaskRequest): AgentRunHandle {
@@ -119,6 +123,7 @@ class OpenCodeActionsAgentProvider(
         mutex.withLock {
             sessions[runId] = Session(
                 request = request,
+                model = model(),
                 approved = MutableStateFlow(!request.requirePlanApproval),
                 approvedWithWorkflowChange = allowsWorkflowChange(request.approvedEnginePlan()),
             )
@@ -140,6 +145,7 @@ class OpenCodeActionsAgentProvider(
             sessions.getOrPut(runId) {
                 Session(
                     request = request,
+                    model = model(),
                     approved = MutableStateFlow(!request.requirePlanApproval || planApproved),
                     approvedWithWorkflowChange = planApproved && allowsWorkflowChange(planPreview),
                 )
@@ -167,7 +173,7 @@ class OpenCodeActionsAgentProvider(
             // even for tasks that would otherwise run without a plan gate.
             if (workflowChange != null && !session.approvedWithWorkflowChange) session.approved.value = false
             if (!session.approved.value) {
-                emit(AgentEvent.PlanGenerated(runId, planSummary(session.request, workflowChange, branch)))
+                emit(AgentEvent.PlanGenerated(runId, planSummary(session.request, session.model, workflowChange, branch)))
                 session.approved.first { it }
                 if (workflowChange != null) session.approvedWithWorkflowChange = true
                 emit(AgentEvent.PlanApproved(runId))
@@ -176,7 +182,7 @@ class OpenCodeActionsAgentProvider(
                 emit(AgentEvent.Failed(runId, "OpenCode run cancelled before dispatch"))
                 return@flow
             }
-            githubRunId = dispatch(runId, session.request, repository, runName, branch, template, installed)
+            githubRunId = dispatch(runId, session.request, session.model, repository, runName, branch, template, installed)
         }
         session.githubRunId = githubRunId
         followRun(runId, repository, githubRunId, runName)
@@ -185,6 +191,7 @@ class OpenCodeActionsAgentProvider(
     private suspend fun FlowCollector<AgentEvent>.dispatch(
         runId: ProviderRunId,
         request: AgentTaskRequest,
+        model: String,
         repository: RepositoryRef,
         runName: String,
         branch: String,
@@ -343,7 +350,7 @@ class OpenCodeActionsAgentProvider(
     private fun allowsWorkflowChange(plan: String?): Boolean =
         plan != null && OpenCodeAgentWorkflow.PATH in MayChangeLines.paths(plan)
 
-    private fun planSummary(request: AgentTaskRequest, workflowChange: String?, branch: String): String = buildString {
+    private fun planSummary(request: AgentTaskRequest, model: String, workflowChange: String?, branch: String): String = buildString {
         if (workflowChange != null) {
             append("Approving this will $workflowChange ${OpenCodeAgentWorkflow.PATH} by committing it directly to $branch.\n")
             append(MayChangeLines.render(listOf(OpenCodeAgentWorkflow.PATH))).append("\n\n")

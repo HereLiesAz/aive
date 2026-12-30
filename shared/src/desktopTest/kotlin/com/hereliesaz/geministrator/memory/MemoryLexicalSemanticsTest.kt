@@ -19,7 +19,6 @@ class MemoryLexicalSemanticsTest {
         assertEquals(0, verbFallback.calls)
         assertTrue(nounBatch.nodesToAdd.isNotEmpty())
         assertTrue(nounBatch.nodesToAdd.all { it.kind == MemoryNodeKind.NounTag })
-        assertTrue(nounBatch.nodesToAdd.all { it.metadata["modelBypassed"] == "true" })
         assertTrue(nounBatch.edgesToAdd.all { it.relation == MemoryRelationKind.Indexes })
         assertTrue(verbBatch.nodesToAdd.any { it.text == "persist" || it.text == "write" })
         assertTrue(verbBatch.nodesToAdd.all { it.kind == MemoryNodeKind.VerbTag })

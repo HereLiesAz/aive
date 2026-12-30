@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.providers.llm
 
 import com.hereliesaz.geministrator.PromptImages
+import com.hereliesaz.geministrator.ThinkingAmount
 import com.hereliesaz.geministrator.net.boundedBodyText
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,6 +27,10 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
 
 fun interface LlmApiKeyProvider {
     suspend fun getApiKey(): String
@@ -80,6 +85,12 @@ interface TextGenerationApi {
     val modelId: String? get() = null
 
     /**
+     * This API held to the model and thinking chosen now ([ChosenModelApi]): one run, or one plan, takes it at the start and uses it
+     * to the end. Itself, for an API whose model never changes.
+     */
+    fun pinned(): TextGenerationApi = this
+
+    /**
      * False for an endpoint used without a key (the free tiers): it cannot bill, so its usage costs nothing.
      * True for every other API, whose usage is billed per token and must be priced to count against a dollar cap.
      */
@@ -108,7 +119,8 @@ interface TextGenerationApi {
 
     /**
      * Generates with an output limit of [maxOutputTokens] (callers pass [PlanOutputBudget] values,
-     * already clamped to [outputTokenCap]). An API without a budget option makes a plain [generate].
+     * already clamped to [outputTokenCap]). It is room for the answer: where thinking is written out of the same limit and a high
+     * amount was chosen, the API adds room for that. An API without a budget option makes a plain [generate].
      */
     suspend fun generateWithBudget(prompt: String, maxOutputTokens: Int): TextGenerationResult = generate(prompt)
 
@@ -184,10 +196,21 @@ internal fun HttpClientConfig<*>.configureLlmClient() {
 
 class OpenAiResponsesApi(
     private val apiKeyProvider: LlmApiKeyProvider,
-    private val model: String = "gpt-5.6",
+    private val model: String = DEFAULT_MODEL,
     private val baseUrl: String = "https://api.openai.com/v1",
     client: HttpClient = sharedLlmHttpClient(),
+    /** How much to think; null leaves it to the model. */
+    thinking: ThinkingAmount? = null,
+    /** Called when the model turned [thinking] down and the request went without it. */
+    onThinkingRefused: () -> Unit = {},
 ) : ToolCallingTextGenerationApi {
+    companion object {
+        const val DEFAULT_MODEL: String = "gpt-5.6"
+        private val EFFORT_REFUSAL = Regex("effort", RegexOption.IGNORE_CASE)
+    }
+
+    private val thinking = ThinkingOption(thinking, EFFORT_REFUSAL, onThinkingRefused)
+
     private val client = client.config { followRedirects = false }
 
     override val modelId: String get() = model
@@ -201,11 +224,13 @@ class OpenAiResponsesApi(
         val key = apiKeyProvider.requireKey("OpenAI")
         val body = ResponsesToolWire.request(model, prompt, tools, rounds, allowTools)
             .withImages(ImageWire.Responses, PromptImages.inPrompt(prompt))
-        return ResponsesToolWire.turn(
-            client.postJson("$baseUrl/responses", body, "generate OpenAI response") {
+        val response = thinking.ask { amount ->
+            val effort = amount?.let { mapOf("reasoning" to JsonObject(mapOf("effort" to JsonPrimitive(it.word)))) }.orEmpty()
+            client.postJson("$baseUrl/responses", body.with(effort), "generate OpenAI response") {
                 header(HttpHeaders.Authorization, "Bearer $key")
-            },
-        )
+            }
+        }
+        return ResponsesToolWire.turn(response)
     }
 
     /** OpenAI caches long prompt prefixes automatically and reports `input_tokens_details.cached_tokens`. */
@@ -218,11 +243,16 @@ class OpenAiResponsesApi(
     override suspend fun generateWithBudget(prompt: String, maxOutputTokens: Int): TextGenerationResult =
         generate(prompt, maxOutputTokens = minOf(maxOutputTokens, outputTokenCap))
 
-    private suspend fun generate(prompt: String, maxOutputTokens: Int?): TextGenerationResult {
+    private suspend fun generate(prompt: String, maxOutputTokens: Int?): TextGenerationResult =
+        thinking.ask { amount -> generateOnce(prompt, maxOutputTokens, amount) }
+
+    private suspend fun generateOnce(prompt: String, maxOutputTokens: Int?, amount: ThinkingAmount?): TextGenerationResult {
         val response = client.post("$baseUrl/responses") {
             bearer(apiKeyProvider)
             contentType(ContentType.Application.Json)
-            setPromptBody(ImageWire.Responses, prompt, OpenAiResponseRequest(model = model, input = prompt, maxOutputTokens = maxOutputTokens))
+            setPromptBody(ImageWire.Responses, prompt, OpenAiResponseRequest(
+                model = model, input = prompt, reasoning = amount?.let { OpenAiReasoning(effort = it.word) }, maxOutputTokens = maxOutputTokens,
+            ))
         }
         response.requireSuccess("generate OpenAI response")
         val payload = response.body<OpenAiResponse>()
@@ -266,95 +296,114 @@ class OpenAiResponsesApi(
 
     override suspend fun stream(prompt: String, onChunk: suspend (TextGenerationChunk) -> Unit): TextGenerationResult =
         withReasoningFallback(requestReasoning, { requestReasoning = false }) { reasoning ->
-            val onChunk = onChunk.cappedOutput("OpenAI")
-            val text = StringBuilder()
-            val thinking = StringBuilder()
-            var usage: OpenAiUsage? = null
-            var completed = false
-            client.postServerSentEvents(
-                url = "$baseUrl/responses",
-                operation = "stream OpenAI response",
-                configure = {
-                    bearer(apiKeyProvider)
-                    contentType(ContentType.Application.Json)
-                    setPromptBody(
-                        ImageWire.Responses, prompt,
-                        OpenAiResponseRequest(
-                            model = model,
-                            input = prompt,
-                            stream = true,
-                            reasoning = if (reasoning) OpenAiReasoning(summary = "auto") else null,
-                        ),
-                    )
-                },
-            ) { _, data ->
-                val event = streamJson.decodeFromString<OpenAiStreamEvent>(data)
-                when (event.type) {
-                    "response.reasoning_summary_text.delta" -> event.delta?.takeIf(String::isNotEmpty)?.let {
-                        thinking.append(it)
-                        onChunk(TextGenerationChunk.Thinking(it))
-                    }
-                    "response.reasoning_summary_part.done" -> thinking.takeIf { it.isNotEmpty() }?.let {
-                        thinking.append("\n\n")
-                        onChunk(TextGenerationChunk.Thinking("\n\n"))
-                    }
-                    "response.output_text.delta" -> event.delta?.takeIf(String::isNotEmpty)?.let {
-                        text.append(it)
-                        onChunk(TextGenerationChunk.Text(it))
-                    }
-                    "response.completed" -> {
-                        usage = event.response?.usage
-                        completed = true
-                    }
-                    "response.incomplete" -> {
-                        val spent = event.response?.usage
-                        if (event.response?.incompleteDetails?.reason == "max_output_tokens") {
-                            throw OutputTruncatedException(
-                                "OpenAI response was truncated at the output-token limit (max_output_tokens); output is incomplete",
-                                spent?.inputTokens, spent?.outputTokens, spent?.inputTokensDetails?.cachedTokens,
-                            )
-                        } else {
-                            throw SpentGenerationFailure(
-                                "OpenAI response incomplete: " + (event.response?.error?.message ?: event.response?.incompleteDetails?.reason ?: "no detail"),
-                                null, spent?.inputTokens, spent?.outputTokens, spent?.inputTokensDetails?.cachedTokens,
-                            )
-                        }
-                    }
-                    "response.failed" -> error(
-                        "OpenAI response ${event.type.substringAfter('.')}: " +
-                            (event.response?.error?.message ?: event.response?.incompleteDetails?.reason ?: "no detail"),
-                    )
-                    "error" -> error("OpenAI stream error: ${event.message ?: data.take(300)}")
-                }
-            }
-            requireStreamTerminated(completed, "OpenAI")
-            if (text.isBlank()) {
-                throw SpentGenerationFailure(
-                    "OpenAI response did not contain output text", null,
-                    usage?.inputTokens, usage?.outputTokens, usage?.inputTokensDetails?.cachedTokens,
+            thinking.ask { amount -> streamOnce(prompt, reasoning, amount, onChunk) }
+        }
+
+    private suspend fun streamOnce(
+        prompt: String,
+        reasoning: Boolean,
+        amount: ThinkingAmount?,
+        onChunk: suspend (TextGenerationChunk) -> Unit,
+    ): TextGenerationResult {
+        val onChunk = onChunk.cappedOutput("OpenAI")
+        val text = StringBuilder()
+        val thinking = StringBuilder()
+        var usage: OpenAiUsage? = null
+        var completed = false
+        client.postServerSentEvents(
+            url = "$baseUrl/responses",
+            operation = "stream OpenAI response",
+            configure = {
+                bearer(apiKeyProvider)
+                contentType(ContentType.Application.Json)
+                setPromptBody(
+                    ImageWire.Responses, prompt,
+                    OpenAiResponseRequest(
+                        model = model,
+                        input = prompt,
+                        stream = true,
+                        reasoning = if (reasoning || amount != null) OpenAiReasoning("auto".takeIf { reasoning }, amount?.word) else null,
+                    ),
                 )
+            },
+        ) { _, data ->
+            val event = streamJson.decodeFromString<OpenAiStreamEvent>(data)
+            when (event.type) {
+                "response.reasoning_summary_text.delta" -> event.delta?.takeIf(String::isNotEmpty)?.let {
+                    thinking.append(it)
+                    onChunk(TextGenerationChunk.Thinking(it))
+                }
+                "response.reasoning_summary_part.done" -> thinking.takeIf { it.isNotEmpty() }?.let {
+                    thinking.append("\n\n")
+                    onChunk(TextGenerationChunk.Thinking("\n\n"))
+                }
+                "response.output_text.delta" -> event.delta?.takeIf(String::isNotEmpty)?.let {
+                    text.append(it)
+                    onChunk(TextGenerationChunk.Text(it))
+                }
+                "response.completed" -> {
+                    usage = event.response?.usage
+                    completed = true
+                }
+                "response.incomplete" -> {
+                    val spent = event.response?.usage
+                    if (event.response?.incompleteDetails?.reason == "max_output_tokens") {
+                        throw OutputTruncatedException(
+                            "OpenAI response was truncated at the output-token limit (max_output_tokens); output is incomplete",
+                            spent?.inputTokens, spent?.outputTokens, spent?.inputTokensDetails?.cachedTokens,
+                        )
+                    } else {
+                        throw SpentGenerationFailure(
+                            "OpenAI response incomplete: " + (event.response?.error?.message ?: event.response?.incompleteDetails?.reason ?: "no detail"),
+                            null, spent?.inputTokens, spent?.outputTokens, spent?.inputTokensDetails?.cachedTokens,
+                        )
+                    }
+                }
+                "response.failed" -> error(
+                    "OpenAI response ${event.type.substringAfter('.')}: " +
+                        (event.response?.error?.message ?: event.response?.incompleteDetails?.reason ?: "no detail"),
+                )
+                "error" -> error("OpenAI stream error: ${event.message ?: data.take(300)}")
             }
-            TextGenerationResult(
-                text = text.toString(),
-                inputTokens = usage?.inputTokens,
-                outputTokens = usage?.outputTokens,
-                thinking = thinking.toString().trim().ifEmpty { null },
-                cachedInputTokens = usage?.inputTokensDetails?.cachedTokens,
+        }
+        requireStreamTerminated(completed, "OpenAI")
+        if (text.isBlank()) {
+            throw SpentGenerationFailure(
+                "OpenAI response did not contain output text", null,
+                usage?.inputTokens, usage?.outputTokens, usage?.inputTokensDetails?.cachedTokens,
             )
         }
+        return TextGenerationResult(
+            text = text.toString(),
+            inputTokens = usage?.inputTokens,
+            outputTokens = usage?.outputTokens,
+            thinking = thinking.toString().trim().ifEmpty { null },
+            cachedInputTokens = usage?.inputTokensDetails?.cachedTokens,
+        )
+    }
 }
 
 class XaiResponsesApi(
     private val apiKeyProvider: LlmApiKeyProvider,
-    private val model: String = "grok-4.6",
+    private val model: String = DEFAULT_MODEL,
     private val baseUrl: String = "https://api.x.ai/v1",
     client: HttpClient = sharedLlmHttpClient(),
+    /** How much to think; null leaves it to the model. */
+    thinking: ThinkingAmount? = null,
+    /** Called when the model turned [thinking] down and the request went without it. */
+    onThinkingRefused: () -> Unit = {},
 ) : ToolCallingTextGenerationApi {
+    companion object {
+        const val DEFAULT_MODEL: String = "grok-4.6"
+    }
+
     private val delegate = OpenAiResponsesApi(
         apiKeyProvider = apiKeyProvider,
         model = model,
         baseUrl = baseUrl,
         client = client,
+        thinking = thinking,
+        onThinkingRefused = onThinkingRefused,
     )
 
     override val modelId: String get() = model
@@ -381,11 +430,18 @@ class XaiResponsesApi(
 
 class AnthropicMessagesApi(
     private val apiKeyProvider: LlmApiKeyProvider,
-    private val model: String = "claude-sonnet-5",
+    private val model: String = DEFAULT_MODEL,
     private val baseUrl: String = "https://api.anthropic.com/v1",
     client: HttpClient = sharedLlmHttpClient(),
+    /** How much to think; null leaves it to the model. */
+    thinking: ThinkingAmount? = null,
+    /** Called when the model turned [thinking] down and the request went without it. */
+    onThinkingRefused: () -> Unit = {},
 ) : ToolCallingTextGenerationApi {
     private val client = client.config { followRedirects = false }
+    private val thinking = ThinkingOption(thinking, if (thinking == ThinkingAmount.Off) SWITCH_REFUSAL else EFFORT_REFUSAL, onThinkingRefused)
+
+    override val modelId: String get() = model
 
     override suspend fun converse(
         prompt: String,
@@ -394,14 +450,16 @@ class AnthropicMessagesApi(
         allowTools: Boolean,
     ): ToolTurn {
         val key = apiKeyProvider.requireKey("Anthropic")
-        val body = AnthropicToolWire.request(model, 16_000, prompt, tools, rounds, allowTools)
-            .withImages(ImageWire.Anthropic, PromptImages.inPrompt(prompt))
-        return AnthropicToolWire.turn(
+        val response = thinking.ask { amount ->
+            val body = AnthropicToolWire.request(model, roomFor(amount, 16_000), prompt, tools, rounds, allowTools)
+                .withImages(ImageWire.Anthropic, PromptImages.inPrompt(prompt))
+                .with(amount?.fields().orEmpty())
             client.postJson("$baseUrl/messages", body, "generate Claude response") {
                 header("x-api-key", key)
                 header("anthropic-version", "2023-06-01")
-            },
-        )
+            }
+        }
+        return AnthropicToolWire.turn(response)
     }
 
     /** A `cache_control` breakpoint ends the stable prefix; usage reports cache reads and writes. */
@@ -421,7 +479,7 @@ class AnthropicMessagesApi(
 
     override suspend fun generateRunAccounted(prompt: String, maxOutputTokens: Int): TextGenerationResult {
         require(advisoryInputUpperBound != null && maxOutputTokens in 1..minOf(outputTokenCap, 512))
-        return generate(CacheablePrompt(dynamicSuffix = prompt), maxOutputTokens)
+        return generateOnce(CacheablePrompt(dynamicSuffix = prompt), maxOutputTokens, amount = null)
     }
 
     override suspend fun generate(prompt: String): TextGenerationResult = generate(CacheablePrompt(dynamicSuffix = prompt))
@@ -431,13 +489,31 @@ class AnthropicMessagesApi(
 
     override suspend fun generate(prompt: CacheablePrompt): TextGenerationResult = generate(prompt, DEFAULT_MAX_TOKENS)
 
-    private suspend fun generate(prompt: CacheablePrompt, maxTokens: Int): TextGenerationResult {
+    private suspend fun generate(prompt: CacheablePrompt, maxTokens: Int): TextGenerationResult =
+        thinking.ask { amount -> generateOnce(prompt, roomFor(amount, maxTokens), amount) }
+
+    /** Thinking is written out of the same limit as the answer, so the higher amounts get the room a stream has. */
+    private fun roomFor(amount: ThinkingAmount?, maxTokens: Int): Int =
+        if (amount != null && amount >= ThinkingAmount.High) maxOf(maxTokens, STREAM_MAX_TOKENS) else maxTokens
+
+    /** Claude's word for the amount: it has none below "low", and Off is the thinking switch instead ([DISABLED]). */
+    private fun ThinkingAmount.effort(): String? = when (this) {
+        ThinkingAmount.Off -> null
+        ThinkingAmount.Minimal -> ThinkingAmount.Low.word
+        else -> word
+    }
+
+    private fun ThinkingAmount.fields(): Map<String, JsonElement> =
+        effort()?.let { mapOf("output_config" to JsonObject(mapOf("effort" to JsonPrimitive(it)))) }
+            ?: mapOf("thinking" to JsonObject(mapOf("type" to JsonPrimitive(DISABLED.type))))
+
+    private suspend fun generateOnce(prompt: CacheablePrompt, maxTokens: Int, amount: ThinkingAmount?): TextGenerationResult {
         val response = client.post("$baseUrl/messages") {
             val key = apiKeyProvider.requireKey("Anthropic")
             header("x-api-key", key)
             header("anthropic-version", "2023-06-01")
             contentType(ContentType.Application.Json)
-            setPromptBody(ImageWire.Anthropic, prompt.text, messageRequest(prompt, maxTokens = maxTokens))
+            setPromptBody(ImageWire.Anthropic, prompt.text, messageRequest(prompt, maxTokens, amount, thinking = DISABLED.takeIf { amount == ThinkingAmount.Off }))
         }
         response.requireSuccess("generate Claude response")
         val payload = response.body<AnthropicMessageResponse>()
@@ -473,9 +549,11 @@ class AnthropicMessagesApi(
     private fun messageRequest(
         prompt: CacheablePrompt,
         maxTokens: Int,
+        amount: ThinkingAmount?,
         stream: Boolean? = null,
         thinking: AnthropicThinking? = null,
     ): AnthropicMessageRequest {
+        val outputConfig = amount?.effort()?.let(::AnthropicOutputConfig)
         val prefix = prompt.stablePrefix.trim()
         val rest = prompt.dynamicSuffix.trim()
         if (prefix.isEmpty() || rest.isEmpty()) {
@@ -485,6 +563,7 @@ class AnthropicMessagesApi(
                 messages = listOf(AnthropicInputMessage(role = "user", content = prompt.text)),
                 stream = stream,
                 thinking = thinking,
+                outputConfig = outputConfig,
             )
         }
         val cacheControl = when (prompt.reusePolicy) {
@@ -498,6 +577,7 @@ class AnthropicMessagesApi(
             messages = listOf(AnthropicInputMessage(role = "user", content = rest)),
             stream = stream,
             thinking = thinking,
+            outputConfig = outputConfig,
         )
     }
 
@@ -519,14 +599,24 @@ class AnthropicMessagesApi(
     override suspend fun stream(prompt: String, onChunk: suspend (TextGenerationChunk) -> Unit): TextGenerationResult =
         stream(CacheablePrompt(dynamicSuffix = prompt), onChunk)
 
-    override suspend fun stream(prompt: CacheablePrompt, onChunk: suspend (TextGenerationChunk) -> Unit): TextGenerationResult {
+    override suspend fun stream(prompt: CacheablePrompt, onChunk: suspend (TextGenerationChunk) -> Unit): TextGenerationResult =
+        thinking.ask { amount ->
+            if (amount == ThinkingAmount.Off) streamOnce(prompt, DISABLED, amount, onChunk) else streamThinking(prompt, amount, onChunk)
+        }
+
+    private suspend fun streamThinking(
+        prompt: CacheablePrompt,
+        amount: ThinkingAmount?,
+        onChunk: suspend (TextGenerationChunk) -> Unit,
+    ): TextGenerationResult {
         while (true) {
             val index = thinkingModeLock.withLock { thinkingMode }
             val mode = THINKING_MODES.getOrNull(index)
             try {
-                return streamOnce(prompt, mode, onChunk)
+                return streamOnce(prompt, mode, amount, onChunk)
             } catch (rejected: StreamRejected) {
-                if (mode == null || !rejected.rejectsReasoning()) throw rejected
+                // A refusal of the amount is not one of the mode: it goes to the option, which asks again without it.
+                if (mode == null || !rejected.rejectsReasoning() || thinking.refuses(rejected)) throw rejected
                 advancePast(index)
             }
         }
@@ -535,6 +625,7 @@ class AnthropicMessagesApi(
     private suspend fun streamOnce(
         prompt: CacheablePrompt,
         thinking: AnthropicThinking?,
+        amount: ThinkingAmount?,
         onChunk: suspend (TextGenerationChunk) -> Unit,
     ): TextGenerationResult {
         val onChunk = onChunk.cappedOutput("Claude")
@@ -551,7 +642,7 @@ class AnthropicMessagesApi(
                 header("x-api-key", apiKeyProvider.requireKey("Anthropic"))
                 header("anthropic-version", "2023-06-01")
                 contentType(ContentType.Application.Json)
-                setPromptBody(ImageWire.Anthropic, prompt.text, messageRequest(prompt, maxTokens = STREAM_MAX_TOKENS, stream = true, thinking = thinking))
+                setPromptBody(ImageWire.Anthropic, prompt.text, messageRequest(prompt, STREAM_MAX_TOKENS, amount, stream = true, thinking = thinking))
             },
         ) { _, data ->
             val event = streamJson.decodeFromString<AnthropicStreamEvent>(data)
@@ -605,10 +696,14 @@ class AnthropicMessagesApi(
         )
     }
 
-    private companion object {
-        const val STREAM_MAX_TOKENS = 32_000
-        const val DEFAULT_MAX_TOKENS = 8_192
-        val THINKING_MODES = listOf(
+    companion object {
+        const val DEFAULT_MODEL: String = "claude-sonnet-5"
+        private const val STREAM_MAX_TOKENS = 32_000
+        private const val DEFAULT_MAX_TOKENS = 8_192
+        private val EFFORT_REFUSAL = Regex("effort|output_config", RegexOption.IGNORE_CASE)
+        private val SWITCH_REFUSAL = Regex("thinking|disabled", RegexOption.IGNORE_CASE)
+        private val DISABLED = AnthropicThinking(type = "disabled")
+        private val THINKING_MODES = listOf(
             AnthropicThinking(type = "adaptive", display = "summarized"),
             AnthropicThinking(type = "enabled", budgetTokens = 8_000),
         )
@@ -617,10 +712,47 @@ class AnthropicMessagesApi(
 
 class GeminiGenerateContentApi(
     private val apiKeyProvider: LlmApiKeyProvider,
-    private val model: String = "gemini-3.8-flash",
+    private val model: String = DEFAULT_MODEL,
     private val baseUrl: String = "https://generativelanguage.googleapis.com/v1beta",
     client: HttpClient = sharedLlmHttpClient(),
+    /** How much to think; null leaves it to the model. */
+    thinking: ThinkingAmount? = null,
+    /** Called when the model turned [thinking] down and the request went without it. */
+    onThinkingRefused: () -> Unit = {},
 ) : ToolCallingTextGenerationApi {
+    companion object {
+        const val DEFAULT_MODEL: String = "gemini-3.8-flash"
+        private val THINKING_REFUSAL = Regex("thinking|budget", RegexOption.IGNORE_CASE)
+    }
+
+    private val thinking = ThinkingOption(thinking, THINKING_REFUSAL, onThinkingRefused)
+
+    /** The 2.5 models count thinking in tokens; every later one takes a level, the lowest being "minimal". Sending both is an error. */
+    private fun thinkingConfig(amount: ThinkingAmount?, thoughts: Boolean = false): GeminiThinkingConfig? {
+        val shown = true.takeIf { thoughts }
+        return when {
+            amount == null -> shown?.let { GeminiThinkingConfig(includeThoughts = it) }
+            model.startsWith("gemini-2.5") -> GeminiThinkingConfig(
+                shown,
+                thinkingBudget = when (amount) {
+                    ThinkingAmount.Off -> 0
+                    ThinkingAmount.Minimal -> 512
+                    ThinkingAmount.Low -> 2_048
+                    ThinkingAmount.Medium -> 8_192
+                    ThinkingAmount.High, ThinkingAmount.XHigh, ThinkingAmount.Max -> 24_576
+                },
+            )
+            else -> GeminiThinkingConfig(
+                shown,
+                thinkingLevel = when (amount) {
+                    ThinkingAmount.Off -> ThinkingAmount.Minimal.word
+                    ThinkingAmount.Max -> ThinkingAmount.XHigh.word
+                    else -> amount.word
+                },
+            )
+        }
+    }
+
     private val client = client.config { followRedirects = false }
 
     override val modelId: String get() = model
@@ -637,11 +769,13 @@ class GeminiGenerateContentApi(
         val key = apiKeyProvider.requireKey("Gemini")
         val body = GeminiToolWire.request(prompt, tools, rounds, allowTools)
             .withImages(ImageWire.Gemini, PromptImages.inPrompt(prompt))
-        return GeminiToolWire.turn(
-            client.postJson("$baseUrl/models/$model:generateContent", body, "generate Gemini response") {
+        val response = thinking.ask { amount ->
+            val config = thinkingConfig(amount)?.let { mapOf("generationConfig" to streamJson.encodeToJsonElement(GeminiGenerationConfig(it))) }.orEmpty()
+            client.postJson("$baseUrl/models/$model:generateContent", body.with(config), "generate Gemini response") {
                 header("x-goog-api-key", key)
-            },
-        )
+            }
+        }
+        return GeminiToolWire.turn(response)
     }
 
     init {
@@ -658,7 +792,10 @@ class GeminiGenerateContentApi(
     override suspend fun generateWithBudget(prompt: String, maxOutputTokens: Int): TextGenerationResult =
         generate(prompt, maxOutputTokens = minOf(maxOutputTokens, outputTokenCap))
 
-    private suspend fun generate(prompt: String, maxOutputTokens: Int?): TextGenerationResult {
+    private suspend fun generate(prompt: String, maxOutputTokens: Int?): TextGenerationResult =
+        thinking.ask { amount -> generateOnce(prompt, maxOutputTokens, amount) }
+
+    private suspend fun generateOnce(prompt: String, maxOutputTokens: Int?, amount: ThinkingAmount?): TextGenerationResult {
         val response = client.post("$baseUrl/models/$model:generateContent") {
             header("x-goog-api-key", apiKeyProvider.requireKey("Gemini"))
             contentType(ContentType.Application.Json)
@@ -668,7 +805,7 @@ class GeminiGenerateContentApi(
                     contents = listOf(
                         GeminiContent(parts = listOf(GeminiPart(text = prompt))),
                     ),
-                    generationConfig = maxOutputTokens?.let { GeminiGenerationConfig(maxOutputTokens = it) },
+                    generationConfig = if (maxOutputTokens == null && amount == null) null else GeminiGenerationConfig(thinkingConfig(amount), maxOutputTokens),
                 ),
             )
         }
@@ -694,58 +831,67 @@ class GeminiGenerateContentApi(
 
     override suspend fun stream(prompt: String, onChunk: suspend (TextGenerationChunk) -> Unit): TextGenerationResult =
         withReasoningFallback(requestThoughts, { requestThoughts = false }) { thoughts ->
-            val onChunk = onChunk.cappedOutput("Gemini")
-            val text = StringBuilder()
-            val reasoning = StringBuilder()
-            var usage: GeminiUsageMetadata? = null
-            var finishReason: String? = null
-            client.postServerSentEvents(
-                url = "$baseUrl/models/$model:streamGenerateContent?alt=sse",
-                operation = "stream Gemini response",
-                configure = {
-                    header("x-goog-api-key", apiKeyProvider.requireKey("Gemini"))
-                    contentType(ContentType.Application.Json)
-                    setPromptBody(
-                        ImageWire.Gemini, prompt,
-                        GeminiGenerateContentRequest(
-                            contents = listOf(GeminiContent(parts = listOf(GeminiPart(text = prompt)))),
-                            generationConfig = if (thoughts) GeminiGenerationConfig(GeminiThinkingConfig(includeThoughts = true)) else null,
-                        ),
-                    )
-                },
-            ) { _, data ->
-                val chunk = streamJson.decodeFromString<GeminiGenerateContentResponse>(data)
-                chunk.error?.let { error("Gemini stream error: ${it.message ?: data.take(300)}") }
-                chunk.usageMetadata?.let { usage = it }
-                chunk.candidates.firstOrNull()?.finishReason?.let { finishReason = it }
-                chunk.candidates.flatMap { it.content?.parts.orEmpty() }.forEach { part ->
-                    val piece = part.text?.takeIf(String::isNotEmpty) ?: return@forEach
-                    if (part.thought == true) {
-                        reasoning.append(piece)
-                        onChunk(TextGenerationChunk.Thinking(piece))
-                    } else {
-                        text.append(piece)
-                        onChunk(TextGenerationChunk.Text(piece))
-                    }
+            thinking.ask { amount -> streamOnce(prompt, thoughts, amount, onChunk) }
+        }
+
+    private suspend fun streamOnce(
+        prompt: String,
+        thoughts: Boolean,
+        amount: ThinkingAmount?,
+        onChunk: suspend (TextGenerationChunk) -> Unit,
+    ): TextGenerationResult {
+        val onChunk = onChunk.cappedOutput("Gemini")
+        val text = StringBuilder()
+        val reasoning = StringBuilder()
+        var usage: GeminiUsageMetadata? = null
+        var finishReason: String? = null
+        client.postServerSentEvents(
+            url = "$baseUrl/models/$model:streamGenerateContent?alt=sse",
+            operation = "stream Gemini response",
+            configure = {
+                header("x-goog-api-key", apiKeyProvider.requireKey("Gemini"))
+                contentType(ContentType.Application.Json)
+                setPromptBody(
+                    ImageWire.Gemini, prompt,
+                    GeminiGenerateContentRequest(
+                        contents = listOf(GeminiContent(parts = listOf(GeminiPart(text = prompt)))),
+                        generationConfig = thinkingConfig(amount, thoughts)?.let { GeminiGenerationConfig(it) },
+                    ),
+                )
+            },
+        ) { _, data ->
+            val chunk = streamJson.decodeFromString<GeminiGenerateContentResponse>(data)
+            chunk.error?.let { error("Gemini stream error: ${it.message ?: data.take(300)}") }
+            chunk.usageMetadata?.let { usage = it }
+            chunk.candidates.firstOrNull()?.finishReason?.let { finishReason = it }
+            chunk.candidates.flatMap { it.content?.parts.orEmpty() }.forEach { part ->
+                val piece = part.text?.takeIf(String::isNotEmpty) ?: return@forEach
+                if (part.thought == true) {
+                    reasoning.append(piece)
+                    onChunk(TextGenerationChunk.Thinking(piece))
+                } else {
+                    text.append(piece)
+                    onChunk(TextGenerationChunk.Text(piece))
                 }
             }
-            // The last chunk carries the finish reason; a stream without one was cut off.
-            requireStreamTerminated(finishReason != null, "Gemini")
-            finishReason?.let { requireCompleteGeminiFinish(it, usage) }
-            if (text.isBlank()) {
-                throw SpentGenerationFailure(
-                    "Gemini response did not contain text", null,
-                    usage?.promptTokenCount, usage?.candidatesTokenCount, usage?.cachedContentTokenCount,
-                )
-            }
-            TextGenerationResult(
-                text = text.toString(),
-                inputTokens = usage?.promptTokenCount,
-                outputTokens = usage?.candidatesTokenCount,
-                thinking = reasoning.toString().trim().ifEmpty { null },
-                cachedInputTokens = usage?.cachedContentTokenCount,
+        }
+        // The last chunk carries the finish reason; a stream without one was cut off.
+        requireStreamTerminated(finishReason != null, "Gemini")
+        finishReason?.let { requireCompleteGeminiFinish(it, usage) }
+        if (text.isBlank()) {
+            throw SpentGenerationFailure(
+                "Gemini response did not contain text", null,
+                usage?.promptTokenCount, usage?.candidatesTokenCount, usage?.cachedContentTokenCount,
             )
         }
+        return TextGenerationResult(
+            text = text.toString(),
+            inputTokens = usage?.promptTokenCount,
+            outputTokens = usage?.candidatesTokenCount,
+            thinking = reasoning.toString().trim().ifEmpty { null },
+            cachedInputTokens = usage?.cachedContentTokenCount,
+        )
+    }
 }
 
 /** Lenient decoding for stream events, whose shapes carry many fields this client does not read. */
@@ -784,7 +930,7 @@ private data class OpenAiResponseRequest(
 )
 
 @Serializable
-private data class OpenAiReasoning(val summary: String)
+private data class OpenAiReasoning(val summary: String? = null, val effort: String? = null)
 
 @Serializable
 private data class OpenAiStreamEvent(
@@ -846,7 +992,12 @@ private data class AnthropicMessageRequest(
     val system: List<AnthropicTextBlock>? = null,
     val stream: Boolean? = null,
     val thinking: AnthropicThinking? = null,
+    @SerialName("output_config") val outputConfig: AnthropicOutputConfig? = null,
 )
+
+/** How much of its tokens a Claude model spends on a request, thinking included. */
+@Serializable
+private data class AnthropicOutputConfig(val effort: String)
 
 /** A text content block. `type` has no default value, so it is always encoded. */
 @Serializable
@@ -935,7 +1086,11 @@ private data class GeminiGenerationConfig(
 )
 
 @Serializable
-private data class GeminiThinkingConfig(val includeThoughts: Boolean)
+private data class GeminiThinkingConfig(
+    val includeThoughts: Boolean? = null,
+    val thinkingLevel: String? = null,
+    val thinkingBudget: Int? = null,
+)
 
 @Serializable
 private data class GeminiError(val message: String? = null)

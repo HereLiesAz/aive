@@ -66,6 +66,22 @@ class DesktopCliAgentsTest {
     }
 
     @Test
+    fun aCliListsItsModelsOnlyOnceItIsOnAndSaysWhyWhenItCannot() = runBlocking {
+        val runner = Scripted(listOf("opencode/big-pickle", "vendor/model-2"))
+        val host = DesktopCliAgents(settings = settings(), runner = runner, locate = { File("/usr/local/bin/opencode") })
+        assertEquals(emptyList(), host.models("cli-opencode"))
+        assertEquals(emptyList(), runner.commands, "a CLI that is off is not started")
+        host.setEnabled("cli-opencode", true)
+        assertEquals(listOf("opencode/big-pickle", "vendor/model-2"), host.models("cli-opencode").map { it.id })
+        assertEquals("models", runner.commands.single().last())
+
+        val failing = DesktopCliAgents(settings = settings(), runner = Scripted(emptyList(), exit = 1, stderr = "not logged in"), locate = { File("/usr/local/bin/opencode") })
+        failing.setEnabled("cli-opencode", true)
+        val said = runCatching { failing.models("cli-opencode") }.exceptionOrNull()?.message.orEmpty()
+        assertTrue("not logged in" in said, said)
+    }
+
+    @Test
     fun aCliThatWasTestedHasItsVersionAskedEvenWhileOff() = runBlocking {
         val runner = Scripted(listOf(claudeAnswer))
         val host = DesktopCliAgents(settings = settings(), runner = runner, locate = { File("/usr/local/bin/claude") })

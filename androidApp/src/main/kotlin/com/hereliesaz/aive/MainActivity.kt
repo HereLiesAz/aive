@@ -54,9 +54,7 @@ import com.hereliesaz.geministrator.providers.AgentProvider
 import com.hereliesaz.geministrator.providers.onDeviceTextProviderOrNull
 import com.hereliesaz.geministrator.orchestration.AppIntegrationInstallState
 import com.hereliesaz.geministrator.orchestration.OrchestrationQuestion
-import com.hereliesaz.geministrator.providers.llm.AnthropicMessagesApi
 import com.hereliesaz.geministrator.providers.llm.AnthropicProvider
-import com.hereliesaz.geministrator.providers.llm.GeminiGenerateContentApi
 import com.hereliesaz.geministrator.providers.llm.GeminiProvider
 import com.hereliesaz.geministrator.providers.llm.GitLabWorkspaceAgentProvider
 import com.hereliesaz.geministrator.providers.llm.GitLabWorkspaceTokenProvider
@@ -65,8 +63,8 @@ import com.hereliesaz.geministrator.providers.llm.LlmApiKeyProvider
 import com.hereliesaz.geministrator.providers.llm.HostedImageGenerationExecutorIntegration
 import com.hereliesaz.geministrator.providers.llm.NodeCharacterImagePipelineExecutorIntegration
 import com.hereliesaz.geministrator.providers.llm.StoreNodeCharacterRigPipelineExecutorIntegration
+import com.hereliesaz.geministrator.providers.llm.NativeLlmApis
 import com.hereliesaz.geministrator.providers.llm.OpenAiProvider
-import com.hereliesaz.geministrator.providers.llm.OpenAiResponsesApi
 import com.hereliesaz.geministrator.providers.llm.TextGenerationApi
 import com.hereliesaz.geministrator.providers.llm.TextGenerationOrchestrationAgentRuntime
 import com.hereliesaz.geministrator.providers.llm.configuredPlanReviewer
@@ -75,7 +73,6 @@ import com.hereliesaz.geministrator.providers.llm.configuredPlanningRuntime
 import com.hereliesaz.geministrator.providers.llm.memoryTextApi
 import com.hereliesaz.geministrator.providers.llm.TextLlmProvider
 import com.hereliesaz.geministrator.providers.llm.XaiProvider
-import com.hereliesaz.geministrator.providers.llm.XaiResponsesApi
 import com.hereliesaz.geministrator.workflow.GitHubActionsExecutorIntegration
 import com.hereliesaz.geministrator.workflow.GitHubRestActionsClient
 import com.hereliesaz.geministrator.workflow.GitHubRestOpenCodeRunnerClient
@@ -215,6 +212,10 @@ class MainActivity : ComponentActivity() {
         remoteAccessController.resumeIfEnabled()
         StartupTrace.mark("remote access resumed")
         val providerCredentialStore = AndroidProviderCredentialStore(this)
+        // Which models a Source has, asked of the Source itself when the keeper opens its Model row.
+        com.hereliesaz.geministrator.ModelListHost.lister = com.hereliesaz.geministrator.providers.llm.HostedModelLists {
+            withContext(Dispatchers.IO) { AndroidProviderCredentialStore(applicationContext).readAll() }
+        }
         val openRouterAuthorization = AndroidOpenRouterAccountAuthorization(repositoryHttpClient)
         val deviceAuthorization = AndroidProviderDeviceAuthorization(
             client = repositoryHttpClient,
@@ -372,7 +373,7 @@ class MainActivity : ComponentActivity() {
                         null
                     } else {
                         val fallback = credentials.cleanKey(ProviderCatalog.GEMINI_ID)?.let { key ->
-                            GeminiGenerateContentApi(LlmApiKeyProvider { key })
+                            NativeLlmApis.gemini(LlmApiKeyProvider { key })
                         }
                         InstalledGeminiTextGenerationApi(this, fallback)
                     }
@@ -940,7 +941,7 @@ internal fun configuredAndroidProviders(
         addGitLabWorkspaceProvider(
             providerId = "openai-gitlab-workspace",
             displayName = "OpenAI / GitLab Workspace",
-            api = OpenAiResponsesApi(keyProvider),
+            api = NativeLlmApis.openAi(keyProvider),
             gitlabToken = gitlabToken,
             httpClient = repositoryHttpClient,
         )
@@ -951,7 +952,7 @@ internal fun configuredAndroidProviders(
         addGitLabWorkspaceProvider(
             providerId = "anthropic-gitlab-workspace",
             displayName = "Claude / GitLab Workspace",
-            api = AnthropicMessagesApi(keyProvider),
+            api = NativeLlmApis.anthropic(keyProvider),
             gitlabToken = gitlabToken,
             httpClient = repositoryHttpClient,
         )
@@ -974,7 +975,7 @@ internal fun configuredAndroidProviders(
         addGitLabWorkspaceProvider(
             providerId = "gemini-gitlab-workspace",
             displayName = "Gemini / GitLab Workspace",
-            api = GeminiGenerateContentApi(keyProvider),
+            api = NativeLlmApis.gemini(keyProvider),
             gitlabToken = gitlabToken,
             httpClient = repositoryHttpClient,
         )
@@ -986,7 +987,7 @@ internal fun configuredAndroidProviders(
         addGitLabWorkspaceProvider(
             providerId = "xai-gitlab-workspace",
             displayName = "Grok / GitLab Workspace",
-            api = XaiResponsesApi(keyProvider),
+            api = NativeLlmApis.xai(keyProvider),
             gitlabToken = gitlabToken,
             httpClient = repositoryHttpClient,
         )

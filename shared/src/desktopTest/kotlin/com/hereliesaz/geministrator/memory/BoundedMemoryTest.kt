@@ -33,7 +33,7 @@ class BoundedMemoryTest {
         val store = desktopMemoryBank(file)
         try {
             val tool = NativeBackedMemoryTool(store, MemoryConsolidationQueue(store))
-            val hits = tool.grip(MemoryQuery(text = "alpha delta", maxResults = 12)).hits
+            val hits = tool.grip(MemoryQuery(text = "alpha delta", resolution = MemoryResolution.Context, maxResults = 12)).hits
             val peak = sampler.stop()
             val max = Runtime.getRuntime().maxMemory()
             // What the work leaves held: the bank and the tool are still referenced here, so a recall that kept the bank in memory

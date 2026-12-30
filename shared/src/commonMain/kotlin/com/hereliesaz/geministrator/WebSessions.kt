@@ -31,6 +31,8 @@ enum class WebVendor(
     val answerSelector: String,
     /** What is on the page only while an answer is being written. */
     val busySelector: String,
+    /** The button that opens the page's list of models. */
+    val modelSelector: String,
 ) {
     Claude(
         ProviderCatalog.CLAUDE_WEB_ID, "Claude", "Anthropic's Claude", ProviderCatalog.ANTHROPIC_ID,
@@ -38,6 +40,7 @@ enum class WebVendor(
         "div[contenteditable=true], textarea",
         "[data-is-streaming], .font-claude-response, .font-claude-message",
         "button[aria-label*='Stop'], button[aria-label*='stop']",
+        "[data-testid=model-selector-dropdown], button[aria-label*='model' i]",
     ),
     ChatGpt(
         ProviderCatalog.CHATGPT_WEB_ID, "ChatGPT", "OpenAI's ChatGPT", ProviderCatalog.OPENAI_ID,
@@ -45,6 +48,7 @@ enum class WebVendor(
         "#prompt-textarea, div[contenteditable=true], textarea",
         "[data-message-author-role=assistant]",
         "[data-testid=stop-button], button[aria-label*='Stop']",
+        "[data-testid=model-switcher-dropdown-button], button[aria-label*='model' i]",
     ),
     Gemini(
         ProviderCatalog.GEMINI_WEB_ID, "Gemini", "Google's Gemini", ProviderCatalog.GEMINI_ID, "https://gemini.google.com/app",
@@ -53,6 +57,7 @@ enum class WebVendor(
         "rich-textarea .ql-editor, div[contenteditable=true], textarea",
         "model-response message-content, .model-response-text, message-content",
         "button[aria-label*='Stop'], mat-icon[fonticon=stop], .stop-icon",
+        "[data-test-id=bard-mode-menu-button], bard-mode-switcher button, button[aria-label*='mode' i]",
     ),
     Grok(
         ProviderCatalog.GROK_WEB_ID, "Grok", "xAI's Grok", ProviderCatalog.XAI_ID,
@@ -60,6 +65,7 @@ enum class WebVendor(
         "textarea, div[contenteditable=true]",
         ".message-bubble .response-content-markdown, .response-content-markdown",
         "button[aria-label*='Stop']",
+        "#model-select-trigger, button[aria-label*='model' i]",
     ),
     Perplexity(
         ProviderCatalog.PERPLEXITY_WEB_ID, "Perplexity", "Perplexity", ProviderCatalog.PERPLEXITY_ID,
@@ -68,6 +74,7 @@ enum class WebVendor(
         "#ask-input, textarea, div[contenteditable=true]",
         "[id^=markdown-content], .prose",
         "button[aria-label*='Stop']",
+        "button[aria-label*='model' i]",
     ),
     Mistral(
         ProviderCatalog.MISTRAL_WEB_ID, "Le Chat", "Mistral's Le Chat", ProviderCatalog.MISTRAL_ID,
@@ -75,6 +82,7 @@ enum class WebVendor(
         "div[contenteditable=true], textarea",
         "[data-message-author-role=assistant]",
         "button[aria-label*='Stop']",
+        "button[aria-label*='model' i]",
     ),
     Kimi(
         ProviderCatalog.KIMI_WEB_ID, "Kimi", "Moonshot's Kimi", null,
@@ -82,6 +90,7 @@ enum class WebVendor(
         ".chat-input-editor, div[contenteditable=true], textarea",
         ".chat-content-item-assistant .markdown, .segment-assistant .markdown",
         ".send-button-container.stop, button[aria-label*='Stop']",
+        ".current-model, .model-name, button[aria-label*='model' i]",
     ),
     ;
 

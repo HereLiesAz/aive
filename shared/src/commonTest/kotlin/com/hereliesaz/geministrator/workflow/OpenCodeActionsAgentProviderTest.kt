@@ -75,6 +75,18 @@ class OpenCodeActionsAgentProviderTest {
     }
 
     @Test
+    fun aRunKeepsTheModelItStartedWith() = runBlocking<Unit> {
+        var model = "opencode/first"
+        val client = FakeRunnerClient(installed = "template-v2")
+        val provider = OpenCodeActionsAgentProvider(client = client, model = { model }, workflowTemplate = { "template-v2" }, pollIntervalMillis = 1)
+        val runId = provider.start(request()).providerRunId
+        model = "opencode/second"
+        provider.observe(runId).toList()
+        assertContains(client.dispatchedTask.orEmpty(), "opencode/first")
+        assertContains(provider.draftPlan(request()), "opencode/second")
+    }
+
+    @Test
     fun waitsForPlanApprovalBeforeDispatch() = runBlocking<Unit> {
         val client = FakeRunnerClient(installed = "template-v2")
         val provider = provider(client)

@@ -27,7 +27,7 @@ import kotlin.random.Random
 
 /** The route of a site that has no private one: always refused, so the page is asked. */
 private object PageOnlyRoute : WebPrivateRoute {
-    override suspend fun ask(prompt: String, cookies: String): String = throw WebRouteRefused("no private route")
+    override suspend fun ask(prompt: String, cookies: String, model: String?): String = throw WebRouteRefused("no private route")
 }
 
 /**
@@ -38,8 +38,14 @@ private object PageOnlyRoute : WebPrivateRoute {
  * site lets it.
  */
 internal interface WebPrivateRoute {
-    /** The answer to [prompt], using [cookies] (a `Cookie` header value). Throws [WebRouteRefused] when the route cannot be used. */
-    suspend fun ask(prompt: String, cookies: String): String
+    /** Whether the service takes a model's id with the question. Where it does not, a chosen model is picked on the page. */
+    val takesModel: Boolean get() = false
+
+    /**
+     * The answer to [prompt], using [cookies] (a `Cookie` header value), from [model] (its id; null: the site's own choice). Throws
+     * [WebRouteRefused] when the route cannot be used.
+     */
+    suspend fun ask(prompt: String, cookies: String, model: String? = null): String
 }
 
 internal object WebPrivateRoutes {
@@ -131,7 +137,9 @@ private fun newUuid(): String {
  * event stream, then delete the conversation.
  */
 internal class ClaudeWebRoute(private val http: WebHttp, private val newId: () -> String = ::newUuid) : WebPrivateRoute {
-    override suspend fun ask(prompt: String, cookies: String): String {
+    override val takesModel: Boolean get() = true
+
+    override suspend fun ask(prompt: String, cookies: String, model: String?): String {
         val organizations = http.send(HttpMethod.Get, "$BASE/api/organizations", cookies, BASE)
         organizations.ensureOk(WebVendor.Claude, "list its organizations")
         val org = organizationId(organizations.body) ?: throw WebRouteRefused("Claude listed no organization for this session")
@@ -146,6 +154,7 @@ internal class ClaudeWebRoute(private val http: WebHttp, private val newId: () -
                 HttpMethod.Post, "$chats/$conversation/completion", cookies, BASE,
                 body = buildJsonObject {
                     put("prompt", prompt)
+                    if (model != null) put("model", model)
                     put("timezone", "UTC")
                     put("attachments", JsonArray(emptyList()))
                     put("files", JsonArray(emptyList()))
@@ -194,7 +203,9 @@ internal fun claudeAnswer(body: String): String? {
  * answer as an event stream. A site that asks for a proof of work or a human check cannot be answered here, so the route refuses and the page does it.
  */
 internal class ChatGptWebRoute(private val http: WebHttp, private val newId: () -> String = ::newUuid) : WebPrivateRoute {
-    override suspend fun ask(prompt: String, cookies: String): String {
+    override val takesModel: Boolean get() = true
+
+    override suspend fun ask(prompt: String, cookies: String, model: String?): String {
         val session = http.send(HttpMethod.Get, "$BASE/api/auth/session", cookies, BASE)
         session.ensureOk(WebVendor.ChatGpt, "read the session")
         val token = parseObject(session.body)?.get("accessToken").text() ?: throw WebRouteRefused("ChatGPT shows this session as signed out")
@@ -221,7 +232,7 @@ internal class ChatGptWebRoute(private val http: WebHttp, private val newId: () 
                     })
                 })
                 put("parent_message_id", newId())
-                put("model", "auto")
+                put("model", model ?: "auto")
                 put("timezone_offset_min", 0)
                 // A temporary chat: kept out of the keeper's history and out of training.
                 put("history_and_training_disabled", true)
@@ -259,7 +270,7 @@ internal fun chatGptAnswer(body: String): String? {
  * arrays (the same service its page calls). The positions it reads are the ones the unofficial clients read; a change refuses the route.
  */
 internal class GeminiWebRoute(private val http: WebHttp, private val requestId: () -> Int = { Random.nextInt(100_000, 999_999) }) : WebPrivateRoute {
-    override suspend fun ask(prompt: String, cookies: String): String {
+    override suspend fun ask(prompt: String, cookies: String, model: String?): String {
         val page = http.send(HttpMethod.Get, "$BASE/app", cookies, BASE, accept = "text/html")
         page.ensureOk(WebVendor.Gemini, "open its app page")
         val token = pageValue(page.body, "SNlM0e") ?: throw WebRouteRefused("Gemini shows this session as signed out")

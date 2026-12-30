@@ -594,6 +594,7 @@ internal fun CliAgentEntry(
                             ConfirmAction(stringResource(Res.string.more_sign_out), stringResource(Res.string.confirm_sign_out_agent, status.spec.displayName), "cli-signout-$id") { host.setSignIn(id, null); reload() }
                         }
                     }
+                    ModelChoiceRows(id, list = status.spec.models.list?.let { suspend { host.models(id) } })
                     status.lastTest?.let { Text(stringResource(if (it.ok) Res.string.more_test_answered else Res.string.more_test_silent, it.summary), style = deviceDim) }
                     if (!status.busy && !testing) HudAction(stringResource(Res.string.more_test), { testing = true; scope.launch { host.test(id); testing = false; reload() } }, tag = "cli-test-$id")
                     if (testing) Text(stringResource(Res.string.more_testing), style = deviceDim)

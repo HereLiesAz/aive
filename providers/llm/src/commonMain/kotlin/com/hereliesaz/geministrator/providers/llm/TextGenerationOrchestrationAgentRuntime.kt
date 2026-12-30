@@ -45,15 +45,17 @@ class TextGenerationOrchestrationAgentRuntime(
      * goes up so the failover runtime can try the next provider.
      */
     private suspend fun generatePlanText(prompt: String): String {
+        // Both asks go to the one model, also when the keeper chooses another in between.
+        val api = api.pinned()
         try {
-            return ask(prompt, PlanOutputBudget.first(api))
+            return ask(api, prompt, PlanOutputBudget.first(api))
         } catch (_: OutputTruncatedException) {
             reportLaunchProgress("The plan was cut off. Asking again, more briefly…")
         }
-        return ask(prompt + COMPACT_RETRY, PlanOutputBudget.retry(api))
+        return ask(api, prompt + COMPACT_RETRY, PlanOutputBudget.retry(api))
     }
 
-    private suspend fun ask(prompt: String, budget: Int?): String =
+    private suspend fun ask(api: TextGenerationApi, prompt: String, budget: Int?): String =
         (if (budget != null) api.generateWithBudget(prompt, budget) else api.generate(prompt)).text
 
     private fun buildPrompt(instruction: String, packet: OrchestrationPacket): String = buildString {

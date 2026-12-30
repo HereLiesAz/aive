@@ -2512,12 +2512,11 @@ class MemoryLayerController(
             val counts = mutableMapOf<Pair<String, String>, Int>()
             val latest = mutableMapOf<Pair<String, String>, Long>()
             for (bank in sources) {
-                val hits = tagCandidates(bank, query, null, physicalOnly = true)
                 // Re-read the physical bank, not a lineage view: only retained local provenance
                 // can contribute.
                 // Keyed reads: only the matching memories and the episodes they cite, not the bank.
                 val store = banks.store(bank)
-                val matchingNodes = hits.map { it.node.id }.toSet()
+                val matchingNodes = tagsNamed(bank, query)
                 val matchingEpisodes = store.nodesByIds(matchingNodes).asSequence()
                     .filter { it.kind in AttentionGatedRecall.CUE_KINDS }
                     .flatMap { it.sourceEpisodeIds.asSequence() }.toSet()
@@ -2550,8 +2549,8 @@ class MemoryLayerController(
             if (projectId.isBlank() || runId.isBlank() || question.isBlank() ||
                 runId.startsWith("collective:") || runId !in banks.known()) return emptyList()
             val query = com.hereliesaz.geministrator.control.ControlRedaction.scrub(question).take(160)
-            val matchingNodes = tagCandidates(runId, query, null).map { it.node.id }.toSet()
-            // The recall layer may include lineage; only the exact physical run/project is eligible.
+            // Only the exact physical run/project is eligible, never its lineage.
+            val matchingNodes = tagsNamed(runId, query)
             // Keyed reads: the matching memories, their sections, and the episodes those sections belong to (an episode with no
             // matching section yields no identity, so the others need not be read).
             val store = banks.store(runId)
@@ -3136,6 +3135,22 @@ class MemoryLayerController(
             .filter { it.kind in AttentionGatedRecall.CUE_KINDS }
             .map { MemoryRecallHit(it, KEYWORD_RELEVANCE) }
     }
+
+    /**
+     * The tags of [bank]'s own that [question] names by a word of theirs. Recall leaves nothing out for being less alike, which is no
+     * ground for saying that an agent knows a subject: the expertise directories count only what was spoken of by name. Unlike a cue
+     * ([keywordCueHits]), a subject spoken of often counts, for that is what expertise is; so does a two-letter name: AR, UI, CI.
+     */
+    private suspend fun tagsNamed(bank: String, question: String): Set<MemoryNodeId> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val names = CONTENT_WORD.findAll(question).map { it.value }
+                .filter { it.length == 2 && it == it.uppercase() }.map { it.lowercase() }.toSet()
+            val asked = MemoryTagWords.asked(question) { word ->
+                (word.length < 3 && word !in names) || word in CLOUD_STOPWORDS || word in SHORT_STOPWORDS
+            }
+            banks.store(bank).tagsByWords(asked)
+                .filter { it.kind in AttentionGatedRecall.CUE_KINDS }.mapTo(HashSet()) { it.id }
+        }
 
     /**
      * What a followed topic brings back at [depth]: a gist (summaries), key phrases, finer summaries

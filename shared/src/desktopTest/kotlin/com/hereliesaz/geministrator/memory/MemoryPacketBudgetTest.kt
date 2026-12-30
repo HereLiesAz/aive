@@ -54,7 +54,7 @@ class MemoryPacketBudgetTest {
         }
         val store = rustMemoryStore()
         val layer = AgentMemoryLayer.createWithMicroAgents(store, tight, programmaticSemanticFastPaths = false)
-        layer.queue.enqueueSession(twoPartSession(paragraphs + paragraphs.map { "Again: $it" }))
+        layer.queue.enqueueSession(twoPartSession((1..6).flatMap { round -> paragraphs.map { "Round $round: $it" } }))
         val results = drain { layer.consolidateOne(1_000L) }
         assertTrue(results.none { it is MemoryConsolidationResult.Failed }, "failures: $results")
         assertEquals(MemoryQueueStatus.Complete, store.read().queue.single().status)
@@ -79,7 +79,9 @@ class MemoryPacketBudgetTest {
             items = (0 until n).map { MemoryWorkItem("node-$it", "node:Phrase", "Gradle daemon heap text $it", meta) },
             instruction = "stage instruction",
         )
-        MemoryConsolidationStage.entries.filter { it != MemoryConsolidationStage.Complete }.forEach { stage ->
+        // Consolidation has no clerk and is sent no packet.
+        val clerked = MemoryConsolidationStage.entries - setOf(MemoryConsolidationStage.Consolidation, MemoryConsolidationStage.Complete)
+        clerked.forEach { stage ->
             assertTrue(router.fitsInput(packet(stage, 1)), "$stage rejects one small item")
             // Text alone is far under the policy's 12,000 chars; ids and metadata push it over.
             assertTrue(packet(stage, 24).items.sumOf { it.text.length } < 1_000)
@@ -120,7 +122,7 @@ class MemoryPacketBudgetTest {
             assertTrue(p.items.single().text.length <= 90)
         }
         assertEquals(parts.indices.map { "${it + 1}/${parts.size}" }, parts.map { it.items.single().metadata[MEMORY_PART] })
-        assertEquals(big.replace("\n\n", " "), parts.joinToString(" ") { it.items.single().text.replace("\n\n", " ") })
+        assertEquals(big, parts.joinToString("") { it.items.single().text }, "together the parts are the text")
         assertEquals(parts.map { it.packetKey }.distinct().size, parts.size)
         assertEquals(listOf("e:chunk:0", "e:chunk:1", "e:chunk:2"), packets.flatMap { p -> p.items.map { it.id } }.distinct())
         assertEquals(MemoryQueueStatus.Complete, store.read().queue.single().status)

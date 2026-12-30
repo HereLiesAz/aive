@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.providers.cli
 
+import com.hereliesaz.geministrator.ModelChoice
+import com.hereliesaz.geministrator.ModelChoices
 import com.hereliesaz.geministrator.domain.AgentCapability
 
 /** How much a CLI agent may do in its checkout. */
@@ -108,14 +110,23 @@ data class CliAgentSpec(
     val androidInstall: AndroidCliInstall? = null,
     /** The vendor's install script, used on a computer where [npmPackage] is null. */
     val installScript: CliInstallScript? = null,
+    /** How it is told which model to use and how much to think. */
+    val models: CliModelOptions = CliModelOptions(),
     private val build: (CliAgentSpec, CliRunMode, String) -> List<String>,
 ) {
-    /** The arguments (after the program) for [mode], without the prompt; [workingDirectory] is where it runs. Pure. */
-    fun fixedArguments(mode: CliRunMode, workingDirectory: String): List<String> = build(this, mode, workingDirectory)
+    /**
+     * The arguments (after the program) for [mode], without the prompt; [workingDirectory] is where it runs. The keeper's [choice] of model
+     * goes first, after the subcommand where there is one: the last argument may be the flag the prompt follows.
+     */
+    fun fixedArguments(mode: CliRunMode, workingDirectory: String, choice: ModelChoice = ModelChoices.of(id)): List<String> {
+        val fixed = build(this, mode, workingDirectory)
+        val head = if (fixed.firstOrNull()?.startsWith("-") == false) 1 else 0
+        return fixed.take(head) + models.arguments(choice) + fixed.drop(head)
+    }
 
-    /** The arguments (after the program) for [mode]; [workingDirectory] is where it runs. Pure. */
-    fun arguments(mode: CliRunMode, workingDirectory: String, prompt: String): List<String> =
-        fixedArguments(mode, workingDirectory) + if (promptChannel == CliPromptChannel.Argument) listOf(prompt.take(MAX_ARGUMENT_PROMPT_CHARS)) else emptyList()
+    /** The arguments (after the program) for [mode]; [workingDirectory] is where it runs. */
+    fun arguments(mode: CliRunMode, workingDirectory: String, prompt: String, choice: ModelChoice = ModelChoices.of(id)): List<String> =
+        fixedArguments(mode, workingDirectory, choice) + if (promptChannel == CliPromptChannel.Argument) listOf(prompt.take(MAX_ARGUMENT_PROMPT_CHARS)) else emptyList()
 
     /** Whether [path] (relative to a checkout, `/`-separated) is one of this CLI's project settings ([projectConfig]). */
     fun isProjectConfig(path: String): Boolean {
@@ -189,6 +200,7 @@ object CliAgentSpecs {
         sandboxNote = "The app passes only Read, Glob, Grep and, when it may edit, Edit and Write as allowed tools, and disallows its shell and web tools on the command line. " +
             "Settings in the repository could change that, so a repository that tracks Claude Code settings is refused unless you allow project settings.",
         projectConfig = listOf(".claude/settings", ".mcp.json"),
+        models = CliModelOptions(thinkingFlag = "--effort", thinkingWords = CliModelOptions.LOW_TO_MAX),
         build = { _, mode, _ ->
             listOf(
                 "-p", "--output-format", "stream-json", "--verbose",
@@ -214,6 +226,7 @@ object CliAgentSpecs {
         sandboxNote = "Its own sandbox (workspace-write) lets it run commands inside the worktree and write only there; read-only when it may not edit. " +
             "Whether those commands can reach the network follows Codex's own configuration, which the app does not set.",
         projectConfig = listOf(".codex/"),
+        models = CliModelOptions(thinkingFlag = "--effort", thinkingWords = CliModelOptions.LOW_TO_MAX + listOf("ultra", "persistent"), list = CliModelList(listOf("debug", "models"), CliModelListFormat.CodexJson)),
         build = { _, mode, dir ->
             listOf(
                 "exec", "--json", "--color", "never", "--skip-git-repo-check", "--sandbox", if (mode == CliRunMode.EditFiles) "workspace-write" else "read-only",
@@ -243,6 +256,7 @@ object CliAgentSpecs {
         sandboxNote = "File edits are approved automatically; shell commands are not, so headless it cannot run them. " +
             "A repository that tracks Gemini settings is refused unless you allow project settings.",
         projectConfig = listOf(".gemini/"),
+        models = CliModelOptions(list = CliModelList(listOf("--list-models"))),
         build = { _, mode, _ ->
             // A fresh clone is a folder Gemini has never been told to trust, and headless it stops there.
             listOf("--skip-trust", "--approval-mode", if (mode == CliRunMode.EditFiles) "auto_edit" else "default", "-p", STDIN_TASK_SENTENCE)
@@ -285,6 +299,7 @@ object CliAgentSpecs {
             "unless your own Antigravity settings already allow them. The app never skips its permission checks. " +
             "A repository that tracks Antigravity settings is refused unless you allow project settings.",
         projectConfig = listOf(".antigravity/", ".gemini/"),
+        models = CliModelOptions(thinkingFlag = "--effort", thinkingWords = CliModelOptions.LOW_TO_MAX, list = CliModelList(listOf("models"))),
         build = { _, _, _ -> listOf("--output-format", "text", "-p") },
     )
 
@@ -305,6 +320,7 @@ object CliAgentSpecs {
         sandboxNote = "The app allows only the Read and Grep tools and, when it may edit, Edit, and denies its shell and web tools on the command line. " +
             "A repository that tracks Grok settings is refused unless you allow project settings.",
         projectConfig = listOf(".grok/"),
+        models = CliModelOptions(thinkingFlag = "--reasoning-effort", thinkingWords = CliModelOptions.LOW_TO_MAX, list = CliModelList(listOf("models"))),
         build = { _, mode, dir ->
             listOf("--no-auto-update", "--cwd", dir, "--output-format", "plain", "--allow", "Read", "--allow", "Grep") +
                 (if (mode == CliRunMode.EditFiles) listOf("--allow", "Edit") else emptyList()) +
@@ -325,6 +341,7 @@ object CliAgentSpecs {
         sandboxNote = "Its shell tool is denied on the command line; file writes are allowed only when it may edit. " +
             "A repository that tracks Copilot settings is refused unless you allow project settings.",
         projectConfig = listOf(".copilot/", ".github/agents/", ".github/copilot/"),
+        models = CliModelOptions(thinkingFlag = "--reasoning-effort", thinkingWords = CliModelOptions.NONE_TO_MAX),
         build = { _, mode, _ ->
             listOf("--no-auto-update", "--no-ask-user", "-s", "--deny-tool=shell") +
                 (if (mode == CliRunMode.EditFiles) listOf("--allow-tool=write") else listOf("--deny-tool=write")) +
@@ -345,6 +362,7 @@ object CliAgentSpecs {
         sandboxNote = "Headless, anything that needs approval (shell commands included) is refused; the app never passes --force. " +
             "A repository that tracks Cursor settings is refused unless you allow project settings.",
         projectConfig = listOf(".cursor/"),
+        models = CliModelOptions(thinkingWords = CliModelOptions.LOW_TO_MAX, thinkingNeedsModel = true, thinkingInModel = true, list = CliModelList(listOf("models"))),
         build = { _, _, _ -> listOf("--output-format", "text", "-p") },
     )
 
@@ -362,6 +380,7 @@ object CliAgentSpecs {
         sandboxNote = "Run with its own tool permissions, which the app cannot narrow from the command line; declared for reading and planning only. " +
             "A repository that tracks Amp settings is refused unless you allow project settings.",
         projectConfig = listOf(".amp/"),
+        models = CliModelOptions(thinkingFlag = "--effort", thinkingWords = CliModelOptions.LOW_TO_MAX, thinkingNeedsModel = true, list = CliModelList(listOf("models"))),
         build = { _, _, _ -> listOf("-x") },
     )
 
@@ -383,6 +402,7 @@ object CliAgentSpecs {
         sandboxNote = "Run headless with approvals required for anything beyond its trusted reads, so it reads and answers but does not edit or run commands; " +
             "its own sandbox stays on. The app never skips its approvals or sandbox. A repository that tracks Muse settings (hooks in .muse/) is refused unless you allow project settings.",
         projectConfig = listOf(".muse/"),
+        models = CliModelOptions(thinkingFlag = "--reasoning-effort", thinkingWords = listOf("minimal") + CliModelOptions.LOW_TO_MAX + "ultra"),
         build = { _, _, dir -> listOf("exec", "--approval-mode", "untrusted", "--max-model-steps", "40", "--workspace", dir) },
     )
 
@@ -396,10 +416,11 @@ object CliAgentSpecs {
         sandboxNote = "Headless, a request for a permission is rejected and the run ends, so it reads and answers; the app never passes --auto. " +
             "A repository that tracks Kilo settings is refused unless you allow project settings.",
         projectConfig = listOf(".kilo/", "kilo.json"),
+        models = CliModelOptions(thinkingFlag = "--variant", thinkingWords = listOf("minimal") + CliModelOptions.LOW_TO_MAX, list = CliModelList(listOf("models"))),
         build = { _, _, dir -> listOf("run", "--dir", dir, "--format", "default") },
     )
 
-    /** OpenCode (`opencode run <prompt>`). Its flags beyond `run` are not documented on its CLI page, so none are passed. */
+    /** OpenCode (`opencode run <prompt>`). Beyond `run`, only the keeper's choice of model and thinking is passed. */
     val OpenCode = CliAgentSpec(
         id = "cli-opencode", displayName = "OpenCode", binaries = listOf("opencode"),
         npmPackage = "opencode-ai",
@@ -409,6 +430,7 @@ object CliAgentSpecs {
         sandboxNote = "Run with its own permission settings, which the app cannot narrow from the command line; declared for reading and planning only. " +
             "A repository that tracks OpenCode settings is refused unless you allow project settings.",
         projectConfig = listOf(".opencode/", "opencode.json"),
+        models = CliModelOptions(thinkingFlag = "--variant", thinkingWords = listOf("minimal") + CliModelOptions.LOW_TO_MAX, list = CliModelList(listOf("models"))),
         build = { _, _, _ -> listOf("run") },
     )
 
@@ -424,6 +446,7 @@ object CliAgentSpecs {
         sandboxNote = "It asks before changing anything and the app never answers yes for it; a read-only run is a dry run. Commits are off. " +
             "A repository that tracks Aider settings is refused unless you allow project settings.",
         projectConfig = listOf(".aider"),
+        models = CliModelOptions(thinkingFlag = "--reasoning-effort", thinkingWords = listOf("low", "medium", "high")),
         build = { _, mode, _ ->
             listOf("--no-auto-commits", "--no-pretty", "--no-stream") +
                 (if (mode == CliRunMode.ReadOnly) listOf("--dry-run") else emptyList()) + listOf("--message")
@@ -465,6 +488,7 @@ object CliAgentSpecs {
         sandboxNote = "Run with its own permission rules, which the app cannot narrow from the command line; it never passes --yolo. Declared for reading and planning only. " +
             "A repository that tracks Crush settings (a crushrc or crush.json file, or a .crush folder) is refused unless you allow project settings.",
         projectConfig = listOf(".crushrc", "crushrc", "crush.json", ".crush/"),
+        models = CliModelOptions(thinkingFlag = "--reasoning-effort", thinkingWords = listOf("low", "medium", "high"), list = CliModelList(listOf("models"))),
         build = { _, _, _ -> listOf("run") },
     )
 

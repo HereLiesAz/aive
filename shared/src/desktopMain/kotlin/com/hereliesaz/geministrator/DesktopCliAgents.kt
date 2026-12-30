@@ -6,6 +6,7 @@ import com.hereliesaz.geministrator.providers.cli.CliAgentSpec
 import com.hereliesaz.geministrator.providers.cli.CliAgentSpecs
 import com.hereliesaz.geministrator.providers.cli.CliAgentStatus
 import com.hereliesaz.geministrator.providers.cli.CliEvent
+import com.hereliesaz.geministrator.providers.cli.CliModelLists
 import com.hereliesaz.geministrator.providers.cli.CliOutputReader
 import com.hereliesaz.geministrator.providers.cli.CliPromptChannel
 import com.hereliesaz.geministrator.providers.cli.CliRunMode
@@ -138,6 +139,25 @@ class DesktopCliAgents(
         return result
     }
 
+    /** Runs the CLI's own list command. Only for a CLI the keeper turned on: listing must not start a program they never chose to run. */
+    override suspend fun models(id: String): List<ListedModel> {
+        val spec = CliAgentSpecs.byId(id) ?: return emptyList()
+        val list = spec.models.list ?: return emptyList()
+        if (!settings.enabled(id)) return emptyList()
+        val program = checkNotNull(locate(spec)) { "${spec.displayName} is not installed." }
+        val folder = Files.createTempDirectory("aive-cli-models-").toFile()
+        try {
+            val lines = mutableListOf<String>()
+            val ran = runner.run(CliLocator.commandFor(program, list.arguments), folder, cliEnvironmentFor(spec, settings, environment()), null, MODELS_TIMEOUT_MILLIS) { lines += it }
+            check(ran.startFailure == null) { "Could not start it: ${ran.startFailure}" }
+            check(!ran.timedOut) { "It did not list its models within ${MODELS_TIMEOUT_MILLIS / 1000} seconds." }
+            check(ran.exitCode == 0) { "Exit ${ran.exitCode}: " + clean(ran.stderrTail.ifBlank { "no output" }) }
+            return CliModelLists.parse(list.format, lines.joinToString("\n"))
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
     private suspend fun version(spec: CliAgentSpec, program: File): String? = runCatching {
         val dir = File(System.getProperty("java.io.tmpdir").orEmpty())
         val lines = mutableListOf<String>()
@@ -152,5 +172,6 @@ class DesktopCliAgents(
     private companion object {
         const val TEST_TIMEOUT_MILLIS = 90_000L
         const val INSTALL_TIMEOUT_MILLIS = 300_000L
+        const val MODELS_TIMEOUT_MILLIS = 30_000L
     }
 }

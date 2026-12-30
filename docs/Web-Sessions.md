@@ -53,6 +53,16 @@ Evolve › Sources › the account › **Sign in to Claude** (or ChatGPT, Gemini
 Neither route works around a limit. A `429`, a "too many requests" event or a plan limit is said, and the ask fails with it (the engine fails over to
 another Source and benches this one); the page is never used to get around it.
 
+## Model and thinking
+
+A signed-in account's row on its Source page opens **Model and thinking**. Type names as the site's page shows them ("Opus 5.6", "Extended").
+
+- An id as the service writes it ("claude-opus-5-6"), with no thinking chosen, goes with the question by the private route (Claude and ChatGPT).
+- Anything else goes by the hidden page: it opens the site's model menu, picks the entry by its name, then looks for the thinking in that menu, on the
+  page and in a thinking menu. Capitals, spaces and punctuation do not count.
+- A name the page does not show is passed over: the site's own choice answers, the row says which name was missing, and the log says so once.
+- The menu selectors (`WebVendor.modelSelector`) are **not** checked against the live sites. Guest chats and Google AI Mode have no choice.
+
 ## Decisions made without the keeper (change them if wrong)
 
 - Separate Sources, not a mode of the API-key Sources: a different billing class, a different failure ("sign in again" instead of "replace the key"), and
@@ -73,7 +83,7 @@ another Source and benches this one); the page is never used to get around it.
 ## Where it lives
 
 `shared/…/WebSessions.kt` (vendors, the sign-in contract), `providers/llm/…/WebSession.kt` (the platform contract, `WebSessionApi`),
-`WebSessionRoutes.kt` (the three private routes and their parsers), `WebChatDriver.kt` and `ChatPageScripts.kt` (the page route),
+`shared/…/ModelChoices.kt` (the model and thinking chosen), `WebSessionRoutes.kt` (the three private routes and their parsers), `WebChatDriver.kt` and `ChatPageScripts.kt` (the page route),
 `androidApp/…/AndroidWebSessions.kt` and `WebSignInActivity.kt`, `desktopApp/…/DesktopWebSessions.kt`. Tests: `WebSessionTest`, `WebSessionSourcesTest`,
 `DesktopWebSessionsTest`.
 

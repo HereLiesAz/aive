@@ -63,14 +63,16 @@ class LocalWorkspaceAgentProviderTest {
                 outputTokens = 8,
             ),
         )
+        val chosen = PinnedOnly(api)
         val provider = LocalWorkspaceAgentProvider(
             id = AgentProviderId("local-workspace-test"),
             displayName = "Local workspace test",
-            api = api,
+            api = chosen,
         )
 
         val handle = runBlocking { provider.start(request(root, TaskRunId("task-1"))) }
         val events = runBlocking { provider.observe(handle.providerRunId).toList() }
+        assertEquals(1, chosen.pins, "the plan and the work use the model the run started with")
 
         assertCompleted(events)
         val artifacts = events.filterIsInstance<AgentEvent.ArtifactProduced>().map { it.artifact }
@@ -510,6 +512,13 @@ class LocalWorkspaceAgentProviderTest {
             -initial
             +changed
         """.trimIndent()
+    }
+
+    /** Answers only through [pinned]: a run that asked the API itself could change models half way. */
+    private class PinnedOnly(private val held: TextGenerationApi) : TextGenerationApi {
+        var pins = 0
+        override fun pinned(): TextGenerationApi { pins++; return held }
+        override suspend fun generate(prompt: String): TextGenerationResult = error("asked without holding the model")
     }
 
     private class QueueTextApi(vararg responses: TextGenerationResult) : TextGenerationApi {

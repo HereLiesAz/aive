@@ -84,6 +84,8 @@ open class TextLlmProvider(
         var planResult: TextGenerationResult? = null,
         /** Streams the run's generation; memory can interrupt it mid-thought (see [sendMessage]). */
         val generation: InterruptibleGeneration,
+        /** The API held to the model chosen when the run began ([TextGenerationApi.pinned]): what it asks, and what it is priced as. */
+        val api: TextGenerationApi,
         /** MCP tool calls the run made: their results are external-provenance content. */
         var toolOutcomes: List<McpToolOutcome> = emptyList(),
         /** Fingerprint (SHA-256 and length, never the text) of the prompt last sent to the model; null until a generation starts. */
@@ -129,8 +131,9 @@ open class TextLlmProvider(
                 "PLAN ONLY\nReply with a short numbered plan for this task: the steps you will take and what each " +
                 "produces. Do not perform the task yet; it starts once the plan is approved.\n",
         )
+        val drafter = api.pinned()
         val draft = try {
-            api.generate(prompt)
+            drafter.generate(prompt)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -142,10 +145,10 @@ open class TextLlmProvider(
                 spent?.spentInputTokens,
                 spent?.spentOutputTokens,
                 spent?.spentCachedInputTokens,
-                spent?.let { priced(it.spentInputTokens, it.spentOutputTokens, it.spentCachedInputTokens)?.first },
+                spent?.let { priced(drafter, it.spentInputTokens, it.spentOutputTokens, it.spentCachedInputTokens)?.first },
             )
         }
-        val usage = billedUsage(draft)
+        val usage = billedUsage(drafter, draft)
         return ProviderPlanDraft(
             text = draft.text.take(MAX_PLAN_PREVIEW_CHARS),
             inputTokens = usage?.inputTokens,
@@ -157,6 +160,7 @@ open class TextLlmProvider(
     }
 
     override suspend fun start(request: AgentTaskRequest): AgentRunHandle {
+        val pinned = api.pinned()
         val runId = mutex.withLock {
             val sequence = nextSequence++
             ProviderRunId("${id.value}/${request.taskRunId.value}/$sequence").also { providerRunId ->
@@ -166,7 +170,8 @@ open class TextLlmProvider(
                         if (request.requirePlanApproval) TextLlmSessionPhase.AwaitingApproval else TextLlmSessionPhase.Ready,
                     ),
                     planGenerated = MutableStateFlow(false),
-                    generation = InterruptibleGeneration(api),
+                    generation = InterruptibleGeneration(pinned),
+                    api = pinned,
                 )
             }
         }
@@ -185,6 +190,7 @@ open class TextLlmProvider(
                 nextSequence = maxOf(nextSequence, recoveredSequence + 1L)
             }
             if (runId !in sessions) {
+                val pinned = api.pinned()
                 sessions[runId] = Session(
                     request = request,
                     phase = MutableStateFlow(
@@ -195,7 +201,8 @@ open class TextLlmProvider(
                         },
                     ),
                     planGenerated = MutableStateFlow(planGenerated),
-                    generation = InterruptibleGeneration(api),
+                    generation = InterruptibleGeneration(pinned),
+                    api = pinned,
                 )
             }
         }
@@ -262,20 +269,20 @@ open class TextLlmProvider(
     private suspend fun FlowCollector<AgentEvent>.emitUsage(
         runId: ProviderRunId, result: TextGenerationResult, session: Session, delivered: Boolean = false,
     ) {
-        val usage = billedUsage(result) ?: return
+        val usage = billedUsage(session.api, result) ?: return
         // Match the renderer's nonblank text inputs only after a non-discarded generation.
         val ids = if (delivered) session.request.contextArtifacts.filter { !it.textContent.isNullOrBlank() }
             .mapTo(linkedSetOf()) { it.id.value } else null
         // [renderPrompt] writes every stable and dynamic context block whole and never trims or drops one, so a
         // non-discarded generation carried all the recalled memory the gateway put in the request.
-        emit(usage.toEvent(runId, api.modelId, session.requestFingerprint)
+        emit(usage.toEvent(runId, session.api.modelId, session.requestFingerprint)
             .copy(deliveredArtifactIds = ids, rendersPromptContextWhole = delivered))
     }
 
     /** What [result] cost: its tokens, and a price (or "unknown", which a dollar cap does not treat as free). */
-    private fun billedUsage(result: TextGenerationResult): BilledUsage? {
+    private fun billedUsage(api: TextGenerationApi, result: TextGenerationResult): BilledUsage? {
         if (result.inputTokens == null && result.outputTokens == null) return null
-        val (cost, unknown) = priced(result.inputTokens, result.outputTokens, result.cachedInputTokens) ?: (null to false)
+        val (cost, unknown) = priced(api, result.inputTokens, result.outputTokens, result.cachedInputTokens) ?: (null to false)
         return BilledUsage(result.inputTokens, result.outputTokens, cost, result.cacheHitFraction, unknown)
     }
 
@@ -284,7 +291,7 @@ open class TextLlmProvider(
      * endpoint, the list price for a priced model, otherwise null cost with the unknown flag set. Null when
      * there are no tokens to price.
      */
-    private fun priced(inputTokens: Long?, outputTokens: Long?, cachedInputTokens: Long?): Pair<Double?, Boolean>? =
+    private fun priced(api: TextGenerationApi, inputTokens: Long?, outputTokens: Long?, cachedInputTokens: Long?): Pair<Double?, Boolean>? =
         pricedUsage(api, id.value, pricing, inputTokens, outputTokens, cachedInputTokens)
 
     private class BilledUsage(
@@ -334,6 +341,7 @@ open class TextLlmProvider(
         runId: ProviderRunId,
         session: Session,
     ): TextGenerationResult? = try {
+        val api = session.api
         val toolbox = toolboxFor(session.request)
         val withTools = if (api is ToolCallingTextGenerationApi && toolbox != null) {
             try {
@@ -396,7 +404,7 @@ open class TextLlmProvider(
     } catch (failure: Exception) {
         // A reply that was cut off or unusable was still billed: its tokens are reported before the failure.
         failure.spentTokens()?.let { spent ->
-            priced(spent.spentInputTokens, spent.spentOutputTokens, spent.spentCachedInputTokens)?.let { (cost, unknown) ->
+            priced(session.api, spent.spentInputTokens, spent.spentOutputTokens, spent.spentCachedInputTokens)?.let { (cost, unknown) ->
                 emit(
                     AgentEvent.UsageReported(
                         runId = runId,
@@ -404,7 +412,7 @@ open class TextLlmProvider(
                         outputTokens = spent.spentOutputTokens,
                         costUsd = cost,
                         costUnknown = unknown,
-                        model = api.modelId,
+                        model = session.api.modelId,
                         requestSha256 = session.requestFingerprint?.sha256,
                         requestChars = session.requestFingerprint?.chars,
                     ),
@@ -635,47 +643,48 @@ private val ROLE_ARTIFACT_KINDS: Map<String, ArtifactKind> = mapOf(
     "release-engineer" to ArtifactKind.Release,
 )
 
+/** The four native services as providers. No `model` means the one the keeper chose for the Source ([NativeLlmApis]). */
 class OpenAiProvider(
     apiKeyProvider: LlmApiKeyProvider,
-    model: String = "gpt-5.6",
+    model: String? = null,
     tools: McpToolSource? = null,
 ) : TextLlmProvider(
     id = AgentProviderId("openai"),
     displayName = "OpenAI / Codex",
-    api = OpenAiResponsesApi(apiKeyProvider = apiKeyProvider, model = model),
+    api = NativeLlmApis.openAi(apiKeyProvider, model),
     tools = tools,
 )
 
 class AnthropicProvider(
     apiKeyProvider: LlmApiKeyProvider,
-    model: String = "claude-sonnet-5",
+    model: String? = null,
     tools: McpToolSource? = null,
 ) : TextLlmProvider(
     id = AgentProviderId("anthropic"),
     displayName = "Claude",
-    api = AnthropicMessagesApi(apiKeyProvider = apiKeyProvider, model = model),
+    api = NativeLlmApis.anthropic(apiKeyProvider, model),
     tools = tools,
 )
 
 class GeminiProvider(
     apiKeyProvider: LlmApiKeyProvider,
-    model: String = "gemini-3.8-flash",
+    model: String? = null,
     tools: McpToolSource? = null,
 ) : TextLlmProvider(
     id = AgentProviderId("gemini"),
     displayName = "Gemini",
-    api = GeminiGenerateContentApi(apiKeyProvider = apiKeyProvider, model = model),
+    api = NativeLlmApis.gemini(apiKeyProvider, model),
     tools = tools,
 )
 
 class XaiProvider(
     apiKeyProvider: LlmApiKeyProvider,
-    model: String = "grok-4.6",
+    model: String? = null,
     tools: McpToolSource? = null,
 ) : TextLlmProvider(
     id = AgentProviderId("xai"),
     displayName = "Grok",
-    api = XaiResponsesApi(apiKeyProvider = apiKeyProvider, model = model),
+    api = NativeLlmApis.xai(apiKeyProvider, model),
     tools = tools,
 )
 

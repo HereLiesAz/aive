@@ -3,7 +3,6 @@ package com.hereliesaz.geministrator.memory
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class MemorySummaryTreeTest {
@@ -31,7 +30,8 @@ class MemorySummaryTreeTest {
         val limit = 220
         val centroid = MemorySummarizerChain(embedder = embedderOf()).summarize(request(limit))
         assertEquals(MemorySummarizerChain.ENGINE_CENTROID, centroid.engine)
-        assertTrue("pizza" !in centroid.text, centroid.text)
+        assertEquals(paragraphs.indices.toList(), centroid.selected, "a weight sets a paragraph's share, not whether it is in")
+        assertTrue("Lunch" in centroid.text, centroid.text)
 
         val noEmbedder = MemoryTextEmbedder { error("embedder unavailable") }
         val lexChain = MemorySummarizerChain(embedder = noEmbedder)
@@ -52,17 +52,22 @@ class MemorySummaryTreeTest {
     }
 
     @Test
-    fun extractiveOutputKeepsWholeParagraphsInSourceOrder() = runBlocking {
+    fun theSummarySaysSomethingOfEveryParagraphInSourceOrder() = runBlocking {
         listOf(null, embedderOf()).forEach { embedder ->
             listOf(120, 220, 320).forEach { limit ->
                 val out = MemorySummarizerChain(embedder = embedder).summarize(request(limit))
                 assertEquals(out.selected.sorted(), out.selected)
-                assertFalse(out.lastResort)
-                assertEquals(out.selected.joinToString(PARAGRAPH_SEPARATOR) { paragraphs[it] }, out.text)
+                assertEquals(out.selected.size < paragraphs.size, out.lastResort)
+                val parts = out.text.split(PARAGRAPH_SEPARATOR)
+                assertEquals(out.selected.size, parts.size)
+                // Each part is said in its own paragraph's words.
+                parts.zip(out.selected).forEach { (part, i) -> assertTrue(part.split(' ').all { it in paragraphs[i] }, part) }
+                // 120 characters cannot hold a few words of all five; 220 can.
+                assertEquals(limit >= 220, out.selected.size == paragraphs.size, out.text)
                 assertTrue(out.text.length <= limit)
             }
         }
-        // Only when not one paragraph fits does the last-resort rule cut inside a paragraph.
+        // With no room for a few words of each, some are left out, and it says so.
         val tiny = MemorySummarizerChain().summarize(request(40))
         assertTrue(tiny.lastResort)
         assertTrue(tiny.text.length <= 40)

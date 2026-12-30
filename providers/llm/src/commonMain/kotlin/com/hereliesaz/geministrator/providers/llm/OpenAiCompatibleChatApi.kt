@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.providers.llm
 
 import com.hereliesaz.geministrator.PromptImages
 import com.hereliesaz.geministrator.PromptImage
+import com.hereliesaz.geministrator.ThinkingAmount
 import com.hereliesaz.geministrator.net.boundedBodyText
 import com.hereliesaz.geministrator.net.HttpStatusFailure
 import com.hereliesaz.geministrator.net.parseRetryAfterMillis
@@ -45,9 +46,16 @@ class OpenAiCompatibleChatApi(
     /** True for a keyless endpoint used anonymously: it cannot bill, so its usage costs nothing. */
     private val freeOfCharge: Boolean = false,
     client: HttpClient = sharedLlmHttpClient(),
+    /** How much to think; null leaves it to the service, the way every request was sent before there was a choice. */
+    thinking: ThinkingAmount? = null,
+    /** How this service takes [thinking]. */
+    private val thinkingWire: ThinkingWire = ThinkingWire.Effort,
+    /** Called when the service turned [thinking] down and the request went without it. */
+    onThinkingRefused: () -> Unit = {},
 ) : ToolCallingTextGenerationApi {
     private val baseUrl = baseUrl.trimEnd('/')
     private val client = client.config { followRedirects = false }
+    private val thinking = ThinkingOption(thinking, THINKING_REFUSAL, onThinkingRefused)
 
     /**
      * Services that cache prompt prefixes do so automatically. Cache hits are read from
@@ -88,15 +96,16 @@ class OpenAiCompatibleChatApi(
         val apiKey = sendableApiKey()
         val body = CompatibleToolWire.request(model, prompt, tools, rounds, allowTools)
             .withImages(ImageWire.Chat, PromptImages.inPrompt(prompt))
-        return CompatibleToolWire.turn(
-            client.postJson("$baseUrl/chat/completions", body, "generate compatible chat response") {
+        val response = thinking.ask { amount ->
+            client.postJson("$baseUrl/chat/completions", body.with(thinkingWire.fields(amount)), "generate compatible chat response") {
                 if (apiKey.isNotEmpty()) header(HttpHeaders.Authorization, "Bearer $apiKey")
                 extraHeaders.forEach { (name, value) -> header(name, value) }
-            },
-        )
+            }
+        }
+        return CompatibleToolWire.turn(response)
     }
 
-    private suspend fun postChat(apiKey: String, prompt: String, maxOutputTokens: Int?, images: List<PromptImage>) = client.post("$baseUrl/chat/completions") {
+    private suspend fun postChat(apiKey: String, prompt: String, maxOutputTokens: Int?, amount: ThinkingAmount?, images: List<PromptImage>) = client.post("$baseUrl/chat/completions") {
         if (apiKey.isNotEmpty()) header(HttpHeaders.Authorization, "Bearer $apiKey")
         extraHeaders.forEach { (name, value) -> header(name, value) }
         contentType(ContentType.Application.Json)
@@ -106,7 +115,7 @@ class OpenAiCompatibleChatApi(
                 model = model,
                 messages = listOf(CompatibleChatMessage(role = "user", content = prompt)),
                 maxTokens = maxOutputTokens,
-            ),
+            ).with(thinkingWire.fields(amount)),
             images,
         )
     }
@@ -116,6 +125,7 @@ class OpenAiCompatibleChatApi(
         const val GATEWAY_HICCUP = "Provider returned error"
         /** How these services turn back a picture sent to a model that reads only words; asked again without it. */
         val PICTURE_REFUSALS = setOf(400, 404, 415, 422)
+        val THINKING_REFUSAL = Regex("effort|reasoning|thinking", RegexOption.IGNORE_CASE)
     }
 
     override suspend fun generate(prompt: String): TextGenerationResult = generate(prompt, maxOutputTokens = null)
@@ -123,7 +133,10 @@ class OpenAiCompatibleChatApi(
     override suspend fun generateWithBudget(prompt: String, maxOutputTokens: Int): TextGenerationResult =
         generate(prompt, maxOutputTokens = minOf(maxOutputTokens, maxOutputTokenCap))
 
-    private suspend fun generate(prompt: String, maxOutputTokens: Int?): TextGenerationResult {
+    private suspend fun generate(prompt: String, maxOutputTokens: Int?): TextGenerationResult =
+        thinking.ask { amount -> generateOnce(prompt, maxOutputTokens, amount) }
+
+    private suspend fun generateOnce(prompt: String, maxOutputTokens: Int?, amount: ThinkingAmount?): TextGenerationResult {
         val apiKey = sendableApiKey()
 
         // A routing gateway (Kilo's kilo-auto/free, OpenRouter) hands each request to whichever upstream is free, and now and
@@ -132,17 +145,17 @@ class OpenAiCompatibleChatApi(
         var attempt = 0
         var failedBody = ""
         var images = PromptImages.inPrompt(prompt)
-        var response = postChat(apiKey, prompt, maxOutputTokens, images)
+        var response = postChat(apiKey, prompt, maxOutputTokens, amount, images)
         if (images.isNotEmpty() && response.status.value in PICTURE_REFUSALS) {
             images = emptyList()
-            response = postChat(apiKey, prompt, maxOutputTokens, images)
+            response = postChat(apiKey, prompt, maxOutputTokens, amount, images)
         }
         while (response.status.value !in 200..299) {
             failedBody = response.boundedBodyText().redactSecrets().take(800)
             if (attempt >= GATEWAY_RETRIES || !failedBody.contains(GATEWAY_HICCUP)) break
             attempt++
             kotlinx.coroutines.delay(800L * attempt)
-            response = postChat(apiKey, prompt, maxOutputTokens, images)
+            response = postChat(apiKey, prompt, maxOutputTokens, amount, images)
         }
 
         if (response.status.value !in 200..299) {
@@ -162,7 +175,7 @@ class OpenAiCompatibleChatApi(
         // A reasoning route (Kilo's kilo-auto/free, among others) can spend the whole output cap on hidden reasoning and answer with
         // content:null and finish_reason "length". Asking once more with no cap is the answer; its reasoning is never shown as the answer.
         if (withText == null && maxOutputTokens != null && payload.choices.any { it.finishReason.equals("length", ignoreCase = true) }) {
-            return generate(prompt, maxOutputTokens = null)
+            return generateOnce(prompt, maxOutputTokens = null, amount)
         }
         val choice = withText ?: throw SpentGenerationFailure(
             "Compatible chat response did not contain assistant text", null,
@@ -184,85 +197,95 @@ class OpenAiCompatibleChatApi(
 
     /**
      * Streams Chat Completions. There is no common switch for reasoning across these services, so
-     * none is sent; reasoning that arrives is read from `reasoning_content` (DeepSeek, Kimi and
+     * one is sent only when the keeper chose an amount ([ThinkingWire]); reasoning that arrives is read from `reasoning_content` (DeepSeek, Kimi and
      * others), `reasoning` (OpenRouter, Groq) or inline `<think>` spans.
      */
     override suspend fun stream(prompt: String, onChunk: suspend (TextGenerationChunk) -> Unit): TextGenerationResult {
         val apiKey = sendableApiKey()
         return withReasoningFallback(requestUsage, { requestUsage = false }) { usageOption ->
-            val onChunk = onChunk.cappedOutput("Compatible chat")
-            val text = StringBuilder()
-            val reasoning = StringBuilder()
-            val splitter = ThinkTagSplitter()
-            var usage: CompatibleChatUsage? = null
-            var finishReason: String? = null
-            var done = false
-            suspend fun deliver(chunks: List<TextGenerationChunk>) = chunks.forEach { chunk ->
-                when (chunk) {
-                    is TextGenerationChunk.Thinking -> reasoning.append(chunk.text)
-                    is TextGenerationChunk.Text -> text.append(chunk.text)
-                }
-                onChunk(chunk)
+            thinking.ask { amount -> streamOnce(apiKey, prompt, usageOption, amount, onChunk) }
+        }
+    }
+
+    private suspend fun streamOnce(
+        apiKey: String,
+        prompt: String,
+        usageOption: Boolean,
+        amount: ThinkingAmount?,
+        onChunk: suspend (TextGenerationChunk) -> Unit,
+    ): TextGenerationResult {
+        val onChunk = onChunk.cappedOutput("Compatible chat")
+        val text = StringBuilder()
+        val reasoning = StringBuilder()
+        val splitter = ThinkTagSplitter()
+        var usage: CompatibleChatUsage? = null
+        var finishReason: String? = null
+        var done = false
+        suspend fun deliver(chunks: List<TextGenerationChunk>) = chunks.forEach { chunk ->
+            when (chunk) {
+                is TextGenerationChunk.Thinking -> reasoning.append(chunk.text)
+                is TextGenerationChunk.Text -> text.append(chunk.text)
             }
-            var images = PromptImages.inPrompt(prompt)
-            suspend fun send() = client.postServerSentEvents(
-                url = "$baseUrl/chat/completions",
-                operation = "stream compatible chat response",
-                configure = {
-                    if (apiKey.isNotEmpty()) header(HttpHeaders.Authorization, "Bearer $apiKey")
-                    extraHeaders.forEach { (name, value) -> header(name, value) }
-                    contentType(ContentType.Application.Json)
-                    setPromptBody(
-                        ImageWire.Chat, prompt,
-                        CompatibleChatRequest(
-                            model = model,
-                            messages = listOf(CompatibleChatMessage(role = "user", content = prompt)),
-                            stream = true,
-                            streamOptions = if (usageOption) CompatibleStreamOptions(includeUsage = true) else null,
-                        ),
-                        images,
-                    )
-                },
-            ) { _, data ->
-                if (data.trim() == "[DONE]") {
-                    done = true
-                    return@postServerSentEvents
-                }
-                val chunk = streamJson.decodeFromString<CompatibleChatStreamChunk>(data)
-                chunk.error?.let { error("Compatible chat stream error: ${it.message ?: data.take(300)}") }
-                chunk.usage?.let { usage = it }
-                chunk.choices.forEach { choice ->
-                    choice.finishReason?.let { finishReason = it }
-                    val delta = choice.delta ?: return@forEach
-                    val thought = delta.reasoningContent ?: (delta.reasoning as? JsonPrimitive)?.takeIf { it.isString }?.content
-                    thought?.takeIf(String::isNotEmpty)?.let { deliver(listOf(TextGenerationChunk.Thinking(it))) }
-                    delta.content?.takeIf(String::isNotEmpty)?.let { deliver(splitter.accept(it)) }
-                }
-            }
-            try {
-                send()
-            } catch (refused: StreamRejected) {
-                if (images.isEmpty() || refused.status !in PICTURE_REFUSALS) throw refused
-                images = emptyList()
-                send()
-            }
-            deliver(splitter.finish())
-            requireStreamTerminated(done || finishReason != null, "Compatible chat")
-            requireCompleteFinishReason(finishReason, usage)
-            if (text.isBlank()) {
-                throw SpentGenerationFailure(
-                    "Compatible chat response did not contain assistant text", null,
-                    usage?.promptTokens, usage?.completionTokens, usage?.cachedTokens(),
+            onChunk(chunk)
+        }
+        var images = PromptImages.inPrompt(prompt)
+        suspend fun send() = client.postServerSentEvents(
+            url = "$baseUrl/chat/completions",
+            operation = "stream compatible chat response",
+            configure = {
+                if (apiKey.isNotEmpty()) header(HttpHeaders.Authorization, "Bearer $apiKey")
+                extraHeaders.forEach { (name, value) -> header(name, value) }
+                contentType(ContentType.Application.Json)
+                setPromptBody(
+                    ImageWire.Chat, prompt,
+                    CompatibleChatRequest(
+                        model = model,
+                        messages = listOf(CompatibleChatMessage(role = "user", content = prompt)),
+                        stream = true,
+                        streamOptions = if (usageOption) CompatibleStreamOptions(includeUsage = true) else null,
+                    ).with(thinkingWire.fields(amount)),
+                    images,
                 )
+            },
+        ) { _, data ->
+            if (data.trim() == "[DONE]") {
+                done = true
+                return@postServerSentEvents
             }
-            TextGenerationResult(
-                text = text.toString().trim(),
-                inputTokens = usage?.promptTokens,
-                outputTokens = usage?.completionTokens,
-                thinking = reasoning.toString().trim().ifEmpty { null },
-                cachedInputTokens = usage?.cachedTokens(),
+            val chunk = streamJson.decodeFromString<CompatibleChatStreamChunk>(data)
+            chunk.error?.let { error("Compatible chat stream error: ${it.message ?: data.take(300)}") }
+            chunk.usage?.let { usage = it }
+            chunk.choices.forEach { choice ->
+                choice.finishReason?.let { finishReason = it }
+                val delta = choice.delta ?: return@forEach
+                val thought = delta.reasoningContent ?: (delta.reasoning as? JsonPrimitive)?.takeIf { it.isString }?.content
+                thought?.takeIf(String::isNotEmpty)?.let { deliver(listOf(TextGenerationChunk.Thinking(it))) }
+                delta.content?.takeIf(String::isNotEmpty)?.let { deliver(splitter.accept(it)) }
+            }
+        }
+        try {
+            send()
+        } catch (refused: StreamRejected) {
+            if (images.isEmpty() || refused.status !in PICTURE_REFUSALS) throw refused
+            images = emptyList()
+            send()
+        }
+        deliver(splitter.finish())
+        requireStreamTerminated(done || finishReason != null, "Compatible chat")
+        requireCompleteFinishReason(finishReason, usage)
+        if (text.isBlank()) {
+            throw SpentGenerationFailure(
+                "Compatible chat response did not contain assistant text", null,
+                usage?.promptTokens, usage?.completionTokens, usage?.cachedTokens(),
             )
         }
+        return TextGenerationResult(
+            text = text.toString().trim(),
+            inputTokens = usage?.promptTokens,
+            outputTokens = usage?.completionTokens,
+            thinking = reasoning.toString().trim().ifEmpty { null },
+            cachedInputTokens = usage?.cachedTokens(),
+        )
     }
 }
 
@@ -284,7 +307,15 @@ private data class CompatibleChatRequest(
     val stream: Boolean? = null,
     @SerialName("stream_options") val streamOptions: CompatibleStreamOptions? = null,
     @SerialName("max_tokens") val maxTokens: Int? = null,
+    @SerialName("reasoning_effort") val reasoningEffort: JsonElement? = null,
+    val reasoning: JsonElement? = null,
+    val thinking: JsonElement? = null,
 )
+
+/** The request with a [ThinkingWire]'s fields. */
+private fun CompatibleChatRequest.with(fields: Map<String, JsonElement>): CompatibleChatRequest =
+    if (fields.isEmpty()) this
+    else copy(reasoningEffort = fields["reasoning_effort"], reasoning = fields["reasoning"], thinking = fields["thinking"])
 
 @Serializable
 private data class CompatibleStreamOptions(@SerialName("include_usage") val includeUsage: Boolean)

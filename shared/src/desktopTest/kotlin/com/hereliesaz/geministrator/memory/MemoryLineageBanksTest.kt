@@ -141,6 +141,8 @@ class MemoryLineageBanksTest {
         val ids = (1..20).map { "k$it" }
         w.write("one", *ids.map { it to "The keystore note numbered $it is kept in drawer $it." }.toTypedArray())
         val plan = MemoryQueryPlan(listOf(MemoryQuerySpec("keystore", QueryResolution.GranularEvidence, "TEST")), enoughEvidence = false)
+        // A word that is in all twenty is a weak association, which the default dial keeps silent. This is about room, not the dial.
+        w.memory.setDefaultAttentionLevel(1f)
 
         val recall = w.memory.promptContextProvider.recallFor(
             AgentTaskRequest(
@@ -268,7 +270,7 @@ class MemoryLineageBanksTest {
     }
 
     @Test
-    fun aConsolidationAfterAMergeIsTaggedWithTheMergeAndReachesBothLineages() = runBlocking<Unit> {
+    fun aConsolidationAfterAMergeIsOfTheMergesOwnBankAndLeavesItsAncestorsAlone() = runBlocking<Unit> {
         val w = World()
         w.memory.registerWorkflow("a", "P")
         w.memory.registerWorkflow("b", "P")
@@ -283,10 +285,11 @@ class MemoryLineageBanksTest {
                 snapshot.revision,
                 MemoryStoreMutation(
                     episodesToAdd = listOf(em),
-                    nodesToAdd = listOf(node("m1", "The connection pool is shared.")),
-                    edgesToAdd = listOf("a1" to "b1", "a1" to "m1", "b1" to "m1").map { (x, y) ->
-                        MemoryEdge(MemoryEdgeId("sim-$x-$y"), MemoryNodeId(x), MemoryNodeId(y), MemoryRelationKind.SimilarTo, 0.95f, 5L)
-                    },
+                    nodesToAdd = listOf(
+                        node("m1", "The connection pool is shared."),
+                        node("m2", "The connection pool is shared by the gateway.", 1L, "m1"),
+                    ),
+                    edgesToAdd = listOf(MemoryEdge(MemoryEdgeId("sim-m1-m2"), MemoryNodeId("m1"), MemoryNodeId("m2"), MemoryRelationKind.SimilarTo, 1f, 5L)),
                     queueUpserts = listOf(MemoryQueueEntry(MemoryQueueId("q"), 1L, em.id, stage = MemoryConsolidationStage.Consolidation, createdAtEpochMillis = 1L)),
                 ),
             ),
@@ -298,13 +301,13 @@ class MemoryLineageBanksTest {
         val consolidated = after.nodes.single { it.id.value.startsWith("consolidated:") }
         assertEquals("m", consolidated.metadata[PRODUCED_BY_WORKFLOW])
         val sources = after.edges.filter { it.relation == MemoryRelationKind.ConsolidatedFrom && it.from == consolidated.id }.map { it.to }
-        val sourceWorkflows = sources.mapNotNull { id -> after.nodes.single { it.id == id }.metadata[PRODUCED_BY_WORKFLOW] }.toSet()
-        assertEquals(setOf("a", "b", "m"), sourceWorkflows)
+        assertEquals(setOf("m1", "m2"), sources.map { it.value }.toSet(), "ancestors' memories say the same but are not consolidated awake")
         // The lineage is derived from the DAG, not stored on the memory.
         assertEquals(setOf("a", "b"), w.lineage.ancestorsOf("m").toSet())
         assertTrue(consolidated.metadata.keys.none { "lineage" in it.lowercase() })
         // The ancestors' banks hold nothing new.
         assertEquals(listOf("a1"), w.banks.store("a").read().nodes.map { it.id.value })
+        assertEquals(listOf("b1"), w.banks.store("b").read().nodes.map { it.id.value })
     }
 
     private suspend fun contrastingPair(w: World): LexicalMemoryTool {
