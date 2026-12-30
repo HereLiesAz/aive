@@ -33,7 +33,7 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 New controls need the keeper's agreement first.
 
 - **Owner.** Account sign-in for Hugging Face and Pollinations needs each site's public client ID, given to the build as `aive.huggingfaceOAuthClientId` and `aive.pollinationsOAuthClientId`. Until then only OpenRouter offers it. The desktop has no account sign-in.
-- **Open.** One run is active at a time: forking a live run cancels it (`ApplicationRuntime.forkFromTick`). Parallel live runs are not built.
+- **Open.** Surfaces that still follow only the swarm on show: the phone's remote bridge and background service, the Messages badge and questions, and the command line's `follow`. A swarm in the background that waits for you shows in past hives, the control API and chat, not in Messages.
 - **Owner.** Two of the queen's suggestions still say "Keeper's room" (`strings.xml`). That place is now Settings and Evolve; choose the words.
 - **Owner.** One event in the ecology ledger is not drawn: capillaries need a design from you ([ecology](Ecology-and-the-Swarm.md), "The ledger").
 
@@ -45,7 +45,9 @@ New controls need the keeper's agreement first.
 - **Partly.** Role kits and plugins ([local agents](Local-CLI-Agents.md)). Left: the scripts and other files a plugin bundles. No kit or plugin has been loaded in a real vendor CLI, and the phone's plugin fetch has not been run on a device.
 - **Owner.** ChatGPT can use the plugin through `aive-mcp --http` on a public https address of your own, with a token you set ([how](MCP.md#a-public-address-for-chatgpt)). Its sign-in was built from OpenAI's documentation and not tried against ChatGPT.
 - **Owner.** Remote access in the Play build needs a foreground service declaration in the Play Console, with a video.
-- **Open.** The desktop app cannot host the relay link, Android has no A2A server, and swarms cannot start over the relay while the app is closed ([platform parity](Platform-Parity.md)). `aive serve` can do the first two.
+- **Open.** On Android, a swarm that was working when its screen was destroyed, or when Android ended the process, stands still until the app is opened or another launch arrives ([platform parity](Platform-Parity.md)).
+- **Open.** The desktop app cannot start swarms with its window closed; it would have to stay in the tray. `aive serve` does this.
+- **Owner.** Google Play's version has neither Remote access nor the agent server until the `specialUse` foreground service is declared in the Console.
 
 ## 5. Security
 - **Partly.** Shared compute: a signed approval proves that the paired device recorded it, not that a person pressed the button. Steps that start GitHub Actions stay on the device they came from ([design](architecture/COMPUTE_RELAY_E2E.md)).
@@ -59,17 +61,16 @@ New controls need the keeper's agreement first.
 ## 6. Collective intelligence and learning
 The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). The engine parts are built; these are what is left.
 
-- **Open.** The app picks a Source by its own record, but not a role, a model, a procedure or a habit ([reward learning](architecture/REWARD_LEARNING.md)). Training a local model on accepted and rejected work is not built either.
-- **Open.** A step a peer proposes does not depend on its proposer unless the keeper adds the link. xAI is left out of paid peer advice, because its output limit does not cover reasoning.
-- **Open.** Passive memory for the direct chats that still lack it: planning and review before a run, and capture of a reply that is cut off ([audit table](passive-memory-tag-audit.md)).
-- **Open.** Compare isolated, centralized and collective work on real providers at equal budgets. The runner exists (`CollectiveEvalHarness.kt`); it needs a task set, money and live models. World models and active inference wait for this.
+- **Owner.** Train a small model on accepted and rejected steps (`tools/refinement_training`). It needs about 200 kept examples, at least 40 of them turned back, and a GPU.
+- **Watch.** xAI's newer models stay out of paid peer advice until their reasoning can be capped or switched off. `grok-4.3` can be chosen.
+- **Owner.** Run `aive eval --go` on real Sources ([collective evaluation](Collective-Evaluation.md)); it costs money. World models and active inference wait for the result.
 
 ## 7. Models and training
 None of this blocks 1.0.
 
 - **Owner.** Publish the eight language model packages in `docs/azphalt-packages` (Qwen3 0.6B, 1.7B, 4B and 8B and gpt-oss-20b for llama.cpp; Qwen3 0.6B, 1.7B and 4B for LiteRT-LM). `npm install && npm run build` at the root makes unsigned `build/azp/<slug>-1.0.0.azp` files; `azp-sign-release` in the workflows repository signs them once they are in a release. Until then the Store's list is empty.
 - **Watch.** The memory the LiteRT-LM packages ask for (Qwen3 0.6B and 4B) is an estimate. The first run on a phone (section 10) gives the real number.
-- **Open.** A release pipeline for small specialist models. No specialist is released: exact code does those jobs. Prompts 12 to 18 of [the orchestration layer](Orchestration_layer.md) were never run.
+- **Owner.** Release a small specialist model. The release step is built (`package_model.py`), but no model has been trained or has passed. Prompts 12 to 18 of [the orchestration layer](Orchestration_layer.md) were never run.
 - **Owner.** Keep BITCOS, or delete it? Its converter, decoder and dot product are built and ship in the app. Its fast kernels, tokenizer and model runner are not, and no model uses it ([BITCOS](architecture/BITCOS.md)). llama.cpp already has ternary formats of its own, and the app now runs GGUF models with it. *Proposed:* delete BITCOS, and publish a ternary GGUF model in the Store if one proves good.
 - **Watch.** The BitNet comparison waits for BitNet models trained for the same tasks. None exist.
 
