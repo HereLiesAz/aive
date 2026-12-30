@@ -101,7 +101,10 @@ The production genealogy graph is durable. `SettingsInferenceGenealogyGraph` per
 
 Governance reports are derived evidence: they can be recomputed from the durable graph and task artifacts rather than becoming a second truth store. Persistence retains derivation structure only, never truth, confidence, contradiction resolution, or model conclusions.
 
+## What a finding leads to
+
+When a run ends, each step whose compared answers shared sources becomes one row in the improvement ledger (source `Genealogy`, `workflow/GenealogyFollowUp.kt`). The keeper sees it with the other proposals, and the self-improvement loop reads the count as evidence. A step of a hive is recorded once, so a dismissed row does not return. The row marks a place to look first. No candidate is replaced and no step is stopped or called wrong because of it.
+
 ## Not built
 
-- Nothing escalates or replaces a candidate because of a finding.
-- No screen shows a genealogy report.
+- No screen shows a whole genealogy report; it is kept as the check's artifact.

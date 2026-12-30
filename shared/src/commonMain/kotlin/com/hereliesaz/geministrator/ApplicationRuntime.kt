@@ -2666,8 +2666,9 @@ class ApplicationRuntime private constructor(
     private val nannyCarried = mutableSetOf<String>()
 
     /**
-     * When a run has ended, the Nanny's findings the queen did not use are recorded in the improvement ledger (source
-     * Nanny), which the next hive or swarm's planning reads. No model; a failure is swallowed.
+     * When a run has ended, the Nanny's findings the queen did not use (source Nanny) and the steps whose several answers
+     * shared sources (source Genealogy) are recorded in the improvement ledger, which the next hive or swarm's planning
+     * reads. No model; a failure is swallowed.
      */
     private suspend fun carryNannyFindings(
         ledger: com.hereliesaz.geministrator.workflow.improvement.ImprovementStore,
@@ -2678,7 +2679,9 @@ class ApplicationRuntime private constructor(
         if (run.id.value in nannyCarried) return
         if (run.status != WorkflowRunStatus.Completed && run.status != WorkflowRunStatus.Failed && run.status != WorkflowRunStatus.Cancelled) return
         try {
-            val carried = com.hereliesaz.geministrator.queen.nannyCarryForward(definition, run, ledger.state().proposals, now)
+            val existing = ledger.state().proposals
+            val carried = com.hereliesaz.geministrator.queen.nannyCarryForward(definition, run, existing, now) +
+                com.hereliesaz.geministrator.workflow.genealogyCarryForward(definition, run, existing, now)
             if (carried.isNotEmpty()) {
                 ledger.merge { state ->
                     state.copy(proposals = state.proposals + carried.filter { c -> state.proposals.none { it.id == c.id } })

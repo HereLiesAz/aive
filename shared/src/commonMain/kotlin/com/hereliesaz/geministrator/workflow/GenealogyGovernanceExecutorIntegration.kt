@@ -113,6 +113,8 @@ class GenealogyGovernanceExecutorIntegration(
                         "gatePassed" to gatePassed.toString(),
                         "structurallyIndependent" to structurallyIndependent.toString(),
                         "candidateInvocationCount" to invocationIds.size.toString(),
+                        "comparedPairCount" to report.pairwiseIndependence.size.toString(),
+                        "sharedPairCount" to report.pairwiseIndependence.count { !it.independent }.toString(),
                     ),
                     createdAtEpochMillis = context.nowEpochMillis,
                 ),
