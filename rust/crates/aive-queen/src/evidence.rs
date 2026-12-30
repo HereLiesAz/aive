@@ -76,12 +76,12 @@ fn space(c: char) -> bool {
 }
 
 /// `text` without the white space at its ends, as the app trims it.
-fn trim(text: &str) -> &str {
+pub(crate) fn trim(text: &str) -> &str {
     text.trim_matches(space)
 }
 
 /// Whether `text` is nothing but white space.
-fn blank(text: &str) -> bool {
+pub(crate) fn blank(text: &str) -> bool {
     text.chars().all(space)
 }
 
@@ -92,7 +92,7 @@ fn units(text: &str) -> usize {
 
 /// The first `max` UTF-16 units of `text`. A character the cut would split leaves U+FFFD in the half that was kept, as
 /// the boundary would have made of it.
-fn take(text: &str, max: usize) -> Cow<'_, str> {
+pub(crate) fn take(text: &str, max: usize) -> Cow<'_, str> {
     let mut used = 0;
     for (at, c) in text.char_indices() {
         if used + c.len_utf16() > max {
@@ -108,7 +108,7 @@ fn take(text: &str, max: usize) -> Cow<'_, str> {
 }
 
 /// The last `max` UTF-16 units of `text`, a split character mended as by [`take`].
-fn take_last(text: &str, max: usize) -> Cow<'_, str> {
+pub(crate) fn take_last(text: &str, max: usize) -> Cow<'_, str> {
     let mut used = 0;
     for (at, c) in text.char_indices().rev() {
         if used + c.len_utf16() > max {
@@ -125,7 +125,7 @@ fn take_last(text: &str, max: usize) -> Cow<'_, str> {
 }
 
 /// The order the app sorts strings in: by UTF-16 unit.
-fn utf16_cmp(a: &str, b: &str) -> Ordering {
+pub(crate) fn utf16_cmp(a: &str, b: &str) -> Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
