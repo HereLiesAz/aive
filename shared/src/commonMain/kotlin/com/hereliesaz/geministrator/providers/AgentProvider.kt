@@ -155,9 +155,14 @@ sealed interface AgentEvent {
         override val runId: ProviderRunId,
     ) : AgentEvent
 
+    /**
+     * What the agent said. [asksKeeper] is set by a provider that knows the agent has stopped until the keeper answers this (an A2A task in
+     * `input-required`): the message becomes the session's open question whatever its shape, as an `a2ui` request does by itself.
+     */
     data class Message(
         override val runId: ProviderRunId,
         val content: String,
+        val asksKeeper: Boolean = false,
     ) : AgentEvent
 
     /**

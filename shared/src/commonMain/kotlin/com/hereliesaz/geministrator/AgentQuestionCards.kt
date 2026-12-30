@@ -134,9 +134,11 @@ internal fun AgentQuestionCard(question: AgentQuestion, send: suspend (String) -
         is AgentUiParse.Invalid, AgentUiParse.None -> {
             val text = (parsed as? AgentUiParse.Invalid)?.text ?: question.message
             var typed by remember { mutableStateOf("") }
+            // An agent that sent a form was told how answers come back; one that asked in plain words (a remote agent) gets the keeper's words alone.
+            fun reply(): String = if (AgentUi.isRequest(question.message)) AgentUi.encodePlainAnswer(typed) else typed.trim()
             Text(text, style = askText)
-            HudField(typed, { typed = it }, stringResource(Res.string.agent_question_your_answer), stringResource(Res.string.agent_question_answer_to, question.who), onSend = { if (typed.isNotBlank() && !busy) submit(AgentUi.encodePlainAnswer(typed)) })
-            if (typed.isNotBlank() && !busy) HudAction(stringResource(Res.string.agent_question_send), { submit(AgentUi.encodePlainAnswer(typed)) }, tag = "agent-question-send")
+            HudField(typed, { typed = it }, stringResource(Res.string.agent_question_your_answer), stringResource(Res.string.agent_question_answer_to, question.who), onSend = { if (typed.isNotBlank() && !busy) submit(reply()) })
+            if (typed.isNotBlank() && !busy) HudAction(stringResource(Res.string.agent_question_send), { submit(reply()) }, tag = "agent-question-send")
         }
     }
     problem?.let { Text(it, style = askText) }

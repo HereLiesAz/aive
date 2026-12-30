@@ -986,7 +986,7 @@ class ProviderBackedManagedSessionGateway(
                 is AgentEvent.Message -> {
                     responseDigests.getOrPut(handle) { ResponseDigestChain(handle.providerRunId.value) }
                         .record("msg|${effectiveEvent.content}")
-                    if (AgentUi.isRequest(effectiveEvent.content)) {
+                    if (effectiveEvent.asksKeeper || AgentUi.isRequest(effectiveEvent.content)) {
                         current.copy(
                             keeperQuestion = effectiveEvent.content.take(AgentUi.MAX_MESSAGE_CHARS + 1),
                             questionKnown = true,

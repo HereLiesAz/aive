@@ -35,6 +35,12 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.hereliesaz.geministrator.a2a.A2aMessage
+import com.hereliesaz.geministrator.a2a.A2aPart
+import com.hereliesaz.geministrator.a2a.A2aRole
+import com.hereliesaz.geministrator.a2a.A2aTask
+import com.hereliesaz.geministrator.a2a.A2aTaskState
+import com.hereliesaz.geministrator.a2a.A2aTaskStatus
 
 class A2aAgentProviderTest {
     private val request = AgentTaskRequest(
@@ -184,6 +190,33 @@ class A2aAgentProviderTest {
         } finally {
             client.close()
         }
+    }
+
+    @Test
+    fun aTaskThatStopsForInputAsksTheKeeper() {
+        val run = ProviderRunId("t-9")
+        val seen = mutableSetOf<String>()
+        val asked = mutableMapOf<String, Int>()
+        var before: A2aTaskState? = null
+        fun poll(state: A2aTaskState, id: String = "", text: String? = null): List<AgentEvent.Message> {
+            val said = text?.let { A2aMessage(id, A2aRole.Agent, listOf(A2aPart.Text(it))) }
+            val task = A2aTask("t-9", "c-9", A2aTaskStatus(state, said))
+            return a2aTaskEvents(run, task, before, seen, asked, "Remote").filterIsInstance<AgentEvent.Message>().also { before = state }
+        }
+        assertEquals(listOf(AgentEvent.Message(run, "Reading logs")), poll(A2aTaskState.Working, "m1", "Reading logs"))
+        assertEquals(listOf(AgentEvent.Message(run, "Which region?", asksKeeper = true)), poll(A2aTaskState.InputRequired, "m2", "Which region?"))
+        // The next poll repeats what was already asked.
+        assertTrue(poll(A2aTaskState.InputRequired, "m2", "Which region?").isEmpty())
+        // Asked again in the same words after the answer: a question of its own, not the answered one.
+        val again = poll(A2aTaskState.InputRequired, "m3", "Which region?").single()
+        assertTrue(again.asksKeeper)
+        assertEquals("Which region?", again.content.trim())
+        assertTrue(again.content != "Which region?")
+        // It stops without a word: the keeper is still asked.
+        assertTrue(poll(A2aTaskState.Working).isEmpty())
+        val wordless = poll(A2aTaskState.InputRequired).single()
+        assertTrue(wordless.asksKeeper)
+        assertContains(wordless.content, "Remote")
     }
 
     @Test
