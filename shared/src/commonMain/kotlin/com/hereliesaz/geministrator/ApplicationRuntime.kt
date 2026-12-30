@@ -294,7 +294,7 @@ class ApplicationRuntime private constructor(
         val store = queenScoreStore ?: return null
         return try {
             if (persistence.runs.get(runId)?.status?.isTerminal() != true) return null
-            RunStanding(store.state().verdictOn(runId.value), doubted = runId.value in doubtedSwarms())
+            RunStanding(store.state().verdictOn(runId.value))
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {

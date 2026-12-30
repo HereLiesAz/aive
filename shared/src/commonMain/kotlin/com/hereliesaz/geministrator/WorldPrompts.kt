@@ -475,16 +475,15 @@ private fun AttachBar(
     }
 }
 
-/**
- * An ended swarm as a verdict sees it: [approved] is the verdict that stands, null when none has been given; [doubted] when a
- * later swarm continuing it failed a check and no verdict has been given since.
- */
-internal data class RunStanding(val approved: Boolean?, val doubted: Boolean = false)
+/** An ended swarm as a verdict sees it: [approved] is the verdict that stands, null when none has been given. */
+internal data class RunStanding(val approved: Boolean?)
 
 /** The keeper's verdict on an ended swarm, as the chat and Past hives ask for it: how it stands, and giving or changing it. */
 internal class RunVerdictActions(
     val standing: suspend (WorkflowRunId) -> RunStanding?,
     val give: suspend (WorkflowRunId, Boolean) -> Boolean,
+    /** The swarms a later one has given reason to doubt; read once for a whole list. */
+    val doubted: suspend () -> Set<String> = { emptySet() },
 )
 
 /**

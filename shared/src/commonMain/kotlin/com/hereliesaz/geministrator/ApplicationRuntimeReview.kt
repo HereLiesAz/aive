@@ -82,10 +82,16 @@ private suspend fun ApplicationRuntime.askForReview(run: WorkflowRun, owed: Swar
  */
 internal suspend fun ApplicationRuntime.doubtedSwarms(): Set<String> {
     val store = queenScoreStore ?: return emptySet()
-    val later = loadRunHistory().flatMap { it.second }
-        .filter { it.parentWorkflowRunIds.isNotEmpty() }
-        .mapNotNull { run -> checkFailure(run) }
-    return if (later.isEmpty()) emptySet() else swarmsInDoubt(later, store.state())
+    return try {
+        val later = loadRunHistory().flatMap { it.second }
+            .filter { it.parentWorkflowRunIds.isNotEmpty() }
+            .mapNotNull { run -> checkFailure(run) }
+        if (later.isEmpty()) emptySet() else swarmsInDoubt(later, store.state())
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        emptySet()
+    }
 }
 
 /** When [run], as a continuation, first failed a check that still stands failed; null when it has not. */
