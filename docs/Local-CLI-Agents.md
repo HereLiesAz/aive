@@ -101,7 +101,7 @@ What the kit says: the role, what it may do (read-only, or read and edit in this
 
 **For one run.** A Store role or a plugin you looked inside has **Use for the next swarm**. Nothing is installed. The first run that starts an agent the kit has files for takes it, every step of that run gets it, and no later run does (`OneRunKits`). It waits in memory only: **Put it aside**, another choice or closing the app ends it. On a computer it goes into the run's own worktree beside the role's kit and comes out before anything is committed; a step with no repository gets none. On a phone the app does not see the runtime's copy of the repository, so the kit is in the runtime's home folder while the steps that use it run; another run of the same agent at that moment would read it too. A plugin's hooks and servers are never part of this.
 
-**Plugins from a git repository (pinned).** Evolve › Local agents › Plugins from a git repository takes an https address, a **full 40-character commit id** (a branch or tag name is refused, so what you read is what is installed) and a folder inside the repository. **Look inside** fetches that one commit read-only (`PluginFetch`: a throwaway repository, hooks, filters, symbolic links and submodules out of reach, `.md`, `.json` and `.toml` blobs of at most 64 KB read with `git cat-file blob`, nothing checked out or run; `DesktopPluginRepository` on a computer) and says in plain words what it holds (`PluginKit`). A plugin is for the agents whose own manifest it carries:
+**Plugins from a git repository (pinned).** Evolve › Local agents › Plugins from a git repository takes an https address, a **full 40-character commit id** (a branch or tag name is refused, so what you read is what is installed) and a folder inside the repository. **Look inside** fetches that one commit read-only (`PluginFetch`: a throwaway repository, hooks, filters, symbolic links and submodules out of reach, files read with `git cat-file blob`, nothing checked out or run; `DesktopPluginRepository` on a computer) and says in plain words what it holds (`PluginKit`). A plugin is for the agents whose own manifest it carries:
 
 | Written for | Manifest | Copied to (user folder) |
 |---|---|---|
@@ -116,6 +116,24 @@ A command becomes a skill of the same name, for all three agents that have them 
 
 Everything is named `aive-plug-<plugin>-<name>`. A skill, agent or command is left out, with the reason shown, when its front matter sets `hooks`, `mcpServers`, `allowed-tools`, `permissionMode`, `shell`, `context` or `agent`, when it runs a command as it loads, or when it is over 16,000 characters. The plugin's own path overrides are not followed; key-shaped text is scrubbed. Copying happens only after the exact files are listed and you say yes, recorded in the same manifest, with the same never-overwrite rule, Remove and Check. Installing a plugin again takes away what the last install wrote and this one does not.
 
+**The files a plugin brings.** Scripts, references and other files are copied byte for byte, and only with a piece that uses them:
+
+- **A skill's own folder** (`scripts/`, `references/`, …) goes beside its `SKILL.md`. Left out, because an agent would load them by itself: hidden files and folders, another `SKILL.md` inside, and `agents/openai.yaml`, which can ask Codex for servers. A skill that names one of them is not copied.
+- **The plugin's own files** are what a hook, server, skill, agent or command reaches through the plugin's folder (`${CLAUDE_PLUGIN_ROOT}`, `${PLUGIN_ROOT}`, `${COPILOT_PLUGIN_ROOT}`, `${extensionPath}`, or `../../scripts/x.sh` in a skill). They go together, since a script may read any other, to `~/.claude/aive-plug-<plugin>/<digest>/` (`.gemini`, `.codex` or `.copilot` for the others), a folder the agent does not search. The reference is written out as that place: the real path on a computer, the runtime's own path on a phone.
+
+`<digest>` is made from the name, content and executable mark of every one of those files, and it is in the command you approve. When any file differs in a later commit, the hook or server is a different one: it is off again, the old one goes with the next install, and Codex asks for its own trust again. The summary names each file before you approve anything, and the list you say yes to has each one's place.
+
+| Limit | What happens |
+|---|---|
+| A link, another repository inside it, or a name that could lead elsewhere (`..`, a backslash, a colon, a Windows device) | the file is not read |
+| A file over 1 MB, or one that holds what looks like a key | the file is not copied |
+| More than 300 files or 8 MB in all | the plugin's Markdown, JSON and TOML are read first, and nothing that needs the plugin's own files is offered |
+| A path that climbs out of the plugin | the piece that names it is refused |
+
+A piece that needs a file which is not copied is left out, with the reason shown. So is a Gemini CLI skill that reaches the plugin's own files, because Gemini lets a skill read only its own folder. Some scripts ask their environment where the plugin is (`$CLAUDE_PLUGIN_ROOT`). A hook's command, or a Codex or Copilot server's settings, then says it. Claude Code gives every plugin server the folder of the plugin that declares it, here the app's small one, so such a server is refused for it. So are such a hook for Codex on Windows, one for PowerShell, and one started without a shell. Gemini CLI documents no such variable, so nothing is set for it.
+
+**Check** says when a copied file was changed, but nothing stops the agent from starting it. **Remove** takes the files and their folders; what a script wrote there itself stays, except in a run's own worktree, where the whole folder goes.
+
 **Hooks and MCP servers, one by one.** Each hook and server has a switch of its own, off, beside the agent it is for and everything it says (its command, arguments, matcher and settings). A plugin written for two agents has a switch for each. Nothing a plugin brings acts before you approve that one. An approved one is written here:
 
 | Agent | Hooks | MCP servers | Documented at |
@@ -127,7 +145,7 @@ Everything is named `aive-plug-<plugin>-<name>`. A skill, agent or command is le
 
 `CODEX_HOME` and `COPILOT_HOME` are followed. A server is named `aive-plug-<plugin>-<name>` (in Claude Code's plugin it keeps its own name). Four of these files are your own settings, with no room for a marker, so a piece is added to them (`KitPieces`): your settings keep their values and order, though a JSON file is laid out again. The manifest records the exact piece. **Remove** takes out that and nothing else; a hook you edited since stays, and Remove says so. A settings file that is not plain JSON (Gemini allows comments in its own) or already has something of that name is left alone, and the app says so.
 
-One cannot be approved, with the reason shown, when it needs the plugin's own files (they are not copied), holds what looks like a key or characters that cannot be seen, is too long to show in full, sets something that would be lost, or is not in a form that agent's documentation describes. That leaves out: a hook event the agent does not document; for Copilot, hooks in Claude Code's nested form; for Gemini, a server that sets `trust` (its tools would not ask you); for Codex, hooks that are not commands, `sse` servers, and settings with `${…}` to fill in.
+One cannot be approved, with the reason shown, when it needs a file of the plugin that cannot be copied (below), holds what looks like a key or characters that cannot be seen, is too long to show in full, sets something that would be lost, or is not in a form that agent's documentation describes. That leaves out: a hook event the agent does not document; for Copilot, hooks in Claude Code's nested form; for Gemini, a server that sets `trust` (its tools would not ask you); for Codex, hooks that are not commands, `sse` servers, and settings with `${…}` to fill in.
 
 **Codex asks again.** Codex skips a new hook until you trust it in Codex itself with `/hooks`. The app neither gives that trust nor passes the flag that skips it. On a phone there is no such screen, so a Codex hook is not offered there; its servers are.
 
@@ -139,7 +157,7 @@ One cannot be approved, with the reason shown, when it needs the plugin's own fi
 
 **What this does not protect you from:** the text of a skill becomes instructions the agent follows, so a hostile one can still steer it; read the summary and the repository before you install.
 
-**Not built:** the scripts and other files a plugin's skills bundle, and Gemini's own extensions folder (above). The layouts were read in the vendors' public documentation and repositories, December 2026. The CLIs have not been started with a kit or plugin in place, so whether each loads it is as that documentation says, not seen.
+**Not built:** a plugin's data folder and settings (`${CLAUDE_PLUGIN_DATA}`, `${user_config.…}`), and Gemini's own extensions folder (above). The layouts were read in the vendors' public documentation and repositories, December 2026. The CLIs have not been started with a kit or plugin in place, so whether each loads it is as that documentation says, not seen.
 
 **Sessions you started yourself.** A session that joins The Aive over the MCP bridge in a role ([MCP](MCP.md#two-way-tie-in-provider-hosts-and-the-aive)) receives the role's kit as read-only text. Writing it into the session's own checkout is a separate request you confirm each time.
 

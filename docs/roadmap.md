@@ -33,7 +33,7 @@ New controls need the keeper's agreement first.
 - **Owner.** Set the relay secret `REPORTS_OWNER_TOKEN`. Until then the reports people share cannot be read.
 - **Owner.** Google sign-in in the app, on the owner's Google Cloud client.
 - **Owner.** Publish the Bisociation seed pack and a lexicon package to the Store, signed. The app can read both, and neither has been published.
-- **Partly.** Role kits and plugins ([local agents](Local-CLI-Agents.md)). Left: the scripts and other files a plugin bundles. No kit or plugin has been loaded in a real vendor CLI, and the phone's plugin fetch has not been run on a device.
+- **Partly.** Role kits and plugins ([local agents](Local-CLI-Agents.md)). No kit or plugin, nor a script one brings, has been loaded in a real vendor CLI, and the phone's plugin fetch has not been run on a device.
 - **Owner.** ChatGPT can use the plugin through `aive-mcp --http` on a public https address of your own, with a token you set ([how](MCP.md#a-public-address-for-chatgpt)). Its sign-in was built from OpenAI's documentation and not tried against ChatGPT.
 - **Owner.** Google Play's version has neither Remote access nor the agent server until the `specialUse` foreground service is declared in the Console, with a video.
 

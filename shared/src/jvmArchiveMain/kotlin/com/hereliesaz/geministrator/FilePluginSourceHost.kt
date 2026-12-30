@@ -11,16 +11,20 @@ import com.hereliesaz.geministrator.providers.cli.PluginKit
 import com.hereliesaz.geministrator.providers.cli.PluginLook
 import com.hereliesaz.geministrator.providers.cli.PluginSourceHost
 import com.hereliesaz.geministrator.providers.cli.PluginSourceInstalled
+import com.hereliesaz.geministrator.providers.cli.PluginTree
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Plugins from a git repository, on a computer or in the phone's hidden Linux runtime ([inRuntime]): a pinned, read-only git fetch, a plain-words
- * summary, a copy of the skills, agents and commands that carry nothing that runs, and the hooks and servers the person approved one by one.
+ * summary, a copy of the skills, agents and commands that carry nothing that runs by itself, and the hooks and servers the person approved one by
+ * one, each with the plugin's files it uses. An approval is for what was looked at: the files written are the ones that were read then.
  */
 class FilePluginSourceHost(
     private val engine: RoleKitGlobal,
     override val inRuntime: Boolean = false,
-    private val marketplaces: suspend (String, String) -> PluginFetched,
-    private val fetcher: suspend (String, String, String) -> PluginFetched,
+    private val marketplaces: suspend (String, String) -> PluginTree,
+    private val fetcher: suspend (String, String, String) -> PluginTree,
 ) : PluginSourceHost {
     constructor(engine: RoleKitGlobal, fetch: PluginFetch, inRuntime: Boolean = false) :
         this(engine, inRuntime, { url, commit -> fetch.fetchOnly(url, commit, MarketplaceKit.PATHS.toSet()) }, fetch::fetch)
@@ -28,12 +32,15 @@ class FilePluginSourceHost(
     @Volatile private var waiting: PluginInspection? = null
 
     override suspend fun marketplace(url: String, commit: String): Marketplace =
-        runCatchingCancellable { MarketplaceKit.read(marketplaces(url, commit).files, url, commit) }
+        runCatchingCancellable { MarketplaceKit.read(marketplaces(url, commit).files.mapValues { it.value.text() }, url, commit) }
             .getOrElse { Marketplace("", emptyList(), "Could not read it: ${it.message}") }
 
     override suspend fun inspect(url: String, commit: String, folder: String): PluginLook {
         waiting = null
-        val found = runCatchingCancellable { fetcher(url, commit, folder).let { PluginKit.inspect(it.files, it.otherPaths, terminal = !inRuntime) } }
+        val found = runCatchingCancellable {
+            val tree = fetcher(url, commit, folder)
+            withContext(Dispatchers.Default) { PluginKit.inspect(tree, terminal = !inRuntime, placed = engine::placed) }
+        }
             .getOrElse { return PluginLook(listOf("Could not look inside it: ${it.message}")) }
         waiting = found
         return PluginLook(found.lines(), found.runners.filter { it.approvable }.map { PluginChoice(it.id, it.asked) }, forOneRun = found.copiedItems.isNotEmpty())

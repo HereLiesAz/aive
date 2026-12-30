@@ -7,6 +7,7 @@ import com.hereliesaz.geministrator.OneRunHomeKits
 import com.hereliesaz.geministrator.PluginFetch
 import com.hereliesaz.geministrator.RoleKitGlobal
 import com.hereliesaz.geministrator.azphalt.AzphaltTextAssetStore
+import com.hereliesaz.geministrator.providers.cli.CliRunScript
 import com.hereliesaz.geministrator.providers.cli.PluginSourceHost
 import com.hereliesaz.geministrator.providers.cli.RoleKitGlobalHost
 import com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost
@@ -60,6 +61,7 @@ internal class AndroidProcessLinux private constructor(context: Context) {
         RoleKitGlobal(
             home = linux.kitHome, vendorFolders = emptyMap(), manifestFile = linux.kitManifest,
             shown = { path -> "~/" + path.removePrefix(linux.kitHome.canonicalPath).removePrefix(linux.kitHome.path).trimStart('/') },
+            guestHome = CliRunScript.RUNTIME_HOME,
         )
     }
 

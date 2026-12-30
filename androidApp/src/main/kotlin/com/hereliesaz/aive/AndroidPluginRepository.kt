@@ -32,11 +32,11 @@ internal class AndroidPluginRepository(private val runtime: AndroidCliRuntime, p
         return File(folder, "list").readText()
     }
 
-    override suspend fun texts(ids: List<String>): Map<String, String> {
+    override suspend fun blobs(ids: List<String>): Map<String, ByteArray> {
         if (ids.isEmpty()) return emptyMap()
         val done = runtime.runScript(begin + "for id in ${words(ids)}; do \"\${G[@]}\" cat-file blob \"\$id\" > \"../blobs/\$id\" || rm -f \"../blobs/\$id\"; done\nexit 0\n", TIMEOUT_MILLIS)
         check(done.exitCode == 0) { "Could not read that commit ${done.diagnosis()}" }
-        return ids.mapNotNull { id -> File(folder, "blobs/$id").takeIf { it.isFile }?.let { id to it.readText() } }.toMap()
+        return ids.mapNotNull { id -> File(folder, "blobs/$id").takeIf { it.isFile }?.let { id to it.readBytes() } }.toMap()
     }
 
     override fun close() { folder.deleteRecursively() }

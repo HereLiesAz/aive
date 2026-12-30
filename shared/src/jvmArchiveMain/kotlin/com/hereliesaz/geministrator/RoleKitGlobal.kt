@@ -44,13 +44,15 @@ data class RoleKitGlobalTarget(val provider: String, val file: File, val kit: Ki
  * Nothing is written without [install] being asked, which the screen does only after showing [describe] and a yes.
  *
  * [home] is the user's home folder; on a phone, the home folder of the hidden Linux runtime. [vendorFolders] are the folders the person's own
- * environment moved elsewhere, by their usual place under it. [shown] is how a path is said.
+ * environment moved elsewhere, by their usual place under it. [shown] is how a path is said. [guestHome] is [home] as the agents themselves see it,
+ * where that is another path.
  */
 class RoleKitGlobal(
     private val home: File = File(System.getProperty("user.home").orEmpty()),
     private val vendorFolders: Map<String, File> = movedFolders(System.getenv()),
     private val manifestFile: File = File(File(System.getProperty("user.home").orEmpty(), ".aive"), "role-kits-manifest.json"),
     private val shown: (String) -> String = { it },
+    private val guestHome: String? = null,
 ) {
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
@@ -62,21 +64,28 @@ class RoleKitGlobal(
 
     /** [kits] (paths relative to the home folder) as targets for [provider]; one that would leave its root is dropped. */
     fun targetsFor(provider: String, kits: List<KitFile>): List<RoleKitGlobalTarget> {
-        val base = home.canonicalFile
         return kits.mapNotNull { kit ->
-            val moved = vendorFolders.entries.firstOrNull { kit.relativePath.startsWith(it.key) }
-            val allowedRoot = moved?.value?.canonicalFile ?: base
-            val file = File(allowedRoot, kit.relativePath.removePrefix(moved?.key.orEmpty()))
+            val (allowedRoot, file) = place(kit.relativePath)
             if (kit.relativePath.contains("..") || !file.canonicalFile.toPath().startsWith(allowedRoot.toPath())) null
             else RoleKitGlobalTarget(provider, file, kit)
         }
     }
 
+    /** The folder [relativePath] may not leave, and the file it is. */
+    private fun place(relativePath: String): Pair<File, File> {
+        val moved = vendorFolders.entries.firstOrNull { relativePath.startsWith(it.key) }
+        val root = moved?.value?.canonicalFile ?: home.canonicalFile
+        return root to File(root, relativePath.removePrefix(moved?.key.orEmpty()))
+    }
+
+    /** Where [relativePath] is as an agent sees it, with forward slashes, which every shell on every system takes. */
+    fun placed(relativePath: String): String = guestHome?.let { "$it/$relativePath" } ?: place(relativePath).second.invariantSeparatorsPath
+
     /** Plain words for each thing [install] would do, shown before the first install. */
     fun describe(targets: List<RoleKitGlobalTarget>): List<String> = targets.map {
         val exists = it.file.exists()
         when (it.kit.kind) {
-            KitFileKind.Whole -> if (exists) "${shown(it.file.path)}: a file is already there; it is left alone unless The Aive wrote it" else "Create ${shown(it.file.path)}"
+            KitFileKind.Whole -> if (exists) "${shown(it.file.path)}: a file is already there; it is left alone unless The Aive wrote it" else "Create ${shown(it.file.path)}" + if (it.kit.bundled != null) " (the plugin's own file, as it is)" else ""
             KitFileKind.Block -> if (exists) "Add a marked block to ${shown(it.file.path)} (the rest of the file is not touched)" else "Create ${shown(it.file.path)} holding one marked block"
             KitFileKind.JsonPiece, KitFileKind.TomlPiece ->
                 if (exists) "Add what you approved to ${shown(it.file.path)} (your other settings in it stay)" else "Create ${shown(it.file.path)} holding what you approved"
@@ -97,8 +106,9 @@ class RoleKitGlobal(
                 KitFileKind.Whole -> {
                     if (exists && old == null) { said += "${shown(t.file.path)}: left alone (a file of that name is already there)"; continue }
                     t.file.parentFile.mkdirs()
-                    t.file.writeText(t.kit.content)
-                    entries = entries.filterNot { it === old } + RoleKitManifestEntry(slug, t.provider, t.file.path, "whole", sha(t.kit.content))
+                    t.file.writeBytes(t.kit.bytes())
+                    t.kit.bundled?.let { t.file.setExecutable(it.executable) }
+                    entries = entries.filterNot { it === old } + RoleKitManifestEntry(slug, t.provider, t.file.path, "whole", sha(t.kit.bytes()))
                 }
                 KitFileKind.Block -> {
                     val original = if (exists) t.file.readText() else ""
@@ -139,6 +149,7 @@ class RoleKitGlobal(
         val mine = manifest.entries.filter { it.role == slug && it.path !in keep }
         val said = mutableListOf<String>()
         val stuck = mutableSetOf<RoleKitManifestEntry>()
+        val roots = (vendorFolders.values + home).map { it.canonicalFile }
         for (e in mine) {
             val file = File(e.path)
             if (!file.isFile) { said += "${shown(e.path)}: already gone"; continue }
@@ -159,9 +170,9 @@ class RoleKitGlobal(
                 }
             } else if (e.kind == "whole") {
                 file.delete()
-                // The folders of the app's own above it go too, once empty: up to the one named `aive-`, and never past it.
-                val above = generateSequence(file.parentFile) { it.parentFile }.take(MAX_OWN_DEPTH).toList()
-                above.take(above.indexOfFirst { it.name.startsWith("aive-") } + 1).forEach { if (it.list()?.isEmpty() == true) it.delete() }
+                // The folders of the app's own above it go too, once empty: up to the one named `aive-` nearest the agent's own folder, and never past it.
+                val above = generateSequence(file.parentFile) { it.parentFile }.takeWhile { it !in roots }.toList()
+                above.take(above.indexOfLast { it.name.startsWith("aive-") } + 1).forEach { if (it.list()?.isEmpty() == true) it.delete() }
                 said += "${shown(e.path)}: deleted"
             } else {
                 val rest = RoleKit.stripBlock(file.readText(), slug)
@@ -180,8 +191,9 @@ class RoleKitGlobal(
         val state = when {
             !file.isFile -> "missing"
             piece != null -> when (KitPieces.state(piece, file.readText(), e.piece)) { PieceState.Ok -> "ok"; PieceState.Changed -> "changed"; PieceState.Missing -> "missing" }
+            e.kind == "whole" -> if (sha(file.readBytes()) == e.sha256) "ok" else "changed"
             else -> {
-                val now = if (e.kind == "whole") file.readText() else RoleKit.extractBlock(file.readText(), slug)
+                val now = RoleKit.extractBlock(file.readText(), slug)
                 when { now == null -> "missing"; sha(now) == e.sha256 -> "ok"; else -> "changed" }
             }
         }
@@ -200,11 +212,10 @@ class RoleKitGlobal(
         java.nio.file.Files.move(tmp.toPath(), manifestFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
     }
 
-    private fun sha(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+    private fun sha(text: String): String = sha(text.toByteArray())
+    private fun sha(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     companion object {
-        private const val MAX_OWN_DEPTH = 3
-
         /** The vendor folders [environment] moves, by the place they usually have: `CODEX_HOME`, `COPILOT_HOME`, and Crush's `CRUSH_GLOBAL_CONFIG` or `XDG_CONFIG_HOME`. */
         fun movedFolders(environment: Map<String, String>): Map<String, File> = buildMap {
             fun folder(name: String) = environment[name]?.takeIf { it.isNotBlank() }?.let(::File)

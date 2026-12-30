@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.providers.cli.KitFile
 import com.hereliesaz.geministrator.providers.cli.KitFileKind
 import com.hereliesaz.geministrator.providers.cli.RoleKit
 import java.io.File
+import java.nio.file.Files
 
 /**
  * Writes a role kit into one run's own worktree before the CLI starts and takes it out again before anything is committed, so the kit is
@@ -30,6 +31,10 @@ internal class RoleKitWorktree private constructor(
     fun remove() {
         merged.forEach { (file, original) -> runCatching { file.writeText(original) } }
         created.forEach { runCatching { it.delete() } }
+        // A folder of the kit's own goes with whatever a script of it left there, so none of that is committed. Links in it are not followed.
+        createdDirectories.filter { it.name.startsWith("aive-") }.forEach { dir ->
+            runCatching { Files.walk(dir.toPath()).use { inside -> inside.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) } } }
+        }
         createdDirectories.sortedByDescending { it.path.length }.forEach { dir -> runCatching { if (dir.list()?.isEmpty() == true) dir.delete() } }
     }
 
@@ -82,7 +87,8 @@ internal class RoleKitWorktree private constructor(
                 while (ancestor != null && !ancestor.exists() && ancestor.toPath().startsWith(base.toPath())) { newDirs += ancestor; ancestor = ancestor.parentFile }
                 target.parentFile?.mkdirs()
                 dirs += newDirs
-                target.writeText(file.content)
+                target.writeBytes(file.bytes())
+                file.bundled?.let { target.setExecutable(it.executable) }
                 created += target
                 written += file.relativePath
             }
