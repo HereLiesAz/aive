@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.orchestration.placeStillCovered
 import com.hereliesaz.geministrator.agentui.AgentUi
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ApprovalPolicy
@@ -1309,7 +1310,7 @@ class WorkflowEngine(
             )
 
             FailureDecision.FailWorkflow -> {
-                if (task.optional) {
+                if (task.optional || definition.placeStillCovered(run, task)) {
                     // Skipped: the step keeps its reason, and the run goes on (deriveWorkflowStatus does not count it).
                     return run.copy(
                         taskRuns = run.taskRuns + (

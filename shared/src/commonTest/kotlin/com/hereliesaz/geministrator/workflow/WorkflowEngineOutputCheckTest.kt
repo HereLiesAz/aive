@@ -193,6 +193,26 @@ class WorkflowEngineOutputCheckTest {
         assertEquals(WorkflowRunStatus.Failed, ended.status)
         assertNotNull(ended.taskRuns[id])
     }
+
+    @Test
+    fun aLostLineIsSetAsideWhileItsPlaceCanStillBeReached() = runBlocking {
+        val def = definition(task("a").copy(place = "p"), task("b").copy(place = "p"))
+        val gateway = CompletingGateway(done = setOf("Do b"), text = "x")
+        val engine = WorkflowEngine(gateway, BuiltInRoles.all, InMemoryWorkflowEventSink())
+        val started = engine.dispatchReadyTasks(project, def, newRun(def), nowEpochMillis = 10L)
+        val a = TaskDefinitionId("a")
+        fun failed(run: WorkflowRun, id: TaskDefinitionId) =
+            run.copy(taskRuns = run.taskRuns + (id to run.taskRuns.getValue(id).copy(status = TaskRunStatus.Failed)))
+
+        val skipped = engine.handleFailure(def, failed(started.run, a), a, RetryReason.ProviderFailure, "no reply", 20L)
+        assertEquals(WorkflowRunStatus.Running, skipped.status)
+        assertEquals(OPTIONAL_STEP_SKIPPED, skipped.taskRuns.getValue(a).blockingReason?.code)
+
+        val b = TaskDefinitionId("b")
+        val ended = engine.handleFailure(def, failed(skipped, b), b, RetryReason.ProviderFailure, "no reply", 30L)
+        assertEquals(WorkflowRunStatus.Failed, ended.status)
+    }
+
 }
 
 /** Starts every session; a session whose objective is in [done] reports Completed with one artifact of [text]. */

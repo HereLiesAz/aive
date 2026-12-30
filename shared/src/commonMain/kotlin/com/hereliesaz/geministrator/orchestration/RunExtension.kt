@@ -33,6 +33,7 @@ object RunExtension {
                 roleId = role.value,
                 dependsOn = task.dependsOn.map { it.value }.sorted(),
                 requiresHumanApproval = task.approvalPolicy != ApprovalPolicy.None,
+                place = task.place,
             )
         }
 

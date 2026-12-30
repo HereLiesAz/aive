@@ -437,6 +437,8 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 
 ### C. Places and lines
 
+**Built 2026-12-30, not compiled or run.** A planned step may carry a `place` name; steps with the same name are lines. The planner is told it may name places (`PLACE_INSTRUCTION`, `orchestration/Places.kt`). Whatever waits on one line waits on all of them, so the place waits for every line still working. A line that fails for good is set aside while another line of its place is not lost; losing the last one ends the swarm as any failed step does. A step that writes to a repository or needs your approval is never a line. Lines of one place do not split a consumer's meal. A step you build by hand has no place. The table says what it was before.
+
 | Today | Change |
 |---|---|
 | A task runs when **all** its `dependsOn` are complete (`K/domain/Models.kt`; settled in `R/workflow/readiness.rs`) | Add **Place**: a named group of lines. One line reaching it is enough; the rest may fall. When several reach it, whoever waits on it judges them as it compiles |

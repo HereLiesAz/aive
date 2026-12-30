@@ -96,6 +96,8 @@ private data class TrophicPath(
     val consumer: TaskDefinitionId,
     val outcome: TrophicOutcome,
     val reviewer: Boolean,
+    /** What this path comes from, for sharing a meal: the lines of one place are one feeder. */
+    val feeder: String,
 )
 
 /**
@@ -108,6 +110,8 @@ private data class TrophicPath(
  * among the producers whose output it accepted. The share is a whole number of hundredths, rounded down.
  * So redundant producers thin each other out and the weakest of them starve first, while a producer
  * that is the only one a consumer read is paid in full.
+ * The lines of one place are not redundant in that sense: together they count as one producer, and each is paid its
+ * share of the meal in full, so a spare line does not starve for having been spare.
  */
 internal fun trophicEvidence(run: WorkflowRun, reports: List<ProviderUsageRecorded>): Map<RoleDefinitionId, TrophicRunEvidence> {
     val definition = run.definitionSnapshot ?: return emptyMap()
@@ -125,13 +129,14 @@ internal fun trophicEvidence(run: WorkflowRun, reports: List<ProviderUsageRecord
         for (consumer in dependents) {
             val outcome = trophicOutcome(run, producer.id, consumer, deliveries, roles)
             paths += TrophicPath(role.id, consumer.id, outcome,
-                reviewer = outcome == TrophicOutcome.Accepted && isReviewerPath(run, consumer, roles))
+                reviewer = outcome == TrophicOutcome.Accepted && isReviewerPath(run, consumer, roles),
+                feeder = producer.place?.let { "place:$it" } ?: "step:${producer.id.value}")
         }
     }
     val accepted = paths.filter { it.outcome == TrophicOutcome.Accepted }.groupBy { it.consumer }
     val credit = mutableMapOf<RoleDefinitionId, Int>()
     for (path in accepted.values.flatten()) {
-        val sharing = accepted.getValue(path.consumer)
+        val sharing = accepted.getValue(path.consumer).distinctBy { it.feeder }
         val pot = if (path.reviewer) TROPHIC_APPROVAL else TROPHIC_READ
         credit[path.role] = (credit[path.role] ?: 0) + pot / sharing.size
     }
