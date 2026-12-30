@@ -466,6 +466,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="world_train_started">Training has begun. What it learns joins the memory.</string>
     <string name="world_train_failed">Training could not start.</string>
     <string name="hud_memory_notes">%1$d notes</string>
+    <string name="hud_memory_notes_drawn">%1$d notes, %2$d drawn</string>
 
     <string name="common_yes">Yes</string>
 

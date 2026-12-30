@@ -218,6 +218,87 @@ class MemoryControllerCuePipelineTest {
     }
 
     @Test
+    fun whatAFailedOrCutOffCallSaidIsBankedAndSaidToBeCutOff() = runBlocking {
+        val run = "cut-off-run"
+        val store = rustMemoryStore()
+        val controller = MemoryLayerController(
+            banks = rustMemoryBanks(mapOf(run to store)),
+            settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            nowEpochMillis = { 1000L },
+        )
+        controller.drainHeld = true
+        controller.registerWorkflow(run, "project")
+        val memory = DirectChatMemory(listOf(run), controller.promptContextProvider, captureWorkflowId = run)
+        class Stopped(override val partialText: String?) : IllegalStateException("truncated"),
+            com.hereliesaz.geministrator.orchestration.CutOffReply
+        val packet = OrchestrationPacket("Host-only objective", availableAgents = emptyList(), instruction = "Plan")
+        val plan = OrchestrationPlan(emptyList(), blockers = listOf("Missing capacitor"))
+        val planner = memory.planner(object : OrchestrationAgentRuntime {
+            override val lastSourceId = "source-b"
+            override suspend fun plan(packet: OrchestrationPacket): OrchestrationPlan {
+                com.hereliesaz.geministrator.orchestration.reportCutOffReply(Stopped("First half of a long plan"))
+                com.hereliesaz.geministrator.orchestration.reportModelReply("The short plan")
+                return plan
+            }
+            override suspend fun repair(packet: OrchestrationPacket): OrchestrationPlan {
+                com.hereliesaz.geministrator.orchestration.reportModelReply("Prose instead of a plan")
+                error("The plan could not be read")
+            }
+        }, "planner")
+        assertEquals(plan, planner.plan(packet))
+        assertTrue(runCatching { planner.repair(packet) }.exceptionOrNull()?.message == "The plan could not be read")
+        val voice = memory.voice(QueenModel {
+            // The failure is wrapped on its way up, and one that carries no words adds nothing.
+            com.hereliesaz.geministrator.orchestration.reportCutOffReply(IllegalStateException("outer", Stopped("Half a ruling")))
+            com.hereliesaz.geministrator.orchestration.reportCutOffReply(IllegalStateException("HTTP 503"))
+            throw Stopped("Half a ruling")
+        }, "queen")
+        assertTrue(runCatching { voice.answer("Host-only question") }.isFailure)
+        memory.flushReplies()
+
+        val notes = store.read().episodes.map { it.chunks.single() }
+        assertEquals(
+            setOf("First half of a long plan", "The short plan", "Prose instead of a plan", "Half a ruling"),
+            notes.map { it.text }.toSet(),
+        )
+        assertEquals(4, notes.size)
+        assertEquals(setOf("First half of a long plan", "Half a ruling"), notes.filter { "cut off" in it.label }.map { it.text }.toSet())
+        assertTrue("source-b" in notes.single { it.text == "The short plan" }.label)
+        assertTrue("source-b" !in notes.single { it.text == "First half of a long plan" }.label, "another model may have said it")
+    }
+
+    @Test
+    fun aRunReachesThePlanningChatOfItsProjectOnlyOnceTheRunIsStarted() = runBlocking {
+        val controller = MemoryLayerController(
+            banks = rustMemoryBanks(), settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined), nowEpochMillis = { 1000L },
+        )
+        controller.drainHeld = true
+        val provider = controller.promptContextProvider
+        val memory = DirectChatMemory(emptyList(), provider, captureStandalone = true)
+        val bank = requireNotNull(memory.chatBank)
+        // Nothing was said yet, so there is nothing to place.
+        provider.placeDirectChat(bank, "project")
+        controller.registerWorkflow("run", "project")
+        controller.registerWorkflow("elsewhere", "other-project")
+        assertTrue(bank !in controller.lineage.heredityOf("run"))
+
+        memory.voice(QueenModel { "Use the spare capacitor" }, "planner").answer("Plan it")
+        memory.flushReplies()
+        assertTrue(bank !in controller.lineage.heredityOf("run"), "a plan nobody started belongs to no project")
+
+        provider.placeDirectChat(bank, "project")
+        assertTrue(bank in controller.lineage.heredityOf("run"))
+        assertTrue(bank !in controller.lineage.heredityOf("elsewhere"))
+        // Only a standalone exchange's bank can be placed.
+        provider.placeDirectChat("elsewhere", "project")
+        assertTrue("elsewhere" !in controller.lineage.heredityOf("run"))
+    }
+
+    @Test
     fun collectiveRepliesAreIndependentlyBankedAndScopedToTheirConversation() = runBlocking {
         val conversation = "collective:one"
         val bank = rustMemoryStore()
@@ -240,7 +321,7 @@ class MemoryControllerCuePipelineTest {
         val queen = com.hereliesaz.geministrator.queen.CollectiveVoice("queen",
             QueenModel { "Choose route X." }, "queen-instance")
         val result = com.hereliesaz.geministrator.queen.answerCollectively(
-            "Which route?", "", listOf(first, second), queen, recordContribution = capture::record,
+            "Which route?", "", listOf(first, second), queen, recordContribution = { voice, reply -> capture.record(voice, reply) },
         ) { _, _ -> true }
         assertEquals(1200, result.assessments.first().text.length)
         assertTrue(bank.read().episodes.isEmpty(), "No current-turn memory before independent assessments finish")
@@ -307,7 +388,7 @@ class MemoryControllerCuePipelineTest {
         })
         val queen = com.hereliesaz.geministrator.queen.CollectiveVoice("queen", QueenModel { "Unresolved." })
         com.hereliesaz.geministrator.queen.answerCollectively(
-            "Question", "", listOf(first, second), queen, recordContribution = capture::record,
+            "Question", "", listOf(first, second), queen, recordContribution = { voice, reply -> capture.record(voice, reply) },
         ) { _, _ -> true }
         assertTrue(bank.read().episodes.isEmpty())
         capture.flush()
@@ -471,9 +552,15 @@ class MemoryControllerCuePipelineTest {
         val sent = mutableListOf<String>()
         controller.observer.onSessionEvent(
             handle("agent-2"),
-            AgentEvent.Message(ProviderRunId("run-agent-2"), "$MEMORY_MESSAGE_MARKER #keystore"),
+            AgentEvent.Message(ProviderRunId("run-agent-2"), "$MEMORY_MESSAGE_MARKER The keystore needs checking."),
         ) { sent += it; ProviderActionResult.Accepted }
         assertTrue(sent.isEmpty(), "$sent")
+        // The agent's own words, the same ones, are read.
+        controller.observer.onSessionEvent(
+            handle("agent-2"),
+            AgentEvent.Message(ProviderRunId("run-agent-2"), "The keystore needs checking."),
+        ) { sent += it; ProviderActionResult.Accepted }
+        assertEquals(1, sent.size, "$sent")
     }
 
     @Test

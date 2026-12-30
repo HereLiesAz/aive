@@ -104,6 +104,81 @@ class MemoryConsolidationRecoveryTest {
         assertTrue("mutations" in failure.message.orEmpty())
     }
 
+    /** A phrase or a summary is made of the chat's own words: a clerk that writes others, or leaves a memory out, is not followed. */
+    @Test
+    fun aHostedClerkIsFollowedOnlyInTheChatsOwnWords(): Unit = runBlocking {
+        suspend fun answer(role: MemoryMicroAgentRole, stage: MemoryConsolidationStage, answer: String, vararg texts: String) =
+            StructuredMemoryMicroAgent(
+                role = role,
+                model = MemoryMicroAgentModelSpec("portable-memory"),
+                runtime = FixedRuntime(answer),
+                nowEpochMillis = { 1L },
+            ).process(
+                MemoryWorkPacket(
+                    queueId = MemoryQueueId("q"),
+                    episodeId = MemoryEpisodeId("e"),
+                    stage = stage,
+                    packetKey = "s0",
+                    items = texts.mapIndexed { i, text -> MemoryWorkItem("n${i + 1}", "node:Context", text) },
+                    instruction = "write",
+                ),
+            ).nodesToAdd
+
+        val texts = arrayOf(
+            "The gateway drops idle connections after thirty seconds without any traffic from a client.",
+            "The connection pool opens them again when the next request for the service comes in.",
+        )
+        fun summary(text: String, sources: String) = """{"nodes":[{"key":"a","kind":"Summary","text":"$text","sourceIds":[$sources]}]}"""
+        val summaries = MemoryMicroAgentRole.SummarySynthesizer to MemoryConsolidationStage.Summaries
+
+        val followed = answer(summaries.first, summaries.second, summary("The gateway drops idle connections; the pool opens them again.", "\"n1\",\"n2\""), *texts)
+        assertEquals("The gateway drops idle connections; the pool opens them again.", followed.single().text)
+
+        val foreign = answer(summaries.first, summaries.second, summary("A flaky proxy was fixed.", "\"n1\",\"n2\""), *texts)
+        assertTrue(foreign.isNotEmpty() && foreign.none { "flaky" in it.text } && foreign.any { "gateway" in it.text }, "$foreign")
+
+        val partial = answer(summaries.first, summaries.second, summary("The gateway drops idle connections.", "\"n1\""), *texts)
+        assertTrue(partial.any { "pool" in it.text }, "$partial")
+
+        val phrase = """{"nodes":[{"key":"a","kind":"Phrase","text":"restart the server","sourceIds":["n1"]}]}"""
+        val phrases = answer(MemoryMicroAgentRole.PhraseSynthesizer, MemoryConsolidationStage.Phrases, phrase, *texts)
+        assertTrue(phrases.none { "restart" in it.text }, "$phrases")
+
+        val chinese = """{"nodes":[{"key":"a","kind":"Phrase","text":"数据库连接","sourceIds":["n1"]}]}"""
+        val kept = answer(MemoryMicroAgentRole.PhraseSynthesizer, MemoryConsolidationStage.Phrases, chinese, "网关会关闭数据库连接")
+        assertEquals("数据库连接", kept.single().text)
+    }
+
+    @Test
+    fun aHostedClerkTagsInTheChatsWordsAndClaimsNoSourceOutsideItsPacket(): Unit = runBlocking {
+        fun agent(answer: String) = StructuredMemoryMicroAgent(
+            role = MemoryMicroAgentRole.NounTagger,
+            model = MemoryMicroAgentModelSpec("portable-memory"),
+            runtime = FixedRuntime(answer),
+            nowEpochMillis = { 1L },
+        )
+        val packet = MemoryWorkPacket(
+            queueId = MemoryQueueId("q"),
+            episodeId = MemoryEpisodeId("e"),
+            stage = MemoryConsolidationStage.Tags,
+            packetKey = "t0",
+            items = listOf(MemoryWorkItem("n1", "node:Context", "Deploy through the production workflow.", mapOf("sourceEpisodeIds" to "older"))),
+            instruction = "tag",
+        )
+        val tagged = agent(
+            """{"nodes":[{"key":"a","kind":"NounTag","text":"production workflow","sourceIds":["n1"]},""" +
+                """{"key":"b","kind":"NounTag","text":"deployment","sourceIds":["n1"]}],""" +
+                """"links":[{"from":"a","to":"n1","relation":"Indexes"},{"from":"b","to":"n1","relation":"Indexes"}]}""",
+        ).process(packet)
+        // "deployment" is not a word of the chat, so it is no tag of it and neither is its link.
+        assertEquals(listOf("production workflow"), tagged.nodesToAdd.map { it.text })
+        assertEquals(setOf("e", "older"), tagged.nodesToAdd.single().sourceEpisodeIds.map { it.value }.toSet())
+        assertEquals(listOf("n1"), tagged.edgesToAdd.map { it.to.value })
+
+        val elsewhere = """{"nodes":[{"key":"a","kind":"NounTag","text":"workflow","sourceIds":["not-in-packet"]}]}"""
+        assertFailsWith<IllegalArgumentException> { agent(elsewhere).process(packet) }
+    }
+
     private fun queued(id: String, sequence: Long, episodeId: MemoryEpisodeId) = MemoryQueueEntry(
         id = MemoryQueueId(id),
         sequence = sequence,

@@ -86,6 +86,21 @@ class BisociationSourceTest {
         assertNull(BisociationSource.seedFor(held(memory()), ""))
     }
 
+    /** The words of a goal are found in any script, spaced or not. */
+    @Test
+    fun theSeedIsFoundInALanguageWithoutLatinLetters() = runTest {
+        val nodes = listOf(
+            node("ru", MemoryNodeKind.Summary, "доверие команды после обещания", "e1"),
+            node("zh", MemoryNodeKind.Summary, "构建缓存经常失效", "e2"),
+            node("hi", MemoryNodeKind.Summary, "सर्वर रात को बंद हुआ", "e3"),
+        )
+        val store = held(MemorySnapshot(nodes = nodes))
+        assertEquals("ru", BisociationSource.seedFor(store, "Как вернуть доверие")?.id?.value)
+        assertEquals("zh", BisociationSource.seedFor(store, "修复构建缓存")?.id?.value)
+        assertEquals("hi", BisociationSource.seedFor(store, "सर्वर ठीक करो")?.id?.value)
+        assertNull(BisociationSource.seedFor(store, "天气很好"))
+    }
+
     @Test
     fun aCandidateLineHoldsEachMemorysWholeWordsOnOneLine() = runTest {
         val long = "`magnets` <b>keep</b>\nfield " + "and hold it ".repeat(30) + "to the end"

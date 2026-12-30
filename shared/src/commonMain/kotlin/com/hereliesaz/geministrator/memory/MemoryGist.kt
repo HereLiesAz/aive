@@ -50,6 +50,9 @@ internal fun MemoryRecallHit.gistNotes(): String =
 /** The label of the first-prompt block that carries [MEMORY_PROTOCOL] in a prompt context. */
 internal const val MEMORY_PROTOCOL_PROMPT_LABEL: String = "Memory protocol"
 
+/** The label of the prompt block that holds what an agent called up and its provider could not take mid-session. */
+internal const val RECALLED_ON_REQUEST_LABEL: String = "Recalled on request"
+
 /** Characters of recalled text in one prompt block. */
 internal const val MAX_RECALL_CHARS = 6_000
 

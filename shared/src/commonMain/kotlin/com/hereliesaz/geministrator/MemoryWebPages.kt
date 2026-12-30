@@ -171,7 +171,7 @@ private fun WebPage(keeper: MemoryKeeperActions, laidOut: Boolean, content: @Com
                 words == null -> Text(stringResource(Res.string.mempanel_inspect_failed), style = deviceDim)
                 else -> {
                     Text("${webGroupLabel(words.node.group)} · ${words.node.kind}".uppercase(), style = hudCaps(10))
-                    NoteWords(words) { opened = it }
+                    NoteWords(words, onSelect = { opened = it })
                 }
             }
         } else {

@@ -229,6 +229,25 @@ class MemoryLineageBanksTest {
         assertEquals(listOf("q1"), w.banks.store("cousin").read().nodes.map { it.id.value })
     }
 
+    /** What a finished run remembers is for its ancestors too, whether or not either has a project. */
+    @Test
+    fun aRunWithNoProjectRecallsFromTheRunsThatContinueIt() = runBlocking<Unit> {
+        val w = World()
+        w.memory.registerWorkflow("stranger", null)
+        w.memory.registerWorkflow("parent", null)
+        w.memory.registerWorkflow("child", null, parents = listOf("parent"))
+        w.memory.registerWorkflow("grandchild", "P", parents = listOf("child"))
+        w.write("grandchild", "g1" to "The keystore moved to the vault.")
+
+        assertEquals(listOf("child", "grandchild"), w.lineage.heredityOf("parent"))
+        assertEquals(listOf("child", "grandchild"), w.lineage.readOnlyNeighboursOf("parent"))
+        assertEquals(emptyList(), w.lineage.heredityOf("stranger"))
+        assertEquals(emptyList(), w.lineage.heredityOf("grandchild"), "an ancestor is read through the lineage bank, not beside it")
+        val hit = w.memory.recallFor("parent", "keystore").single()
+        assertEquals("g1" to "grandchild", hit.node.id.value to hit.provenance?.readOnlyFromWorkflow)
+        assertEquals(emptyList(), w.banks.store("parent").read().nodes, "nothing is written into an ancestor's bank")
+    }
+
     @Test
     fun repositoryLinksAreAddOnlyAndKeyedByForgeOwnerAndName() = runBlocking<Unit> {
         val settings = MapSettings()
@@ -377,6 +396,46 @@ class MemoryLineageBanksTest {
         assertTrue(w.memory.recallFor("wf", "billing port").map { it.node.id.value }.containsAll(listOf("c1", "c2", one.id.value)))
     }
 
+    @Test
+    fun deepRemMergesWhatOverlapsAcrossALineageIntoTheRunsOwnBankOnly() = runBlocking<Unit> {
+        val w = World()
+        w.memory.registerWorkflow("root", "P")
+        w.write("root", "c1" to "The billing port is 8080.", at = 1L)
+        // Another project's run: heredity decides what is read together, not the project.
+        w.memory.registerWorkflow("next", "Q", parents = listOf("root"))
+        w.write("next", "c2" to "The billing port is 9090.", at = 2L)
+        val view = w.view("next")
+        assertTrue(
+            view.commit(
+                view.revision(),
+                MemoryStoreMutation(
+                    edgesToAdd = listOf(MemoryEdge(MemoryEdgeId("sim"), MemoryNodeId("c1"), MemoryNodeId("c2"), MemoryRelationKind.SimilarTo, 0.95f, 5L)),
+                ),
+            ),
+        )
+        val root = w.banks.store("root").read()
+        assertEquals(1, w.memory.pendingSleepWork().lineagesToConsolidate, "only a run that reads other banks has any to look at")
+
+        w.memory.drain()
+        assertTrue(w.banks.store("next").read().nodes.none { it.id.value.startsWith("consolidated:") }, "not while the app is open")
+
+        w.memory.setAppRunning(false)
+        w.memory.drain()
+        val own = w.banks.store("next").read()
+        val one = own.nodes.single { it.id.value.startsWith("consolidated:") }
+        assertTrue("8080" in one.text && "9090" in one.text, one.text)
+        assertEquals("next", one.metadata[PRODUCED_BY_WORKFLOW])
+        assertEquals(setOf("c1", "c2"), own.edges.filter { it.relation == MemoryRelationKind.ConsolidatedFrom }.map { it.to.value }.toSet())
+        assertTrue(own.nodes.none { it.id.value == "c1" } && own.nodes.any { it.id.value == "c2" }, "nothing is copied and nothing is removed")
+        val after = w.banks.store("root").read()
+        assertEquals(root.nodes to root.edges, after.nodes to after.edges, "an ancestor's bank is not written")
+
+        // With nothing new there is nothing left to do, and the same two are not merged again.
+        w.memory.drain()
+        assertEquals(0, w.memory.pendingSleepWork().lineagesToConsolidate)
+        assertEquals(1, w.banks.store("next").read().nodes.count { it.id.value.startsWith("consolidated:") })
+    }
+
     // ---- the size curve -----------------------------------------------------------------------------
 
     @Test
@@ -464,6 +523,44 @@ class MemoryLineageBanksTest {
         // Consolidated memory, its range and count are untouched.
         assertTrue(after.nodes.containsAll(before.nodes))
         assertEquals("~3 times, 1970-01-01", MemoryTimeRange.label(before.nodes.single()))
+    }
+
+    @Test
+    fun theSessionsAroundAMemoryAreThoseOfItsOwnBankAtItsTime() = runBlocking<Unit> {
+        val w = World()
+        w.memory.registerWorkflow("root", "P")
+        w.write("root", "r1" to "The keystore lives in the vault.", "r2" to "The vault has two doors.", at = 1L)
+        w.write("root", "late" to "The vault was painted.", at = 400L * 86_400_000L)
+        w.memory.registerWorkflow("next", "P", parents = listOf("root"))
+        w.write("next", "n1" to "The keystore password rotates monthly.", at = 1L)
+
+        val inherited = w.memory.memories("next", 10).single { it.id.value == "r1" }
+        assertEquals(listOf("e-r2"), w.memory.sessionsAround("next", inherited).map { it.id.value })
+    }
+
+    @Test
+    fun theKeeperTurnsAWorkingAgentsOwnDialAndHoldsItBack() = runBlocking<Unit> {
+        val w = World()
+        val handle = ManagedSessionHandle(TaskRunId("agent-a"), AgentProviderId("p"), ProviderRunId("r"))
+        assertTrue(w.memory.runningAttention().isEmpty())
+        w.memory.observer.onSessionStarted(
+            handle,
+            AgentTaskRequest(
+                TaskRunId("agent-a"), "Pick the database", "", emptyList(),
+                orchestrationContext = AgentOrchestrationContext(workflowRunId = WorkflowRunId("wf"), projectId = ProjectId("P")),
+            ),
+        )
+        assertEquals(listOf("Pick the database" to 0.5f), w.memory.runningAttention().map { it.objective to it.level })
+
+        w.memory.setAttentionLevel("agent-a", 0.75f)
+        assertEquals(0.75f, w.memory.runningAttention().single().level)
+        w.memory.suppressAttention("agent-a", 0f)
+        val held = w.memory.runningAttention().single()
+        assertTrue(held.heldBack)
+        assertEquals(0f to 0.75f, held.level to held.baseline)
+
+        w.memory.observer.onSessionFinished(handle, com.hereliesaz.geministrator.workflow.ManagedSessionStatus.Completed)
+        assertTrue(w.memory.runningAttention().isEmpty(), "an ended session has no dial")
     }
 
     private val noClerk = object : MemoryManagerAgent {

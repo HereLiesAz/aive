@@ -21,8 +21,8 @@ import kotlinx.serialization.Serializable
  *   incorporate another project and so all its workflows (an append-only record).
  * - A **repository** collective is the set of projects linked to the same repository (an append-only
  *   record, [memoryRepositoryKey]). It is a view over its runs' banks: nothing is copied into it.
- * - Recall walks run (its lineage), then project, then repository: the banks of workflows outside a
- *   workflow's lineage are read, read-only.
+ * - Recall walks run (its lineage), then the runs that continue it, then project, then repository: the banks of
+ *   workflows outside a workflow's own lineage bank are read, read-only.
  *
  * This graph is add-only: workflows, parent links, project expansions and repository links are appended
  * and never removed, and never cut to a limit: it holds ids, not memories. Which memory is right is never decided here.
@@ -205,38 +205,47 @@ class MemoryLineage(
         state.workflowsIn(state.expanded(state.projectsIn(repositoryId)))
     }
 
+    /** The banks a run recalls from besides its own lineage bank, by how near they are. No bank is in two of them. */
+    internal class Heredity(
+        /** The runs that continue it, and theirs, nearest first. */
+        val descendants: List<String>,
+        /** The other runs of its project (with expansions). */
+        val project: List<String>,
+        /** Those of the other projects of its repository. */
+        val repository: List<String>,
+    ) {
+        val all: List<String> get() = descendants + project + repository
+    }
+
     /**
-     * The walk above [workflowId]'s own lineage: the other workflows of its project (with expansions), and then
-     * those of the other projects of its repository. Neither list holds [workflowId], an ancestor, or the other's
-     * entries; both are in the order registered. Both empty without a project.
+     * The walk beyond [workflowId]'s own lineage bank. What a finished run remembers is for its ancestors and its children alike (the
+     * owner's design), so the runs that continue this one come first, project or none; then its project's and its repository's, in the order
+     * registered. Never [workflowId] itself or an ancestor. [projectId] is the project of a run not registered yet.
      */
-    private suspend fun collectiveOf(workflowId: String, unregisteredProject: String? = null): Pair<List<String>, List<String>> = mutex.withLock {
+    internal suspend fun heredityLevelsOf(workflowId: String, projectId: String? = null): Heredity = mutex.withLock {
         val state = load()
-        val project = state.projectOf(workflowId) ?: memoryBankKey(unregisteredProject)
-            ?: return@withLock emptyList<String>() to emptyList<String>()
         val seen = (state.ancestorsOf(workflowId) + workflowId).toHashSet()
+        val descendants = state.descendantsOf(workflowId).filter(seen::add)
+        val project = state.projectOf(workflowId) ?: memoryBankKey(projectId)
+            ?: return@withLock Heredity(descendants, emptyList(), emptyList())
         val inProject = state.workflowsIn(state.expanded(listOf(project))).filter(seen::add)
         val siblings = state.repositoriesOf(project).flatMap(state::projectsIn)
         val inRepository = state.workflowsIn(state.expanded(siblings)).filter(seen::add)
-        inProject to inRepository
+        Heredity(descendants, inProject, inRepository)
     }
 
-    /** [heredityOf] kept apart: the project's banks, then the repository's. */
-    internal suspend fun heredityLevelsOf(workflowId: String, projectId: String? = null): Pair<List<String>, List<String>> =
-        collectiveOf(workflowId, projectId)
-
-    /** The banks above [workflowId]'s lineage, all of them, in the order recall walks them: its project's, then its repository's. */
-    suspend fun heredityOf(workflowId: String): List<String> = collectiveOf(workflowId).let { (project, repository) -> project + repository }
+    /** The banks beyond [workflowId]'s lineage bank, all of them, in the order recall walks them ([heredityLevelsOf]). */
+    suspend fun heredityOf(workflowId: String): List<String> = heredityLevelsOf(workflowId).all
 
     /**
-     * The workflows whose banks [workflowId]'s habits may read, read-only: its project's and then its repository's
-     * ([heredityOf]), the newest [MAX_READ_ONLY_NEIGHBOURS] of each. Empty without a project.
+     * The workflows whose banks [workflowId]'s habits may read, read-only: those that continue it, its project's and its repository's
+     * ([heredityOf]), the newest [MAX_READ_ONLY_NEIGHBOURS] of each.
      */
     suspend fun readOnlyNeighboursOf(workflowId: String): List<String> {
         // These banks are searched whole at each task start, and a collective only gains workflows:
         // the most recently registered of each level are searched, not all of them.
-        val (project, repository) = collectiveOf(workflowId)
-        return project.takeLast(MAX_READ_ONLY_NEIGHBOURS) + repository.takeLast(MAX_READ_ONLY_NEIGHBOURS)
+        val heredity = heredityLevelsOf(workflowId)
+        return listOf(heredity.descendants, heredity.project, heredity.repository).flatMap { it.takeLast(MAX_READ_ONLY_NEIGHBOURS) }
     }
 
     /**
@@ -348,7 +357,7 @@ class MemoryLineage(
     }
 
     companion object {
-        /** How many sibling workflows' banks, per level (project, repository), a habit is formed from (the newest by registration). */
+        /** How many other workflows' banks, per level (continuations, project, repository), a habit is formed from (the newest by registration). */
         const val MAX_READ_ONLY_NEIGHBOURS: Int = 12
 
         /** The lineage persisted in the platform's default settings. */
@@ -366,7 +375,7 @@ class MemoryLineage(
         private val lastProject = HashMap<String, String?>()
         private val latestProject = HashMap<String, String>()
         private val parentsByChild = HashMap<String, ArrayList<String>>()
-        private val childCount = HashMap<String, Int>()
+        private val childrenByParent = HashMap<String, ArrayList<String>>()
         private val links = HashSet<Pair<String, String>>()
         private val expansionsByProject = HashMap<String, ArrayList<String>>()
         private val repositories = ArrayList<MemoryRepositoryRecord>(log.repositories.size)
@@ -421,7 +430,7 @@ class MemoryLineage(
         fun addParent(record: MemoryParentRecord) {
             parents += record
             parentsByChild.getOrPut(record.workflowId) { ArrayList() } += record.parentWorkflowId
-            childCount.merge(record.parentWorkflowId, 1, Int::plus)
+            childrenByParent.getOrPut(record.parentWorkflowId) { ArrayList() } += record.workflowId
             links += record.workflowId to record.parentWorkflowId
         }
 
@@ -432,7 +441,7 @@ class MemoryLineage(
 
         /** Whether [candidate] is an ancestor of [workflowId]. A workflow nobody continues is nobody's ancestor. */
         fun isAncestor(candidate: String, workflowId: String): Boolean {
-            if (candidate !in childCount) return false
+            if (candidate !in childrenByParent) return false
             val seen = hashSetOf(workflowId)
             val stack = ArrayDeque(listOf(workflowId))
             while (stack.isNotEmpty()) {
@@ -445,11 +454,16 @@ class MemoryLineage(
         }
 
         /** Every ancestor of [workflowId] (not itself), nearest first. */
-        fun ancestorsOf(workflowId: String): List<String> {
+        fun ancestorsOf(workflowId: String): List<String> = reachedFrom(workflowId, ::parentsOf)
+
+        /** Every run that continues [workflowId], directly or through others (not itself), nearest first. */
+        fun descendantsOf(workflowId: String): List<String> = reachedFrom(workflowId) { childrenByParent[it] ?: emptyList() }
+
+        private fun reachedFrom(workflowId: String, next: (String) -> List<String>): List<String> {
             val seen = linkedSetOf<String>()
             var frontier = listOf(workflowId)
             while (frontier.isNotEmpty()) {
-                frontier = frontier.flatMap { parentsOf(it) }.filter { it != workflowId && seen.add(it) }
+                frontier = frontier.flatMap(next).filter { it != workflowId && seen.add(it) }
             }
             return seen.toList()
         }

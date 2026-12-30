@@ -87,6 +87,7 @@ class ProcedureCandidateExtractorTest {
 
     @Test
     fun failedAttemptCannotBeLaunderedByAnotherSuccessStatus() {
+        assertEquals(1, ProcedureCandidateExtractor.discover("wf", listOf(trace()), listOf(source())).size)
         val traces = listOf(trace(), trace(outcome = ProcedureTraceOutcome.Failed))
         val patterns = ProcedureCandidateExtractor.discover("wf", traces, listOf(source()))
         assertTrue(patterns.isEmpty())
@@ -95,6 +96,7 @@ class ProcedureCandidateExtractorTest {
     @Test
     fun absentForeignOrTamperedSourceCannotProveOperationOccurred() {
         val completed = trace()
+        assertEquals(1, ProcedureCandidateExtractor.discover("wf", listOf(completed), listOf(source())).size, "its own source does")
         assertTrue(ProcedureCandidateExtractor.discover("wf", listOf(completed), emptyList()).isEmpty())
         assertTrue(ProcedureCandidateExtractor.discover("wf", listOf(completed),
             listOf(source().copy(workflowRunId = "foreign"))).isEmpty())

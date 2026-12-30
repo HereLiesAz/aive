@@ -28,18 +28,9 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 - **Open.** Measure stored and resident bytes per 1,000 chat bytes at 1, 10 and 100 sessions, and recall time on a large bank. Only one chat has been measured.
 - **Open.** Keep the graph of vectors between runs. It is rebuilt on the first recall of each lineage (`rust/crates/aive-memory/src/consolidate/context.rs`).
 - **Partly.** Add tests that a text is stored once and that no memory is left out of recall. `MemoryNeverDeletesTest` covers deletion.
-- **Partly.** Deep sleep runs each bank's upkeep (`MemoryLayerController.runLongTermWhileDeepRem`). Consolidating across the banks of a lineage is not built ([sleep](architecture/SLEEP.md)).
 - **Partly.** Encrypted memory banks as git commits, for the LLM plugins only ([design](architecture/MEMORY_GIT_BANKS.md)). Built for Claude Code, and not yet used in a live session. Codex, Gemini and Antigravity are not wired: their hooks and transcripts have to be checked first. The delay each prompt adds is not measured.
 - **Owner.** Consolidating those banks on GitHub needs the command line published as an archive (`:cliApp:distTar`), with its address and SHA-256 as repository variables, and the seed as a secret. One seed serves every project, so whoever can change a workflow in one of those repositories can open the memory of all of them; accept that or ask for a seed each.
 - **Open, later.** Sync across devices through a private repository in the keeper's own GitHub, encrypted on the device. `MemoryBackupCrypto` and `MemoryBackupDestination` exist, with a local file as the only destination. The questions to settle first are in section 11.
-- **Open.** Thinking in a language without Latin letters never triggers recall (`MemoryCueWatcher.kt`, `BisociationSource.kt`).
-- **Open.** A run with no project cannot reach its child's bank (`MemoryLineage.kt`).
-- **Open.** The on-device agent drops recalled blocks past 2,400 characters (`OnDeviceTextAgentProvider.kt`), and role lessons past 2,000 characters are silently not proposed (`RoleInstructionProposals.kt`).
-- **Open.** A hosted clerk's phrase or summary is not checked to be the chat's own words (`StructuredMemoryMicroAgent.kt`).
-- **Open.** The first prompt of a session may be stored twice (`MemoryConsolidation.kt`). Not confirmed.
-- **Open.** Built and called by nothing: `AgentMemoryLayer.temporalIndex` and `episodesAround`, `suppressAttention`, `setAttentionLevel`. A bridge's card gets no signals (`SpatialHiveField.kt`), and a note's history is not in its panel.
-- **Open.** The Kotlin vector indexes (`QuantizedVectorIndex`, `BinaryVectorIndex`, `HnswVectorIndex`) and `TextGenerationMemoryManagerAgent.kt` were replaced by Rust and can go.
-- **Open.** Check what the last memory audit did not: limits in the Memory Web view, growth of `MemoryDeliveryLedger`, weak habit and cue tests, and unpinned downloads in `tools/memory_lexicon`.
 
 ## 3. World and controls
 New controls need the keeper's agreement first.
@@ -153,7 +144,7 @@ Each line gives the question, then what happens until it is answered.
 
 **Swarm and legal**
 - Will someone review the [Terms of Service](TERMS_OF_SERVICE.md)? Nobody has.
-- What counts as a stalled handoff? The card exists (`BridgeKind.StalledHandoff`) and nothing raises it, because a workflow has no step that goes back.
+- What counts as a stalled handoff? The card now appears after three round trips of notes between two specialists while neither finishes a task or settles the matter ([Memory Web](Memory-Web.md)). Three is a guess.
 - Force a Hall Monitor pause by hand? It opens by itself after the Antagonist's review, and has no button on purpose.
 - Should a hostile result from the prompt-injection scan hold a task, should tool results be scanned, and should there be a switch? It labels and warns.
 - May the attention dial hide a memory from recall altogether, as it does today (`AttentionGatedRecall.kt`), or only lower it?

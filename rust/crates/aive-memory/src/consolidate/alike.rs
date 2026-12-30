@@ -6,7 +6,7 @@
 //!
 //! One bit a number is held for each memory while it looks; the vectors themselves are read from disk, a few at a time.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::model::{Bank, Edge, NodeKind, Relation};
 use crate::bank::model::Result;
@@ -36,8 +36,13 @@ pub fn normalized(vector: &[f32]) -> Vec<f32> {
     vector.iter().map(|&v| v * scale).collect()
 }
 
-/// The pairs of `bank`'s memories, not merged yet, that `store`'s vectors put together.
-pub fn alike(store: &SqlMemoryStore, bank: &Bank) -> Result<Vec<Edge>> {
+/// The pairs of `bank`'s memories, not merged yet, that the vectors of `stores` put together, of those that `may_pair`. A memory's vector may
+/// be in another store than the memory: a workflow keeps those it made for its ancestors' in its own bank.
+pub fn alike(
+    stores: &[&SqlMemoryStore],
+    bank: &Bank,
+    may_pair: &dyn Fn(&str, &str) -> bool,
+) -> Result<Vec<Edge>> {
     let merged: HashSet<&str> = bank
         .edges
         .iter()
@@ -50,7 +55,10 @@ pub fn alike(store: &SqlMemoryStore, bank: &Bank) -> Result<Vec<Edge>> {
         .filter(|n| n.kind.is_consolidated() && !merged.contains(n.id.as_str()))
         .map(|n| (n.id.as_str(), n.kind))
         .collect();
-    let spaces = store.vector_spaces()?;
+    let mut spaces = BTreeSet::new();
+    for store in stores {
+        spaces.extend(store.vector_spaces()?);
+    }
     let named = |begins: &str| -> Vec<&String> {
         spaces.iter().filter(|s| s.starts_with(begins)).collect()
     };
@@ -60,20 +68,22 @@ pub fn alike(store: &SqlMemoryStore, bank: &Bank) -> Result<Vec<Edge>> {
     for space in named(if by_model { BY_MODEL } else { BY_WORDS }) {
         // Only memories of one kind are merged, so each looks among its own.
         let mut of_kind: Vec<(NodeKind, BinaryIndex)> = Vec::new();
-        store.load_vectors(space, |id, _, vector| {
-            let Some(kind) = kinds.get(id) else { return };
-            let at = of_kind.iter().position(|(k, _)| k == kind);
-            let at = at.unwrap_or_else(|| {
-                of_kind.push((*kind, BinaryIndex::new(vector.len())));
-                of_kind.len() - 1
-            });
-            let index = &mut of_kind[at].1;
-            if index.dimension() == vector.len() {
-                index.upsert(id, &vector);
-            }
-        })?;
+        for store in stores {
+            store.load_vectors(space, |id, _, vector| {
+                let Some(kind) = kinds.get(id) else { return };
+                let at = of_kind.iter().position(|(k, _)| k == kind);
+                let at = at.unwrap_or_else(|| {
+                    of_kind.push((*kind, BinaryIndex::new(vector.len())));
+                    of_kind.len() - 1
+                });
+                let index = &mut of_kind[at].1;
+                if index.dimension() == vector.len() {
+                    index.upsert(id, &vector);
+                }
+            })?;
+        }
         let mut failed = None;
-        store.load_vectors(space, |id, _, vector| {
+        let mut look = |id: &str, _: i32, vector: Vec<f32>| {
             let index = kinds
                 .get(id)
                 .and_then(|kind| of_kind.iter().find(|(k, _)| k == kind));
@@ -81,15 +91,18 @@ pub fn alike(store: &SqlMemoryStore, bank: &Bank) -> Result<Vec<Edge>> {
                 return;
             };
             let near = index.shortlist(&vector, PER_MEMORY * BINARY_RERANK_FACTOR, &|other| {
-                other != id
+                other != id && may_pair(id, other)
             });
-            let exact = match store.fetch_vectors(space, &near) {
-                Ok(found) => found.into_iter().map(|(k, v)| (k, v.vector)).collect(),
-                Err(e) => {
-                    failed.get_or_insert(e);
-                    return;
+            let mut exact = HashMap::new();
+            for store in stores {
+                match store.fetch_vectors(space, &near) {
+                    Ok(found) => exact.extend(found.into_iter().map(|(k, v)| (k, v.vector))),
+                    Err(e) => {
+                        failed.get_or_insert(e);
+                        return;
+                    }
                 }
-            };
+            }
             for hit in rescore_exact(&vector, &near, &exact, PER_MEMORY) {
                 let (a, b) = if *id < *hit.id {
                     (id, hit.id.as_str())
@@ -114,7 +127,10 @@ pub fn alike(store: &SqlMemoryStore, bank: &Bank) -> Result<Vec<Edge>> {
                 }
                 out.push(edge);
             }
-        })?;
+        };
+        for store in stores {
+            store.load_vectors(space, &mut look)?;
+        }
         if let Some(e) = failed {
             return Err(e);
         }
@@ -156,7 +172,7 @@ mod tests {
         // A layout is kept as vectors too, and says nothing of meaning.
         store.save_vectors("mycelium-layout-v2", &vectors).unwrap();
         let bank = bank_of(&store.read().unwrap());
-        let mut found: Vec<_> = alike(&store, &bank)
+        let mut found: Vec<_> = alike(&[&store], &bank, &|_, _| true)
             .unwrap()
             .into_iter()
             .map(|e| (e.from, e.to, e.metadata.contains_key("evidenceClass")))

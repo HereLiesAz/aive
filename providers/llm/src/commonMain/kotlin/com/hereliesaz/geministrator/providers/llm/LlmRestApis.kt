@@ -273,10 +273,15 @@ class OpenAiResponsesApi(
         // A response cut off by max_output_tokens (or a content filter) is `incomplete`: partial
         // text must never be promoted to a completed result.
         val spent = payload.usage
+        // One answer may come in several text parts (around a tool call, or past a citation): all of them are the answer.
+        val answered = payload.output
+            .flatMap { it.content }
+            .filter { it.type == "output_text" }
+            .joinToString("") { it.text.orEmpty() }
         if (payload.incompleteDetails?.reason == "max_output_tokens") {
             throw OutputTruncatedException(
                 "OpenAI response was truncated at the output-token limit (max_output_tokens); output is incomplete",
-                spent?.inputTokens, spent?.outputTokens, spent?.inputTokensDetails?.cachedTokens,
+                spent?.inputTokens, spent?.outputTokens, spent?.inputTokensDetails?.cachedTokens, partialText = answered,
             )
         }
         if (payload.status == "incomplete" || payload.status == "failed") {
@@ -284,14 +289,10 @@ class OpenAiResponsesApi(
                 "OpenAI response ${payload.status}: " +
                     (payload.error?.message ?: payload.incompleteDetails?.reason ?: "no detail") +
                     "; output is incomplete",
-                null, spent?.inputTokens, spent?.outputTokens, spent?.inputTokensDetails?.cachedTokens,
+                null, spent?.inputTokens, spent?.outputTokens, spent?.inputTokensDetails?.cachedTokens, partialText = answered,
             )
         }
-        // One answer may come in several text parts (around a tool call, or past a citation): all of them are the answer.
-        val text = payload.output
-            .flatMap { it.content }
-            .filter { it.type == "output_text" }
-            .joinToString("") { it.text.orEmpty() }
+        val text = answered
             .takeIf { it.isNotBlank() }
             ?: throw SpentGenerationFailure(
                 "OpenAI response did not contain output text", null,
@@ -368,12 +369,12 @@ class OpenAiResponsesApi(
                     if (event.response?.incompleteDetails?.reason == "max_output_tokens") {
                         throw OutputTruncatedException(
                             "OpenAI response was truncated at the output-token limit (max_output_tokens); output is incomplete",
-                            spent?.inputTokens, spent?.outputTokens, spent?.inputTokensDetails?.cachedTokens,
+                            spent?.inputTokens, spent?.outputTokens, spent?.inputTokensDetails?.cachedTokens, partialText = text.toString(),
                         )
                     } else {
                         throw SpentGenerationFailure(
                             "OpenAI response incomplete: " + (event.response?.error?.message ?: event.response?.incompleteDetails?.reason ?: "no detail"),
-                            null, spent?.inputTokens, spent?.outputTokens, spent?.inputTokensDetails?.cachedTokens,
+                            null, spent?.inputTokens, spent?.outputTokens, spent?.inputTokensDetails?.cachedTokens, partialText = text.toString(),
                         )
                     }
                 }
@@ -541,16 +542,17 @@ class AnthropicMessagesApi(
         }
         response.requireSuccess("generate Claude response")
         val payload = response.body<AnthropicMessageResponse>()
+        // Every text block is part of the answer (citations and thinking split it into several).
+        val answered = payload.content
+            .filter { it.type == "text" }
+            .joinToString("") { it.text.orEmpty() }
         if (payload.stopReason == "max_tokens") {
             throw OutputTruncatedException(
                 "Claude response was truncated at the token limit; output is incomplete",
-                payload.usage?.promptTokens(), payload.usage?.outputTokens, payload.usage?.cacheReadInputTokens,
+                payload.usage?.promptTokens(), payload.usage?.outputTokens, payload.usage?.cacheReadInputTokens, partialText = answered,
             )
         }
-        // Every text block is part of the answer (citations and thinking split it into several).
-        val text = payload.content
-            .filter { it.type == "text" }
-            .joinToString("") { it.text.orEmpty() }
+        val text = answered
             .takeIf { it.isNotBlank() }
             ?: throw SpentGenerationFailure(
                 "Claude response did not contain text", null,
@@ -705,7 +707,7 @@ class AnthropicMessagesApi(
         when (stopReason) {
             "max_tokens" -> throw OutputTruncatedException(
                 "Claude response was truncated at the token limit; output is incomplete",
-                inputUsage?.promptTokens(), outputTokens, inputUsage?.cacheReadInputTokens,
+                inputUsage?.promptTokens(), outputTokens, inputUsage?.cacheReadInputTokens, partialText = text.toString(),
             )
             "refusal" -> throw SpentGenerationFailure(
                 "Claude declined this request", null,
@@ -854,11 +856,12 @@ class GeminiGenerateContentApi(
         }
         response.requireSuccess("generate Gemini response")
         val payload = response.body<GeminiGenerateContentResponse>()
-        payload.candidates.firstOrNull()?.finishReason?.let { requireCompleteGeminiFinish(it, payload.usageMetadata) }
         // The first candidate's parts, all of them; thought summaries are not the answer.
-        val text = payload.candidates.firstOrNull()?.content?.parts.orEmpty()
+        val answered = payload.candidates.firstOrNull()?.content?.parts.orEmpty()
             .filter { it.thought != true }
             .joinToString("") { it.text.orEmpty() }
+        payload.candidates.firstOrNull()?.finishReason?.let { requireCompleteGeminiFinish(it, payload.usageMetadata, answered) }
+        val text = answered
             .takeIf { it.isNotBlank() }
             ?: throw SpentGenerationFailure(
                 "Gemini response did not contain text", null,
@@ -927,7 +930,7 @@ class GeminiGenerateContentApi(
         }
         // The last chunk carries the finish reason; a stream without one was cut off.
         requireStreamTerminated(finishReason != null, "Gemini")
-        finishReason?.let { requireCompleteGeminiFinish(it, usage) }
+        finishReason?.let { requireCompleteGeminiFinish(it, usage, text.toString()) }
         if (text.isBlank()) {
             throw SpentGenerationFailure(
                 "Gemini response did not contain text", null,
@@ -1170,16 +1173,16 @@ private data class GeminiCandidate(
 )
 
 /** Only a natural stop is a complete answer; MAX_TOKENS, SAFETY, RECITATION and the like are not. */
-private fun requireCompleteGeminiFinish(finishReason: String, usage: GeminiUsageMetadata? = null) {
+private fun requireCompleteGeminiFinish(finishReason: String, usage: GeminiUsageMetadata?, answered: String) {
     when (finishReason) {
         "STOP", "FINISH_REASON_UNSPECIFIED" -> Unit
         "MAX_TOKENS" -> throw OutputTruncatedException(
             "Gemini response was truncated at the token limit; output is incomplete",
-            usage?.promptTokenCount, usage?.billedOutputTokens, usage?.cachedContentTokenCount,
+            usage?.promptTokenCount, usage?.billedOutputTokens, usage?.cachedContentTokenCount, partialText = answered,
         )
         else -> throw SpentGenerationFailure(
             "Gemini response stopped early ($finishReason); output is incomplete", null,
-            usage?.promptTokenCount, usage?.billedOutputTokens, usage?.cachedContentTokenCount,
+            usage?.promptTokenCount, usage?.billedOutputTokens, usage?.cachedContentTokenCount, partialText = answered,
         )
     }
 }

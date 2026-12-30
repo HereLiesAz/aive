@@ -120,6 +120,20 @@ class HeadlessMemoryEngineTest {
     }
 
     @Test
+    fun thePromptIsHeldOnceWhenTheOptionRepeatsTheChatsFirstLine() {
+        val (a) = files("s1")
+        val prompt = "Help me plan the pelican migration survey for the harbour lighthouse in Lisbon."
+        fun chunks(run: String, option: String): List<String> {
+            val banked = memory("bank", "--bank-dir", dir.path, "--run", run, "--prompt", option, "--input", a.path, "--no-drain")
+            assertEquals(0, banked.code, banked.err)
+            return runBlocking { bankOf(run) }.episodes.single().chunks.map { it.text }
+        }
+        assertEquals(1, chunks("run-same", prompt).count { it == prompt })
+        val other = chunks("run-other", "Plan the survey.")
+        assertEquals(listOf("Plan the survey.", prompt), other.take(2))
+    }
+
+    @Test
     fun aRunBankedOnceIsNotBankedAgainAndBadLinesAreRefusedBeforeAnythingIsWritten() {
         val bad = memory("bank", "--bank-dir", dir.path, "--run", "r", stdin = "{\"kind\":\"Message\"}\n")
         assertEquals(MemoryExit.BAD_INPUT, bad.code)

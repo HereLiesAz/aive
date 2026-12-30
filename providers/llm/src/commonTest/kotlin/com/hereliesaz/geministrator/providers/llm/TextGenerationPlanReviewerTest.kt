@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.providers.llm
 
+import com.hereliesaz.geministrator.orchestration.ModelReply
 import com.hereliesaz.geministrator.orchestration.OrchestrationPacket
 import com.hereliesaz.geministrator.orchestration.OrchestrationPlan
 import com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep
@@ -7,6 +8,7 @@ import com.hereliesaz.geministrator.orchestration.OrchestrationRole
 import com.hereliesaz.geministrator.orchestration.PlanReviewRequest
 import com.hereliesaz.geministrator.orchestration.PlanVerdict
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -60,6 +62,21 @@ class TextGenerationPlanReviewerTest {
         assertEquals(PlanVerdict.Approve("Fine.", answeredBy = "anthropic"), verdict)
         assertEquals(1, down.prompts.size)
         assertEquals(1, rambling.prompts.size)
+    }
+
+    @Test
+    fun aReviewAndAnAnswerCutOffHandOnWhatTheyHadSaid() = runTest {
+        val cut = FakeApi { throw OutputTruncatedException("truncated", partialText = "VERDICT: REJ") }
+        val good = FakeApi { "VERDICT: APPROVE\nFine." }
+        val review = ModelReply()
+        withContext(review) { TextGenerationPlanReviewer(listOf(entry("gemini", cut), entry("openai", good))).review(request()) }
+        assertEquals(listOf(ModelReply.Reply("VERDICT: REJ", cutOff = true), ModelReply.Reply("VERDICT: APPROVE\nFine.", cutOff = false)), review.replies)
+
+        val answer = ModelReply()
+        assertFailsWith<OutputTruncatedException> {
+            withContext(answer) { TextGenerationQueenModel(listOf(entry("gemini", cut)), "gemini").answer("Rule on it") }
+        }
+        assertEquals(listOf(ModelReply.Reply("VERDICT: REJ", cutOff = true)), answer.replies)
     }
 
     @Test

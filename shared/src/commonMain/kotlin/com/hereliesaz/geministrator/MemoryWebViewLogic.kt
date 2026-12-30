@@ -72,6 +72,7 @@ import com.hereliesaz.geministrator.resources.memory_web_group_source
 import com.hereliesaz.geministrator.resources.memory_web_group_summary
 import com.hereliesaz.geministrator.resources.memory_web_group_tag
 import com.hereliesaz.geministrator.resources.memory_web_links
+import com.hereliesaz.geministrator.resources.mempanel_inspect_history
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -113,9 +114,9 @@ internal fun webGroupLabel(group: WebGroup): String = stringResource(
     },
 )
 
-/** One note, read, in the HUD's glass: what it is, its words, where it came from, then what it links to and what links to it. It scrolls past a bounded height. */
+/** One note, read, in the HUD's glass: what it is, its words, where it came from, its [earlier] wordings (oldest first), then what it links to and what links to it. It scrolls past a bounded height. */
 @Composable
-internal fun NotePanel(note: WebNote, onSelect: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+internal fun NotePanel(note: WebNote, onSelect: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, earlier: List<String> = emptyList()) {
     val node = note.node
     Column(
         modifier.fillMaxWidth().sheetHeight().dialogSurface().scrollWithArrows().padding(horizontal = DIALOG_PAD, vertical = 12.dp),
@@ -129,16 +130,22 @@ internal fun NotePanel(note: WebNote, onSelect: (String) -> Unit, onClose: () ->
             HudIconButton(HudGlyph.Close, stringResource(Res.string.memory_web_close), onClose, tag = "web-note-close")
         }
         Text(node.title, style = TextStyle(fontFamily = hudSerif(androidx.compose.ui.text.font.FontWeight.Medium), fontSize = 22.sp, color = HudInk), maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        NoteWords(note, onSelect)
+        NoteWords(note, onSelect, earlier)
     }
 }
 
-/** What a note says: its words, where it came from, what it links to and what links to it; [onSelect] opens one of those. */
+/** What a note says: its words, where it came from, its [earlier] wordings (oldest first), what it links to and what links to it; [onSelect] opens one of those. */
 @Composable
-internal fun NoteWords(note: WebNote, onSelect: (String) -> Unit) {
+internal fun NoteWords(note: WebNote, onSelect: (String) -> Unit, earlier: List<String> = emptyList()) {
     val node = note.node
     SelectionContainer { Text(node.text, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, lineHeight = 22.sp, color = HudInk.copy(alpha = .9f))) }
     node.sources.forEach { Text(it, style = hudCaps(9), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+    if (earlier.isNotEmpty()) {
+        Text("${stringResource(Res.string.mempanel_inspect_history)} (${earlier.size})".uppercase(), style = hudCaps(10), modifier = Modifier.padding(top = 8.dp))
+        StepThrough(earlier, step = 24, tag = "web-note-history-more") { wording ->
+            SelectionContainer { Text(wording, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, lineHeight = 22.sp, color = HudInk.copy(alpha = .7f))) }
+        }
+    }
     LinkSection(stringResource(Res.string.memory_web_links), note.outgoing, "web-note-links-more", onSelect)
     LinkSection(stringResource(Res.string.memory_web_backlinks), note.backlinks, "web-note-backlinks-more", onSelect)
 }

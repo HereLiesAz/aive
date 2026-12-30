@@ -4,6 +4,24 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Memory that reads every language (2026-12-30)
+
+- **Fixed** thinking in any script triggers recall, including languages written without spaces.
+- **Changed** a run recalls from the runs that continue it, with or without a project.
+- **Changed** recall for a model on the device is fitted to that model's own limit. Each memory is shortened instead of some being dropped, and the run says so.
+- **Changed** every lesson for a role is proposed, however long the role's text is.
+- **Changed** a hosted clerk's phrases and summaries must be the chat's own words. If they are not, the built-in clerk's are used.
+- **Added** deep sleep merges what overlaps across a lineage into the run's own bank. Ancestors' banks are only read.
+- **Added** a bridge card appears when a handoff between two specialists goes round without progress.
+- **Added** a note shows its earlier wordings, and **Look at one memory** lists the sessions from around the same time.
+- **Added** each working agent's attention can be set or held back in Settings.
+- **Added** re-planning, research before a run and the Antagonist's review have cues and are remembered. A started plan's planning chat joins its project's memory.
+- **Fixed** a reply that was cut off or could not be read is kept and labelled as such.
+- **Changed** old delivery records are added up by month, with every count kept.
+- **Fixed** the memory label says how many notes are drawn, and search can fly to one that is not.
+- **Fixed** `aive memory bank --prompt` no longer stores the first prompt twice.
+- **Removed** the Kotlin vector indexes and the second model clerk, which Rust had replaced.
+
 ## What the world was missing (2026-12-30)
 
 - **Added** Sources offers account sign-in for OpenRouter, and for Hugging Face and Pollinations where the build has their client IDs.

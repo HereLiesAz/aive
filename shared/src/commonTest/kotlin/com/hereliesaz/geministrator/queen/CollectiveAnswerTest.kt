@@ -276,6 +276,26 @@ class CollectiveAnswerTest {
     }
 
     @Test
+    fun whatACutOffParticipantSaidIsHandedToMemoryAndIsNoContribution() = runTest {
+        val recorded = mutableListOf<Pair<String, String>>()
+        val cutOff = mutableListOf<Pair<String, String>>()
+        class Stopped : IllegalStateException("truncated"), com.hereliesaz.geministrator.orchestration.CutOffReply {
+            override val partialText = "Half an objection"
+        }
+        val reviewer = CollectiveVoice("reviewer", QueenModel { "REVIEW: none\nActual objection" })
+        val stopped = CollectiveVoice("skeptic", QueenModel {
+            Stopped().let { com.hereliesaz.geministrator.orchestration.reportCutOffReply(it); throw it }
+        })
+        val queen = CollectiveVoice("queen", QueenModel { "Summary" })
+        val result = answerCollectively("Question", "", listOf(reviewer, stopped), queen,
+            recordContribution = { voice, text -> recorded += voice.role to text },
+            recordCutOff = { voice, text -> cutOff += voice.role to text }) { _, _ -> true }
+        assertEquals(setOf("skeptic" to "Half an objection"), cutOff.toSet())
+        assertTrue(recorded.none { it.first == "skeptic" })
+        assertTrue(result.assessments.none { "Half an objection" in it.text })
+    }
+
+    @Test
     fun deniedSynthesisDoesNotInventAnAnswer() = runTest {
         val reviewer = CollectiveVoice("reviewer", QueenModel { "One actual assessment" })
         val queen = CollectiveVoice("queen", QueenModel { error("Must not be called") })

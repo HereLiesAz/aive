@@ -3,18 +3,11 @@ package com.hereliesaz.geministrator.vector
 import kotlin.math.sqrt
 
 /**
- * On-device nearest-neighbour search over embedding vectors, in pure Kotlin so every target
- * (Android, desktop) runs the same code. Implementations trade exactness for speed and
- * memory:
+ * On-device nearest-neighbour search over embedding vectors. [FlatVectorIndex] is the one the app uses, for the chunks an agent's task is
+ * searched against; memory's vectors are saved and searched by the native core (docs/architecture/VECTOR_STORES.md).
  *
- * - [FlatVectorIndex]: exact cosine over float vectors. The reference; fine to tens of thousands.
- * - [QuantizedVectorIndex]: int8 scalar quantization, 4x smaller, with an exact float re-rank.
- * - [BinaryVectorIndex]: one bit per dimension and Hamming distance, 32x smaller, with re-rank.
- * - [HnswVectorIndex]: approximate graph search, sub-linear in the number of vectors.
- *
- * Vectors are L2-normalized on insert, so cosine similarity is a dot product. Ids are caller
- * strings (memory node ids, artifact ids, role ids). Indexes are in memory and rebuilt by
- * embedding again (nothing stores vectors yet; see [VectorCodec]); none of them is thread-safe, so callers serialize access.
+ * Vectors are L2-normalized on insert, so cosine similarity is a dot product. Ids are caller strings. An index is in memory and is not
+ * thread-safe, so callers serialize access.
  */
 interface VectorIndex {
     val dimension: Int
@@ -58,8 +51,6 @@ internal fun requireDimension(vector: FloatArray, dimension: Int) {
 /** Keeps the [k] best hits seen so far; ties keep the earlier id for deterministic results. */
 internal class TopK(private val k: Int) {
     private val hits = ArrayList<VectorHit>(k + 1)
-
-    val worstScore: Float get() = if (hits.size < k) Float.NEGATIVE_INFINITY else hits.last().score
 
     fun offer(id: String, score: Float) {
         if (hits.size == k && score <= hits.last().score) return

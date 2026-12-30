@@ -33,18 +33,49 @@ class MemoryCueWatcherTest {
         val watcher = MemoryCueWatcher()
         watcher.offered(listOf("rollback"))
         assertTrue(MemoryRecallTrigger.Echo("rollback") in watcher.read("A rollback might be safer here."))
-        // Long after the cue, the same word is no longer an echo.
-        watcher.read(List(60) { "filler$it" }.joinToString(" "))
-        assertTrue(watcher.read("rollback again").none { it is MemoryRecallTrigger.Echo })
+        // The cue stands for [MemoryAttentionPolicy.echoWindowTokens] words and no longer, whether or not it was followed before.
+        fun after(words: Int): List<MemoryRecallTrigger> {
+            val waiting = MemoryCueWatcher(MemoryAttentionPolicy(echoWindowTokens = 40))
+            waiting.offered(listOf("rollback"))
+            waiting.read(List(words) { "filler$it" }.joinToString(" "))
+            return waiting.read("rollback again")
+        }
+        assertEquals(listOf<MemoryRecallTrigger>(MemoryRecallTrigger.Echo("rollback")), after(39))
+        assertEquals(emptyList(), after(41))
     }
 
     @Test
     fun aWordUsedTwiceCallsItUpHoweverCommonItIs() = runBlocking {
         val doubled = MemoryCueWatcher().read("The build failed, so the build must be rerun.")
         assertTrue(MemoryRecallTrigger.Doubled("build") in doubled, "$doubled")
+        assertEquals(emptyList(), MemoryCueWatcher().read("The build failed, so it must be rerun."), "one use is not two")
         val watcher = MemoryCueWatcher()
         watcher.offered(listOf("build"))
         assertTrue(MemoryRecallTrigger.Echo("build") in watcher.read("A build might be safer here."))
+    }
+
+    @Test
+    fun aLanguageWithoutLatinLettersTriggersRecallToo(): Unit = runBlocking {
+        fun doubled(text: String) = MemoryCueWatcher().read(text).filterIsInstance<MemoryRecallTrigger.Doubled>().map { it.subject }
+        assertEquals(listOf("сборка"), doubled("Сборка упала, поэтому сборка нужна снова."))
+        assertEquals(listOf("सर्वर"), doubled("सर्वर बंद है, सर्वर फिर चलाओ।"))
+        // Written without spaces: the run that repeats is the word, without the grammar at its ends.
+        assertEquals(listOf("构建缓存"), doubled("构建缓存失败了，所以要清理构建缓存。"))
+        assertEquals(listOf("ビルド"), doubled("ビルドは失敗した。ビルドは遅い。"))
+        assertEquals(listOf("빌드"), doubled("빌드가 실패해서 빌드를 다시 했다."))
+        // A run inside itself is one use, and grammar names no topic.
+        assertEquals(emptyList(), doubled("哈哈哈"))
+        assertEquals(emptyList(), doubled("我们走，我们去。"))
+    }
+
+    @Test
+    fun aTagInAnyScriptIsFollowed(): Unit = runBlocking {
+        assertEquals(MemoryRecallTrigger.Explicit("кэш сборки"), MemoryCueWatcher().read("Смотрю #кэш-сборки сейчас").first())
+        assertEquals(MemoryRecallTrigger.Explicit("构建缓存"), MemoryCueWatcher().read("先看#构建缓存，再说").first())
+        val watcher = MemoryCueWatcher()
+        watcher.offered(listOf("构建缓存", "откат"))
+        val followed = watcher.read("откат опасен，构建缓存也许坏了")
+        assertTrue(MemoryRecallTrigger.Echo("构建缓存") in followed && MemoryRecallTrigger.Echo("откат") in followed, "$followed")
     }
 
     @Test

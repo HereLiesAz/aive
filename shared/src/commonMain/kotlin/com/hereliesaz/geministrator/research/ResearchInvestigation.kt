@@ -136,7 +136,7 @@ class ResearchInvestigation(
         if (leads.isEmpty()) return emptyList()
         val reply = try {
             val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(
-                memoryRunIds, memoryProvider, captureWorkflowId = captureWorkflowId,
+                memoryRunIds, memoryProvider, captureWorkflowId = captureWorkflowId, captureStandalone = captureWorkflowId == null,
             )
             try {
                 memory.voice(model, com.hereliesaz.geministrator.domain.BuiltInRoles.Orchestrator.id.value)

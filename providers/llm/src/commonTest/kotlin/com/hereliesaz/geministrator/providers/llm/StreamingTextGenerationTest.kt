@@ -21,6 +21,7 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.toList
+import com.hereliesaz.geministrator.orchestration.cutOffReply
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlin.test.AfterTest
@@ -265,6 +266,7 @@ class StreamingTextGenerationTest {
             GeminiGenerateContentApi(LlmApiKeyProvider { "k" }, client = streamed).stream("go") {}
         }
         assertTrue(failure.message.orEmpty().contains("truncated"))
+        assertEquals("partial", failure.cutOffReply())
 
         val oneShot = sseClient(mutableListOf()) {
             respond(
@@ -273,9 +275,10 @@ class StreamingTextGenerationTest {
                 headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }
-        assertFailsWith<IllegalStateException> {
+        val cut = assertFailsWith<IllegalStateException> {
             GeminiGenerateContentApi(LlmApiKeyProvider { "k" }, client = oneShot).generate("go")
         }
+        assertEquals("partial", cut.cutOffReply())
     }
 
     @Test
@@ -292,6 +295,7 @@ class StreamingTextGenerationTest {
             OpenAiResponsesApi(LlmApiKeyProvider { "k" }, client = client).generate("go")
         }
         assertTrue(failure.message.orEmpty().contains("max_output_tokens"))
+        assertEquals("partial", failure.cutOffReply())
     }
 
     @Test

@@ -14,6 +14,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import com.hereliesaz.geministrator.orchestration.cutOffReply
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
@@ -98,6 +99,7 @@ class OpenAiCompatibleChatApiTest {
             }
             assertContains(failure.message.orEmpty(), "truncated")
             assertContains(failure.message.orEmpty(), "output-token limit")
+            assertEquals("partial answer", failure.cutOffReply())
         } finally {
             client.close()
         }

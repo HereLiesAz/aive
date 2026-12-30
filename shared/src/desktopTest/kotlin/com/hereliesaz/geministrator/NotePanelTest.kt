@@ -9,6 +9,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -23,6 +26,14 @@ import kotlin.test.assertTrue
 
 /** A note is read in the HUD's glass, not in a split pane of its own. */
 class NotePanelTest {
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun aRewordedNoteShowsItsEarlierWordings() = runComposeUiTest {
+        val note = WebNote(WebNode("node:n", WebGroup.Summary, "Summary", "The door", "The door is blue.", 1f, 1L, emptyList()), emptyList(), emptyList())
+        setContent { LoadAzphaltFonts(); NotePanel(note, {}, {}, earlier = listOf("The door was painted blue on Monday.")) }
+        onNodeWithText("The door was painted blue on Monday.").assertExists()
+    }
+
     @Test
     fun aNoteIsDrawnInTheHudLanguage() {
         val note = WebNote(

@@ -66,6 +66,8 @@ data class PendingPlanLaunch(
     val requireReview: Boolean = false,
     /** The keeper had asked for the other size, so starting it is not starting the plan as first written. */
     val resized: Boolean = false,
+    /** The bank the planning chat is kept in, which joins the project of the run this plan starts. */
+    val planningBank: String? = null,
 )
 
 /** Settings-backed store for the one [PendingPlanLaunch]. Unreadable state is no state: the keeper is simply asked afresh. */

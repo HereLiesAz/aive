@@ -21,7 +21,7 @@ enum class SleepState {
     /** Heavy and long work (long upkeep, the second embedding stage, the mycelial layout) may run, once no short heavy work is left; the caller checks that. */
     val allowsHeavyLong: Boolean get() = allowsHeavyShort
 
-    /** Passes that open the long-term banks across the lineage may run. */
+    /** Passes that open the long-term banks across the lineage, and merge what overlaps between them, may run. */
     val allowsLongTerm: Boolean get() = this == DeepRem
 
     companion object {
@@ -48,8 +48,12 @@ data class PendingSleepWork(
     val secondStageMemories: Int = 0,
     /** Banks with memories but no saved mycelial layout (the network's model, made in sleep). */
     val banksWithoutLayout: Int = 0,
+    /** Workflows whose lineage's banks have changed since deep REM last consolidated across them. */
+    val lineagesToConsolidate: Int = 0,
 ) {
-    val any: Boolean get() = backlogPackets > 0 || heavyShortBanks > 0 || heavyLongBanks > 0 || secondStageMemories > 0 || banksWithoutLayout > 0
+    val any: Boolean
+        get() = backlogPackets > 0 || heavyShortBanks > 0 || heavyLongBanks > 0 || secondStageMemories > 0 || banksWithoutLayout > 0 ||
+            lineagesToConsolidate > 0
 
     /**
      * Whether a background process should be scheduled to finish this work: any is left. Backlog and short heavy work are asked for soon; long

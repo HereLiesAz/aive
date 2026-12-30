@@ -58,6 +58,7 @@ internal suspend fun ApplicationRuntime.raiseDispute(
     val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(
         if (sourceRun != null) listOf(runId) else emptyList(),
         captureWorkflowId = sourceRun?.id?.value,
+        captureStandalone = sourceRun == null,
     )
     val settling = DisputeInProgress(caseKey, runId, parties.mapTo(linkedSetOf()) { it.id })
     disputesInProgress.update { it + settling }

@@ -29,6 +29,10 @@ class AgentMemoryLayer private constructor(
     suspend fun consolidateOne(nowEpochMillis: Long): MemoryConsolidationResult =
         consolidator?.processNext(nowEpochMillis) ?: MemoryConsolidationResult.Idle
 
+    /** Merges what overlaps between the banks of the lineage ([MemoryConsolidator.consolidateLineage]): deep REM's work. */
+    suspend fun consolidateLineage(views: List<List<Int>>, nowEpochMillis: Long): Boolean =
+        consolidator?.consolidateLineage(views, nowEpochMillis) ?: false
+
     /**
      * Upkeep: makes the vectors the bank's memories and tags lack, and puts those tags in its graph ([MemoryReembedder]). It runs once the queue
      * is quiet rather than after every packet; [shouldYield] is asked between batches and, when it says smaller work is waiting, the pass stops

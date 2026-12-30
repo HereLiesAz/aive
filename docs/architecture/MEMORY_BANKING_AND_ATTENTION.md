@@ -43,7 +43,7 @@ And at every level:
 - **Hysteresis:** once open, the gate closes only 0.05 below the threshold, so recall does not flicker.
 - **Bursts:** up to 2 cues may come back to back, then one more per interval.
 
-**Lowering one agent's level is temporary.** A lowered level climbs back toward the baseline as tokens are used, over 256 tokens for a shallow dip and up to 4,096 for the deepest, and comes to rest a quarter of the dip above the baseline until the baseline is set again. Tokens, not the clock, measure effort here. So a focused agent cannot silence its own memory for good. This is built (`MemoryLayerController.suppressAttention`), but **nothing in the app calls it yet**: neither an agent nor the keeper can lower a running agent's level.
+**Lowering one agent's level is temporary.** A lowered level climbs back toward the baseline as tokens are used, over 256 tokens for a shallow dip and up to 4,096 for the deepest, and comes to rest a quarter of the dip above the baseline until the baseline is set again. Tokens, not the clock, measure effort here. So a focused agent cannot silence its own memory for good. The keeper does this for one agent at work beside the default level: **Hold back for a while** lowers it to 0 (`MemoryLayerController.suppressAttention`), and another level sets its baseline for as long as it works (`setAttentionLevel`). An agent has no command to turn its own dial.
 
 What an agent asks for by its own words (a `#tag`, "let me see what I remember about", an echo of a cue) bypasses the dial ([Recall triggers in thought](GRIP.md#recall-triggers-in-thought)).
 
@@ -51,10 +51,12 @@ What an agent asks for by its own words (a `#tag`, "let me see what I remember a
 
 Every memory put in front of a model is recorded once per delivery (`MemoryDeliveryLedger`), to answer how often a memory from outside heredity is delivered, and at what size. It is measurement only: it holds no memory text, and nothing reads it back into recall, so no memory is ranked down, gated or hidden by it.
 
-- **Origin:** the run's lineage, its project's banks, its repository's banks, or outside heredity. A direct conversation attached to no run is `unscoped`, since it has no heredity to be inside.
+- **Origin:** the run's lineage (the runs it continues and those that continue it), its project's banks, its repository's banks, or outside heredity. A direct conversation attached to no run is `unscoped`, since it has no heredity to be inside.
 - **Size:** tag, key phrase, gist, summary or detail. A memory pulled deeper after it was first supplied small gets its own record.
 - **Delivered:** what the entry recall built is recorded when the session starts with those blocks (a block context packing dropped is not counted); mid-session messages when the provider accepts them, and otherwise when they arrive with a later prompt; plan drafts and direct-chat tags when supplied.
 - **Uptake:** `confirmed` (the provider accepted the message, or reported that it rendered the whole prompt), `followed` (the agent's later words took up the delivered tag), or `unknown`. Nothing shows that a memory was not used.
 - **Outcome:** how the session ended (completed or failed), else unknown. It is the session's status, not a score of the work.
+
+A delivery keeps a record of its own for at least 35 days. Older records are added up, by month and by the four things above, so the counts stay whole and the device's settings do not grow by a record for every memory ever delivered.
 
 Settings › Memory › Memories delivered shows the counts by size and origin; an opt-in shared report carries the aggregate rows ([Privacy](../PRIVACY.md#sharing-with-the-maintainer)). Limits: what a host tool reads for itself (`recallForHost`) and habit offers are not counted, and a message that waits through a restart is lost with its records.

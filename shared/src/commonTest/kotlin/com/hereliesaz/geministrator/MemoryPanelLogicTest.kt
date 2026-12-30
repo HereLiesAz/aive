@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.memory.MemoryActivity
 import com.hereliesaz.geministrator.memory.MemoryConsolidationStage
 import com.hereliesaz.geministrator.memory.MemoryElapsedUnit
+import com.hereliesaz.geministrator.memory.MemoryEpisode
 import com.hereliesaz.geministrator.memory.MemoryEpisodeId
 import com.hereliesaz.geministrator.memory.MemoryLineageLog
 import com.hereliesaz.geministrator.memory.MemoryNode
@@ -93,7 +94,10 @@ class MemoryPanelLogicTest {
     fun inspectDropsTheMemoryItselfFromItsHistory() {
         val a = node("a", MemoryNodeKind.Summary, "now", 2L)
         val before = node("b", MemoryNodeKind.Summary, "before", 1L)
-        val result = inspect(MemorySnapshot(nodes = listOf(a, before)), a, listOf(before, a))
+        val result = inspect(MemorySnapshot(nodes = listOf(a, before)), a, listOf(before, a),
+            listOf(MemoryEpisode(MemoryEpisodeId("e"), "session-e", userPrompt = "Fix the door\nand the lock", chunks = emptyList(), createdAtEpochMillis = 1L),
+                MemoryEpisode(MemoryEpisodeId("f"), "session-f", userPrompt = "", chunks = emptyList(), createdAtEpochMillis = 2L)))
+        assertEquals(listOf("Fix the door", "session-f"), result.around)
         assertEquals(listOf("b"), result.history.map { it.id.value })
         assertTrue(result.links.isEmpty())
         assertTrue(result.outline.isEmpty())

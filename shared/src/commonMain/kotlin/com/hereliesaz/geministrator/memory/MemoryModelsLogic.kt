@@ -133,6 +133,14 @@ enum class MemoryPolicyField(val min: Float, val max: Float, val step: Float) {
         if (direction > 0) read(policy) < max - step / 2 else read(policy) > min + step / 2
 }
 
+/**
+ * One working agent's dial: its normal level ([baseline]) and where it stands ([level]), which is below the normal one while the agent is held
+ * back and climbs again as it uses tokens.
+ */
+data class RunningAttention(val taskRunId: String, val roleId: String?, val objective: String, val baseline: Float, val level: Float) {
+    val heldBack: Boolean get() = level < baseline
+}
+
 /** The default attention levels offered: how readily memory comes to mind in a session with no level of its own. */
 enum class MemoryAttentionChoice(val level: Float) {
     Low(0.25f),

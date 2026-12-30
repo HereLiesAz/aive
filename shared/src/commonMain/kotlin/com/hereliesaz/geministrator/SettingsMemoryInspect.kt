@@ -21,6 +21,8 @@ import com.hereliesaz.geministrator.memory.MemoryNode
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.affordance_more
 import com.hereliesaz.geministrator.resources.bisociate_from_here
+import com.hereliesaz.geministrator.resources.mempanel_inspect_around
+import com.hereliesaz.geministrator.resources.mempanel_inspect_around_none
 import com.hereliesaz.geministrator.resources.mempanel_inspect_failed
 import com.hereliesaz.geministrator.resources.mempanel_inspect_history
 import com.hereliesaz.geministrator.resources.mempanel_inspect_history_none
@@ -40,7 +42,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /*
  * Settings > Memory: look at one memory of the shown swarm: its earlier wordings (the controller's history), its links with their
- * pair summaries, the summary levels above it and the whole summary tree of its session (MemoryInspection). The list is one screen and the
+ * pair summaries, the summary levels above it, the whole summary tree of its session (MemoryInspection) and the other sessions around the same time. The list is one screen and the
  * memory opened from it another, under the frame's one back. Read-only. Pure pieces are MemoryInspectLogic.kt.
  */
 
@@ -80,7 +82,7 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
         val from = bank ?: return
         scope.launch {
             try {
-                looking = inspect(controller.around(from, node), node, controller.history(from, node.id))
+                looking = inspect(controller.around(from, node), node, controller.history(from, node.id), controller.sessionsAround(from, node))
                 failed = false
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -126,6 +128,12 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
             StepThrough(open.outline, step = 100, tag = "memory-inspect-outline-more") { row ->
                 // Depth is shown by indenting with spaces, not by words.
                 SectionItem { Text("  ".repeat(row.level.coerceIn(0, 8)) + row.node.text, style = deviceDim) }
+            }
+
+            Text(stringResource(Res.string.mempanel_inspect_around), style = inspectTitle)
+            if (open.around.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_around_none), style = deviceDim)
+            StepThrough(open.around, step = 24, tag = "memory-inspect-around-more") { session ->
+                SectionItem { Text(session, style = deviceDim) }
             }
         }
         if (failed) Text(stringResource(Res.string.mempanel_inspect_failed), style = deviceDim)

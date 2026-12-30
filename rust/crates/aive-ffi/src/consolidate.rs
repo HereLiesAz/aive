@@ -22,7 +22,7 @@ use aive_memory::consolidate::clerks::{
 };
 use aive_memory::consolidate::consolidation::{self, Vectors};
 use aive_memory::consolidate::contrast::ContrastLexicon;
-use aive_memory::consolidate::model::{Bank, Batch, Policy};
+use aive_memory::consolidate::model::{Bank, Batch, Policy, Relation};
 use aive_memory::consolidate::names::Reading;
 use aive_memory::consolidate::slice::{self, Claims};
 use aive_memory::consolidate::text_clerks::{
@@ -343,6 +343,72 @@ pub fn consolidate_similar(
     texts: Vec<String>,
     vectors: Vec<Vec<f32>>,
 ) -> Result<SimilarConsolidated, FfiError> {
+    let vectors = vectors_of(by_vectors, texts, vectors)?;
+    let store = opened(&path)?;
+    let mut bank = slice::open(&store).map_err(refused)?;
+    let found = alike(&[&store], &bank, &|_, _| true).map_err(refused)?;
+    bank.edges.extend(found);
+    consolidated(
+        &bank,
+        &policy,
+        protected_episode_ids,
+        project_id.as_deref(),
+        now,
+        &vectors,
+    )
+}
+
+/// **Consolidation across a lineage**: [`consolidate_similar`] between memories of different banks. `paths` are the banks of a workflow's view,
+/// its own first; `views` are the banks each of its ancestors sees. Two memories one of those ancestors sees both of are its to merge, so
+/// they are left. The project does not matter: heredity decided which banks these are. The result is for the workflow's own bank; the members
+/// stay where they are.
+#[uniffi::export]
+#[allow(clippy::too_many_arguments)]
+pub fn consolidate_lineage(
+    paths: Vec<String>,
+    views: Vec<Vec<String>>,
+    protected_episode_ids: Vec<String>,
+    policy: ConsolidationPolicy,
+    now: i64,
+    by_vectors: bool,
+    texts: Vec<String>,
+    vectors: Vec<Vec<f32>>,
+) -> Result<SimilarConsolidated, FfiError> {
+    let vectors = vectors_of(by_vectors, texts, vectors)?;
+    let stores = paths
+        .iter()
+        .map(|p| opened(p))
+        .collect::<Result<Vec<_>, _>>()?;
+    let stores: Vec<&SqlMemoryStore> = stores.iter().collect();
+    let (mut bank, home) = slice::open_all(&stores).map_err(refused)?;
+    let apart: Vec<Vec<bool>> = paths
+        .iter()
+        .map(|a| {
+            let together = |b| a == b || views.iter().any(|v| v.contains(a) && v.contains(b));
+            paths.iter().map(|b| !together(b)).collect()
+        })
+        .collect();
+    let may_pair = |a: &str, b: &str| match (home.get(a), home.get(b)) {
+        (Some(&a), Some(&b)) => apart[a][b],
+        _ => false,
+    };
+    bank.edges.retain(|e| {
+        !matches!(e.relation, Relation::SimilarTo | Relation::AssociatedWith)
+            || may_pair(&e.from, &e.to)
+    });
+    let found = alike(&stores, &bank, &may_pair).map_err(refused)?;
+    bank.edges.extend(found);
+    for episode in &mut bank.episodes {
+        episode.project_id = None;
+    }
+    consolidated(&bank, &policy, protected_episode_ids, None, now, &vectors)
+}
+
+fn vectors_of(
+    by_vectors: bool,
+    texts: Vec<String>,
+    vectors: Vec<Vec<f32>>,
+) -> Result<Vectors, FfiError> {
     if texts.len() != vectors.len() {
         return Err(refused(format!(
             "{} texts but {} vectors",
@@ -350,30 +416,36 @@ pub fn consolidate_similar(
             vectors.len()
         )));
     }
-    let store = opened(&path)?;
-    let mut bank = slice::open(&store).map_err(refused)?;
-    let found = alike(&store, &bank).map_err(refused)?;
-    bank.edges.extend(found);
-    let protected: HashSet<String> = protected_episode_ids.into_iter().collect();
-    let vectors = if by_vectors {
+    Ok(if by_vectors {
         Vectors::new(texts.into_iter().zip(vectors).collect())
     } else {
         Vectors::default()
-    };
+    })
+}
+
+fn consolidated(
+    bank: &Bank,
+    policy: &ConsolidationPolicy,
+    protected_episode_ids: Vec<String>,
+    project_id: Option<&str>,
+    now: i64,
+    vectors: &Vectors,
+) -> Result<SimilarConsolidated, FfiError> {
+    let protected: HashSet<String> = protected_episode_ids.into_iter().collect();
     let language = language().ok();
     let batch = consolidation::consolidate(
-        &bank,
+        bank,
         &Policy {
             minimum_similarity_weight: policy.minimum_similarity_weight,
         },
         &protected,
-        project_id.as_deref(),
+        project_id,
         now,
         language.as_ref().map(|(word_net, tagger)| Reading {
             tagger: tagger.as_ref(),
             word_net: word_net.as_ref(),
         }),
-        &vectors,
+        vectors,
     );
     Ok(SimilarConsolidated {
         batch: batch_of_fold(&batch)?,
@@ -386,7 +458,7 @@ mod tests {
     use super::*;
     use aive_memory::bank::model::{
         MemoryEdge, MemoryEpisode, MemoryEpisodeId, MemoryNode, MemoryNodeKind, MemoryRelationKind,
-        MemoryStoreMutation,
+        MemoryStoreMutation, StoredVector,
     };
     use aive_memory::consolidate::adapter::bank_of;
 
@@ -656,6 +728,84 @@ mod tests {
             of(vec!["e1".into(), "e2".into()], Some("p".into())),
             ConsolidationBatch::default()
         );
+    }
+
+    #[test]
+    fn a_lineage_merges_only_what_no_ancestor_sees_both_of() {
+        let dir = tempfile::tempdir().unwrap();
+        let bank = |name: &str, project: Option<&str>, told: &[(&str, &str, [f32; 3])]| {
+            let path = dir.path().join(name);
+            let store = SqlMemoryStore::open(&path, false).unwrap();
+            let mut from = episode(name, 1);
+            from.project_id = project.map(String::from);
+            let mutation = MemoryStoreMutation {
+                episodes_to_add: vec![from],
+                nodes_to_add: told
+                    .iter()
+                    .map(|(id, text, _)| context(id, text, name, 10))
+                    .collect(),
+                ..Default::default()
+            };
+            assert!(store.commit(0, &mutation).unwrap());
+            let vectors: Vec<StoredVector> = told
+                .iter()
+                .map(|(id, _, vector)| StoredVector {
+                    node_id: id.to_string(),
+                    text_hash: 0,
+                    vector: vector.to_vec(),
+                })
+                .collect();
+            store.save_vectors("model:m@1/3", &vectors).unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        let (port, roof) = ([1.0, 0.1, 0.0], [0.0, 0.1, 1.0]);
+        let first = bank(
+            "first",
+            None,
+            &[
+                ("r1", "The roof is red in the plan.", roof),
+                ("p1", "The port is 8080 on staging.", port),
+            ],
+        );
+        let second = bank(
+            "second",
+            Some("p"),
+            &[("r2", "The roof is green in the plan.", roof)],
+        );
+        let own = bank(
+            "own",
+            Some("q"),
+            &[("p2", "The port is 9090 on staging.", port)],
+        );
+        let paths = vec![own, second.clone(), first.clone()];
+        let run = |views: Vec<Vec<String>>, protected: Vec<String>| {
+            let made = consolidate_lineage(
+                paths.clone(),
+                views,
+                protected,
+                default_policy(),
+                700,
+                false,
+                vec![],
+                vec![],
+            );
+            let mut members: Vec<String> = made
+                .unwrap()
+                .batch
+                .edges
+                .iter()
+                .map(|e| serde_json::from_str::<MemoryEdge>(e).unwrap())
+                .filter(|e| e.relation == MemoryRelationKind::ConsolidatedFrom)
+                .map(|e| e.to.value)
+                .collect();
+            members.sort();
+            members
+        };
+        let parent_sees = vec![vec![second, first.clone()], vec![first.clone()]];
+        assert_eq!(run(parent_sees.clone(), vec![]), ["p1", "p2"]);
+        assert!(run(parent_sees, vec!["own".into()]).is_empty());
+        // Two parents who do not see each other: what only their child sees both of is the child's to merge.
+        assert_eq!(run(vec![vec![first]], vec![]), ["p1", "p2", "r1", "r2"]);
     }
 
     #[test]
