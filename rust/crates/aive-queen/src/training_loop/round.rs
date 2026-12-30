@@ -50,6 +50,8 @@ pub(super) struct State {
 pub(super) enum Heard {
     /// The driver starts for this run.
     Start { run_id: String },
+    /// The app was opened again with this run unfinished; `offered` when its specialist had been put to the keeper.
+    Resume { run_id: String, offered: bool },
     /// The run as it is now: there at all, its review complete, the run over.
     Review {
         found: bool,
@@ -199,6 +201,18 @@ pub(super) fn step(ask: Ask) -> Result<Step, String> {
                 ..State::default()
             };
             vec![Effect::ReadReview]
+        }
+        Heard::Resume { run_id, offered } => {
+            state = State {
+                run_id,
+                ..State::default()
+            };
+            // An offer already made is waited on, not ruled again.
+            vec![if offered {
+                Effect::ReadOffer
+            } else {
+                Effect::ReadReview
+            }]
         }
         Heard::Review { found: false, .. } => Vec::new(),
         Heard::Review { reviewed: true, .. } => vec![Effect::Deliberate],
@@ -391,6 +405,16 @@ mod tests {
             kinds(&take_step(&next, review(true, false, false)).1),
             ["Wait"]
         );
+    }
+
+    #[test]
+    fn a_resumed_round_waits_on_its_offer_or_looks_for_its_review() {
+        let resumed = |offered| {
+            let heard = json!({"type": "Resume", "runId": "r1", "offered": offered});
+            take_step(&Value::Null, heard).1
+        };
+        assert_eq!(kinds(&resumed(true)), ["ReadOffer"]);
+        assert_eq!(kinds(&resumed(false)), ["ReadReview"]);
     }
 
     #[test]

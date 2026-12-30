@@ -154,5 +154,5 @@ memory planning the engine also uses) are the queen.
 - [x] A plan round that code rejects makes no review call but counts as two at the next review gate.
 - [x] The training report line carried to the next swarm uses the Nanny's first reason, even when her answer revised the
       ruling or the queen settled a dispute.
-- [ ] The training driver starts only at launch and `trainingOffered` is held in memory: after a restart a round is no longer
+- [x] The training driver starts only at launch and `trainingOffered` is held in memory: after a restart a round is no longer
       driven, and approving a pending offer adopts nothing.

@@ -679,7 +679,10 @@ class ApplicationRuntime private constructor(
     var disputeModelSource: com.hereliesaz.geministrator.queen.DisputeModelSource? = null
         set(value) {
             field = value
-            if (value != null) reviewWaitingSwarms()
+            if (value != null) {
+                reviewWaitingSwarms()
+                runtimeScope.launch { resumeTrainingRounds() }
+            }
         }
 
     /** Where an adopted specialist's lessons are banked (the memory layer's per-role bank); null where there is no memory layer. */
@@ -689,6 +692,9 @@ class ApplicationRuntime private constructor(
 
     /** Training runs whose Nanny ruling passed and was offered to the keeper: the only ones that may ever be adopted. */
     internal val trainingOffered = linkedSetOf<String>()
+
+    /** Training runs this process already drives, so none is driven twice. */
+    internal val trainingDriven = linkedSetOf<String>()
 
     internal fun keeperHourlyCapUsd(): Double? = queenCaps().hourlySpendCapUsd
 

@@ -4,6 +4,9 @@ import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.HallMonitorRole
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.events.PolicyDecisionRecorded
+import com.hereliesaz.geministrator.persistence.RepositoryWorkflowEventSink
+import com.hereliesaz.geministrator.policy.PolicyEffect
 import com.hereliesaz.geministrator.queen.AdoptionResult
 import com.hereliesaz.geministrator.queen.TRAINING_OFFER_ID
 import com.hereliesaz.geministrator.queen.TRAINING_REVIEW_ID
@@ -40,8 +43,42 @@ import kotlin.time.ExperimentalTime
 // What comes next at every point is her rules' to say (`aive-queen`, `training_loop`); this file only performs it.
 
 /** Starts the driver for the training run [runId], off the cycle. The keeper's waiting is never counted against any creature. */
-internal fun ApplicationRuntime.startTrainingDriver(runId: String) {
-    launchQueenWork(runId) { driveTrainingRound(runId) }
+internal fun ApplicationRuntime.startTrainingDriver(runId: String, first: TrainingRoundHeard = TrainingRoundHeard.Start(runId)) {
+    if (trainingDriven.add(runId)) launchQueenWork(runId) { driveTrainingRound(runId, first) }
+}
+
+/** The code of the Story event that says a training run's specialist was put to the keeper: what a restart reads. */
+private const val TRAINING_OFFERED_CODE = "queen.training.offered"
+
+/** Drives again every training run a restart left unfinished; one already offered waits for the keeper's answer. */
+internal suspend fun ApplicationRuntime.resumeTrainingRounds() {
+    for (run in persistence.runsUpdatedSince(0)) {
+        if (run.status.isTerminal()) continue
+        val definition = persistence.definitionFor(run) ?: continue
+        if (trainingRunInfo(definition) == null) continue
+        val runId = run.id.value
+        val offered = persistence.events.forRun(run.id).any { it is PolicyDecisionRecorded && it.code == TRAINING_OFFERED_CODE }
+        if (offered) trainingOffered += runId
+        startTrainingDriver(runId, TrainingRoundHeard.Resume(runId, offered))
+    }
+}
+
+/** Records that [runId]'s specialist was put to the keeper, so the offer outlives the process. */
+@OptIn(ExperimentalTime::class)
+private suspend fun ApplicationRuntime.markTrainingOffered(runId: String) {
+    trainingOffered += runId
+    RepositoryWorkflowEventSink(persistence.events).append(
+        PolicyDecisionRecorded(
+            workflowRunId = WorkflowRunId(runId),
+            effect = PolicyEffect.Allow,
+            code = TRAINING_OFFERED_CODE,
+            action = "offer",
+            subjectType = "queen",
+            resourceType = "specialist",
+            reason = "The trained specialist was offered for adoption.",
+            occurredAtEpochMillis = Clock.System.now().toEpochMilliseconds(),
+        ),
+    )
 }
 
 /**
@@ -66,13 +103,18 @@ internal suspend fun ApplicationRuntime.cancelTrainingRun(runId: String): Boolea
 }
 
 /** One round: rule, challenge, answer, settle, then refine, stop or offer. */
-internal suspend fun ApplicationRuntime.driveTrainingRound(runId: String) {
+internal suspend fun ApplicationRuntime.driveTrainingRound(runId: String, first: TrainingRoundHeard) {
     var state: JsonElement = JsonNull
-    var heard: TrainingRoundHeard? = TrainingRoundHeard.Start(runId)
+    var heard: TrainingRoundHeard? = first
     // What is held between steps: the run as last read for its review, what it trained for and the models that ruled.
     var reviewed: WorkflowRun? = null
     var trained: TrainingRunInfo? = null
     var models: DisputeModels? = null
+    // A resumed round skips the review that sets these.
+    if (first is TrainingRoundHeard.Resume) {
+        reviewed = persistence.runs.get(WorkflowRunId(runId)) ?: return
+        trained = trainingRunInfo(persistence.definitionFor(reviewed) ?: return) ?: return
+    }
     while (heard != null) {
         val step = trainingRoundStep(TrainingRoundCall(state, heard))
         state = step.state
@@ -127,7 +169,7 @@ internal suspend fun ApplicationRuntime.driveTrainingRound(runId: String) {
                 ),
             )
             is TrainingRoundEffect.Notes -> rememberDisputeNotes(runId, effect.notes.map { it.note(runId) })
-            TrainingRoundEffect.MarkOffered -> trainingOffered += runId
+            TrainingRoundEffect.MarkOffered -> markTrainingOffered(runId)
             TrainingRoundEffect.Republish -> republishState()
             TrainingRoundEffect.ReadOffer -> {
                 val run = persistence.runs.get(WorkflowRunId(runId))

@@ -137,6 +137,10 @@ internal sealed interface TrainingRoundHeard {
     @Serializable @SerialName("Start")
     data class Start(val runId: String) : TrainingRoundHeard
 
+    /** The app was opened again with this run unfinished. */
+    @Serializable @SerialName("Resume")
+    data class Resume(val runId: String, val offered: Boolean) : TrainingRoundHeard
+
     /** The run as it is now: there at all, its review complete, the run over. */
     @Serializable @SerialName("Review")
     data class Review(val found: Boolean, val reviewed: Boolean, val ended: Boolean) : TrainingRoundHeard
