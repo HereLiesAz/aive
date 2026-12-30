@@ -24,7 +24,7 @@ Done, by the owner's word on 2026-12-30: the support address, the screenshots an
 Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 
 - **Partly.** Bank size and recall time are measured at 1, 10 and 100 sessions of made-up chat (`cargo bench -p aive-memory --bench bank_size`; [numbers](architecture/GRAPH_OF_TAGS.md)). A bank holds about 10 bytes per byte of chat at 100 sessions and 29 at one, where about 135 KB is empty tables. The real 172 KB chat has not been measured again, nor recall over several banks. Smaller pages were measured: they save 14 to 19% at one session and cost 7 to 16% more space at 100, so the page stays 4 KB.
-- **Later.** The memory plugin for command-line agents is wanted, but it is not the current focus (the owner, 2026-12-30). Keeping its banks as git commits is not wanted: too slow, and unnecessary with the Rust version. The Claude Code plugin on `main` still stores them that way (`aive memory git`, its hooks and the GitHub consolidation file).
+- **Later.** The memory plugin for command-line agents. Wanted, but not the current focus (the owner, 2026-12-30). Memory banks kept as git commits belong to this plugin and never to the app ([design](architecture/MEMORY_GIT_BANKS.md)). Claude Code's version is built and has not been used in a live session. The Codex and Gemini CLI versions were written and taken out again; they are in pull request #2034's history (`e2d9eb31e`).
 - **Open, later.** Sync across devices through a private repository in the keeper's own GitHub, encrypted on the device. `MemoryBackupCrypto` and `MemoryBackupDestination` exist, with a local file as the only destination. The questions to settle first are in section 11.
 
 ## 3. World and controls
