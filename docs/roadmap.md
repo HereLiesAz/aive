@@ -10,12 +10,11 @@ Each line starts with who can move it: **Open** (can be built now), **Partly** (
 ### The owner's steps, in order
 The app is already in the Play Console and each release reaches the internal and alpha tracks by itself. Details: [release checklist](RELEASE-CHECKLIST.md).
 
-Done, by the owner's word on 2026-12-30: the screenshots and listing, the Console forms, the two runs on a phone (one workflow to a verified result, one workflow install), and the themed icon.
+Done, by the owner's word on 2026-12-30: the support address, the screenshots and listing, the Console forms, the two runs on a phone (one workflow to a verified result, one workflow install), and the themed icon.
 
-1. **Owner.** Give the support address. The owner counts this step as done, but `AiOutputReporting.SUPPORT_EMAIL` (`androidApp/src/play`) is still null, so a report about AI output opens with no recipient.
-2. **Owner.** Read the Console's listing, content rating and Data safety once more: the shop and Google Play Billing left the app on 2026-12-30. Switch off any `breed_` product there.
-3. **Owner.** Read the Pre-launch report. If the Play account is a personal one made after November 2023, keep the closed-test group opted in for the required period.
-4. **Owner.** Raise MAJOR to 1 in `version.properties`, then promote the release to production. No workflow does either.
+1. **Owner.** Read the Console's listing, content rating and Data safety once more: the shop and Google Play Billing left the app on 2026-12-30. Switch off any `breed_` product there.
+2. **Owner.** Read the Pre-launch report. If the Play account is a personal one made after November 2023, keep the closed-test group opted in for the required period.
+3. **Owner.** Raise MAJOR to 1 in `version.properties`, then promote the release to production. No workflow does either.
 
 ### Buildable
 - **Open.** Dispatch `android-live-acceptance` by hand (`.github/workflows/android-ci.yml`, an emulator with a keyless provider). The one dispatch, on 2026-12-29 (run 52518275970), stopped at a compile error that has since been fixed.

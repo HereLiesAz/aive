@@ -13,14 +13,14 @@ import com.hereliesaz.geministrator.reportBody
 internal object AiOutputReporting {
     const val isSupported: Boolean = true
 
-    /** The support address the report is addressed to, or null to leave the recipient to the keeper. Set it once the Play Console contact exists. */
-    val SUPPORT_EMAIL: String? = null
+    /** The support address the report is addressed to. The keeper can still change it before sending. */
+    const val SUPPORT_EMAIL: String = "hereliesaz@gmail.com"
 
     fun intent(report: AiOutputReport): Intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, AI_OUTPUT_REPORT_SUBJECT)
         putExtra(Intent.EXTRA_TEXT, report.reportBody())
-        SUPPORT_EMAIL?.let { putExtra(Intent.EXTRA_EMAIL, arrayOf(it)) }
+        putExtra(Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
     }
 
     /** What the log's Report link calls. */

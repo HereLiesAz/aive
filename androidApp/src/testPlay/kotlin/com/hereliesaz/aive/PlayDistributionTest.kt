@@ -16,5 +16,6 @@ class PlayDistributionTest {
     @Test
     fun thePlayBuildOffersTheReportLink() {
         assertTrue(AiOutputReporting.isSupported)
+        assertTrue("@" in AiOutputReporting.SUPPORT_EMAIL, "a report needs someone to go to")
     }
 }

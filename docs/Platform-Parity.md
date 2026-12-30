@@ -71,7 +71,7 @@ Google Play's AI-generated content policy expects an in-app way to report offens
 |---|---|---|---|---|
 | Report link under what a creature said (log lines of agents and their thinking) | yes: opens the share sheet with the output, speaker and creature id pre-filled; nothing is sent by the app itself | not built (not required) | not built (not required) | not built (not required) |
 
-Notes. It is one link under an agent's line in the log (`WorldLogView`), through `LocalAiOutputReport`. The keeper reads the pre-filled text and sends it where they choose; the recipient is the keeper's choice until the owner enters a support address in `AiOutputReporting.SUPPORT_EMAIL` (`androidApp/src/play`). It carries no key and no other log line.
+Notes. It is one link under an agent's line in the log (`WorldLogView`), through `LocalAiOutputReport`. The keeper reads the pre-filled text and sends it themselves; it is addressed to the support address, `AiOutputReporting.SUPPORT_EMAIL` (`androidApp/src/play`). It carries no key and no other log line.
 
 ## Sharing with the maintainer
 

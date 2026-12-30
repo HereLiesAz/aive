@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Reports reach the maintainer (2026-12-30)
+
+- **Fixed** in the Google Play build, a report about something an agent said opened with no recipient. It is now addressed to the support address; you still read it and send it yourself.
+
 ## GitLab CI files, all of them (2026-12-30)
 
 - **Fixed** a GitLab agent could still change a CI file that another CI file includes, or one a job starts as a child pipeline. Those are refused too.
