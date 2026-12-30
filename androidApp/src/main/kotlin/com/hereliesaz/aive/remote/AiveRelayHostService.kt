@@ -161,15 +161,14 @@ class AiveRelayHostService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val title = when {
+            !agentsOn -> R.string.remote_access_notification_title
+            linked == null -> R.string.agent_server_notification_title
+            else -> R.string.remote_access_and_agents_notification_title
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.aive_monochrome)
-            .setContentTitle(getString(
-                    when {
-                        !agentsOn -> R.string.remote_access_notification_title
-                        linked == null -> R.string.agent_server_notification_title
-                        else -> R.string.remote_access_and_agents_notification_title
-                    },
-                ))
+            .setContentTitle(getString(title))
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
