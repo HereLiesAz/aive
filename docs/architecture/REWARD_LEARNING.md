@@ -112,9 +112,12 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 - Per-delivery memory records (origin, size, uptake, session outcome): `memory/MemoryDeliveryLedger.kt`, shown in the Memory place.
 - Opt-in sharing of those counts, proposal counts and typed notes: Settings > This device, [`../PRIVACY.md`](../PRIVACY.md).
 - The router's cost-per-success ranking.
+- **Training on accepted and rejected work, up to the training itself.** With **Keep training examples** on (off by default), each agent's step that a test, a CI step or a reviewer accepted or turned back is kept with that verdict, and a later verdict replaces an earlier one (`workflow/refinement/LadderDataset.kt`, [`../PRIVACY.md`](../PRIVACY.md#training-examples-off-by-default)). `tools/refinement_training` builds the corpus, trains a small model on it, judges it on held-out steps and writes a Store package for one that passed. Nothing has been trained.
 
 ## Gaps
 
+- No model has been trained on accepted and rejected work: that needs some hundreds of kept examples, at least 40 of them turned back.
+- A step you run again, and your verdict on a run, do not mark a kept training example as turned back; only tests and reviewers do.
 - The role that reviews a plan is not picked by the record: a review comes before any step, so nothing recorded is about it. A role the Queen or you named for a step is never swapped.
 - A step the app restarts half way (the app was closed) goes on with the Source's usual model; the record names the model that finished it.
 - A verdict can be given only on the run on screen, and only until the next one starts.
