@@ -112,6 +112,7 @@ internal fun projectTissue(
     roles: Collection<com.hereliesaz.geministrator.domain.RoleDefinition> = emptyList(),
     modelReports: List<ProviderUsageRecorded> = emptyList(),
     cumulativeEcho: Map<RoleDefinitionId, Int> = emptyMap(),
+    usualPace: Map<com.hereliesaz.geministrator.domain.AgentProviderId, Long> = emptyMap(),
 ): TissueScene {
     val taskIds = definition.tasks.map { it.id.value }
     val providerOf = run.taskRuns.entries
@@ -191,6 +192,6 @@ internal fun projectTissue(
         held = definition.tasks.filter { it.holdOutput || run.taskRuns[it.id]?.isQuarantined == true }.mapTo(mutableSetOf()) { it.id.value },
         failed = run.taskRuns.filterValues { it.status == TaskRunStatus.Failed }.keys.mapTo(mutableSetOf()) { it.value },
         echo = needs.mapValues { (_, need) -> need.echoState }.filterValues { it != EchoState.Grounded },
-        life = projectLife(definition, run, roles, needs.mapNotNull { (id, need) -> need.budget?.let { id to it } }.toMap()),
+        life = projectLife(definition, run, roles, needs.mapNotNull { (id, need) -> need.budget?.let { id to it } }.toMap(), modelReports, usualPace),
     )
 }

@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.AgentProviderId
+import com.hereliesaz.geministrator.domain.LeftOutKind
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.TaskCondition
 import com.hereliesaz.geministrator.domain.TaskDefinition
@@ -9,6 +11,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.domain.effectiveExecutor
+import com.hereliesaz.geministrator.domain.plusLeftOut
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.queen.failedAttempts
 import com.hereliesaz.geministrator.workflow.CognitiveEvent
@@ -31,6 +34,10 @@ internal data class TissueLife(
     val cleared: Set<String> = emptySet(),
     /** Its role has [LOW_BUDGET_PERCENT] or less of its token budget left, and it has not finished. */
     val lowBudget: Set<String> = emptySet(),
+    /** Its provider is in trouble that is not this task's own ([SourceFever]), and it has not finished. */
+    val sourceFever: Set<String> = emptySet(),
+    /** Something of its request was left out or cut because it did not fit; ranked offers do not count ([RANKED_OFFERS]). */
+    val overfed: Set<String> = emptySet(),
     /** A spend cap has stopped the run. */
     val spendStopped: Boolean = false,
 )
@@ -41,17 +48,81 @@ internal const val OVERDRIVEN_PRODUCERS = 4
 /** The queen warns when a role has spent 80 percent of its budget; the world shows the same moment. */
 internal const val LOW_BUDGET_PERCENT = 20
 
+/** What a provider in trouble does: it takes far longer than it usually does, or it fails task after task. */
+internal enum class SourceFever { Slow, Failing }
+
+/** One long request can be a large task; two in a row, whatever their tasks, are the provider. */
+internal const val FEVER_REQUESTS = 2
+
+/** Requests of one provider differ in length by a factor of two in ordinary work, so only past three times the usual is it the provider. */
+internal const val FEVER_SLOWNESS = 3
+
+/** The middle of fewer than five earlier requests is moved by a single odd one, so with fewer there is no usual and no fever. */
+internal const val FEVER_MIN_RECORDS = 5
+
+/** One task's failure can be its own doing; a second task's is not. */
+internal const val FEVER_FAILED_TASKS = 2
+
+/**
+ * What search and recall offer by rank: they always find more than there is room for, so the rest being left out says nothing of a request.
+ * It is recorded and shown on the card, and is no life event.
+ */
+private val RANKED_OFFERS = setOf(LeftOutKind.Memory, LeftOutKind.Passages)
+
 private val ENDED = setOf(TaskRunStatus.Completed, TaskRunStatus.Failed, TaskRunStatus.Cancelled)
 
 /** What fills one of the places a hive's `ConcurrencyPolicy` allows, as the engine counts it. */
 private val IN_A_PLACE = setOf(TaskRunStatus.Planning, TaskRunStatus.Running, TaskRunStatus.Verifying)
 
-/** Reads [TissueLife] from [run]; [budgetLeft] is each task's percentage of its role's token budget left, where it has one. */
+/** The time one report gives for real work: a replayed habit asked no provider anything. */
+private fun ProviderUsageRecorded.workMillis(): Long? = latencyMillis?.takeIf { it > 0L && tokensAvoided == 0L }
+
+/** What each provider's requests usually take, the median over [earlier] reports; a provider with fewer than [FEVER_MIN_RECORDS] has no usual. */
+internal fun usualPace(earlier: List<ProviderUsageRecorded>): Map<AgentProviderId, Long> =
+    earlier.groupBy({ it.providerId }, { it.workMillis() }).mapValues { (_, times) -> times.filterNotNull().sorted() }
+        .filterValues { it.size >= FEVER_MIN_RECORDS }.mapValues { (_, times) -> times[times.size / 2] }
+
+/**
+ * The unfinished tasks of [run] whose provider is in trouble, by task id: its last [FEVER_REQUESTS] requests here each took
+ * [FEVER_SLOWNESS] times its [usual] or more, or [FEVER_FAILED_TASKS] tasks have had to leave it.
+ */
+internal fun readSourceFever(run: WorkflowRun, reports: List<ProviderUsageRecorded>, usual: Map<AgentProviderId, Long>): Map<String, SourceFever> {
+    val times = reports.filter { it.workflowRunId == run.id }.groupBy({ it.providerId }, { it.workMillis() }).mapValues { (_, all) -> all.filterNotNull() }
+    val left = run.taskRuns.values.flatMap { it.failedProviders.distinct() }.groupingBy { it }.eachCount()
+    return run.taskRuns.values.mapNotNull { taskRun ->
+        val provider = taskRun.assignedProviderId?.takeIf { taskRun.status !in ENDED } ?: return@mapNotNull null
+        val lately = times[provider].orEmpty().takeLast(FEVER_REQUESTS)
+        val usually = usual[provider]
+        val fever = when {
+            (left[provider] ?: 0) >= FEVER_FAILED_TASKS -> SourceFever.Failing
+            usually != null && lately.size == FEVER_REQUESTS && lately.all { it >= usually * FEVER_SLOWNESS } -> SourceFever.Slow
+            else -> return@mapNotNull null
+        }
+        taskRun.taskDefinitionId.value to fever
+    }.toMap()
+}
+
+/** What was left out of each task's present request to fit, by task id, as its session reported it. A task absent here is unreported, not whole. */
+internal fun reportedLeftOut(run: WorkflowRun, reports: List<ProviderUsageRecorded>): Map<String, Map<LeftOutKind, Int>> =
+    reports.filter { event ->
+        val taskRun = run.taskRuns[event.taskDefinitionId]
+        event.workflowRunId == run.id && taskRun != null && event.leftOut.isNotEmpty() &&
+            event.providerId == taskRun.assignedProviderId && event.providerRunId == taskRun.providerRunId
+    }.groupBy { it.taskDefinitionId.value }.mapValues { (_, events) ->
+        events.fold(emptyMap<LeftOutKind, Int>()) { all, event -> all.plusLeftOut(event.leftOut) }
+    }
+
+/**
+ * Reads [TissueLife] from [run]; [budgetLeft] is each task's percentage of its role's token budget left, where it has one, [reports] the
+ * run's usage reports and [usualPace] what each provider's requests usually take.
+ */
 internal fun projectLife(
     definition: WorkflowDefinition,
     run: WorkflowRun,
     roles: Collection<RoleDefinition>,
     budgetLeft: Map<String, Int>,
+    reports: List<ProviderUsageRecorded> = emptyList(),
+    usualPace: Map<AgentProviderId, Long> = emptyMap(),
 ): TissueLife {
     val tasks = definition.tasks.mapNotNull { task -> run.taskRuns[task.id]?.let { task to it } }
     val byId = tasks.associate { (task, taskRun) -> task.id to (task to taskRun) }
@@ -82,6 +153,8 @@ internal fun projectLife(
             failed.value.takeIf { taskRun.status == TaskRunStatus.Completed && run.taskRuns[failed]?.status == TaskRunStatus.Failed }
         },
         lowBudget = ids { task, taskRun -> taskRun.status !in ENDED && (budgetLeft[task.id.value] ?: 100) <= LOW_BUDGET_PERCENT },
+        sourceFever = readSourceFever(run, reports, usualPace).keys,
+        overfed = reportedLeftOut(run, reports).filterValues { left -> left.keys.any { it !in RANKED_OFFERS } }.keys,
         spendStopped = run.spendPause != null,
     )
 }

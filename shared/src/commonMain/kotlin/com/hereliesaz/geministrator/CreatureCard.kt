@@ -57,6 +57,16 @@ import com.hereliesaz.geministrator.resources.card_linked
 import com.hereliesaz.geministrator.resources.card_called_in
 import com.hereliesaz.geministrator.resources.card_dispute
 import com.hereliesaz.geministrator.resources.card_dispute_settling
+import com.hereliesaz.geministrator.resources.card_source_fever
+import com.hereliesaz.geministrator.resources.card_source_slow
+import com.hereliesaz.geministrator.resources.card_source_failing
+import com.hereliesaz.geministrator.resources.card_left_out
+import com.hereliesaz.geministrator.resources.card_left_out_line
+import com.hereliesaz.geministrator.resources.card_left_out_upstream
+import com.hereliesaz.geministrator.resources.card_left_out_files
+import com.hereliesaz.geministrator.resources.card_left_out_notes
+import com.hereliesaz.geministrator.resources.card_left_out_memory
+import com.hereliesaz.geministrator.resources.card_left_out_passages
 import com.hereliesaz.geministrator.resources.card_peer_notes
 import com.hereliesaz.geministrator.resources.card_peer_notes_line
 import com.hereliesaz.geministrator.resources.card_more_notes
@@ -97,6 +107,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.hereliesaz.geministrator.domain.BuiltInRoles
+import com.hereliesaz.geministrator.domain.LeftOutKind
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
@@ -124,7 +135,19 @@ internal data class CreatureCardFacts(
     val collaboration: com.hereliesaz.geministrator.workflow.CreatureCollaboration? = null,
     /** A dispute it is in is being settled at this moment. */
     val inDispute: Boolean = false,
+    /** Its Source is in trouble that is not this step's own; null when it is not, or when too little is recorded to say. */
+    val sourceFever: SourceFever? = null,
+    /** What did not fit its request, by kind; empty when nothing was reported. */
+    val leftOut: Map<LeftOutKind, Int> = emptyMap(),
 )
+
+internal fun LeftOutKind.label(): org.jetbrains.compose.resources.StringResource = when (this) {
+    LeftOutKind.UpstreamWork -> Res.string.card_left_out_upstream
+    LeftOutKind.Files -> Res.string.card_left_out_files
+    LeftOutKind.Notes -> Res.string.card_left_out_notes
+    LeftOutKind.Memory -> Res.string.card_left_out_memory
+    LeftOutKind.Passages -> Res.string.card_left_out_passages
+}
 
 /** The role's fields the keeper may set: its standing instructions and the Source it prefers (null: any). */
 internal data class RoleEditFacts(
@@ -148,6 +171,7 @@ internal fun creatureCardFacts(
     echo: Map<RoleDefinitionId, Int>, trophic: Map<RoleDefinitionId, Int>, traits: Map<RoleDefinitionId, OperationalTraits>,
     peerEvents: List<com.hereliesaz.geministrator.workflow.CognitiveEvent> = emptyList(),
     inDispute: Boolean = false,
+    usualPace: Map<com.hereliesaz.geministrator.domain.AgentProviderId, Long> = emptyMap(),
 ): CreatureCardFacts {
     val definition = run.definitionSnapshot ?: return CreatureCardFacts()
     val id = TaskDefinitionId(taskId)
@@ -179,7 +203,10 @@ internal fun creatureCardFacts(
         )
     }
     val collaboration = com.hereliesaz.geministrator.workflow.creatureCollaboration(roleId?.value, peerEvents).takeUnless { it.isEmpty }
-    return CreatureCardFacts(measures, roleLines, stepLines, edit, collaboration, inDispute)
+    return CreatureCardFacts(
+        measures, roleLines, stepLines, edit, collaboration, inDispute,
+        sourceFever = readSourceFever(run, reports, usualPace)[taskId], leftOut = reportedLeftOut(run, reports)[taskId].orEmpty(),
+    )
 }
 
 /** A memory note the creature is linked to: one it was given (Read) or one its finish produced (Wrote). */
@@ -266,6 +293,17 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
                 if (c.calledIn > 0) CardLine(stringResource(Res.string.card_called_in)) { Text(c.calledIn.toString(), style = cardSerif) }
             }
             if (card.facts.inDispute) CardLine(stringResource(Res.string.card_dispute)) { Text(stringResource(Res.string.card_dispute_settling), style = cardSerif) }
+            card.facts.sourceFever?.let { fever ->
+                CardLine(stringResource(Res.string.card_source_fever)) {
+                    Text(stringResource(if (fever == SourceFever.Slow) Res.string.card_source_slow else Res.string.card_source_failing), style = cardSerif)
+                }
+            }
+            // Up to five kinds run long, so they stack under their name, as what it last said does.
+            if (card.facts.leftOut.isNotEmpty()) Column(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(HudLine))
+                Text(stringResource(Res.string.card_left_out), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim), modifier = Modifier.padding(top = 9.dp))
+                Text(card.facts.leftOut.entries.sortedBy { it.key }.map { (kind, count) -> stringResource(Res.string.card_left_out_line, stringResource(kind.label()), count) }.joinToString(", "), style = cardSerif, modifier = Modifier.padding(top = 2.dp, bottom = 9.dp))
+            }
             if (card.facts.measures.isNotEmpty() || card.facts.roleLines.isNotEmpty()) {
                 Text(stringResource(Res.string.card_capabilities), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
                 card.facts.measures.forEach { Measure(it) }

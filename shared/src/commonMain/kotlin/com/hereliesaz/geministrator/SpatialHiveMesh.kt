@@ -1312,7 +1312,8 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
      * ring (it has stopped listening); one whose work failed is barred by two crossed dull red rings, and by one thin grey ring once
      * its recovery step has completed. One cut off from its provider wears half a cold blue ring; one that keeps failing and firing
      * again throws out short spikes; one driven by many unreviewed producers wears two close yellow rings; one with no place to run is
-     * pressed between two short grey bars; a budget running out is five pale beads of ring; a sleeping hive's queen lies in a low indigo ring. A sick Echo and a creature waiting on the keeper are light, not geometry (`aive_core::lights::build_lights`, once a frame through `NativeLiveSwarm`; tested in Rust).
+     * pressed between two short grey bars; a budget running out is five pale beads of ring; one whose provider is slow or failing wears one uneven ring of dull
+     * ember, not dashed as a fevered Echo's is; one whose request was cut to fit has a tuft of grey threads below it that stop short of it; a sleeping hive's queen lies in a low indigo ring. A sick Echo and a creature waiting on the keeper are light, not geometry (`aive_core::lights::build_lights`, once a frame through `NativeLiveSwarm`; tested in Rust).
      */
     private fun marks(b: SpatialRenderBody) {
         val saved = surfaceMaterial
@@ -1346,6 +1347,16 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
         if (SPATIAL_MARK_LOW_BUDGET in b.marks) for (k in 0 until 5) {
             val start = k * 2f * pi / 5f
             tube(circle(b.radius * 1.9f, .05f, start, start + pi / 10f), b.radius * .05f, rgb(.7f,.86f,.95f), 6)
+        }
+        if (SPATIAL_MARK_SOURCE_FEVER in b.marks) tube((0..48).map { i ->
+            val a = 2f * pi * i / 48f
+            val reach = b.radius * (2f + .09f * sin(a * 7f))
+            b.position + SpatialPoint(cos(a) * reach, sin(a) * reach * sin(-.25f), sin(a) * reach * cos(-.25f))
+        }, b.radius * .04f, rgb(.58f,.4f,.33f), 6)
+        if (SPATIAL_MARK_OVERFED in b.marks) for (k in -2..2) {
+            val a = -pi / 2f + k * .2f
+            val out = SpatialPoint(cos(a), sin(a), .12f * k)
+            tube(listOf(b.position + out * (b.radius * 1.45f), b.position + out * (b.radius * (1.95f - .06f * k * k))), b.radius * .035f, rgb(.5f,.5f,.52f), 5)
         }
         if (SPATIAL_MARK_ASLEEP in b.marks) tube(circle(b.radius * 2.1f, 0f), b.radius * .05f, rgb(.3f,.27f,.66f), 6)
         surfaceMaterial = saved

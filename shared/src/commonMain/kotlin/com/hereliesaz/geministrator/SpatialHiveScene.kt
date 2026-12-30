@@ -54,6 +54,8 @@ internal const val SPATIAL_MARK_REFIRING = "Refiring"
 internal const val SPATIAL_MARK_OVERDRIVEN = "Overdriven"
 internal const val SPATIAL_MARK_CROWDED = "Crowded"
 internal const val SPATIAL_MARK_LOW_BUDGET = "LowBudget"
+internal const val SPATIAL_MARK_SOURCE_FEVER = "SourceFever"
+internal const val SPATIAL_MARK_OVERFED = "Overfed"
 internal const val SPATIAL_MARK_ASLEEP = "Asleep"
 
 /** The marks the tissue records for [id]. Echo's two quiet states (grounded, self-absorbed) draw nothing, as before. */
@@ -72,6 +74,8 @@ internal fun spatialMarks(tissue: TissueScene, id: String): List<String> = build
     if (id in tissue.life.overdriven) add(SPATIAL_MARK_OVERDRIVEN)
     if (id in tissue.life.crowded) add(SPATIAL_MARK_CROWDED)
     if (id in tissue.life.lowBudget) add(SPATIAL_MARK_LOW_BUDGET)
+    if (id in tissue.life.sourceFever) add(SPATIAL_MARK_SOURCE_FEVER)
+    if (id in tissue.life.overfed) add(SPATIAL_MARK_OVERFED)
 }
 
 /** The marks the queen wears for the whole hive: a spend cap that stopped it, and its sleep. */

@@ -1104,6 +1104,16 @@
     <string name="card_called_in">Chosen for a skill a peer asked for</string>
     <string name="card_dispute">Dispute</string>
     <string name="card_dispute_settling">Being settled</string>
+    <string name="card_source_fever">Source</string>
+    <string name="card_source_slow">Slower than usual</string>
+    <string name="card_source_failing">Failing other steps</string>
+    <string name="card_left_out">Did not fit</string>
+    <string name="card_left_out_line">%1$s %2$d</string>
+    <string name="card_left_out_upstream">earlier work</string>
+    <string name="card_left_out_files">files</string>
+    <string name="card_left_out_notes">notes</string>
+    <string name="card_left_out_memory">memories</string>
+    <string name="card_left_out_passages">passages found</string>
     <string name="card_collaboration">Collaboration</string>
     <string name="compute_revoked">This device was removed from the pool by another member.</string>
     <string name="compute_ready_offline">Set up, offline.</string>

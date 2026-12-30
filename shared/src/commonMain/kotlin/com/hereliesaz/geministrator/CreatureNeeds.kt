@@ -199,6 +199,9 @@ internal val LocalCumulativeTrophic = staticCompositionLocalOf<Map<RoleDefinitio
 /** What crossed each of the shown hive's dependencies over its settled runs (TissueLife.kt), by (upstream, downstream) task ids. */
 internal val LocalSynapseUse = staticCompositionLocalOf<Map<Pair<String, String>, SynapseUse>> { emptyMap() }
 
+/** What each provider's requests usually took over the settled runs before the shown one (TissueLife.kt); a provider with too little record is absent. */
+internal val LocalUsualPace = staticCompositionLocalOf<Map<com.hereliesaz.geministrator.domain.AgentProviderId, Long>> { emptyMap() }
+
 /** Shared cumulative projection, keyed by actual agent role rather than task. */
 internal val LocalCumulativeEcho = staticCompositionLocalOf<Map<RoleDefinitionId, Int>> { emptyMap() }
 

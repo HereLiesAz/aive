@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
+import com.hereliesaz.geministrator.domain.LeftOutKind
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.persistence.InMemorySettings
@@ -184,6 +185,74 @@ class SessionUsageAndLifecycleTest {
         }
     }
 
+    /** Starts a session on [provider] with a clock that reads [now], and waits for it to complete. */
+    private suspend fun completed(scope: CoroutineScope, provider: ScriptedProvider, now: () -> Long): Pair<ProviderBackedManagedSessionGateway, ManagedSessionHandle> {
+        val registry = AgentProviderRegistry(listOf(provider), inferenceSettings = InMemorySettings())
+        val gateway = ProviderBackedManagedSessionGateway(registry, scope, wakeClock = now)
+        val handle = gateway.createSession(
+            ManagedSessionRequest(
+                taskRequest = AgentTaskRequest(TaskRunId("task-timed"), "Do it", "", emptyList(), leftOut = mapOf(LeftOutKind.UpstreamWork to 1)),
+                providerSelection = ProviderSelectionRequest(),
+            ),
+        )
+        waitFor { gateway.status(handle) == ManagedSessionStatus.Completed }
+        return gateway to handle
+    }
+
+    @Test
+    fun workWhoseProviderMeasuresNothingIsTimedAndSaysOnceWhatWasLeftOut() = runBlocking<Unit> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            var now = 1_000L
+            val provider = ScriptedProvider("untimed", leftOut = mapOf(LeftOutKind.UpstreamWork to 2)) { runId ->
+                flow {
+                    now = 5_000L
+                    emit(AgentEvent.UsageReported(runId, inputTokens = 1, leftOut = mapOf(LeftOutKind.Files to 3)))
+                    emit(AgentEvent.Completed(runId))
+                }
+            }
+            val (gateway, handle) = completed(scope, provider) { now }
+            val usage = assertNotNull(gateway.usageReport(handle))
+            assertEquals(4_000L, usage.latencyMillis)
+            assertEquals(mapOf(LeftOutKind.UpstreamWork to 3, LeftOutKind.Files to 3), usage.leftOut)
+            assertNull(gateway.usageReport(handle), "nothing is said twice")
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun aSessionThatReportsNoUsageStillLeavesItsTime() = runBlocking<Unit> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            var now = 1_000L
+            val provider = ScriptedProvider("silent") { runId -> flow { now = 3_000L; emit(AgentEvent.Completed(runId)) } }
+            val (gateway, handle) = completed(scope, provider) { now }
+            val usage = assertNotNull(gateway.usageReport(handle))
+            assertEquals(2_000L, usage.latencyMillis)
+            assertEquals(mapOf(LeftOutKind.UpstreamWork to 1), usage.leftOut)
+            assertNull(usage.inputTokens)
+            assertNull(gateway.usageReport(handle))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun aProvidersOwnMeasurementIsKept() = runBlocking<Unit> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            var now = 1_000L
+            val provider = ScriptedProvider("timed") { runId ->
+                flow { now = 9_000L; emit(AgentEvent.UsageReported(runId, inputTokens = 1, latencyMillis = 70)); emit(AgentEvent.Completed(runId)) }
+            }
+            val (gateway, handle) = completed(scope, provider) { now }
+            assertEquals(70L, gateway.usageReport(handle)?.latencyMillis)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test
     fun aReleasedSessionIsForgotten() = runBlocking<Unit> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -208,13 +277,14 @@ class SessionUsageAndLifecycleTest {
 
 internal class ScriptedProvider(
     private val name: String,
+    private val leftOut: Map<LeftOutKind, Int> = emptyMap(),
     private val script: (ProviderRunId) -> Flow<AgentEvent>,
 ) : AgentProvider {
     override val id = AgentProviderId(name)
     val observed = CompletableDeferred<Unit>()
 
     override suspend fun capabilities() = AgentCapabilities(supported = setOf(AgentCapability.RepositoryRead))
-    override suspend fun start(request: AgentTaskRequest) = AgentRunHandle(ProviderRunId("$name-run"))
+    override suspend fun start(request: AgentTaskRequest) = AgentRunHandle(ProviderRunId("$name-run"), leftOut)
     override fun observe(runId: ProviderRunId): Flow<AgentEvent> = flow {
         observed.complete(Unit)
         script(runId).collect { emit(it) }

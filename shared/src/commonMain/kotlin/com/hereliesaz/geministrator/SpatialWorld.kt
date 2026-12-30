@@ -143,6 +143,7 @@ internal fun SpatialWorld(
     onLoadMemoryAuthors: suspend (WorkflowRun) -> Map<String, Set<RoleDefinitionId>>,
     onLoadTrophicHistory: suspend (WorkflowRun) -> Map<RoleDefinitionId, Int>,
     onLoadSynapseUse: suspend (WorkflowRun) -> Map<Pair<String, String>, SynapseUse>,
+    onLoadUsualPace: suspend (WorkflowRun) -> Map<com.hereliesaz.geministrator.domain.AgentProviderId, Long>,
     onLoadOperationalProfiles: suspend (WorkflowRun) -> Map<RoleDefinitionId, RoleProfile>,
     plan: WorldPlanPrompt?,
     notice: String?,
@@ -232,6 +233,18 @@ internal fun SpatialWorld(
             throw cancel
         } catch (_: Exception) {
             // Unread history draws every strand at its plain width.
+        }
+    }
+    val loadPace by rememberUpdatedState(onLoadUsualPace)
+    val usualPace by produceState<Map<com.hereliesaz.geministrator.domain.AgentProviderId, Long>>(emptyMap(), journalRun?.id) {
+        value = emptyMap()
+        val observed = journalRun ?: return@produceState
+        try {
+            value = loadPace(observed)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // With no history there is no usual pace, so nothing is called slow.
         }
     }
     val loadProfiles by rememberUpdatedState(onLoadOperationalProfiles)
@@ -498,6 +511,7 @@ internal fun SpatialWorld(
         LocalCumulativeEcho provides cumulativeEcho,
         LocalCumulativeTrophic provides cumulativeTrophic,
         LocalSynapseUse provides synapseUse,
+        LocalUsualPace provides usualPace,
         LocalOperationalTraits provides traitsByRole,
         // The HUD's gear opens Settings, where the platform gives anything to set.
         LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = !settingsOpen; if (settingsOpen) placeState.open = null }) else null),

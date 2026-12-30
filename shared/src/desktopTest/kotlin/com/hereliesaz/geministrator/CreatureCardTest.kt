@@ -25,7 +25,9 @@ import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ArtifactRef
 import com.hereliesaz.geministrator.domain.BuiltInRoles
+import com.hereliesaz.geministrator.domain.LeftOutKind
 import com.hereliesaz.geministrator.domain.ProjectId
+import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
@@ -37,6 +39,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test
@@ -84,6 +87,22 @@ class CreatureCardTest {
         assertEquals(listOf(CardFact(Res.string.card_fact_attempt, "3"), CardFact(Res.string.card_fact_made, "2", Res.string.card_artifact_many)), busy.stepLines)
         assertEquals(listOf(CardTab.Overview, CardTab.Steps), cardTabs(busy))
         assertEquals(listOf(CardTab.Overview), cardTabs(CreatureCardFacts()), "a tab with nothing in it is not offered")
+    }
+
+    @Test
+    fun theCardSaysWhatDidNotFitAndThatTheSourceIsSlow() {
+        val current = run().let { r -> r.copy(taskRuns = r.taskRuns.mapValues { (_, t) -> t.copy(providerRunId = ProviderRunId("s")) }) }
+        val report = ProviderUsageRecorded(
+            current.id, TaskDefinitionId("build"), AgentProviderId("a"), ProviderRunId("s"), latencyMillis = 900L, occurredAtEpochMillis = 1L,
+            leftOut = mapOf(LeftOutKind.Files to 2),
+        )
+        fun facts(vararg reports: ProviderUsageRecorded) = creatureCardFacts(
+            current, "build", listOf(engineer), reports.toList(), emptyMap(), emptyMap(), emptyMap(), usualPace = mapOf(AgentProviderId("a") to 300L),
+        )
+        assertEquals(null to emptyMap<LeftOutKind, Int>(), facts().let { it.sourceFever to it.leftOut })
+        val slow = facts(report, report.copy(leftOut = emptyMap()))
+        assertEquals(SourceFever.Slow, slow.sourceFever)
+        assertEquals(mapOf(LeftOutKind.Files to 2), slow.leftOut)
     }
 
     @Test
