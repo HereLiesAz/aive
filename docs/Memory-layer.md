@@ -1,22 +1,30 @@
 # The Aive's memory layer
 
-This document is normative for the memory layer and its clerks.
+**As built.** This document is normative for the memory layer and its clerks. [The owner's design](Memory-Layer-Owner-Design.md) governs it.
 
-Memory clerks organize what was thought, said, done, requested, observed, or produced. They do not decide what should be thought.
+Memory clerks organize what was thought, said, done, requested, observed, or produced. They do not decide what should be thought. Deliberation belongs to reasoning specialists ([Collective cognition](architecture/COLLECTIVE_COGNITION.md)), not to memory clerks.
 
-> The collective's future use of memory is specified in [Collective cognition](architecture/COLLECTIVE_COGNITION.md). No change to the clerk authority boundary, passive associative recall, contradiction preservation or Keeper banking semantics is implied. Cognitive deliberation belongs to reasoning specialists, not memory clerks.
+| For | Read |
+|---|---|
+| What an agent sees | [Memory for agents](Memory-for-agents.md) |
+| How recall finds and ranks | [GRIP](architecture/GRIP.md) |
+| When recall surfaces: the attention dial | [Memory banking and attention](architecture/MEMORY_BANKING_AND_ATTENTION.md) |
+| What links memories | [The graph of tags](architecture/GRAPH_OF_TAGS.md) |
+| The algorithms of the clerks, summaries and contrast | [Deterministic memory semantics](architecture/MEMORY_DETERMINISTIC_SEMANTICS.md) |
+| What recalling does to a memory | [Remembering is part of the memory](architecture/RECONSOLIDATION.md) |
+| What is held in RAM | [Bounded memory](architecture/BOUNDED_MEMORY.md) |
+| The network in the world | [The Memory Web](Memory-Web.md) |
 
 ## Architecture
 
 Seven clerks read each banked chat, and all are algorithms: `Sectioner`, `SalienceFilter`, `NounTagger`, `VerbTagger`,
-`PhraseSynthesizer`, `SummarySynthesizer` and `CategoryClassifier`. The keeper may hand any of them to a hosted model ("Engines"
-below), through `MemoryGenerativeInferenceRuntime`. Consolidation and the contrast step are the engine's own.
+`PhraseSynthesizer`, `SummarySynthesizer` and `CategoryClassifier`. The keeper may hand any of them to a hosted model
+([Engines](#engines)). Consolidation and the contrast step are the engine's own.
 
 all-MiniLM-L6-v2 (`MemoryEmbeddingModel`) turns texts into vectors. It is the only model of the memory layer that runs on the device.
-There is no trained clerk: both attempts at one (epoch 8, and the per-clerk adapters after it) were deleted on 2026-12-29.
+There is no trained clerk.
 
-Memories are not linked to each other for being alike. Each lists its tags, and the tags are linked by meaning:
-[The graph of tags](architecture/GRAPH_OF_TAGS.md).
+Memories are not linked to each other for being alike. Each lists its tags, and the tags are linked by meaning.
 
 ## Governing boundary
 
@@ -46,7 +54,7 @@ They must not independently decide:
 
 If source material explicitly contains such a judgment, a clerk may preserve that judgment as source material. It may not originate the judgment.
 
-There is no memory-layer `ConflictResolver` role.
+There is no `ConflictResolver` role.
 
 Judgment, in this layer, means discouraging or withholding a memory on its merit: ranking it down,
 hiding it, or dropping it because it seems less likely to hold. Nothing here does that. The contrast
@@ -80,42 +88,22 @@ The engine enforces the boundary; it does not trust a clerk to keep it. Whatever
   one half, the other half is recalled 59 times in 200 with them and 43 without. Made on the first recall (about 0.1 s for 1,400) and
   again once the saved vectors change by a tenth; needs a vector model. Code: `GraphRecall::with_context`.
 - **Tied memories are kept by how much of the question they share.** One keyword in common scores as much as all of them, and recall ranks
-  only the first 24 or more; ties now go by words and meaning. Asked in a memory's own words, it comes first 195 times in 200 (46 before).
+  only the first 24 or more; ties go by words and meaning. Asked in a memory's own words, it comes first 195 times in 200.
 - There is no forgetting. No episode, memory, link or register entry is ever removed; what changes is how
   memories are weighted and blended with new context, never whether they exist.
-
-Every statement has a frame (what it is about: its subject
-and the question or predicate it answers) and a filler (what it says in that slot). "I chose Postgres
-for the database" and "I chose MySQL for the database" share a frame and differ in filler: they are
-not similar, they are a contrast, and memory keeps both. The implementation is a surface diff, not a lexicon.
 
 ### Contrast, variant register, divergence marker
 
 All of this is deterministic code in the engine (`aive_memory::consolidate::{contrast, variant}`),
 the same for every clerk engine, and none of it judges which memory is right.
 
-- **Contrast** (`contrast::between`): tokenize both texts, fold entity aliases
-  (a small explicit alias table: "Postgres", "PostgreSQL", "psql" are one name), and
-  align them by longest common subsequence. The shared tokens are the frame; each gap is a slot. A pair
-  contrasts when the shared part holds at least half the content words of the shorter text and some
-  slot either holds different content words on both sides, at least one of which looks like a filler
-  (a number or identifier, a capitalized name, a quoted string, or a value word such as
-  `enabled`/`disabled`, `tabs`/`spaces`), or carries negation on one side only. A repeat, an aliased
-  spelling or an added word ("…today") is not a contrast. When WordNet is loaded
-  (`ContrastLexicon`, most frequent senses only, nouns and verbs): a slot whose words pair up
-  as synonyms (a shared synset among each word's three most frequent senses: "begin"/"start",
-  "car"/"automobile") is the same filler said two ways, not a contrast; and a slot holding two
-  different concepts under one parent (most frequent senses in the same lexicographer file sharing a
-  hypernym within two levels: "Monday"/"Tuesday", "red"/"blue", "increase"/"decrease") is a filler
-  slot even when neither word otherwise looks like a filler. One concept under the other
-  ("dog"/"canine") is a generalization, not a sibling. Until WordNet has loaded, detection runs
-  without it. This is a heuristic: it can miss a contrast phrased with different structure, and it
-  can flag two lowercase names it reads as values.
+- **Contrast** (`contrast::between`): "I chose Postgres for the database" and "I chose MySQL for the database" share a frame (what the
+  statement is about) and differ in filler (what it says in that slot). They are not similar, they are a contrast, and memory keeps both.
+  The rules are in [Deterministic memory semantics](architecture/MEMORY_DETERMINISTIC_SEMANTICS.md#contrast-frame-and-filler).
 - **Divergence marker** (`Diverges`): when an episode reaches the consolidation stage, before any
-  consolidation, the engine compares each of its Context, Phrase and Summary memories with up to 48
-  same-kind memories sharing a content word in the workflow's lineage bank (its own records and its
-  ancestors'; never another workflow's read-only bank) and links every contrasting pair, writing the
-  marker into the workflow's own bank. When a merge marries lineages, the engine compares the
+  consolidation, the engine compares each of its memories that state something with every memory of the
+  same kind in the workflow's own bank that shares enough content words with it to share a frame, and
+  links every contrasting pair. When a merge marries lineages, the engine compares the
   memories of the married sides and marks their contrasts in the merging workflow's bank
   (`variant::merge_mutation_for`). The marker is structural and advisory: it says the two
   differ, nothing more. A consolidated memory takes over its members' markers and attestations.
@@ -125,72 +113,54 @@ the same for every clerk engine, and none of it judges which memory is right.
   event date), context (sessions, project, workflow run, task run, role), subject (the frame's words
   before the first slot) and source episodes; a variant's occurrence count is its distinct source
   episodes. It is add-only and keyed by content, so writing it twice is a no-op. Its edges are `VariantOf` and `Attests`. Nothing in it is ranked as correct.
-- **Recall unit**: every recall result with an unresolved divergence carries its divergent partners
-  (`MemoryRecallHit.conflicts`, from `Diverges`) and, in banks an older release wrote, any deliberation
-  records about them, including partners out of the query's scope or did not match. Ranking, the result budget, the
-  attention dial and prompt rendering all handle a hit and its partners as one item; rendering adds
-  whole units only and never cuts one in two. Surfacing is on by default (`includeConflicts = true`).
-- **What the agent makes of it** is chat like any other. There is no `/deliberate`, no deliberation record and no structured conclusion:
-  an agent reasons a contradiction out loud and states what it found, and that text is banked and consolidated like the rest. A
-  divergent hit is shown with its partners as `↔ diverges` and nothing else. Banks an older release wrote may hold `Deliberation` nodes
-  and `Deliberates` edges: they are still read and nothing writes them.
+- **Recall unit**: a recalled memory with a divergence brings its divergent partners with it
+  ([GRIP](architecture/GRIP.md#divergent-partners-travel-together)).
+- **What the agent makes of it** is chat like any other, banked and consolidated like the rest. No deliberation record is written.
+  `Deliberation` nodes and `Deliberates` edges in banks from older releases are still read.
 
 ### What an agent sees in its chat (passive recall)
+
+[Memory for agents](Memory-for-agents.md) describes it for the reader. In the code:
 
 - **The one command is `/remindme`**, bare, on a line of the agent's own message
   (`MemoryRemindMeCommand`). It sends the session so far to memory now
   (`MemorySessionObserver.onRemindMe`). The observer keeps a cursor per capture, the number of parts
-  already sent. `/remindme` enqueues the parts after the cursor (as supplied, not scrubbed,
-  through `MemoryConsolidationQueue.enqueueSession`) and advances the cursor without dropping the
-  capture; the end of the session sends only what came after, plus the terminal status. Each part
+  already sent. `/remindme` enqueues the parts after the cursor, as supplied, and advances the cursor without
+  dropping the capture; the end of the session sends only what came after, plus the terminal status. Each part
   reaches memory once; a `/remindme` with nothing new does nothing; nothing is sent back. Episode ids
   stay unique per envelope (`MemorySessionEnvelope.sequence`, appended to the id after the first).
-- **The first-prompt protocol** (`MEMORY_PROTOCOL`) says in a few words that memory arrives by itself,
-  to reason contradictions out loud and state the resolution, and that `/remindme` sends the session so
-  far to memory.
-- **The prompt's cue cloud is not gated by the query plan.** Only the heavy query grip (`Relevant
-  memory`, `Memory timeline`) waits on the plan's "memory is needed"; the cloud, protocol, role lessons
-  and habits come regardless. Text habits replay without a model call and need no approval; habits with effects run as gated steps until the keeper approves their continued use; see [PROCEDURAL_MEMORY.md](architecture/PROCEDURAL_MEMORY.md) section 11.
+- **The first-prompt protocol** (`MEMORY_PROTOCOL`) says that lines starting with the marker are the agent's
+  memory, that it arrives by itself and goes deeper the longer the agent stays on a topic, and what `/remindme` does. Nothing else.
+- **The prompt's cue cloud is not gated by the query plan.** Only the query recall (`Relevant
+  memory`, `Memory timeline`) waits on the plan's "memory is needed"; the cloud, the protocol
+  and habits come regardless. How habits run is in [PROCEDURAL_MEMORY.md](architecture/PROCEDURAL_MEMORY.md).
 - **Lingering goes deeper.** `MemoryDwell` (held in the session, never stored) counts hits per topic: a
   cue surfaced for it, or the agent following it. Each hit raises the depth one level, and the dwell
-  falls by one for every 300 tokens that pass. Levels: the keyword cloud and a gist; key phrases
-  (`MemoryResolution.Phrase`); finer summaries (more of them); and the detail the memories were
-  consolidated from (`ConsolidatedFrom` followed one step down, own bank only). The novelty window is keyed by
-  memory and depth: a repeat at the same depth is held back, going deeper is not. Remembering is part
-  of the memory ([RECONSOLIDATION.md](architecture/RECONSOLIDATION.md)): what was delivered is saved with
-  the session as a recollection (`MemorySessionObserver.noteRecollection`, a part labelled `Recollection`
-  that names the memories it recalled). Nothing is written at the moment of surfacing.
-- **Gist rendering** (`MemoryGist.kt`). Injected recall shows the time range and lineage, a short
-  one-line summary (240 characters; at the detail level the text cut to its size × its weight, between 400 and
-  1,500 characters), and what diverges from it; no numeric scores, no node ids, no full stored text. Storage is unchanged.
+  falls by one for every 300 tokens that pass. Levels: the keyword cloud and a gist; key phrases; more
+  summaries; and the detail (what the memory was `ConsolidatedFrom`, or for a summary that was not
+  consolidated, what it `Summarizes`; one step down, own bank only). The novelty window is keyed by
+  memory and depth: a repeat at the same depth is held back, going deeper is not.
+- **Gist rendering** (`MemoryGist.kt`). Injected recall shows the time range and lineage, a one-line summary (240 characters; at the
+  detail level the text cut to its [size × weight](architecture/RECONSOLIDATION.md#how-much-of-a-recall-is-shown-and-saved-again)), and
+  what diverges from it; no scores, no node ids, no full stored text. Storage is unchanged.
+- **What was delivered is saved with the session** as a recollection that names the memories it recalled
+  ([Remembering is part of the memory](architecture/RECONSOLIDATION.md)).
 
 ### Why not a self-edited knowledge wiki
 
 Google Research's WikiSkill (arXiv:2608.27454) keeps agent experience as wiki pages that a maintainer
-LLM edits in place, and walls the acting agent off from them. It puts conscious reasoning in the
-curator and keeps the thinker away from memory: the inverse of this layer.
+LLM edits in place, and walls the acting agent off from them. This layer is the inverse, for these reasons:
 
-- **The curator does the thinking.** The maintainer analyses root causes, reconciles evidence and
-  patches pages in place, so a disagreement is settled by whoever writes, and the losing evidence is
-  gone. Here clerks only file; recognizing and reasoning about a conflict belongs to an ordinary agent.
-- **The thinker never meets the conflict.** WikiSkill's acting agent cannot read the wiki; it gets
-  only distilled skills. Here associated traces, clashing ones included, surface into the agent's
-  context; attention decides when, never whether they exist.
-- **Conclusions replace experience.** A maintainer's explanation becomes the page itself, unattributed
-  and read back as fact. Here an agent's conclusion is one more episode: attributed to its session,
-  stored beside the evidence it reasoned about, and open to being reconsidered the same way.
-- **Knowledge outlives its evidence.** WikiSkill reverts skills but never the wiki, so lessons drawn
-  from rejected runs keep steering. Here every derived memory carries provenance, and nothing is
+- **The curator does the thinking there.** A disagreement is settled by whoever edits the page, and the losing evidence is
+  gone. Here clerks only file; reasoning about a conflict belongs to an ordinary agent, and clashing memories both reach it.
+- **Conclusions replace experience there.** Here an agent's conclusion is one more episode, stored beside the evidence it reasoned about.
+- **Knowledge outlives its evidence there.** Here every derived memory carries provenance, and nothing is
   destroyed because a curator judged it obsolete, wrong or contradictory.
-- **Prose over schema.** Free-form pages cannot be validated; every clerk answer here is a typed,
-  add-only mutation checked before it is stored, and clerks see bounded packets, never the whole store.
+- **Free-form pages cannot be validated.** Here every clerk answer is a typed, add-only mutation checked before it is stored.
 
-The one place run history can change how an agent is instructed is outside this layer and its clerks:
-deterministic heuristics over failures, fixes and the keeper's corrections propose an edit of a role's
-instructions, with its evidence, and applied only when the keeper approves it ([Procedural memory
-§10](architecture/PROCEDURAL_MEMORY.md)). The proposals are recorded (`RoleInstructionProposalLedger`),
-and shown for approval under Evolve.
-Memories themselves are never rewritten.
+Run history can change how an agent is instructed in one place, outside this layer: heuristics over failures, fixes and the
+keeper's corrections propose an edit of a role's instructions, applied only when the keeper approves it
+([Procedural memory](architecture/PROCEDURAL_MEMORY.md)).
 
 ## Workflow banks and lineage
 
@@ -221,10 +191,7 @@ Memory is organised like version-control history.
   its repository (`MemoryLineage.heredityOf`). Relevance still ranks; the walk
   orders equal hits. Nothing is deduplicated between banks. Habits read, read-only, the newest 12
   banks of the project and the newest 12 of the repository (`readOnlyNeighboursOf`).
-- **Delivery is measured.** Each memory put in front of a model is recorded (`MemoryDeliveryLedger`) with where it came from
-  (lineage, project, repository, outside heredity, or a conversation attached to no run), its size (tag, key phrase, gist, summary,
-  detail), whether it was seen to be taken up and how the session ended. No memory text is held, and nothing reads it back into
-  recall. Memory > Queue and work > Memories delivered shows the counts; the opt-in report to the maintainer carries them ([`PRIVACY.md`](PRIVACY.md#sharing-with-the-maintainer)).
+- **Delivery is measured** ([Delivery measurement](architecture/MEMORY_BANKING_AND_ATTENTION.md#delivery-measurement)).
 - **Access.** Recall before a prompt stops at heredity (the owner's ruling, 2026-12-25): the run's
   lineage, then its project's and repository's banks. That covers the entry recall, cue clouds, the
   triggers in an agent's own text, direct-chat tags, the word counts the memory query is planned from
@@ -236,8 +203,8 @@ Memory is organised like version-control history.
   Physical source banks stay read-only to other writers, and explicit messaging and execution
   permissions remain independent.
 - **Add-only.** Workflows, parent links, project expansions and repository links are appended (`MemoryLineage`) and
-  never removed and never cut to a limit: heredity is not truncated, however many records there are
-  (storage is never the concern). A parent link that would make the graph cyclic is refused.
+  never removed and never cut to a limit: heredity is not truncated, however many records there are.
+  A parent link that would make the graph cyclic is refused.
 
 **Which actions set parents.** `WorkflowRun.parentWorkflowRunIds` is set when the run is created
 (`WorkflowRunFactory.create`, `WorkflowLaunchService.launch`) and never changed afterwards:
@@ -263,7 +230,7 @@ continues it (the feed passes that run as `continuesWorkflowRunIds` and stays in
 Work panel's **Merge** picks two or more kept runs and asks what the merged hive should do (the runs
 are passed in the order picked; the first is primary), and a finished run's creature card offers
 **Run again from here** (`rerunFromTask`). A plain feed
-with no finished swarm on screen starts a new root. (The old lineage picker and its two panels, which no screen drew, are gone.)
+with no finished swarm on screen starts a new root.
 
 ~~~mermaid
 flowchart LR
@@ -277,11 +244,9 @@ flowchart LR
       X["run X"]
     end
   end
-  Z["run Z (project R)"]
   M -. "lineage bank: M + B + C + A" .-> M
   S -. "read-only, labelled" .-> M
   X -. "read-only, labelled" .-> M
-  Z -. "read-only, labelled, after the project and repository" .-> M
 ~~~
 
 ### Provenance
@@ -330,8 +295,7 @@ Memory is bitemporal. `createdAtEpochMillis` stays the ingest time (when the lay
 node); `validFromEpochMillis` is when the fact became true. An episode whose source carries its own
 time (an artifact's or event's time, a commit time) records it as `occurredAtEpochMillis`
 (`MemorySessionEnvelope` and `MemoryBankRequest` take it too), and extraction stamps every node made
-from it with that time; otherwise valid-from is the ingest time. Rows stored before valid time
-existed read the same way (the field defaults to `createdAtEpochMillis` on decode; no schema change).
+from it with that time; otherwise valid-from is the ingest time.
 A consolidated memory holds once all its members do: its valid-from is the latest of theirs.
 
 A memory has no end of validity. A later memory does not end an earlier one.
@@ -339,16 +303,30 @@ A memory has no end of validity. A later memory does not end an earlier one.
 Recall can be asked as of a time: `MemoryQuery.validAtEpochMillis` (and `MemoryTagQuery`) recalls only memories whose valid-from is at
 or before it. As-of recall is by words, tags and links; it skips the vectors.
 
+### Episodes grouped by time
+
+`MemoryTemporalIndex` groups a bank's episodes into time buckets that get coarser with age. It is derived from the episodes' times when it is
+asked for, stores nothing and removes nothing.
+
+| Level | Most buckets | Oldest folds into |
+| --- | ---: | --- |
+| 15 minutes | 8 | 1 hour |
+| 1 hour | 6 | 6 hours |
+| 6 hours | 3 | 12 hours |
+| 12 hours | 2 | 1 day |
+| 1 day | 7 | 1 week |
+| 1 week | unlimited | |
+
+It buckets by ingest time, or by valid time when asked (`MemoryTimeAxis.Valid`). `MemoryLayerController.episodesAround` returns the other
+episodes in an episode's finest bucket. **Nothing in the app reads either yet**: no screen and no recall uses them.
+
 ### Raw history is never removed
 
-Raw history (the full context and chat of every agent session: episode chunks and prompts) is kept for
-good. There is no retention setting, no cap by size or age, no purge and no tombstone: the owner's design
-is that storage is never a concern (RAM is a different matter, and is handled by what is held open, not by
-what is kept). The question the keeper may be asked instead is how many generations forward and backward a
-memory is considered pertinent to (a recall question, not a storage one). The controller reports how much raw
+Raw history (the full context and chat of every agent session: episode chunks and prompts) is kept.
+There is no retention setting, no cap by size or age, no purge and no tombstone. The controller reports how much raw
 history is held (`rawUsage`: characters and episodes), nothing more.
 
-### Hardening of the memory layer (F9)
+### Only additions
 
 - **The store has no replace, clear or delete.** `MemoryStore` offers reads and `commit` (a compare-and-set
   append of a `MemoryStoreMutation`). `MemoryNeverDeletesTest` keeps the public API of the controller, the stores and the lineage free
@@ -360,28 +338,20 @@ history is held (`rawUsage`: characters and episodes), nothing more.
   compare-and-set, so a session banked meanwhile is never lost. They never replace, overwrite, clear or delete a
   bank or any of its records. The same document brought in twice is held twice and weighs twice: no repeat is
   detected or policed. This holds for procedures too: `importProceduresJson` deposits every version, evidence record and
-  receipt of the file under its own per-import prefix (a procedure's name, an evidence id and receipt, a receipt's task run), so the
-  same procedures file imported twice is held twice. The one exception is a source (`ProcedureArtifact`), which is addressed by the
-  SHA-256 of its own bytes: identical bytes are one source, not stored again. `ChatArchiveParser` likewise keeps every message of an
-  archive in order, repeats included (the same file chosen twice gets distinct message ids).
+  receipt of the file under its own per-import prefix. The one exception is a source (`ProcedureArtifact`), which is addressed by the
+  SHA-256 of its own bytes: identical bytes are one source, not stored again.
 - **Runs fold into their habit.** The runs of one action (the same operation with the same values, in the same place, ended the same
   way) become one record as they are written, with how often it ran and what followed it; the newest six runs of a workflow stay whole.
   Runs are the same action only when they match exactly, never by likeness of meaning. Every run counts, folded or whole, and habits are formed
   one operation at a time through an indexed column (`traceOperations`, `tracesFor`). What was said about a habit (flags, decisions, declined
-  approvals) stays whole. See [HABITS_AS_MEMORY.md](architecture/HABITS_AS_MEMORY.md#runs-fold-into-the-habit-rust-habitsfold).
-- **Banked text is banked as supplied; recalled text is supplied without a note.** The memory layer makes no judgment about what goes in: session envelopes, direct replies and collective deposits are not scrubbed or cut (`ControlRedaction` still scrubs the failure
-  reasons and keeper messages that role-instruction proposals quote, and procedure traces). Recall blocks ("Relevant memory",
-  "Memory timeline", "Recalled on request") and the memory protocol carry no note on how to treat the text, not even a uniform one:
-  the owner's decision is that what the layer supplies is part of the session's chat and is banked with it (the tags, phrases and gists
-  a Keeper, answer, peer or duplex message draws, and the recall in a plan draft, each as a `Recollection` naming the memories it
-  recalled, once), while what happens inside the layer is not banked.
+  approvals) stays whole. See [HABITS_AS_MEMORY.md](architecture/HABITS_AS_MEMORY.md).
+- **Banked text is banked as supplied; recalled text is supplied without a note.** Session envelopes, direct replies and collective
+  deposits are not scrubbed or cut (`ControlRedaction` scrubs the failure reasons and keeper messages that role-instruction proposals
+  quote, and procedure traces). Recall blocks carry no note on how to treat the text. What the layer supplies is part of the session's
+  chat and is banked with it, once; what happens inside the layer is not banked.
 - **The memory marker is not an opt-out.** Only the exact text memory sent into a session (`noteIssued`) is
   skipped when echoed, because it is already banked once as the recollection (`noteRecollection`); an
   agent message that merely starts with the marker is banked.
-- **Collective recall, bounded delivery.** Every retained physical bank participates. Read-only
-  physical reads avoid duplicating ancestral records, not excluding them. Association and attention
-  bound delivery. Procedural execution and habit admission remain governed separately.
-  Recall cost at large bank counts remains to be verified.
 - **Unreadable memory settings are not overwritten.** The layer is always on, so stored settings that cannot be decoded run as the defaults meanwhile; they are not
   overwritten, and are copied to `aive.memory.layer-settings.v1.unreadable` before the keeper's first change.
 
@@ -421,80 +391,33 @@ parked only when its id, kind and metadata alone exceed the budget.
 
 ### Summary tree (top-down, per banked episode)
 
-Once per episode, when its queue entry reaches Consolidation (after the contrast step, before its
-memories are consolidated), the engine builds a top-down summary tree
-(`MemorySummaryTree`, `MemorySummaryTree.kt`):
+Once per episode, after the contrast step and before its memories are consolidated, the engine builds a summary tree
+(`MemorySummaryTree`): the root summarizes the whole episode, each range is cut at its largest natural boundary (task phase, section group,
+paragraph), and the leaves are single paragraphs kept verbatim. Every node is a memory node (`MemoryNodeKind.Outline`) with `Outlines` edges
+from parent to child. An interior node's length follows [Size](#size). Tree nodes are views of an episode, never ranked results; a hit shows
+its levels ([GRIP](architecture/GRIP.md#summary-tree-levels)).
 
-- **Units** are the episode's paragraphs: the Sectioner's sections in order, each split into its
-  paragraph-level typed blocks (headings attached to the block they introduce).
-- **Root**: a summary of the whole raw episode.
-- **Splitting**: a range of units is cut at its largest natural boundaries — task phases (a change of
-  session part), then section groups (section boundaries where the topic shifts: adjacent-section
-  similarity below mean − sd/2 of the range's boundary similarities; every section boundary when none
-  stands out), then paragraphs within one section by the same rule. Similarity is cosine over the
-  on-device MiniLM embeddings, or over TF-IDF vectors without an embedder. Each part is summarized and
-  split again.
-- **Leaves** are one paragraph (≈ one claim or action) kept verbatim.
-- **Every node** is a memory node (`MemoryNodeKind.Outline`) with `Outlines` edges parent → child,
-  `outlineLevel` (root 0), `outlinePath`, `cues` (top TF-IDF terms of its span); the lineage store stamps the producing workflow
-  (`producedByWorkflow`) as on every memory.
-- **Size**: an interior node is a combined rewrite of its children under its size rule
-  ([Size](#size)): its limit is `memoryRewriteLimit(children)` with each child's
-  weight from its salience (`w = confidence × (1 − (1 − salience)(1 − strength))`, strength 0 for a
-  new node), and it records the folded `originalSize` and `rewritePass`. No separate, tighter budget
-  is set toward the root: folding children already makes each level shorter and further along the curve.
-- **Cost** is counted for the run (`MemorySummarizerMetrics`), not stored on the memories.
+The tree's algorithm, and the chain of on-device summarizers that writes it, are in
+[Deterministic memory semantics](architecture/MEMORY_DETERMINISTIC_SEMANTICS.md#summary-tree-and-the-summarizer-chain).
 
-Tree nodes are views of an episode, not ranked recall results: recall walks no edge into them, and a
-hit shows its tree levels ([GRIP](architecture/GRIP.md#summary-tree-levels)).
+### Where the keeper meets it
 
-### Summarizer chain (on-device, paragraph level)
+- **The Memory place** in the world shows the shown run's memory as a network, and a tapped note opens in a panel
+  ([The Memory Web](Memory-Web.md)).
+- **Settings › Memory** has no on/off switch: the layer and habit learning are always on. It holds:
+  - export (**Export as notes**, **Export as one file**), a passphrase-sealed backup and **Restore from a file** (`MemoryBackup`; a restore
+    adds the file's memory to what is held). There is no forget and no wipe, by the owner's decision;
+  - the queue: retry, retry all and the activity line. A chat that failed too often stays parked until it is retried
+    (`SettingsMemoryQueue.kt`); the summarizer's cost; **Memories delivered**;
+  - banks: choosing a bank, the banks that cannot be read, the lineage log and widening a project (`SettingsMemoryBanks.kt`);
+  - a memory's history, links and summary levels (`SettingsMemoryInspect.kt`);
+  - importing one bank (`SettingsMemoryImport.kt`), importing chat history and writing a memory by hand (`SettingsMemoryWrite.kt`);
+  - habits and procedures (`MemoryHabitsPanel.kt`);
+  - each stage's engine with the reason it fell back, the consolidation fields as bounded steps, the vector model, and the default attention
+    level (`MemoryModelsPanel.kt`).
 
-`MemorySummarizerChain` (`MemorySummaryChain.kt`) makes the tree's summaries. The first available engine wins:
-
-1. **centroid**: paragraphs weighed by cosine to the centroid of their MiniLM vectors;
-2. **lexrank**: TF-IDF cosine graph and power iteration, with cue, place and heading signals;
-3. **luhn**: significant-word clusters, for very short or noisy segments.
-
-An engine only weighs the paragraphs. The summary draws on every one of them, in shares set by those weights (`MemoryBlend`). An output that
-is blank or over the limit is discarded and the next engine runs. Calls, counts and time are in `MemorySummaryMetrics`
-(`AgentMemoryLayer.summaryMetrics`).
-
-### Memory in the world
-
-The memory layer has no screen of its own (the Memory screen and its Setup / Swarm views were deleted
-in consolidation C1). All the keeper sees of it is in the 3D world, and the controller
-(`MemoryLayerController`) is shared by every platform:
-
-- **The Memory place** on the rail (offered while a hive is on screen) flies the camera to the
-  memory network of the shown run. The network is the run's bank read through its lineage
-  (`hiveWebForRun`: Rust's `web_hive`): faint yellow strands between the strongest 1,200 notes
-  (`SPATIAL_MAX_SPORES`) and 3,000 links (`SPATIAL_MAX_ASSOCIATIONS`), with small clerks
-  collecting a finished creature's spores or patrolling the strands. A tapped note opens in a floating
-  note panel with its links and backlinks. See [Memory-Web.md](Memory-Web.md).
-- **Settings › Memory** (`SettingsMemory.kt`) has no on/off switch: the layer and habit learning are always on. It has the keeper's controls over what
-  is held: **Export as notes** (`MemoryWebExport`) and **Export as one
-  file** (JSON), and a passphrase-sealed **Back up** and **Restore from a
-  file** (`MemoryBackup`; a restore adds the file's memory to what is held). There is no forget, no wipe of the whole memory
-  and no raw-history retention, by the keeper's decision. See [Keepers-Room.md](Keepers-Room.md). `MemoryLayerSettings` is kept on the
-  device and travels in the setup file (`SetupFileTransfer`), which can replace it. Defaults: on,
-  programmatic clerks; all raw history is kept. The engine per stage and the consolidation `policy` have no
-  control.
-
-**Choosing engines, tuning and models now have a surface** (`MemoryModelsPanel.kt`, Settings > Memory): each stage's
-engine with the reason it fell back, the consolidation fields (attempts, packet size, similarity) as bounded steps, installing or removing the embedder, raw history per neighborhood, and the default attention level (kept on this device).
-
-**Operations and their surfaces.** Each of these is a section of Settings > Memory (written without being compiled or run):
-
-- The queue: retry, retry all, and the activity line (`SettingsMemoryQueue.kt`). A chat that failed too often stays parked until it is retried; nothing takes it out of the queue unlearned.
-- Banks: choosing a bank, the banks that cannot be read, the lineage log, and widening a neighborhood (`selectBank`, `expandProject`; `SettingsMemoryBanks.kt`).
-- Inspection: a memory's history, links and summary levels (`history`, `MemoryInspection`; `SettingsMemoryInspect.kt`). The summarizer's cost is under Queue and work (`MemorySummaryMetrics`; `SettingsMemoryQueue.kt`).
-- JSON import of one bank (`importJson`; `SettingsMemoryImport.kt`).
-- Chat-history import and writing a memory by hand (`importChatArchives`, `bankKeeperMemory`; `SettingsMemoryWrite.kt`).
-- Habits and procedures (`MemoryHabitsPanel.kt`).
-- Engines, tuning and models (`MemoryModelsPanel.kt`, above).
-
-The world chat log (`SpatialWorld`) also banks what is committed to it through `bankKeeperMemory`. Consolidation itself runs by itself after a session is banked. Not built: a history and links view inside the Memory place's note panel (the Settings sections cover it).
+`MemoryLayerSettings` is kept on the device and travels in the setup file (`SetupFileTransfer`), which can replace it. The world chat log
+banks what is committed to it through `bankKeeperMemory`. Not built: a memory's history inside the Memory place's note panel.
 
 ### Engines
 
@@ -519,7 +442,7 @@ cite its ancestors' records (it is opened with external references allowed); the
 validates every reference. The lineage DAG, project membership and the bank list live in Settings
 (`MemoryLineage`, `SettingsMemoryBankRegistry`). One row per episode, section, node, edge and queue
 entry; each row holds the record as a binary `postcard` body plus typed columns for
-querying (schema 5, WAL; every text is stored once; a bank in the old Kotlin layout is refused with a re-import message; JSON is the
+querying (schema 5, WAL; every text is stored once; a bank of schema 2 or 4 is brought up in place, and one in the retired Kotlin layout is set aside and an empty bank started; JSON is the
 export format only, see [`aive-memory`](../rust/crates/aive-memory/README.md)). A commit is one transaction
 containing only its own rows. Recall, the memory network, the graph of tags, consolidation and the contrast step run in Rust on these files; `MemoryConsolidator` and the queue are
 Kotlin.
@@ -563,49 +486,29 @@ replaces the other; the contrast step marks a divergence from the text.
 
 The model is a portable ONNX file, the same on Android, Windows, macOS and Linux.
 
+Which processor runs it is in [Local memory inference](architecture/MEMORY_LOCAL_INFERENCE.md).
+
 ### On-device runtimes for small text tasks
 
-Small tasks on this device (`OnDeviceTextAgentProvider`) run behind the `OnDeviceTextGenerator` seam on one of two runtimes. `SelectingOnDeviceTextGenerator` prefers **LiteRT-LM** (Google, Apache-2.0; Android `litertlm-android` 0.20.0, desktop `litertlm-jvm` 0.20.0, CPU backend) over the ONNX Runtime generator when both are installed, falls back to ONNX when LiteRT-LM cannot load (no native library for the ABI, a model the engine rejects, a task too long for its 1,280-token context), and names the active one on the Small tasks on this device switch under Settings > This device (`OnDeviceSmallTaskSetting.runtimeLabel`, "Runs on LiteRT-LM."). LiteRT-LM runs the stock Qwen2.5-0.5B-Instruct (q8, a `.task` bundle from `litert-community`, 547 MB, no adapters), installed like a clerk model (`MemoryLocalModelStatus`, `install`); no panel in the world offers that install today (the Store, planned as consolidation C8, would), and the switch is drawn only once a model is installed. It is not bundled. The file is pinned by revision, size and SHA-256 (`LiteRtLmModelCatalog`); nothing is trust-on-first-use. Generation is serialised, cancellable, stopped after 120 s or the answer limit, never logs prompts, and its output goes through `sanitizeOnDeviceText`. The model is not loaded below 2 GiB of free memory (and, while it is not already loaded, no task is routed to the device below that; if nothing else can take the task, the error says why), the loaded engine (about 1.4 GB resident) is released after two idle minutes, and a hot device (Android thermal status moderate or worse, or a hot battery) declines new generations on every runtime. LiteRT-LM's routing limit is 640 tokens of task text (ONNX: 1,500). A corpus, verifiers and release gates for one planned adapter that makes this model follow the app's prompt layout, use memory lines and habit offers correctly and never claim an action are in `tools/app_integration_training` (nothing trained or measured yet; `renderTask` passes recall but not habit blocks to this provider). Planner capability ids: `android-litert-lm`, `desktop-litert-lm` (`LiteRtLmRuntime`).
+Small tasks on this device (`OnDeviceTextAgentProvider`) are not part of the memory layer, but share its installer and receive its recall.
+No trial on a device has been recorded for any of it.
 
-**Recall on the device.** `renderTask` renders the `Memory`, `Relevant memory` and `Memory timeline` blocks of `PromptContext.dynamicContext` in the dynamic part, after the acceptance criteria and before the artifacts, as they are, with no note added, and capped at 2,400 characters in all (cut at a line boundary, first blocks win), so a small model is not flooded and the stable prefix never changes with recall. The `Memory protocol` block (found in the stable prefix or dynamic context) is rendered as `MEMORY PROTOCOL\n<text>\n\n` into the stable part right after the ROLE block: constant text, so the cached head stays byte-identical while memory is on, and both prefix caches (keyed on the head text) re-prime when it changes; it is counted by `estimateRequestTokens`, exempt from the recall cap and the recall drop, and dropped only as a last resort when the prompt still exceeds `maxInputTokens`; absent (memory off), nothing is rendered. `Habits` and every other dynamic block are not passed (habits are being redesigned as programmatic replay). Routing cannot see recall before dispatch (it is drawn after the provider is chosen), so `estimateTaskInputTokens` counts the part that cannot be dropped, `OnDeviceTextAgentProvider.estimateRequestTokens` estimates a built request with recall, and at render time recall is dropped first (before criteria or artifacts) when the prompt would exceed the runtime's `maxInputTokens`.
-
-**Prompt-prefix reuse (LiteRT-LM).** Each task's prompt starts with the role's own instructions, which repeat for every task of that role. `OnDeviceTextAgentProvider.renderTaskParts` cuts the task text into a stable part (exactly the leading `ROLE\n<role>\n\n` block, empty without a role) and a dynamic part (everything from `TASK` on, plan-only or not); `renderTask` is still their concatenation, byte for byte. The cut sits on a blank line with a letter after it, because Qwen's pre-tokenizer isolates a run of newlines, so the two halves tokenize the same as the whole. `OnDeviceTextGenerator.generate(system, stablePrefix, dynamic, maxNewTokens)` carries the split (its default joins the parts and calls the old method, so ONNX generators and fakes are unchanged); `LiteRtLmTextGenerator` builds the chat prompt as a head (system block, user marker, stable part) and a tail (dynamic part, end of turn, assistant marker), and `head + tail` equals the unsplit `QwenChatPrompt.format` text. `LiteRtLmPrefixReuse` (its stats, key and off-switch types, `PromptPrefixStats`, `PromptPrefixKey` and `PromptPrefixSwitch`, are shared with the ONNX path) keeps one primed base `Session` for the latest head: `engine.createSession(...)` then `runPrefill(head)` once, and each call runs `base.clone().generateContentStream(tail)`, so only the tail is read. The clone (copy-on-write key/value state) is what the completion frees; the base is closed with the model, on idle release, and when a different head arrives. The cache key is the adapter id (`none` for the plain base) plus the head, so a base primed under one adapter is never reused under another; adapter loading is not built yet. A head under 64 estimated tokens, and any call with no stable part, use the plain path. If priming, cloning or starting the stream throws, that call runs the whole prompt and the cache is switched off for the process (never a failed task); a stream that fails after it started is reported as an ordinary generation failure. `LiteRtLmTextGenerator.prefixStats()` reports hits, misses, fallbacks and the estimated prefix size (see below). The context-length guard still applies to the whole prompt. Whether a cloned session answers exactly as the unsplit prompt does has not been run on a device.
-
-**Prompt-prefix reuse (ONNX Runtime).** The small-task generators on Android (`AndroidOnDeviceTextGenerator`) and desktop (`DesktopOnDeviceTextGenerator`) now reuse the head too. The decision logic is one commonMain class, `OrtPrefixReuse`, beside `LiteRtLmPrefixReuse`, behind a tensor-free seam (`OrtPrefixBackend`: encode, prime, whole-prompt run; `OrtPrimedHead`: run a tail, close). It keeps one primed head for the latest head text, keyed by adapter id plus head (the generators pass the model file path as the adapter id when they run the zero adapter, and the released app-integration adapter's id plus SHA-256 plus the base's file path when they run it, so a different model or a new adapter release never reuses another's head), and it applies the same rules as the LiteRT-LM path: a head under 64 estimated tokens uses the plain path, a different head or adapter primes anew and frees the old one, and any throw while priming or running the tail runs that call plain, switches reuse off for the process and frees the held head. It also tokenises head and tail separately and compares them with the whole prompt's tokens; if head tokens plus tail tokens are not the whole prompt's tokens (a merge across the cut), that call runs plain and counts a fallback, without switching reuse off. Calls are serialised.
-
-The platform code is only the native part, copied per platform like the loop itself (`DesktopOrtCausalGenerator.prime` and the `heldHead` argument of `generate`; `AndroidOrchestrationCausalGenerator.prime`, `runChunks` and the `heldHead` argument). `prime` runs the head once, in chunks of 32 tokens that request only the `present.*` outputs, and keeps the last `OrtSession.Result` open as the held head (`DesktopOrtHeldHead`, `AndroidOrtHeldHead`: the result and the head's token count). A call with a held head runs the tail ids in the same chunks, the first chunk's `past_key_values.*` borrowed from the held result (never closed by the call), `attention_mask` of head plus tail length, `position_ids` and `cache_position` starting at the head length, `use_cache_branch` true, and then decodes as before. The held head is closed when a different head or adapter arrives, on any failure, and on `OrtPrefixReuse.close()`; the ONNX session itself has no idle release, so the held head (about 25 KB of native memory per head token for Qwen2.5-0.5B in fp32, a few megabytes for a typical role) stays until the next different head or the end of the process. The zero LoRA tensors are per call; the held head does not depend on them.
-
-Multi-token tails on the cache branch: the desktop loop already runs every prefill chunk after the first with `use_cache_branch` true, past populated and up to 32 new tokens, so the export accepts that shape there. Android's plain path reads the whole prompt in one non-cache step and decodes one token at a time on the cache branch; its reuse path is the first to run a multi-token chunk on the cache branch there, with the same export and the same model, so it is expected to work and is the first thing a device must prove. If the export rejected it, the call would throw, fall back to the plain path and switch reuse off (a slower task, never a failed one).
-
-Not covered: the orchestration specialists and the memory clerks use the same Android loop but run unrelated, short, one-off prompts, so they do not pass a held head and are unchanged. Whether a call on a held head answers exactly as the unsplit prompt does has not been run on a device.
-
-**The app-integration adapter on the ONNX path, and a merged model on LiteRT-LM.** The adapter the Kaggle notebook releases (`tools/app_integration_training`) is a catalog entry of its own, `appIntegration` in `OrchestrationSpecialistCatalog.RELEASED` (id `app-integration:assistant`, the base it was trained on, the adapter file's URL, size and SHA-256, and the gate scores); the orchestration id check is not loosened, and `register_catalog.py` writes the entry to that field. It installs with the specialists under Settings > This device > Models > Local orchestration (the same resumable, SHA-256 and size pinned download as the decision model, base first), and is used once installed, with no switch of its own, as the decision model is. When it and the shared base it names are both installed, `AndroidOnDeviceTextGenerator` and `DesktopOnDeviceTextGenerator` run that base (not the memory clerk's) and feed the adapter's real tensors, read by the loader the orchestration specialists already use (`OrtLoraAdapter`, `OrtLoraAdapter`), instead of zeros. The decision is one commonMain class, `AppIntegrationAdapterSelector`: it returns zeros (today's behaviour) when nothing is released or installed, and, with a plain line in the status under Small tasks on this device ("The app-integration adapter was trained for ..., not ..., so small tasks run on the plain model."), when the base is missing, the file cannot be read, the file names a different base, or it lacks inputs the graph needs. A rejected adapter is remembered by SHA-256, so it is not parsed on every call. The system prompt stays the app's constant. LiteRT-LM has no adapter-as-input path: `LiteRtLmModelCatalog.adapterModel` pins the notebook's merged full model (the `app-integration-v1` release asset, by SHA-256 and size; no device trial yet), and `LiteRtLmModelSelection` runs it instead of the stock model only when it is pinned and installed. None of this has run on a device.
-
-**Showing it.** `OnDeviceTextGenerator.prefixStats()` (null by default) and `OnDeviceTextRuntimeSource.activePrefixStats()` carry the active runtime's hits, misses, fallbacks and off-switch into `OnDeviceSmallTaskSetting.promptReuse` (desktop `Main.kt`, `MainActivity.kt`). The This device section does not draw that field today: it shows the runtime label and the adapter note on the Small tasks switch only.
-
-Hardware selection is a runtime concern, not an artifact-family label. An ONNX model is not a CUDA, CoreML, QNN, or WebGPU model merely because one of those providers may execute it.
-
-## Hardware execution policy
-
-Runtime selection uses `MemoryComputePreference`:
-
-- `AUTO`
-- `HIGH_PERFORMANCE`
-- `LOW_POWER`
-- `CPU_ONLY`
-
-`AUTO` should prefer NPU-class devices for embedding workloads and GPU-class devices for autoregressive generation, subject to model compatibility and platform/provider availability.
-
-Try compatible accelerators in ranked order. Use CPU only after accelerator candidates fail or when policy explicitly selects CPU.
-
-Platform provider candidates may include:
-
-- Android: NNAPI, QNN, WebGPU where supported, then CPU
-- Windows: CUDA, TensorRT, DirectML, QNN, WebGPU, then CPU as available
-- macOS: CoreML, WebGPU, then CPU as available
-- Linux: CUDA, TensorRT, ROCm, WebGPU, then CPU as available
-
-Do not claim acceleration merely because an accelerated provider was selected. Execution reports distinguish configured sessions from observed provider execution.
+- **Two runtimes.** `SelectingOnDeviceTextGenerator` prefers LiteRT-LM over the ONNX Runtime generator when both are installed, and falls
+  back to ONNX when LiteRT-LM cannot load. The switch **Small tasks on this device** names the one in use. LiteRT-LM runs
+  Qwen2.5-0.5B-Instruct (8-bit, 547 MB), pinned by revision, size and SHA-256 (`LiteRtLmModelCatalog`).
+- **Limits.** LiteRT-LM has a 1,280-token context. A generation stops after 120 s, the model is released after two idle minutes, it is not
+  loaded below 2 GiB of free memory, and a hot device declines new work.
+- **Recall.** `renderTask` renders the `Memory`, `Relevant memory` and `Memory timeline` blocks after the acceptance criteria and before
+  the artifacts, capped at 2,400 characters in all, cut at a line. The `Memory protocol` text goes right after the role, in the part that
+  does not change between tasks. `Habits` and other blocks are not passed. When the prompt is too long, recall is dropped first and the
+  protocol last.
+- **Prompt-prefix reuse.** A role's instructions repeat for every task, so the runtime keeps one primed copy of the leading part and reads
+  only the rest (`LiteRtLmPrefixReuse`, `OrtPrefixReuse`). The copy is keyed by adapter and text. Any failure runs that call whole and turns
+  reuse off for the process; a call never fails because of it. Counts are in `OnDeviceSmallTaskSetting.promptReuse`; no screen shows them.
+- **The app-integration adapter** (`tools/app_integration_training`) is a catalog entry of its own
+  (`OrchestrationSpecialistCatalog.appIntegration`), installed under Settings › This device › Local orchestration and used once
+  installed. `AppIntegrationAdapterSelector` runs the plain model, and says why, when the adapter or its base is missing, unreadable or does
+  not match. LiteRT-LM cannot take an adapter, so it runs a merged model instead (`LiteRtLmModelCatalog.adapterModel`) when that is installed.
 
 ## End-to-end validation
 
@@ -638,4 +541,4 @@ Contradiction awareness belongs to the ordinary agent, not to the memory clerks.
 
 ### Import external chat history
 
-The chat-history import (`MemoryLayerController.importChatArchives`) is reached from Settings > Memory (**Import chat history**, `SettingsMemoryWrite.kt`), which reports messages imported and the failure cases. It appends messages from extracted ChatGPT conversation JSON, Claude chat JSON, generic message JSON, JSON Lines, Markdown or plain text. All imported text is stored as it is in the file, nothing scrubbed or cut, in a bank of its own, and is processed by the normal clerks, without a separate trust category or access grant. Importing the archive is sufficient authorization to include it. Sender labels and available original timestamps are preserved; non-text attachments and unsupported JSON structures are not decoded. Every import adds all of its messages, each under its own import run, so the same document imported again is held again and weighs again. The import is bounded to 32 MiB of decoded text and 20,000 messages per operation; large exports may be split. A failed or interrupted import may have queued some utterances; importing again adds the document again. No existing graph is replaced.
+The chat-history import (`MemoryLayerController.importChatArchives`) is reached from Settings > Memory (**Import chat history**, `SettingsMemoryWrite.kt`), which reports messages imported and the failure cases. It appends messages from extracted ChatGPT conversation JSON, Claude chat JSON, generic message JSON, JSON Lines, Markdown or plain text. All imported text is stored as it is in the file in a bank of its own, and is processed by the normal clerks. Sender labels and available original timestamps are preserved; non-text attachments and unsupported JSON structures are not decoded. Every import adds all of its messages, each under its own import run, so the same document imported again is held again and weighs again. The import is bounded to 32 MiB of decoded text and 20,000 messages per operation; large exports may be split. A failed or interrupted import may have queued some utterances; importing again adds the document again.

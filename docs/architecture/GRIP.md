@@ -1,64 +1,25 @@
-> **Superseded where it conflicts with [Memory-for-agents.md](../Memory-for-agents.md) and the owner's model: memory is not a tool; the only command is a bare `/remindme`; keyword clouds arrive by themselves in the agent's thinking and chat and go deeper the longer it lingers; recall is gist, never exact; a contradiction is reasoned out loud and its resolution is consolidated like everything else.** Contradicted here: *Public verbs* (`bank`, `grip`, `expand` are a backend API only; no agent calls them), *Recall triggers* (following a cue by `#tag` or "Let me see what I remember about" and the rule that explicit ones bypass the dial and the frequency filter), and *Attention* where novelty alone suppresses a memory (novelty is now kept per memory and depth, so lingering goes deeper). Prompt rendering with scores, ids and full text is superseded by gist rendering.
-
 # GRIP memory recall
 
-GRIP is The Aive's memory-specific direct-recall operation.
+**As built.** GRIP (Global Regular IMpression Print) is the memory layer's recall engine: `aive_memory::recall`, in Rust, reached from Kotlin
+through `NativeBackedMemoryTool`. No agent calls it. Memory watches what an agent thinks and writes, and calls it for the agent
+([Memory for agents](../Memory-for-agents.md)). How readily what it finds is shown is the
+[attention dial](MEMORY_BANKING_AND_ATTENTION.md).
 
-**GRIP = Global Regular IMpression Print.**
+## The backend's verbs
 
-This document supplements [`MEMORY_BANKING_AND_ATTENTION.md`](MEMORY_BANKING_AND_ATTENTION.md) and is normative for the memory-tool API.
+`MemoryTool` is internal to the layer and its callers:
 
-## Public memory verbs
+- `bank(...)` deposits experience;
+- `grip(...)` recalls, by free text or by tags;
+- `expand(...)` goes from a memory already returned to another resolution.
 
-The memory-facing backend uses three verbs:
+The API verb is not `grep`, which already means a different search.
 
-- `bank(...)` deposits experience into the memory layer.
-- `grip(...)` recalls memory through semantic cues.
-- `expand(...)` explicitly traverses from a returned memory node to another resolution when direct cueing is not enough.
+## Resolutions
 
-Do not use `grep(...)` as the memory API verb. `grep` already describes a different general search operation. GRIP is deliberately memory-specific.
-
-## Cue-first GRIP
-
-Normal recall begins with the cheapest useful semantic cues:
-
-- noun/entity tags
-- verb/action tags
-- category/subject tags
-
-An ambient memory pass should normally request `MemoryResolution.Tag`. In the memory backend, `Tag` resolution intentionally includes all three cue families, including `Category` nodes used as broader subject tags. The result should therefore look like a small set of related cues rather than remembered prose.
-
-Conceptually:
-
-~~~text
-current thought
-    -> GRIP
-related entity/action/category-subject cues
-    -> recognition inside the active agent
-    -> usually stop
-~~~
-
-Only when those cues are insufficient should the active agent request phrases, summaries, context, or source evidence.
-
-## CoTR-addressed recall
-
-An agent does not need to synthesize a prose memory query in order to dig into memory.
-
-Semantic cues already present in the agent's CoTR are valid memory addresses. The agent may pass noun/entity tags, verb/action tags, category/subject tags, or any combination of them directly to the tag-addressed `grip(...)` overload and choose the resolution it needs.
-
-Example:
-
-~~~text
-CoTR tags: [Web Wasm, test, build verification]
-
-GRIP(tags, resolution = Tag)
-    -> nearby memory cues
-
-GRIP(tags, resolution = Context)
-    -> relevant retained context when deeper recall is actually needed
-~~~
-
-The tag query begins from actual matching `NounTag`, `VerbTag`, and `Category` nodes and traverses the existing graph. It is not a second retrieval system and does not reduce category/subject cues to a prose search first.
+A recall asks for one resolution (`MemoryResolution`): tag, phrase, summary, category or context. `Tag` covers noun tags, verb tags and
+categories, and is what an ambient pass asks for: a small set of related cues, not remembered prose. Asked by tags, GRIP starts from the
+matching tag and category nodes and walks the same graph; it is not a second retrieval system.
 
 ## Lexical seeding
 
@@ -68,17 +29,23 @@ Free-text GRIP seeds from BM25F over active nodes (k1 1.2). Fields: node text (w
 
 The caller's own words (each also in its WordNet base forms, plus adjacent pairs and triples) are looked up among the tags: a tag is found by its own text and by each word of it. A tag found, and every memory that holds it, is seeded at relevance 0.9, a little under an exact match. A memory also found by its text keeps the larger score. `termFrequency` reports the larger of a word's count in texts and by tag.
 
+## Meaning
+
+The query's vector is compared with the memories' saved vectors. A memory found only by meaning, with no word or tag in common, is seeded at
+its similarity × 0.5, so a match in words of the same strength ranks first. When a second, better vector model is installed, it adds
+0.25 × its similarity to the order of the seeds. Recall as of a past time skips the vectors.
+
 ## What is added at the end
 
 After the ranked results come up to three memories whose surroundings are like the best one's (`with_context`), then up to three reached through the [graph of tags](GRAPH_OF_TAGS.md) (`with_tags`). They displace nothing.
 
 ## Ranking
 
-Hits are ordered by weighted reciprocal rank fusion (k = 10) over relevance (weight 2), scope affinity (0.4, scoped queries only), salience (0.15), confidence (0.1), recency (0.15) and, when the query hit a tag, the tag's score (0.5): each signal ranks the candidates and contributes w / (k + rank). Nothing is added to a score and clamped; a memory's returned score is its relevance (lexical match carried along the graph), so the attention gate's threshold means how strongly it matched. Scope, salience and recency can reorder near-equal matches but cannot outrank a clearly stronger one, and cannot create a match.
+Hits are ordered by weighted reciprocal rank fusion (k = 10) over relevance (weight 2), scope affinity (0.4, scoped queries only), salience (0.15), confidence (0.1), recency (0.15), the tag's score (0.5) when the query hit a tag, and nearness in meaning (1.0) when there are vectors: each signal ranks the candidates and contributes w / (k + rank). Nothing is added to a score and clamped; a memory's returned score is its relevance (lexical match carried along the graph), so the attention gate's threshold means how strongly it matched. Scope, salience and recency can reorder near-equal matches but cannot outrank a clearly stronger one, and cannot create a match.
 
 ## Divergent partners travel together
 
-Every hit with an unresolved divergence carries its divergent partners (`MemoryRecallHit.conflicts`: memories linked to it by a `Diverges` marker) and, in banks an older release wrote, the deliberations citing either side (`MemoryRecallHit.deliberations`). Partners come from the bank the hit was read from; they are returned even when they did not match the query. A hit and its partners are one unit: ranking, `maxResults`, the attention dial and prompt rendering keep or drop the whole unit, and rendering adds only whole units to a budget. The markers are not traversal edges, so they neither raise nor lower any score. This is on by default (`MemoryQuery.includeConflicts`, `MemoryTagQuery.includeConflicts` and `expand(includeConflicts)` default to `true`). Prompts show a partner's own words under the hit, never as right or wrong.
+Every hit with an unresolved divergence carries its divergent partners (`MemoryRecallHit.conflicts`: memories linked to it by a `Diverges` marker) and, in banks from older releases, the deliberations citing either side (`MemoryRecallHit.deliberations`). Partners come from the bank the hit was read from; they are returned even when they did not match the query. A hit and its partners are one unit: ranking, `maxResults`, the attention dial and prompt rendering keep or drop the whole unit, and rendering adds only whole units to a budget. The markers are not traversal edges, so they neither raise nor lower any score. This is on by default (`MemoryQuery.includeConflicts`, `MemoryTagQuery.includeConflicts` and `expand(includeConflicts)` default to `true`). Prompts show a partner's own words under the hit, never as right or wrong.
 
 ## Summary-tree levels
 
@@ -96,78 +63,25 @@ combined = 1 - Π(1 - wi)
 
 Then path traversal multiplies the accumulated pair strengths across hops and applies the hop-distance penalty. This means repeated evidence can make a relationship easier to recall, while weak or indirect paths naturally fade.
 
-For example, two independent `0.50` links between the same nodes produce effective pair strength `0.75`, not `1.0`.
+For example, two independent `0.50` links between the same nodes produce effective pair strength `0.75`, not `1.0`. Four give `0.9375`: support
+adds with diminishing returns and never reaches certainty.
 
 Spreading out of a node with more than eight links is damped by ln(e + 8) / ln(e + links) (ACT-R's fan effect, softened), so a hub linked to everything does not flood recall.
 
-Banks from before 2026-12-29 were linked by shared features (`group` metadata); opening one removes those links.
-
-## Deliberate banks and reminders
-
-A note to self, small plan, checkpoint, unfinished follow-up, or similar reminder is an ordinary deliberate memory bank.
-
-It receives one special ingestion behavior only:
-
-> A deliberate bank jumps to **next in line** in the consolidation queue.
-
-This makes the note available to association quickly instead of leaving it behind a long lifecycle-memory backlog.
-
-Priority affects consolidation order only. Once the note has been processed by the Memory Clerks, it is ordinary memory. It has no reminder flag, no timer, no trigger rule, and no special retrieval presentation.
-
-Multiple priority-next banks remain FIFO relative to one another.
-
-## Reminder surfacing
-
-A deliberately banked reminder resurfaces through the same associations as every other memory.
-
-For example:
-
-~~~text
-bank("After fixing the router, return to the failing Web Wasm test.")
-
-    -> priority-next consolidation
-    -> sectioning/indexing/phrasing/association
-    -> cues such as Web Wasm, test, router, build verification
-
-later thought about a successful Wasm test
-
-    -> related cues enter attention
-    -> the agent often recollects the intended follow-up without reading the stored reminder
-~~~
-
-There is no programmatic reminder engine for this behavior.
-
-## Attention
-
-The Attention Deficit Dial controls how readily related semantic cues are allowed into active context. It does not alter memory, and it does not create a separate reminder channel.
-
-Lowering the dial is temporary. Token use restores the effective setting toward the agent's baseline so a highly focused agent cannot permanently silence associative recall by forgetting to turn it back on.
-
-The attention gate may deterministically vary:
-
-- minimum association score
-- minimum token interval between ambient cues
-- number of cues surfaced at once
-- novelty: a memory surfaced within `noveltyCueIntervals` cue intervals (2 by default, scaled by the dial like the interval itself) is not surfaced again
-- distinctness: the gate reads the strongest hit plus half its lead over the mean of the rest (`distinctnessWeight`), so one memory that stands out opens it more readily than many equally close ones
-- hysteresis: once open, the gate stays open down to the threshold less `hysteresis` (0.05) and closes only below it, so recall does not flicker around the threshold
-- bursts: the interval is a token bucket; up to `cueBurst` (2) cues may surface back to back, then one more per interval of tokens
-
-Even at high attention, semantic cues remain the default payload. Increased attention should increase the frequency or breadth of cues, not automatically dump full remembered passages.
-
 ## Recall triggers in thought
 
-Memory watches an agent's own output and plans (and its reasoning, from providers that emit `AgentEvent.Thinking`) and answers inside the session. Every message memory sends starts with `⟦memory⟧`; those are never banked or re-read as the agent's own. Nothing here needs to be taught: cue clouds, echoes and doubled words fire on what an agent thinks and writes anyway, and how it works is easy to discover from the marked lines. An agent's first prompt carries one line saying what those lines are; cue clouds and recalls after that are bare (`⟦memory⟧ #a #b`).
+Memory watches an agent's own output and plans (and its reasoning, from providers that emit `AgentEvent.Thinking`) and answers inside the session. Every message memory sends starts with `⟦memory⟧`; those are never banked or re-read as the agent's own. An agent's first prompt says what those lines are; cue clouds and recalls after that are bare (`⟦memory⟧ #a #b`).
 
-- **Cue clouds.** Each uncommon word of a thought seeds its own Tag-resolution GRIP. Alongside it, the thought's words (same stopword and common-word filter, but any length from three letters) and adjacent 2–3 word phrases (as-is) are looked up among the tags in the bank's word index on disk; each tag found scores 0.9. A tag reached both ways keeps its best score, and what is delivered is always the tag, never the keyword. Cues that pass the dial (threshold, interval, novelty) are sent as a line of `#tags`. User prompts draw clouds too: the task prompt's cloud joins its starting context (sharing that moment's interval with the prompt's recall), and a message typed into a running session carries its cloud appended.
+- **Cue clouds.** Each uncommon word of a thought seeds its own Tag-resolution GRIP. Alongside it, the thought's words (same stopword and common-word filter, but any length from three letters) and adjacent 2–3 word phrases (as-is) are looked up among the tags in the bank's word index on disk; each tag found scores 0.9. A tag reached both ways keeps its best score, and what is delivered is always the tag, never the keyword. Cues that pass the dial (threshold, interval, novelty) are sent as a line of `#tags`. Up to three key phrases (100 characters each) for the top three tags follow it. User prompts draw clouds too: the task prompt's cloud joins its starting context (sharing that moment's interval with the prompt's recall), and a message typed into a running session carries its cloud appended.
 - **Following a cue.** Summary-resolution recall, scoped to the session, fires on:
   - an explicit `#tag` (`#gradle-cache`),
   - "Let me see what I remember about …" (for agents whose thinking is not visible),
   - an echo: a just-offered cue's word used within `echoWindowTokens` (40),
   - doubling: a word used twice within `doublingWindowTokens` (60).
-  Explicit tags, the phrase and echoes are deliberate and bypass the dial; doubling is gated by it.
+  Explicit tags, the phrase and echoes are deliberate and bypass the dial; doubling is gated by it. At most 3 triggers are answered per
+  thought, with 3 summaries each (5 once the agent has lingered). What was already shown at the same depth is held back either way.
 - **Frequency filter.** A word found in more than `commonWordShare` (5%) of memories, and more than `commonWordMinimumMemories` (20) of them, cannot seed a cue cloud ("build", "test" in a codebase that says them everywhere). Doubling, an echo, explicit tags and the phrase are never filtered.
-- **Delivery.** Through the session gateway's message channel, mid-thought where the provider accepts messages; otherwise the recall waits and arrives with the agent's next turn as "Recalled on request".
+- **Delivery.** Through the session gateway's message channel, mid-thought where the provider accepts messages; otherwise the recall waits (at most 8 do) and arrives with the agent's next turn as "Recalled on request".
 
 ### Which providers think out loud
 
@@ -178,16 +92,12 @@ The hosted text providers (OpenAI, xAI, Claude, Gemini, OpenAI-compatible servic
 - **Kept live and banked.** The same pieces go to a bounded in-memory feed (`SessionActivityFeeds`) and are banked with the session, labelled as the agent's thinking (`MemorySessionObserver`). They are not stored in workflow state and not sent to a duplex peer.
 - **Not streamed:** plan drafts, on-device models (their reasoning, if any, arrives with the answer), and OpenCode on GitHub Actions, which reports only its run summary.
 
-## Durable rule
-
-> **BANK deposits experience. GRIP cues recollection. Entity, action, and category/subject tags are normal memory addresses and normal first results. Repeats make a tag heavier, and deliberate banks jump next in line before becoming ordinary associative memory.**
-
 ## Where GRIP reads: lineage first, then the project, read-only
 
-GRIP reads a workflow's memory, never one global store. Every workflow run has its own bank; a session recalls from its workflow's **lineage bank** first (its own records plus every ancestor's, read through; a merge reads through both ancestries), then, read-only, from the banks of the other workflows of its project (including projects it has incorporated) and of its repository, ranked after the lineage. Recall before a prompt stops there; an explicit search reaches every retained bank. The rule is precise:
+GRIP reads a workflow's memory, never one global store. Every workflow run has its own bank; a session recalls from its workflow's **lineage bank** first (its own records plus every ancestor's, read through; a merge reads through both ancestries), then, read-only, from the banks of the other workflows of its project (including projects it has incorporated) and of its repository. Relevance ranks; the order of banks settles ties. Recall before a prompt stops there; an explicit search reaches every retained bank.
 
 - Read-only hits are labelled with the workflow they came from (`MemoryRecallHit.provenance.readOnlyFromWorkflow`) and are never written to: nothing touches another workflow's bank.
 - Every hit carries its provenance: the producing workflow and session, the project, and the lineage path from the producing workflow to the reader, derived from the lineage DAG at read time (`MemoryRecallHit.provenance`).
 - A consolidated memory is rendered with its time range and occurrence count.
 
-See [`docs/Memory-layer.md`](../Memory-layer.md#workflow-banks-and-lineage).
+See [Workflow banks and lineage](../Memory-layer.md#workflow-banks-and-lineage).

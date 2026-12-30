@@ -1,11 +1,11 @@
 ---
 name: aive-work-from-another-computer
-description: "Work as a role from another computer. Join The Aive from a computer other than the one it runs on. The person turns this on in the app (Settings, Local agents, off by default), reads you a one-time pairing code and a certificate fingerprint, and you use the same session tools as on the same computer. Only the session tools work this way; every other tool answers that it is not available from another computer. Use when: The user wants this session, running on a different computer from The Aive, to work as one of its roles."
+description: "Work as a role from another computer. Join The Aive from a computer other than the one it runs on. The person turns this on in the app (Evolve, Local agents, off by default), reads you a one-time pairing code and a certificate fingerprint, and you use the same session tools as on the same computer. Only the session tools work this way; every other tool answers that it is not available from another computer. Use when: The user wants this session, running on a different computer from The Aive, to work as one of its roles."
 ---
 
 # Work as a role from another computer
 
-Join The Aive from a computer other than the one it runs on. The person turns this on in the app (Settings, Local agents, off by default), reads you a one-time pairing code and a certificate fingerprint, and you use the same session tools as on the same computer. Only the session tools work this way; every other tool answers that it is not available from another computer.
+Join The Aive from a computer other than the one it runs on. The person turns this on in the app (Evolve, Local agents, off by default), reads you a one-time pairing code and a certificate fingerprint, and you use the same session tools as on the same computer. Only the session tools work this way; every other tool answers that it is not available from another computer.
 
 ## When to use
 
@@ -24,7 +24,7 @@ The user wants this session, running on a different computer from The Aive, to w
 
 ## Before you start
 
-- The person has switched on joining from another computer in The Aive (Settings, Local agents) and is showing its pairing code and certificate fingerprint. It is off by default and off again every time the app starts.
+- The person has switched on joining from another computer in The Aive (Evolve, Local agents) and is showing its pairing code and certificate fingerprint. It is off by default and off again every time the app starts.
 - This session's aive-mcp bridge has these environment variables, set by the person and never written into a file: AIVE_REMOTE_HOST (the address of the computer running The Aive), AIVE_REMOTE_PORT (shown in the app), AIVE_REMOTE_PIN_SHA256 (the certificate fingerprint shown in the app) and AIVE_REMOTE_PAIRING_CODE (the one-time code, set just before joining). The bridge refuses any server whose certificate does not match the fingerprint.
 
 ## Steps

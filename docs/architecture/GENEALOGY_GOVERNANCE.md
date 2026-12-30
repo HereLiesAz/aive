@@ -62,7 +62,7 @@ A `GenealogyConsensusGroup` identifies candidate invocation IDs that an aggregat
 
 The evaluator calculates a maximum pairwise-independent subset and compares it to `minimumIndependentMembersForConsensus`.
 
-This prevents a future centralized Mixture-of-Agents aggregator from mistaking repeated descendants of one claim for multiple independent votes.
+This keeps a centralized Mixture-of-Agents aggregator from mistaking repeated descendants of one claim for multiple independent votes.
 
 Agreement still does not prove correctness. A structurally independent consensus merely means the contributors are sufficiently independent under the available genealogy. Verification must still use task acceptance criteria and evidence.
 
@@ -81,9 +81,7 @@ Conflicting memories continue to be handled by The Aive's existing human-like ar
 
 ## Centralized MoA integration
 
-Centralized MoA is the primary consumer of this governance layer.
-
-The implemented governed flow is:
+Centralized MoA ([COMPOUND_INFERENCE.md](COMPOUND_INFERENCE.md#centralized-mixture-of-agents)) is the primary consumer of this governance layer:
 
 ~~~text
 objective
@@ -93,40 +91,17 @@ objective
    +--> proposer C --+
 ~~~
 
-Before the aggregator is allowed to treat candidate agreement as independent support, it can request a governance report over the proposer invocation IDs.
-
-The report can expose common ancestry or insufficient independence. The aggregator may then request more independent evidence, escalate, or simply aggregate the candidates without presenting their agreement as independent corroboration.
+The check blocks missing or circular lineage. Common ancestry and insufficient independence are passed on as advice, so the aggregator can combine the candidates without presenting their agreement as independent corroboration.
 
 The governance layer itself never chooses which candidate is correct.
 
-## Persistence status
+## Persistence
 
 The production genealogy graph is durable. `SettingsInferenceGenealogyGraph` persists versioned structural ancestry through the same Settings-backed durability boundary used by the inference fabric, and `AgentProviderRegistry` wires that graph into the default governance runtime.
 
 Governance reports are derived evidence: they can be recomputed from the durable graph and task artifacts rather than becoming a second truth store. Persistence retains derivation structure only, never truth, confidence, contradiction resolution, or model conclusions.
 
-## Current implementation
+## Not built
 
-Implemented:
-
-- direct invocation-to-invocation ancestry in `InferenceGenealogy`
-- concurrency-safe runtime genealogy graph
-- automatic registration of every prepared provider-backed invocation
-- transitive evidence closure
-- common-ancestry and direct-dependency detection
-- circular derivation detection
-- configurable evidence requirements
-- pairwise independence assessments
-- independent-consensus threshold evaluation
-- false-consensus detection
-- adversarial tests covering shared evidence, transitive ancestry, cycles, strict evidence requirements, independent candidates, and provider-runtime registration
-- durable genealogy persistence/restoration through `SettingsInferenceGenealogyGraph`
-- direct governance gates in centralized MoA aggregation and verification
-
-Not yet implemented:
-
-- automatic escalation or candidate replacement based on governance findings
-- UI projection of genealogy reports
-- physical-device/on-runtime end-to-end validation
-
-None of those incomplete items should be represented as finished until their real runtime path and required verification exist.
+- Nothing escalates or replaces a candidate because of a finding.
+- No screen shows a genealogy report.

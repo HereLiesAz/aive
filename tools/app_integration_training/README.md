@@ -6,9 +6,8 @@ task's acceptance criteria, use the memory layer's interface correctly, treat re
 data, respect the stable-prefix-then-dynamic-suffix order that prompt caching relies on, and never claim an
 action it cannot take.
 
-**Status: nothing is trained or measured yet.** This folder holds the corpus generator, the verifiers and the
-release gates. No model has been scored. Nothing in it was compiled or run on Kotlin locally; CI verifies.
-Only the Python scorer's tests were run.
+**Nothing is trained or measured yet.** This folder holds the notebook, the scorer and the release gates; the corpus
+generator and the verifiers are Kotlin tests in the app (Files, below).
 
 ## The retired-adapters lesson, and how this avoids it
 
@@ -28,7 +27,7 @@ baseline. A 0.5B model could add nothing but a download, so they were retired. H
 ## Families and verifiers
 
 All inputs are the real `OnDeviceTextAgentProvider.renderTask` output, built from synthetic requests. The
-system prompt is the real `OnDeviceTextAgentProvider.SYSTEM_PROMPT` (made `const val` for this).
+system prompt is the real `OnDeviceTextAgentProvider.SYSTEM_PROMPT`.
 
 | Family | Behaviour | Real app code the rows call | Verifier (`AppIntegrationVerifiers`) |
 |---|---|---|---|
@@ -101,9 +100,8 @@ with an extra command, and so on).
 ## How rows stay byte-identical to the app
 
 `input` is not re-implemented. The generator builds an `AgentTaskRequest` and calls the real `renderTask`; the
-memory text comes from the real `relevantMemoryText`, `recallLine`, `cueCloudText`, `MEMORY_PROTOCOL`. To make those callable, the controller's inline code was moved into
-internal functions the controller now calls (`MemoryGist.kt`), so the app and the
-corpus use one implementation. `AppIntegrationDatasetTest` replays **every** row through a real
+memory text comes from the real `relevantMemoryText`, `recallLine`, `cueCloudText`, `MEMORY_PROTOCOL`. The app and the corpus call the same
+functions (`MemoryGist.kt`). `AppIntegrationDatasetTest` replays **every** row through a real
 `OnDeviceTextAgentProvider` with a recording generator and asserts the system and user text equal the row's,
 and that the memory block in the row is the renderer's output, with no habits block anywhere.
 
@@ -171,17 +169,16 @@ python3 -m unittest test_score                             # the scorer's tests 
 
 The Kaggle notebook (`make_notebook.py`, below) trains one LoRA adapter on Qwen2.5-0.5B-Instruct over this corpus
 (loss on the answer only), gates it with `score.py`, exports an INT8 base with LoRA weights as graph inputs and
-publishes an fp16 adapter with a catalog. **The app side now exists** (it has not been run on a device): the
-catalog is read as its own `appIntegration` entry, the adapter and its base install with Settings › This device › Local
-orchestration, and the ONNX small-task generators on Android and desktop feed the adapter's tensors instead of
+publishes an fp16 adapter with a catalog. The app side (not run on a device): the
+catalog is read as its own `appIntegration` entry, the adapter and its base install with Settings › This device › Models ›
+Local orchestration, and the ONNX small-task generators on Android and desktop feed the adapter's tensors instead of
 zeros when both are installed (`AppIntegrationAdapterSelector`, over the loader the orchestration specialists use).
 The LiteRT-LM path still runs the stock model until the notebook's merged model is pinned by hand in
 `LiteRtLmModelCatalog.adapterModel`; the runtime then prefers it only when it is pinned and installed.
 
-## Limits (honest)
+## Limits
 
-- **Nothing is trained or measured.** The gates are thresholds, not results. The Kotlin was never compiled or
-  run here; CI verifies. The Python scorer's tests were run.
+- **Nothing is trained or measured.** The gates are thresholds, not results.
 - Labels are ground truth about **format and fidelity** (did it follow the layout, the counts, the facts, the
   refusal rule), not about taste or the quality of prose. Summaries are constructed sentences, so a model that
   passes may still write blandly.
@@ -200,11 +197,11 @@ The LiteRT-LM path still runs the stock model until the notebook's merged model 
   answers match the gates through the app's prompts, and the prefix cache on an adapter run are for a device to
   prove. If the adapter lacks an input or names another base, small tasks run on the plain model and the status
   line under This device says why.
-- **Recall reaches the on-device model; habits do not.** `OnDeviceTextAgentProvider.renderTask` now renders the
+- **Recall reaches the on-device model; habits do not.** `OnDeviceTextAgentProvider.renderTask` renders the
   `Memory`, `Relevant memory` and `Memory timeline` blocks of `PromptContext.dynamicContext` (capped at 2,400
   characters, as they are, dropped first when the prompt would exceed the runtime's limit). The
-  `Habits` block is not passed: an approved habit is replayed without a model, so family F6 (offered habits) was
-  removed from the corpus.
+  `Habits` block is not passed: an approved habit is replayed without a model, so the corpus has no family for
+  offered habits (there is no F6).
   `sendMessage` is rejected (one generation per task).
 - A session that runs `/remindme` would need a path for the on-device answer to reach
   `MemorySessionObserver.onRemindMe`; the F4d rows assume it does.
@@ -215,9 +212,9 @@ Findings from reading the code (not measured):
 
 - `renderTask` puts stable content first: `ROLE` (the role block, else the role instructions), then `TASK`,
   `ACCEPTANCE CRITERIA`, artifacts, `PLAN ONLY` (`OnDeviceTextAgentProvider.kt`). The system prompt is one
-  constant (`OnDeviceTextAgentProvider.kt`). So the layout permits a prefix cache. What `renderTask` does
-  not render is `promptContext.dynamicContext` or the `Workflow objective` stable block, so for this provider the
-  "stable prefix" is the system prompt plus the role text only. The cloud provider's split is
+  constant (`OnDeviceTextAgentProvider.kt`). So the layout permits a prefix cache. Recalled memory from
+  `promptContext.dynamicContext` comes after the criteria, and the `Workflow objective` stable block is not
+  rendered, so for this provider the "stable prefix" is the system prompt, the role text and the memory protocol. The cloud provider's split is
   `TextLlmProvider.renderStablePrefix` and `renderDynamicSuffix` (`TextLlmProvider.kt`), with
   `IMPLICIT_PREFIX_CACHING` declared in `LlmRestApis.kt`.
 - **LiteRT-LM:** the engine stays loaded between calls (`LiteRtLmTextGenerator.kt`), but each call
@@ -244,13 +241,7 @@ Findings from reading the code (not measured):
 | `score.py`, `test_score.py` | Scorer and its tests (stdlib only) |
 | `build_dataset.sh` | Thin wrapper over the Gradle command |
 
----
-
-## Kaggle notebook: App-integration adapter training
-
-One LoRA adapter on Qwen2.5-0.5B-Instruct that teaches the model to work inside The Aive. The corpus
-(`train/validation/test/adversarial.jsonl`, `manifest.json`, `score.py`) and its generator are described in
-the corpus sections of this folder's documentation; this file covers the notebook.
+## The notebook
 
 | File | Purpose |
 |---|---|
@@ -261,8 +252,7 @@ the corpus sections of this folder's documentation; this file covers the noteboo
 
 ## Kaggle
 
-Nothing was run on Kaggle or a GPU when this was written; the notebook was only generated and statically
-checked.
+The notebook has not been run on Kaggle or a GPU; it is generated and statically checked.
 
 ### Before the first run
 
@@ -355,19 +345,14 @@ python3 tools/orchestration_training/register_catalog.py catalog.json
 
 `register_catalog.py` writes the `app-integration:assistant` entry to the app catalog's own `appIntegration` field
 (with its scores and the adapter's size); it accepts exactly that id outside `orchestration:*` and refuses any other,
-writing nothing. Commit the change; the app then offers the adapter in Settings › This device › Local orchestration. The LiteRT-LM
+writing nothing. Commit the change; the app then offers the adapter in Settings › This device › Models › Local orchestration. The LiteRT-LM
 file is pinned in `LiteRtLmModelCatalog.adapterModel` by hand (size and SHA-256 are in `results.json`) after it has
 been tried on a device; until then it is `null` and the stock model runs.
 
 ### What was not verified
 
-- The generator's Gradle invocation (test class `*AppIntegrationDatasetWriterTest`, property
-  `-Daive.appIntegration.outDir`, row count variable `AIVE_APP_INTEGRATION_ROWS`): the Kotlin writer did not
-  exist yet when this was written. Fix the `GENERATOR_*` constants if the real names differ. The stage was
-  exercised only against a fake `gradlew` in a local git repository.
+- The corpus stage end to end: it was exercised only against a fake `gradlew` in a local git repository.
 - Whether Kaggle's image lets `apt-get` install a JDK (it needs root), and how long the first Gradle run takes.
-- That `:shared:desktopTest` builds in a plain clone without optional vendored sources (`vendor/*`, which CI
-  clones separately).
 - The `litert-torch export_hf` flag names, the q8 recipe name and the prefill lengths are constants written
   from memory; the notebook checks `--help` and stops with the help text when a flag is absent.
 - The `litert_lm` Python package's name and session API.

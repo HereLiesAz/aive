@@ -2,8 +2,8 @@
 
 The native, in-process terminal front end for The Aive swarm. Pure Rust,
 `#![forbid(unsafe_code)]`, one dependency (`crossterm`), no ncurses, no
-OpenSSL, no JNI. The Kotlin `aive` CLI (`docs/CLI.md`) is untouched and is not
-superseded by this crate.
+OpenSSL, no JNI. It shows the simulation; the `aive` command that
+works with real workflows is the Kotlin CLI (`docs/CLI.md`).
 
 ```sh
 aive-cli                                   # run hygiene_cascade interactively
@@ -55,7 +55,7 @@ working), `?` help, `q`/`Esc`/`Ctrl-C` quit.
   `hygiene_cascade` generator (or a recorded replay) and writes the same
   `.aive-replay.jsonl` that `aive_core::replay` reads, with checkpoints every
   40 ticks. `--verify` and `--from-tick` call `aive_core::replay::{verify, rewind}`.
-- `aive-runtime` is not linked yet.
+- It does not link `aive-runtime`, so it shows the simulation and starts no agent.
 
 ## Termux build notes
 
@@ -66,8 +66,7 @@ cargo build --release -p aive-cli
 ./target/release/aive-cli --help
 ```
 
-- Nothing needs OpenSSL or ncurses; when `aive-runtime` brings HTTP it will use
-  rustls, so no `pkg install openssl` is needed.
+- Nothing needs OpenSSL or ncurses.
 - Termux has no `/tmp`; `TMPDIR` and `PREFIX` are honoured instead.
 - Use `AIVE_THREADS=2` on thermally limited phones. The profile defaults
   (24/10 fps, single thread under 4800 cells) already keep the CPU low.

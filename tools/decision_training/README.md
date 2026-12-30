@@ -1,6 +1,6 @@
 # Orchestration decision model
 
-> **Dormant.** The release this describes, `orchestration-decisions-v1`, was never published and the approach is set aside; the app's catalog lists nothing (`OrchestrationSpecialistCatalog.RELEASED`). The code and this tool are kept in case it is taken up again.
+> **Dormant.** The release this describes, `orchestration-decisions-v1`, was never published, so the app uses the heuristics (`OrchestrationSpecialistCatalog.RELEASED` lists nothing). The app code and this tool are kept in case it is taken up again.
 
 The orchestration utilities are exact code (`DeterministicLocalOrchestrationUtilities`). The few
 calls that need judgement are typed questions (`OrchestrationQuestion` in
@@ -34,7 +34,7 @@ Contradictory acceptance criteria were asked at first and dropped: tiny encoders
 criteria pairwise (41–63% on real contradictions), and the question was not needed.
 
 Template-generated rows were not enough: every tiny encoder trained on them scored 58–66% on
-unseen phrasings. The rows in `teacher/` were written by Claude agents following `teacher/SPEC.md`,
+unseen phrasings. The rows in `teacher/` were written by agents following `teacher/SPEC.md`,
 then relabelled by separate agents that saw only the shuffled texts and the definitions; a row is kept
 only where both agree (4,421 of 4,432 kept). Writer and checker are the same model, so agreement shows
 the labels follow the definitions consistently, not that a human would agree with every one.
@@ -54,7 +54,7 @@ On Colab the work is kept in `MyDrive/aive-decisions`, so a rerun resumes. The r
 python3 tools/orchestration_training/register_catalog.py catalog.json
 ~~~
 
-The Android code that would install it is `AndroidOrchestrationDecisionModel`. No control in the world offers it today: Settings › This device lists the on-device planner, Local orchestration (the specialists) and small tasks only, and the release does not exist.
+The app code that would install it is in `AndroidOrchestrationDecisions.kt` and `DesktopOrchestrationDecisions.kt`. No control in the app offers it.
 
 ## Gates
 

@@ -1,6 +1,10 @@
 # Workflow Add-Ons Architecture
 
-Status: the engine described here is built (repository client, package verification, installers, the model registry, the mediator). The Store's screen was deleted in the consolidation (0.91) and returned as a **Store** section of Settings (`StoreSection.kt`): on Android, `AndroidAzphaltHost` builds an `AzphaltStoreService` and hands `App(...)` the service and any `.azp` file the system opened (`ACTION_VIEW` / `ACTION_SEND`). The section searches workflow and role packages; a tap *prepares* one (`prepareInstall`: downloaded, verified, read) and shows who signed it, what it adds, what it lets the package use and what it needs first, and only **Install** installs it (**Install anyway** where the signer is not trusted, **Accept the new publisher** where it changed). A package file the system hands over opens Evolve on the Store and is prepared the same way (`prepareLocalInstall`). Model packages are in it too (`prepareModelInstall`, the same reading of who signed it and how big it is, then `installModel`; an installed model has a **Remove**). Language-model packages (`prepareLlmInstall`, with their key taken under Sources), and plain text-data packages (the Bisociation seed pack and lexicon, role kits), are listed too. A workflow or role package can be removed: its hives are deleted and its roles stay. Where this document says "the Store", it means that engine. See [`tasks/consolidation-plan.md`](../archive/consolidation-plan.md).
+The Store is **Evolve › Store** (`StoreSection.kt`), on Android. `AndroidAzphaltHost` builds an `AzphaltStoreService` and hands `App(...)` the service and any `.azp` file the system opened (`ACTION_VIEW` / `ACTION_SEND`), which opens the Store and is prepared like any other package (`prepareLocalInstall`).
+
+A tap *prepares* a package (`prepareInstall`: downloaded, verified, read) and shows who signed it, what it adds, what it lets the package use and what it needs first. Only **Install** installs it (**Install anyway** where the signer is not trusted, **Accept the new publisher** where it changed). Workflow, role, model (`prepareModelInstall`), language-model (`prepareLlmInstall`) and plain text-data packages (the Bisociation seed pack and lexicon, role kits) are all listed. Removing a workflow or role package deletes its hives and keeps its roles.
+
+**The desktop has no Store screen.** `DesktopStoreLink` gives the MCP tie-in a service that can search and read listings only; it installs nothing.
 
 The Aive consumes Azphalt `kind:"workflow"` and `kind:"role"` packages so workflows and reusable
 roles can be installed without exposing Aive internals to third-party packages. The Store also
@@ -19,9 +23,7 @@ If an app-scoped search incorrectly returns an empty first page while the unscop
 is healthy, the client performs one defensive unscoped retry and filters the returned summaries
 locally using `targetApps`. Only packages that are global or target `com.hereliesaz.aive` survive that fallback.
 
-This fallback is a resilience mechanism, not a replacement for correct repository indexing. The
-centralized Azphalt deployment workflow verifies both the generated catalog and the live
-`azphalt.store/packages` endpoint contain known Aive workflow/role packages after deployment.
+This fallback is a resilience mechanism, not a replacement for correct repository indexing.
 
 Model assets have their own install lifecycle and are never sent through the workflow/role installer.
 
@@ -44,14 +46,15 @@ listed because The Aive does not provision their GitHub sandbox.
   the adapter: `openai-chat` uses `TextLlmProvider`; `moyai-session` uses the native
   `MoyaiProvider`. Role routing, memory stages, planning, approvals, and workflow state remain
   provider-neutral. Built-in ids cannot be shadowed.
-- **Connect:** an installed package is linked like any other Source (Settings, Sources). A key-optional package links with a blank
+- **Connect:** an installed package is linked like any other Source (Evolve › Sources). A key-optional package links with a blank
   value stored as the `anonymous` credential. API keys and optional connection passwords live only
   in the platform credential store. Moyai's model/provider keys remain on the self-hosted Moyai
   server; Aive stores only its HTTPS endpoint and, when required, the Moyai workspace password.
 - **Remove:** disconnects the provider (deleting its key) and forgets the package.
 
-Only Android builds the Store service today, so installs can only happen there.
-On Android, The Aive currently accepts every model asset type defined by Azphalt:
+## Models from the Store
+
+On Android, The Aive accepts every model asset type defined by Azphalt:
 `onnx`, `tflite`, `litert`, `task`, `sherpa-bundle`, `vosk-bundle`, and generic `model`.
 Generic model packages are routed from their materialized contents when a known concrete format is
 detectable.
@@ -62,7 +65,7 @@ header) installs as a generic `model` asset that declares `requirements.runtime:
 tell the runtime how to talk to it: `chatFormat`, `toolFormat`, `contextTokens`, `modalities`. A model whose
 `modelLicense.commercialUse` is anything but `true` shows its licence terms and must be accepted before the install
 proceeds. The two LFM3 packages (`lfm3-1-7b`, `lfm3-vl-2b`, in `docs/azphalt-packages/`) are examples; see
-[`docs/Liquid-LFM3.md`](../Liquid-LFM3.md). Installing one does not yet make it run: nothing reads a store-installed model.
+[`docs/Liquid-LFM3.md`](../Liquid-LFM3.md). An installed LFM3 text model can be linked as a Source and run on the phone (`InstalledLocalLlms`, `LocalLiteRtLmHost`), and a GGUF package offers **Run on this phone** ([Local GGUF](../Local-GGUF.md)). No other store-installed model type is offered as a Source.
 
 Model installation:
 - verifies the signed `.azp` package and revocation state before mutation;
@@ -87,7 +90,7 @@ into "0 installed" or "no packages."
 Store failures are observable. `AzphaltStoreService.snapshot()` runs each phase (catalogue index, search,
 installed packages, updates, withdrawn-package check) under `storeStep`, which logs the exception class,
 message and stack through `platformDebugLog` and rethrows an `AzphaltStoreStepException` that names the
-phase and keeps the original cause. A surface for it should show a plain-language message that names the step
+phase and keeps the original cause. The screen should show a plain-language message that names the step
 and offer the exception class, message and causes as details, so
 a failure with no message of its own is never shown as a bare generic (`AzphaltStoreDiagnostics.kt`). Cancellation is never reported as a
 failure. The repository publishes package size as `bytes`; `AzphaltPackageSummary.sizeInBytes` reads
@@ -103,7 +106,7 @@ kotlinx.serialization serializers, Ktor, and the `azphalt` models that release b
 
 The following internal platform capabilities MUST NEVER be exposed to the add-on layer:
 
-- The Memory layer (`MemoryMicroAgent`, `MemoryMicroAgentDeploymentManifest`, embeddings, etc.)
+- The Memory layer (its stages, banks, embeddings, etc.)
 - Provider credentials and platform credentials
 - Raw filesystem paths
 - Internal persistence implementations
@@ -121,4 +124,4 @@ repositories. The add-on does not receive direct access to those repositories.
 ## Native Declarative Screens
 
 Add-ons can provide declarative UI structures such as `AddonScreen` (`addons/AddonScreen.kt`), which The Aive is meant to render
-natively. Nothing in the world draws an `AddonScreen` today. Add-ons never load arbitrary HTML/JS or custom bytecode into the host.
+natively. Nothing draws an `AddonScreen` yet. Add-ons never load arbitrary HTML/JS or custom bytecode into the host.

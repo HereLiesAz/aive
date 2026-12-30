@@ -1,200 +1,105 @@
 # Persistence
 
-## Goal
+A workflow must survive Android process death, a desktop restart, or a provider session that outlives the app. Durable workflow state is therefore part of the engine's contract, not UI state.
 
-A workflow should survive Android process death, a desktop restart, or a provider session that outlives the UI process.
+## The workflow store
 
-The engine therefore treats durable workflow state as a first-class product requirement rather than as UI state.
+`WorkflowPersistenceFactory.durable` is the one store in a process. It is `SqlWorkflowPersistence`: SQLite through SQLDelight, one row per project, definition, run, event, role, artifact and approval gate (`shared/src/commonMain/sqldelight-workflow`).
 
-## Current backend
+- Android: `aive-workflows.db`. `AndroidWorkflowPersistence.install(context)` must run first; `MainActivity` does it.
+- Desktop: `~/.aive/workflows.db`.
 
-`SqlWorkflowPersistence` is the workflow store on Android (`aive-workflows.db`) and desktop (`~/.aive/workflows.db`): one SQLite row per project, definition, run, event, role, artifact and approval gate (`shared/src/commonMain/sqldelight-workflow`), so a write touches only the rows it changes. Rows hold the same JSON as the Settings snapshot below, so whole-store export/import and `.ive` project files are identical across backends (`PersistenceSnapshots.kt`). `WorkflowPersistenceFactory.durable` is the one instance per process; on Android, `AndroidWorkflowPersistence.install(context)` must run first (MainActivity does). A row that cannot be decoded is quarantined rather than reported as store-wide corruption: reads skip it, its payload is kept in the `meta` table under a `quarantine:` key, and `SqlWorkflowPersistence.quarantinedRecords` lists it, so one bad row never leads to `recoverFromCorruption()` clearing every record.
+One writer works at a time, and a change to several rows is one transaction. A decision on an escalated failure updates the gate, the run and the event together, so they cannot come back in a split state.
 
-`SettingsWorkflowPersistence` stores a versioned serialized workflow snapshot through Multiplatform Settings. Snapshot values are generation-chunked so JVM Java Preferences never receives an oversized value. Workflow events appended during normal operation use a per-run settings journal so event growth does not force the entire snapshot to be deserialized and rewritten for every event. Journal run namespaces use bounded deterministic tokens, and individual event payloads use the same generation-chunked storage.
+**Damaged rows.** A row that cannot be decoded is set aside, not treated as a damaged store. Reads skip it, its payload is kept in the `meta` table under a `quarantine:` key, and `quarantinedRecords` lists it. One bad row therefore never leads to `recoverFromCorruption()`, which clears every record.
 
-Current platform backing stores are:
+**The JSON format.** Rows hold the JSON defined with `SettingsWorkflowPersistence`, and whole-store snapshots and `.ive` files use the same (`PersistenceSnapshots.kt`). `SettingsWorkflowPersistence` is also a complete store, one snapshot in platform settings with a journal of events for each run. The apps do not use it as their store.
 
-- Android: SharedPreferences (before the SQL store)
-- Desktop/JVM: Java Preferences (before the SQL store)
+### Why SQL and not one snapshot
 
-The persisted model includes:
+A settings snapshot is rewritten and decoded whole on every write and read, so its cost follows the user's history and not the active run. `StorageScaleMeasurementTest` keeps N runs of a 15-task workflow with three texts of about 4 KB for each task and times one `runs.put` and one `runs.get` (median of nine, desktop JVM):
 
-- projects
-- prepared workflow definitions
-- workflow runs
-- task runs
-- append-only workflow events
-- role definitions
-- artifacts
-- approval gates
+| Runs kept | Settings snapshot | put | get |
+|---|---|---|---|
+| 10 | 1.9 MB | 16 ms | 6 ms |
+| 50 | 9.6 MB | 83 ms | 40 ms |
+| 150 | 28.8 MB | 313 ms | 115 ms |
+| 300 | 57.6 MB | 754 ms | 249 ms |
 
-Writes are guarded so the engine has a coherent restart-safe baseline. Failure-escalation decisions that must update the gate, run, and audit event together remain embedded in one snapshot write so those three pieces cannot recover in a split state.
+An ordinary test run does a small sweep. `AIVE_STORAGE_SCALE=full ./gradlew :shared:desktopTest --tests '*StorageScaleMeasurementTest*'` repeats the full one, which takes most of an hour, and writes both stores side by side to `shared/build/reports/storage-scale.txt`.
 
-## Durable user-entered state
+## Schema versions
 
-Workflow truth is not the only state that must survive process death. `DurableUiStateStore` (`aive.ui-state.v1`, synchronous Settings writes) keeps non-secret choices and drafts that are not workflow truth, as they change: prompt history, the tutorial's progress and comfort record, which providers the keeper switched on or off, raised disputes, role-instruction proposals and the habits panel's state. The camera scheme (`aive.view.pointer-scheme.v1`), the world's layouts (`SpatialHiveLayoutStore`) and the stable (`StableHost`) keep their own entries. "Where I was" keys are forgotten when the running build's major.minor differs from the one that last wrote the store (`UiStateVersionGate`); drafts and applied-once markers stay.
+The schema is **3**.
 
-Saved secrets are intentionally different: provider API keys, repository tokens, and relay tokens
-remain in their platform credential stores. On Android their writes are synchronous before the UI
-reports the value as saved. Unsaved password/token text is never copied into the general Settings
-store.
+- `2` made task definitions and task runs executor-neutral. A stored task or run from schema `1` with a role and no executor becomes `TaskExecutor.RoleAgent`.
+- `3` puts the task attempt in provider and GitHub artifact IDs, so evidence from a failed attempt cannot collide with the current one.
 
-## Provider account authorization
+A migration keeps IDs, statuses, attempts, provider run IDs, artifacts, blocking reasons and progress, and is written back at once. A reader refuses a snapshot from a newer schema and leaves its bytes alone. An incompatible change needs an explicit migration, never a silent reinterpretation or an empty snapshot in its place.
 
-> **Not reachable from the world today.** `AndroidOpenRouterAccountAuthorization` and `AndroidProviderDeviceAuthorization` are still constructed in `MainActivity`, but no panel calls them since the Keeper's room was removed (0.91); the Sources panel takes keys only. What follows is the contract those classes keep.
+## Resuming
 
-Android OpenRouter account authorization uses OpenRouter's headless browser PKCE S256 flow.
-The app generates a fresh one-time code verifier with SecureRandom, opens the provider's
-own login page in the system browser, and accepts the single-use authorization code
-copied back by the user. The verifier is consumed before the token exchange and remains
-in process memory only; process death requires starting authorization again. OpenRouter
-may offer Google login itself, but Aive never receives or uses a Google access token
-to call OpenRouter.
+A task that already has an external or provider run ID reconnects to that run. A restart must not create the same external work twice.
 
-An exchanged user-controlled OpenRouter credential is written through the existing
-`AndroidProviderCredentialStore` encrypted Android Keystore-backed storage. It uses
-the same provider id as a manually entered OpenRouter API key, so existing routing
-and disconnect behavior remain unchanged. Aive does not persist an OAuth code,
-verifier, access token, or refresh token in workflow persistence. The connection
-may incur charges against the user's OpenRouter account.
+`TaskRun` keeps these apart, so a build, a deployment or an approval can resume without posing as an agent session:
 
-Hugging Face and Pollinations use a separate browser device-code authorization path.
-Register public OAuth clients owned by Aive, and supply their **public** client IDs as
-Gradle properties `aive.huggingfaceOAuthClientId` and `aive.pollinationsOAuthClientId`.
-For Hugging Face, register a public (no client secret) app with the `inference-api` permission.
-For Pollinations, register an App Key (`pk_`) with account spending and expiry constraints.
-The sign-in action was offered only when the corresponding client ID is configured.
-The user opens the provider's verification page and enters the displayed device code. Aive
-checks the provider's token endpoint only on explicit user request, and persists only a
-successfully returned user authorization token through the platform's credential store.
-Neither public client ID is a user credential or can generate images on its own.
+- `executor`: the resolved `TaskExecutor`
+- `assignedRoleId`: the optional responsibility
+- `assignedProviderId`, `providerRunId`: agent work
+- `externalRunId`: a system executor's run
 
-Pollinations' approved user key can expire and then requires reauthorization; it does not
-include a refresh token. Hugging Face OAuth access tokens can also expire. The existing
-credential store currently records only the token string, not expiry or refresh metadata;
-therefore expired tokens must be replaced through a new sign-in rather than silently refreshed.
-This feature supplies account authorization, not a new Pollinations inference backend.
-It does not authorize other providers, and it does not convert consumer Google sign-in
-into an external provider API token.
+One stored definition is repaired on resume. A `node-creature-rig-pipeline` whose **only** validation error is the `batch-review → qc-audit → rig-01` cycle loses the wrong dependency of `batch-review` on `qc-audit`. The corrected definition is stored before the run reconnects, and nothing else in the run changes. No other invalid graph is rewritten.
 
-Settings keys use the `aive.` prefix; `geministrator.*` keys remain valid storage names. Only the current
-key names are read.
+## Project files
 
-## Portable `.ive` project files
+A project file has the extension **`.ive`**. It is a versioned wrapper around the workflow format for one project: its definitions, runs, events, artifacts, gates and the roles it needs. It never holds credentials.
 
-The Aive project document extension is **`.ive`**. A project document contains a versioned wrapper
-around the same workflow persistence schema used by the runtime, scoped to one project and its run
-state, definitions, events, artifacts, approval gates, and the role definitions required to execute
-the project.
+- **Export:** Settings › Setup file writes the current project to a file. The same section exports and imports the app's setup, which is a different file.
+- **Import:** when the app starts with no project, it takes the first project file that imports from the platform's Aive project directory, or one it remembers (`ProjectFileService.detected`, `ApplicationRuntime.importProjectFile`). There is no control that picks a project file to import.
 
-Credentials and tokens are never embedded in a `.ive` file.
+An import merges the project into the local store and leaves other projects alone. The runtime is then rebuilt, so the imported roles and workflows are active before the project opens.
 
-The world offers no import or export action today. One path is live: when the app starts with no project, `App` takes the first project file found in the platform's normal Aive project directory (or remembered earlier) that imports (`ProjectFileService.detected`, `ApplicationRuntime.importProjectFile`). `exportCurrentProjectFile` and the unrestricted file picker (`chooseAndRead`) exist in the code but nothing calls them yet.
+## Other durable state
 
-Import merges the project into local durable storage rather than clearing unrelated projects. The
-runtime is then rebuilt so imported role definitions and workflows are active before the imported
-project is reopened.
+| What | Where |
+|---|---|
+| Memory | one SQLite database for each run's bank: desktop `~/.aive/memory/banks/`, Android `aive-memory-w-*.db`. See [the memory layer](../Memory-layer.md#workflow-banks-and-lineage) |
+| Habit replay ledger | desktop `~/.aive/habit-replay.db`, Android `aive-habit-replay.db` |
+| The keeper's choices and drafts | `DurableUiStateStore` (`aive.ui-state.v1`): prompt history, tutorial progress, which Sources are on, the model and thinking chosen for each, proposals |
+| The world | the camera scheme (`aive.view.pointer-scheme.v1`), the layouts (`SpatialHiveLayoutStore`) and the stable (`StableHost`) |
+| Secrets | the platform's credential store only |
 
-## Android package identity is persistence
+When the running build's major or minor version differs from the one that last wrote the UI store, "where I was" keys are forgotten (`UiStateVersionGate`). Drafts and choices stay.
 
-Android application IDs define the application sandbox. Changing the application ID is not a
-rename; Android installs a different application with different preferences and Keystore access.
+Settings keys start with `aive.` or `geministrator.`. Both are current names.
 
-Both flavors use `com.hereliesaz.aive`, the Play package identity.
+On Android, private settings, UI state and remembered text are separate preference files, and all three are excluded from backup.
 
-Future branding work must not change this ID. The GitHub flavor may update itself from GitHub
-Releases and therefore requests package-install permission only in the GitHub manifest. The Play
-flavor never requests that permission; it only informs the user and links to Google Play.
+### Android identity
 
-## What is deliberately not persisted here
+An application ID defines the sandbox: change it and Android installs a different app with different data and Keystore access. Both flavors use `com.hereliesaz.aive`, and it must not change. Only the GitHub flavor's manifest asks for permission to install packages, to update itself from GitHub Releases. The Play flavor tells the user and links to Google Play.
 
-`WorkflowPersistence` must not contain:
+## Secrets
 
-- provider API keys
-- OAuth access or refresh tokens
-- passwords
-- private signing keys
-- keystore contents
-- service-account credentials
-- arbitrary secret values
+`WorkflowPersistence` must never contain provider API keys, OAuth tokens, passwords, signing keys, keystore contents, service-account credentials or any other secret value. A workflow may carry the **name** of a secret, not the secret.
 
-A workflow may carry the **name** of a secret required by an environment, but not the secret itself.
+Saved secrets are written to the credential store before the UI says they are saved. Unsaved password or token text is never copied into settings.
 
-Credentials belong in platform-secure storage.
+Sources take keys. The code also has two browser sign-ins on Android that nothing in the world offers: OpenRouter's PKCE flow (`AndroidOpenRouterAccountAuthorization`), and a device-code flow for Hugging Face and Pollinations (`AndroidProviderDeviceAuthorization`), which needs the public client IDs `aive.huggingfaceOAuthClientId` and `aive.pollinationsOAuthClientId` as Gradle properties. Both store only the resulting credential, under the same Source as a typed key, and never a verifier or a code. The store keeps no expiry, so an expired token needs a new sign-in.
 
-## Resume invariant
+## Model downloads
 
-For a persisted `node-creature-rig-pipeline` definition whose **only** graph validation error
-is the known `batch-review → qc-audit → rig-01` cycle, resume removes just the incorrect
-`batch-review` dependency on `qc-audit`. The canonical pipeline reviews provenance before
-generating the rig sheets and audits the completed sheets afterward. The corrected definition is
-stored before reconnecting the existing run; task-run statuses, artifacts, attempts, and external
-execution IDs remain unchanged. Other workflows and invalid graphs are never silently rewritten.
+Large model files on Android are staged in the app's private files, outside the workflow store. A failed transfer leaves a `.download` file, and a retry:
 
-A task with an existing executor/provider run identifier must reconnect to that existing run when possible. Restarting The Aive must not create duplicate external work merely because the local process restarted.
+1. asks for the release address again, so an expired signed redirect is refreshed;
+2. sends `Range: bytes=<partial-size>-` when there are partial bytes;
+3. appends only on a matching `206 Partial Content`;
+4. starts again from zero when the server ignores the range and answers `200`;
+5. checks the size when it is known;
+6. checks the whole file's SHA-256 before it can be installed.
 
-`TaskRun` persists executor identity separately from responsibility and provider state:
-
-- `executor` — resolved `TaskExecutor`
-- `assignedRoleId` — optional responsibility/authority role
-- `assignedProviderId` and `providerRunId` — provider-backed agent execution
-- `externalRunId` — system/external executor run identity
-
-This separation lets an external build, deployment, repository operation, approval, or nested workflow resume without pretending to be an agent session.
-
-## Resumable local-model downloads
-
-Large Android memory/orchestration model assets are durable installation state, but they are **not**
-part of `WorkflowPersistence`. They are staged under the app's private files directory.
-
-The Android artifact downloader keeps a sibling `.download` file when a transfer fails. A retry:
-
-1. requests the stable release-asset URL again so an expired GitHub signed redirect is refreshed;
-2. sends `Range: bytes=<partial-size>-` when partial bytes exist;
-3. appends only when the origin returns a matching `206 Partial Content` / `Content-Range`;
-4. safely restarts from byte zero when the origin ignores the range and returns `200`;
-5. checks the expected size when known; and
-6. verifies the complete SHA-256 before an archive can be installed.
-
-A timeout or interrupted mobile connection therefore does not require discarding hundreds of
-megabytes that were already received. A retry can resume the retained part. Corrupt,
-oversized, or digest-mismatched completed data is never promoted into the install directory.
-
-These partial files follow normal application-private-storage lifecycle rules. Clearing app data
-removes them.
-
-## Schema versioning
-
-The current persistence schema is **3**.
-
-Schema `2` introduced executor-neutral task/run state. The migration from schema `1` is explicit:
-
-- a stored `TaskDefinition` with a role but no executor becomes `TaskExecutor.RoleAgent(roleId)`
-- a stored `TaskRun` with an assigned role but no executor becomes `TaskExecutor.RoleAgent(assignedRoleId)`
-- existing workflow IDs, task-run IDs, statuses, attempts, provider IDs, provider run IDs, artifacts, blocking reasons, and progress are preserved
-
-Schema `3` makes retained artifact identity retry-safe. Legacy provider and GitHub artifact IDs are rewritten to include the task attempt so evidence from an earlier failed attempt cannot collide with the current attempt.
-
-A successful migration is written back immediately at the current schema version instead of existing only in memory until some unrelated later write. Readers reject snapshots created by a newer unsupported schema and leave the stored bytes untouched. Any future incompatible schema change likewise requires an explicit migration path rather than silent reinterpretation or replacement with an empty snapshot.
-
-The current storage key is `geministrator.workflow.persistence.v2`.
-
-## Scale boundary
-
-The Settings-backed, generation-chunked snapshot plus per-run event journal is a restart-safe baseline, not the final high-volume event database; Android and desktop use the SQL store instead.
-
-The repository contracts are intentionally replaceable. Likely future storage includes transactional SQL on Android/Desktop when event volume or indexed queries justify it.
-
-A storage migration must preserve domain IDs and resume behavior.
+A damaged, oversized or mismatched file never reaches the install directory.
 
 ## User control
 
-Local workflow data remains on the device until the application removes it or the user clears application storage. Data created at external providers is governed separately by those services.
-
-See [`../PRIVACY.md`](../PRIVACY.md).
-
-## Memory banks
-
-Memory is persisted outside the workflow schema, one store per workflow run: every run's memory bank is its own SQLite database (desktop `~/.aive/memory/banks/`, Android `aive-memory-w-*.db`). Embedding vectors are not in these databases: the index is held in memory and rebuilt by embedding the text again ([Vector stores](VECTOR_STORES.md)). A workflow's lineage bank reads its ancestors' banks by reference; nothing is copied. The lineage DAG (`WorkflowRun.parentWorkflowRunIds` as recorded by memory), project membership and expansions, and the list of banks are add-only records in Settings (`MemoryLineage`, `SettingsMemoryBankRegistry`). Storage is add-only; the single exception is the user's raw-history retention setting (default: keep everything), whose purges leave a tombstone on each episode.
-
-See [`docs/Memory-layer.md`](../Memory-layer.md#workflow-banks-and-lineage).
+Workflow data stays on the device until the app removes it or the user clears its storage. Data created at external providers is governed by those services. See the [privacy policy](../PRIVACY.md).

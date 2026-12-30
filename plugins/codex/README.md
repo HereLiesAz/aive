@@ -13,6 +13,3 @@ These files expect the `aive-mcp` launcher on your PATH. Build it with `./gradle
 3. Optional: append `AGENTS.md` to your repository's own `AGENTS.md`.
 
 Verified against OpenAI's Codex docs (MCP `config.toml` tables, `.agents/skills`). One older OpenAI page names `~/.codex/skills`; the current docs say `.agents/skills`. Not run: no Codex session loaded these.
-
-## Not included (planned)
-

@@ -1,13 +1,13 @@
 # Bounded memory: no pass reads the whole bank
 
-**Status: current.** How the Kotlin layer before it was bounded is in [the archive](../archive/BOUNDED_MEMORY-history.md).
+**As built.**
 
-## What bounds RAM now
+## What bounds RAM
 
 Every app bank is a Rust-owned SQLite file (`aive_memory::bank::store::SqlMemoryStore`, held by Kotlin as `RustMemoryBank`). A row, once written, never changes, so what was read stays true and what is new is a range read; only the queue and the revision are updated in place.
 
 - **Kotlin holds no copy of a bank.** The Memory screens read what they show when they show it (`MemoryLayerController.memories`, a page at a time, newest first; `around`, one memory's links and summary trees), and the controller keeps only the queue entries that are not done.
-- **Recall reads the bank from disk** (`recall::index::Lineage`): the memories a question reaches, their words, tags, links and vectors, by key, for that question, and lets them go. Between questions a lineage keeps only the graph of vectors (`consolidate::context`, 0.3 MB for a 751-memory chat); at most 16 lineage and option combinations are open (`MAX_LINEAGES`, `rust/crates/aive-ffi/src/memory.rs`). Measured on that chat (172 KB of text, 73 questions): 0.3 MB held where a snapshot and its structures held 11.8 MB, 43 ms a question where it was 54 ms, the same 92% answered.
+- **Recall reads the bank from disk** (`recall::index::Lineage`): the memories a question reaches, their words, tags, links and vectors, by key, for that question, and lets them go. Between questions a lineage keeps only the graph of vectors (`consolidate::context`, 0.3 MB for a 751-memory chat); at most 16 lineage and option combinations are open (`MAX_LINEAGES`, `rust/crates/aive-ffi/src/memory.rs`). Measured on that chat (172 KB of text, 73 questions): 0.3 MB held, 43 ms a question, 92% answered.
 - **The vector model** is in RAM only while something is being embedded (`TextEmbedder.whileLoaded`, `HeldWhileUsed`): one question loads it and lets it go, and a run of batches holds it until the run is done. Loading it takes about 160 ms on a desktop processor and it takes about 55 MB while loaded, measured outside the app.
 - **Keyed reads** answer everything else (episode nodes, the memories a merge may take, related candidates, the words of a question, a tag's links and holders, revision and episode ids).
 - **Which memories hold a word** is read from the bank's word table for the words of the question; no word index is held in RAM.

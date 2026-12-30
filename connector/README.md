@@ -43,7 +43,7 @@ Google only proves who the person is; this Worker issues its own tokens to Claud
 - **Icon:** the Aive mark (`branding/`); supply the file the form asks for.
 - **Tools:** four, each with a title and all four annotations (`readOnlyHint` true, `destructiveHint` false, `idempotentHint` true, `openWorldHint` false). `openWorldHint` is false because the tools only reach the person's own device; text that swarm content brings in is marked as untrusted data in every result.
 - **Test account:** the reviewer needs a Google account and an Aive pairing code, and The Aive running on an Android device with Remote access on. Say so plainly in the submission; there is no shared test account.
-- **Reviewer notes:** the connector is a trusted party (it holds the pairing key encrypted and reads content while a call is in flight), unlike the relay. See the trust section of `docs/Connector.md`.
+- **Reviewer notes:** the connector is a trusted party (it holds the pairing key encrypted and reads content while a call is in flight), unlike the relay. See the trust section of [`docs/Connector.md`](../docs/Connector.md).
 
 ## Limits
 

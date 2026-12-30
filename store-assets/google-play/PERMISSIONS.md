@@ -11,6 +11,6 @@ Read from `androidApp/src/main/AndroidManifest.xml` (the Play flavor has no mani
 | `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` | WorkManager (library manifest) | Deep REM scheduling | Expected; harmless without a declared foreground service type. If the Console demands a foreground-service declaration for the merged `FOREGROUND_SERVICE`, add `tools:node="remove"` for it in the app manifest (WorkManager does not need it for the app's use) |
 | `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS` | GitHub flavor only | Remote access service | Not in Play (`REMOTE_ACCESS_AVAILABLE=false`) |
 
-Nothing requests location, contacts, camera, microphone, storage, SMS, phone, accounts or exact alarms. Files are written through the system file picker. No permission is unused in the app manifest, so none was removed.
+Nothing requests location, contacts, camera, microphone, storage, SMS, phone, accounts or exact alarms. Files are written through the system file picker.
 
 To confirm the merged list: Play Console → App bundle explorer after the first internal upload, or the central run's `playRelease` merged manifest.

@@ -1,6 +1,6 @@
 //! `aive_core::lights` against Kotlin's `spatialLights` (`SpatialLights.kt`) and the functions it calls (`blueGlow`, `blueSpores`,
-//! `beatLight`, `pulsesInFlight`, `burstLight`, `pointAlong`, `spatialHyphaPoints`), transcribed into Java
-//! (`scripts/gen-jvm-lights-fixture.java`). The counts must be equal and every float within the tolerance of `docs/RUST-FLOAT-PARITY.md`
+//! `beatLight`, `pulsesInFlight`, `burstLight`, `pointAlong`, `spatialHyphaPoints`), transcribed into
+//! Java. The Kotlin `spatialLights` and the generator are gone and the fixture is frozen. The counts must be equal and every float within the tolerance of `docs/RUST-FLOAT-PARITY.md`
 //! (relative `2e-5`, floor 1).
 
 use aive_core::lights::{

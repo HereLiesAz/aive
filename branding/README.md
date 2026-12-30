@@ -1,13 +1,11 @@
 # The Aive brand assets
 
-This directory contains the canonical brand sources for The Aive.
+The canonical brand sources. What each is for, how the icons are generated from them and the colour rules are in [docs/BRANDING.md](../docs/BRANDING.md).
 
-## Canonical sources
+- `aive_logo.png`: the colour logo and icon source, the creature with its pupil at the exact centre of the canvas
+- `aive_monochrome.png`: the same shape in white on transparency
+- `aive_logo_source.png`: the keeper's original art (336 x 672); the two above are cut from it
+- `aive_banner.png`, `aive_icon.png`: painted by `tools/play_store_assets.py`
+- `screenshot1.png`, `screenshot2.png`, `screenshot3.png`: screenshots of the app
 
-- `aive_logo.png` — current color logo and icon source: the creature, its pupil at the exact centre of the canvas
-- `aive_monochrome.png` — the same shape in white on transparency
-- `aive_logo_source.png` — the keeper's original art (336 x 672); the two above are cut from it
-
-Desktop/Web icon sizes are generated deterministically from `aive_logo.png` by the Gradle brand pipeline.
-
-Generated platform derivatives live under each module's `build/generated/brand` tree and are not canonical source files. Desktop and Web consume those generated assets.
+Desktop icon sizes are generated from `aive_logo.png` by the build under each module's `build/generated/brand` and are not checked in.

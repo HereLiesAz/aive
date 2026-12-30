@@ -1,11 +1,11 @@
 # Orchestration specialist training
 
-> **Retired.** These generative role models are no longer released or installed. Their labels were the
-> deterministic baseline itself, and the runtime accepted an answer only when it matched or was
-> stricter than the baseline, so a 0.5B model could add nothing but a download. The orchestration
-> utilities run as exact code; the judgement calls inside them are answered by the tiny decision model
-> in `tools/decision_training`. `register_catalog.py` is still how a release (now the decision model)
-> is registered. The rest is kept for reference.
+> **Retired as models.** No role model is released or installed. Their labels were the deterministic
+> baseline's own answers, and the runtime accepts an answer only when it matches or is stricter than
+> the baseline, so they could add nothing but a download. Still in use from this folder:
+> `register_catalog.py`, and `notebooks/base.ipynb` with its published base, which the app-integration
+> adapter (`tools/app_integration_training`) runs on. The rest is what a retrain would start from; to be
+> worth it, a retrain needs labels that do not come from the baseline.
 
 Trains, gates and releases the nine local orchestration specialists (Memory Query Composer, Context
 Packer, Agent Router, Tool Router, Handoff Composer, Escalation Gate, Completion Gate, Execution State
@@ -22,6 +22,7 @@ for any model answer that is malformed or less conservative than the baseline.
 | `aive_orchestration_specialists.ipynb` | All roles in one run (multitask and/or adapters on the shared base); the central training workflow runs the root copy |
 | `make_notebook.py` | Source of every notebook here; edit this, then regenerate |
 | `register_catalog.py` | Registers a released `catalog.json` in the app |
+| `train_local_gpu.py`, `dashboard/` | A local-GPU trainer for three roles, and a page that follows it. The page reads logs from one fixed Windows folder, so it works on no other machine |
 
 The app-integration adapter notebook (`tools/app_integration_training/`) reuses this pipeline's LoRA shape and shared ONNX base; see its README, section "Kaggle".
 
@@ -122,8 +123,7 @@ and, unless `KAGGLE_MIRROR = False`, to the `hereliesaz/aive-orchestration-speci
 variation `<role>` (needs a `KAGGLE_KEY` secret: a Kaggle API key, or a token from Kaggle > Settings >
 API). Release assets are immutable: a rerun may reuse an identical asset, but a changed one needs a new
 version. A changed base needs a new version, and every adapter must be retrained against it. No v3
-multitask run has passed its gates yet; the shipped Agent Router/Handoff Composer bundle remains pinned
-to v1.
+multitask run has passed its gates.
 
 ## 3. Register the release
 
@@ -138,11 +138,12 @@ and the adapter's size), and a newer release replaces it whole. Any other id out
 refused and nothing is written. The app installs that adapter and its base with the specialists above and feeds
 its tensors to the on-device small-task generators through the loader the specialists use (see
 `docs/Memory-layer.md`, On-device runtimes for small text tasks); this has not been run on a device.
-Android and desktop install released artifacts explicitly from **Settings › This device › Local orchestration**
+Android and desktop install released artifacts explicitly from **Settings › This device › Models › Local orchestration**
 (SHA-256 verified; nothing downloads during inference) and use them once any is installed. The catalog is empty today
 (`OrchestrationSpecialistCatalog.RELEASED` lists no specialist), so there is nothing to install. Both
 support merged INT8 models and the shared INT8 base + fp16 adapter shape, and prefer the adapter shape
 when the catalog offers both.
+
 ## Session time
 
 Kaggle ends a session at 12 hours. The run keeps to `TIME_BUDGET_HOURS` (11): a role is started only

@@ -1,82 +1,59 @@
 # Local memory inference
 
-The Aive's memory clerks run locally and opportunistically use hardware acceleration. Acceleration is never a requirement for memory correctness: unsupported or failed accelerator sessions fall back to ONNX Runtime CPU unless the model explicitly disables CPU fallback.
+One memory model runs on the device: the vector model (all-MiniLM-L6-v2, int8 ONNX), behind the `AssociationLinker` role. It gives vectors to memories and tags. The other seven clerks (Sectioner, SalienceFilter, NounTagger, VerbTagger, PhraseSynthesizer, SummarySynthesizer, CategoryClassifier) are algorithms; a stage the keeper hands to a hosted model uses that model instead (`HostedMemoryGenerativeRuntime`).
 
-## Clerical boundary
+No clerk infers contradiction, truth or conflict resolution. Reconciling is an ordinary agent's, after recall, and returns to memory by normal session banking.
 
-There are eight memory micro-agents and two inference workloads:
+What the vectors are used for, and what happens when the model is missing, is in [`VECTOR_STORES.md`](VECTOR_STORES.md).
 
-- Seven clerks (Sectioner, SalienceFilter, NounTagger, VerbTagger, PhraseSynthesizer, SummarySynthesizer, CategoryClassifier) are algorithms; a stage the keeper hands to a hosted model uses autoregressive generation.
-- The `AssociationLinker` role is the vector model: embedding inference (all-MiniLM-L6-v2) and cosine similarity.
+## Installing
 
-It gives vectors to memories and tags and stores no link between memories. It must not infer contradiction, truth, falsity, or conflict resolution. There is no `ConflictResolver` memory clerk. Conscious reconciliation belongs to an ordinary orchestrated agent after recall and later returns to memory through normal session banking.
+`MemoryModelInstaller` downloads the release asset into a staging folder, verifies its SHA-256, and moves it into place with a marker file. A failed download stays in staging, so a retry resumes. Older versions are removed.
 
-## Selection pipeline
+## Choosing the processor
 
 ~~~text
-Memory micro-agent
-  -> MemoryModelRequirements
-  -> HardwareCapabilityDetector
-  -> MemoryComputeSelector
-  -> MemoryComputeDevice / execution provider
-  -> cached platform ONNX Runtime session
-  -> model-specific tensor/tokenizer adapter
+OrtEmbeddingRuntime
+  -> OrtHardwareCapabilityDetector   what the installed ONNX Runtime exposes
+  -> MemoryComputeSelector           ranked attempts
+  -> OrtMemorySessionManager         first session that accepts the model, cached
 ~~~
 
-`MemoryComputePreference` is `AUTO` by default:
+Acceleration is never required. Accelerators are tried in rank order, and ONNX Runtime's CPU is the last attempt unless the model disables CPU fallback. The reason for a fallback is recorded on the selected device's metadata.
 
-- `AUTO`: embeddings prefer NPU then GPU; autoregressive generation prefers GPU then NPU; CPU remains fallback.
-- `HIGH_PERFORMANCE`: GPU, then NPU, then CPU.
-- `LOW_POWER`: NPU, then integrated GPU/CPU before discrete GPU.
-- `CPU_ONLY`: never selects an accelerator.
+`MemoryComputePreference` orders the attempts:
 
-A model can further constrain allowed device types, preferred execution providers, minimum dedicated memory, supported models, and whether CPU fallback is allowed.
+- `AUTO` (default): embeddings prefer NPU, then GPU; generation prefers GPU, then NPU.
+- `HIGH_PERFORMANCE`: GPU, then NPU.
+- `LOW_POWER`: NPU, integrated GPU, CPU, then discrete GPU. CPU still runs only after every accelerator has been tried.
+- `CPU_ONLY`: never an accelerator.
 
-## Platform policy
+A model can also restrict device types, preferred providers, dedicated memory and CPU fallback (`MemoryModelRequirements`).
 
-The policy is preference ordering, not a promise that a provider exists. The runtime first enumerates the execution providers/devices actually exposed by the installed ORT build and any registered plugin EP libraries.
+Within a device type, providers are preferred in this order when they exist (`preferredExecutionProviders`):
 
-| Platform | Preferred acceleration | Fallback |
-| --- | --- | --- |
-| Android | NNAPI, QNN, WebGPU when available | ORT CPU |
-| Windows | WebGPU/DirectML when registered, otherwise CUDA when available | ORT CPU |
-| macOS | CoreML/WebGPU when exposed by the installed runtime/plugin | ORT CPU |
-| Linux | CUDA, then registered WebGPU/ROCm/MIGraphX providers | ORT CPU |
+| Platform | Providers |
+| --- | --- |
+| Android | NNAPI, QNN, WebGPU |
+| Windows | WebGPU, DirectML, CUDA |
+| macOS | CoreML, WebGPU |
+| Linux | CUDA, WebGPU, ROCm, MIGraphX |
 
-Android disables NNAPI's CPU implementation on API 29+ so unsupported NNAPI work can fall back to ORT CPU rather than quietly presenting NNAPI CPU execution as accelerator work.
+On Android 10 and up NNAPI's own CPU implementation is disabled, so its work is not mistaken for accelerated work. The session managers accept execution-provider plugin libraries (`providerLibraries`) and enumerate them like the rest.
 
-Native WebGPU remains optional. `DesktopOrtMemorySessionManager` and `AndroidOrtMemorySessionManager` accept execution-provider plugin libraries and then re-enumerate ORT EP/device tuples. This lets a compatible native WebGPU plugin be benchmarked against native platform/vendor providers instead of being hard-coded as the universal winner.
+## Session lifetime
 
-## Session lifetime and fallback
+A session is cached by model, path, compute preference, workload and provider options. The model is in RAM only while something is being embedded, and is loaded again on the device that ran it before. Runs take their processor's lane ([`SCHEDULING.md`](SCHEDULING.md)).
 
-Sessions are cached by model, artifact path/URI, compute preference, workload, and provider options. Accelerator setup is attempted once. If provider registration or session creation fails and the model allows CPU fallback, the cache receives a CPU session instead; the fallback reason is recorded on the selected device metadata.
+## Reporting what actually ran
 
-The trained artifact is resolved separately from hardware selection. Platform artifact resolvers map a deployment `artifactId` to a local path or browser URI. Model adapters own tokenizer/tensor details, which are necessarily artifact-specific and therefore remain outside the generic hardware scheduler.
+`MemoryExecutionReport` separates configured from observed:
 
-## Reporting actual execution
+- `SessionConfigured`: a device was selected and the session was created. It claims nothing about where the graph ran.
+- `ProfiledRun`: the first run was profiled, and the report names the providers that executed graph nodes, whether the CPU took any, and the accelerated fraction.
 
-`MemoryExecutionReport` deliberately distinguishes configured hardware from observed execution:
+`isHardwareAccelerated` is true only when an observed non-CPU device ran nodes. Owning a GPU is not enough.
 
-- `SessionConfigured`: an EP/device was selected and the session was created, but no claim is made that graph nodes actually executed there.
-- `ProfiledRun`: a completed inference produced provider evidence.
+## Other work on the same session managers
 
-Desktop and Android ORT sessions profile the first run and report the providers that actually executed graph nodes, whether CPU fallback occurred, and the accelerated-node fraction.
-
-`isHardwareAccelerated` is true only when an observed non-CPU device appears in `actualDevices`. Merely owning a GPU is insufficient.
-
-## Artifact integration
-
-When trained artifacts land:
-
-1. Give each model a `MemoryMicroAgentDeploymentManifest` and `MemoryModelRequirements`.
-2. Use a generative model adapter for a clerk that generates text.
-3. Use an embedding model adapter for the vector model.
-4. Supply platform artifact resolvers with the installed model paths/URIs.
-5. Construct the platform session manager with the user's `MemoryComputePreference` and, where desired, native EP plugin libraries.
-6. Expose `executionReport(modelId)` in diagnostics so UI/debug output reflects observed execution rather than hardware presence.
-
-The generic scheduler, provider selection, fallback, session cache, and reporting do not depend on the final tokenizer, tensor names, or trained weights.
-
-## Small tasks on the same model
-
-The installed shared base also serves small text tasks routed to the device (docs/Orchestration_layer.md, Agent Router). `DesktopOnDeviceTextGenerator` and `AndroidOnDeviceTextGenerator` take the first adapter clerk whose base is installed, open it through the memory layer's session manager with that clerk's own spec (so the cached session is shared), and decode with the existing causal generator. The base graph's LoRA inputs are fed zeros, which leaves the base weights unchanged, so it answers as the plain instruct model. Merged clerks are task-specific and are not used. Nothing is downloaded for this.
+Small text tasks routed to the device ([Agent Router](../Orchestration_layer.md)) use `SelectingOnDeviceTextGenerator`: LiteRT-LM first, then ONNX Runtime. The ONNX generators (`DesktopOnDeviceTextGenerator`, `AndroidOnDeviceTextGenerator`) run the released app-integration adapter on its shared base through these session managers. If either is missing or does not match, that runtime is unavailable and `adapterNote` says why.

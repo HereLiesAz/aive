@@ -6,7 +6,8 @@ The governing rule is:
 
 > Models for abstraction; algorithms for structure.
 
-This document defines the deterministic semantic processing, and where the vector model and a hosted model take part.
+**As built.** This is the reference for the layer's algorithms, and for where the vector model and a hosted model take part. The code is Rust
+(`aive_memory::consolidate`), but for the summary tree and its summarizers, which are Kotlin.
 
 ## What says what
 
@@ -18,31 +19,30 @@ This document defines the deterministic semantic processing, and where the vecto
 | How a merge is worded | Built from the words of both; the vectors choose the wording closest to both |
 | What contradicts what | A diff of the two texts (below) |
 
-No link between memories is made for likeness, shared words, shared scope or closeness in time. The associators that made them were removed on
-2026-12-29: on a real chat they were most of the memory's size and recall answered better without them.
+No link between memories is made for likeness, shared words, shared scope or closeness in time.
 
 When the keeper hands a tag stage to a hosted model, a packet of nothing but code, paths and commands still goes to the built-in tagger
 (`ProgrammaticSemanticTaggerMicroAgent`). `AgentMemoryLayer.createWithMicroAgents(..., programmaticSemanticFastPaths = false)` turns that off.
 
 ## Programmatic sectioning and salience
 
-The Sectioner (`aive_memory::consolidate::section`) splits structure first: typed blocks for headings, fenced code, stack traces, diff hunks, log runs, lists, tables, quotes and paragraphs; a heading joins the block after it. Typed blocks stay whole (oversized logs, traces and diffs split only between lines, diffs between hunks; fences never). Prose over 1,200 characters gets TextTiling topic boundaries when long enough to measure, then a recursive split (paragraphs, lines, sentences, clauses, words) that guarantees the limit; small neighbours merge back to at least 160. Sentences never split inside URLs, paths, versions, decimals, dotted identifiers or after common abbreviations.
+The Sectioner (`aive_memory::consolidate::section`) splits structure first: typed blocks for headings, fenced code, stack traces, diff hunks, log runs, lists, tables, quotes and paragraphs; a heading joins the block after it. A section holds at most 1,200 characters. A block that fits stays whole, and neighbours that fit one section together share it. A block over the limit is cut at the coarsest places that will do: logs, traces, lists, tables and quotes between lines, diffs between hunks and then lines, prose at topic boundaries (TextTiling, from 2,000 characters) and then paragraphs, sentences, lines, clauses and words. A fence is never cut. Sentences never split inside URLs, paths, versions, decimals, dotted identifiers or after common abbreviations.
 
 The Salience clerk makes a memory of every section, in its own words, and leaves nothing out. Its score says how a section stands out, as a sum of parts (only the sum is stored): source kind, technical text, decision/error/action-item cues, IDF-weighted overlap with the user's prompt, specificity, repetition, and recency (position within the episode, up to 0.05). It measures; it never judges whether a section is true.
 
 ## Summaries, categories and phrases
 
-- **Summaries** are made of the text they summarize: every sentence gets a share of the room and says as much of itself as its share holds (`blend`). A summary is never more than half as long as what it stands for.
+- **Summaries** are made of the text they summarize: every sentence gets a share of the room and says as much of itself as its share holds (`blend`). A summary is at most 280 characters, and never more than half as long as what it stands for.
 - **Categories** come from the summaries: each belongs to the category of the name it shares with the most others, called as the chat writes it. There is no list of categories to fit into.
 - **Phrases** are a verb and what the chat says it of, in the chat's words. A pair said in several memories is one phrase of them all.
 
 ## Summary tree and the summarizer chain
 
-`MemorySummaryTree.kt` and `MemorySummaryChain.kt`. Everything below is deterministic; the embedder's numbers are so per model.
+`MemorySummaryTree.kt` and `MemorySummaryChain.kt`. Everything below is deterministic; the embedder's numbers are so per model. Calls, counts and time are kept for the run in `MemorySummaryMetrics`, not on the memories.
 
 **Tree.** Units are the episode's paragraphs (each section's typed blocks, in section order; chunks when unsectioned). `build(range)`: a single unit is a leaf (verbatim, `rewritePass` 0); otherwise `segment(range)` and recurse into each part, then summarize the range's paragraphs with limit `memoryRewriteLimit(children's states)` (children in order; weight `memoryContributorWeight(salience, 1, 0)`). `segment` uses the first level that has a boundary inside the range: (1) every change of source part (the `<part>` of `…:chunk:<part>:<piece>`); (2) section boundaries: with the sections as groups and s_k the cosine between the mean vectors of groups k−1 and k, cut where s_k < mean(s) − sd(s)/2 (needs ≥ 3 groups and sd > 0), else at every section boundary; (3) within one section, the same rule over single paragraphs, else every paragraph boundary. Vectors are MiniLM embeddings when the embedder answers, else TF-IDF (term count × the salience features' smoothed BM25 IDF over the episode's paragraphs). Every split has at least two parts, so depth is bounded by the paragraph count. Ids are path-based (`outline:<episode>:0.1.2`), so a rebuild is idempotent.
 
-**Salience** of a unit is the existing SalienceFilter score (`MemorySalienceFeatures.score`) with the episode's prompt terms, IDF over its paragraphs and its position; an interior node's is the same score of its summary.
+**Salience** of a unit is the SalienceFilter score (`MemorySalienceFeatures.score`) with the episode's prompt terms, IDF over its paragraphs and its position; an interior node's is the same score of its summary.
 
 **Chain.** If all paragraphs joined fit, they are returned (`verbatim`). Otherwise, in order:
 
@@ -60,8 +60,12 @@ A paragraph's weight is wᵢ = 1 − (1 − eᵢ)(1 − salienceᵢ). The summar
 - Alignment: longest common subsequence over the folded tokens. Shared tokens form the frame (`frameKey`, with `_` per slot); each gap is a slot.
 - Contrast: the shared part holds at least half the content words of the shorter text, and some slot has different content words on both sides with at least one filler-like word (number or identifier, a capitalized name that is not an ordinary sentence opener, a quoted string, an alias-folded name, or a value word such as `enabled`, `tabs`, a weekday), or has negation on one side only.
 - Not a contrast: a repeat, an aliased spelling, a slot filled on one side only ("…today"), or two texts sharing too little.
+- With WordNet loaded (`ContrastLexicon`; most frequent senses, nouns and verbs): a slot whose words pair up as synonyms ("begin"/"start") is
+  one filler said two ways, not a contrast. A slot holding two concepts under one parent within two levels ("Monday"/"Tuesday",
+  "red"/"blue") is a filler slot even when neither word looks like a filler. One concept under the other ("dog"/"canine") is a
+  generalization, not a contrast. Until WordNet has loaded, detection runs without it.
 
-It is a heuristic over surface text, not a parser or lexicon: it can miss a contrast phrased with different structure, and it can read two lowercase words it takes for values as a contrast. Erring toward a contrast only keeps two memories apart and marked; it never hides or ranks one. What the engine does with a contrast (divergence markers, the variant register) is in [`docs/Memory-layer.md`](../Memory-layer.md#contrast-variant-register-divergence-marker).
+It is a heuristic over surface text, not a parser: it can miss a contrast phrased with different structure, and it can read two lowercase words it takes for values as a contrast. Erring toward a contrast only keeps two memories apart and marked; it never hides or ranks one. What the engine does with a contrast (divergence markers, the variant register) is in [The memory layer](../Memory-layer.md#contrast-variant-register-divergence-marker).
 
 ## Programmatic noun and verb clerks
 
@@ -83,10 +87,7 @@ Tags are the text's own words as it writes them: no base forms, no synonyms, no 
 
 None of this judges truth or compares memories: it records what the text says, negations included.
 
-## GRIP
+## Query words
 
-`LexicalMemoryTool` decorates `NativeBackedMemoryTool` (Rust recall).
-
-Before free-text or tag-addressed GRIP, it adds normalized lexical cues. For example, a query containing `writes` can additionally address a stored `write` action cue.
-
-The underlying graph traversal and ranking implementation remains unchanged. The public `MemoryRecallBundle` preserves the caller's original query rather than leaking the internal expansion.
+`LexicalMemoryTool` adds the plain forms of a query's words before recall: a query containing `writes` also addresses a stored `write`. The
+returned bundle keeps the caller's own query. How recall ranks is in [GRIP](GRIP.md).
