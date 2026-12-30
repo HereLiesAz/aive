@@ -56,6 +56,7 @@ internal fun savedHiveRoughDesign(definition: WorkflowDefinition): RoughDesign? 
             roleId = role.value,
             dependsOn = task.dependsOn.filter { it !in orchestratorIds }.map { it.value },
             requiresHumanApproval = needsKeeper,
+            place = task.place,
         )
     }
     return RoughDesign(orchestratorIds, steps)
@@ -96,6 +97,7 @@ internal fun plannedHiveDefinition(
             roleId = task.roleId,
             executor = task.executor,
             dependsOn = task.dependsOn,
+            place = task.place,
             approvalPolicy = if (task.approvalPolicy == ApprovalPolicy.HumanApproval) ApprovalPolicy.HumanApproval else kept.approvalPolicy,
         )
     }

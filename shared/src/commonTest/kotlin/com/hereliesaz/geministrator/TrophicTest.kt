@@ -253,4 +253,36 @@ class TrophicTest {
         // Even spent and "hatched", the Antagonist is not on the list; the ordinary child is.
         assertEquals(listOf(hatched.id), starvedRoles(listOf(antagonist, hatched), mapOf(antagonist.id to 0, hatched.id to 0)).map { it.id })
     }
+
+    @Test
+    fun theLinesOfOnePlaceDoNotSplitAMeal() {
+        fun credit(place: String?): Int {
+            val lines = WorkflowDefinition(
+                id = WorkflowDefinitionId("places"), name = "Places",
+                tasks = listOf(task("a", engineer).copy(place = place), task("b", engineer).copy(place = place),
+                    task("use", BuiltInRoles.Worker, "a", "b")),
+            )
+            val runs = lines.tasks.associate { t ->
+                val name = t.id.value
+                t.id to TaskRun(
+                    id = TaskRunId("r-$name"), taskDefinitionId = t.id, status = TaskRunStatus.Completed, attempt = 1,
+                    assignedRoleId = t.roleId, assignedProviderId = AgentProviderId("a"), providerRunId = ProviderRunId("s-$name"),
+                    artifacts = listOf(ArtifactRef(ArtifactId("r-artifact-$name"), ArtifactKind.Research,
+                        TaskRunId("r-$name"), name, textContent = "work", createdAtEpochMillis = 1L)),
+                )
+            }
+            val run = WorkflowRun(
+                id = WorkflowRunId("r"), projectId = ProjectId("p"), workflowDefinitionId = lines.id, objective = "o",
+                status = WorkflowRunStatus.Completed, taskRuns = runs, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+                roleSnapshot = roles + BuiltInRoles.Worker, definitionSnapshot = lines,
+            )
+            val delivered = ProviderUsageRecorded(run.id, TaskDefinitionId("use"), AgentProviderId("a"),
+                ProviderRunId("s-use"), model = "m", modelConsistent = true, occurredAtEpochMillis = 2L,
+                deliveredArtifactIds = setOf("r-artifact-a", "r-artifact-b"))
+            return trophicEvidence(run, listOf(delivered)).getValue(engineer.id).credit
+        }
+        // Two lines to one place are each paid as the only producer; two separate producers share.
+        assertEquals(credit(null) * 2, credit("p"))
+    }
+
 }

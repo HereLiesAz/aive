@@ -70,3 +70,20 @@ Defaults Az can change: the point scale; 100 reserve a point; "hive finished" re
 
 Review: not compiled or run here; main's CI is the first compile.
 
+
+## Finish the roadmap (Az: "You need to finish the list", 2026-12-30)
+
+Every line of docs/roadmap.md that can be moved without Az's account, device, secret or money. A *proposed* answer in a design is used as the default. One pull request per item.
+
+- [ ] Installers: drop `includeAllModules` (§9).
+- [ ] Stage 2, rest: shared working rules cut to the permission rule; the Antagonist keeps its place and loses its script; run steps sent as a situation (design section A).
+- [ ] Stage 0, rest: a first clue marks a score doubted (section B).
+- [x] Stage 3, places: several lines to one place (section C). Defaults: wait for every working line; a line never writes code or needs approval.
+- [ ] Stage 4, claims and feeding, in the dish (sections D, E).
+- [ ] Stage 5, generator and store (sections 3, G).
+- [ ] Stage 6, evolution (sections 4, F).
+- [ ] Stage 7, return: release, fossils.
+- [ ] Private repository by GitHub sign-in: produced files, backups, archived hives (§2).
+- [ ] Sync across devices through it, encrypted on the device (§2). Defaults: a passphrase you type; keys do not sync.
+- [ ] Controller: Play build steps audited; Play publishing waits for CI (§5).
+- [ ] Memory plugin and bank measurement leftovers (§2), where no device or live session is needed.

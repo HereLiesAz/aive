@@ -107,7 +107,7 @@ A clone inherits its parent's effective token cap. A pair's child gets the midpo
 
 ## Competition
 
-Trophic factor is limited. A consumer releases one read's worth (4), or one approval's (8) if it is a reviewer, however many producers fed it. It is shared among the producers whose output it accepted, rounded down to a whole hundredth. Redundant producers thin each other out, and a sole producer is paid in full.
+Trophic factor is limited. A consumer releases one read's worth (4), or one approval's (8) if it is a reviewer, however many producers fed it. It is shared among the producers whose output it accepted, rounded down to a whole hundredth. Redundant producers thin each other out, and a sole producer is paid in full. The lines of one place ([places](Procedural-Ecosystem.md#c-places-and-lines)) count as one producer: each is paid its share in full.
 
 ## What the queen, the Nanny and the Antagonist can read
 

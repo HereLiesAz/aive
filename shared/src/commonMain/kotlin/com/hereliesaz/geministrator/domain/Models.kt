@@ -193,6 +193,13 @@ data class TaskDefinition(
      * kept on the step, and the run goes on (and can still complete). False for every older definition.
      */
     val optional: Boolean = false,
+    /**
+     * The place this step is a line to (docs/Procedural-Ecosystem.md, section C): steps with the same name are lines, any one
+     * of which arriving is enough. What waits on the place lists every line in [dependsOn], waits for all that are still
+     * working, and takes what arrived. A lost line is set aside while the place can still be reached. Null for every step
+     * that is not a line.
+     */
+    val place: String? = null,
     /** What the queen decided this creature works from (see [TaskResource]); empty for every older definition, which gets the context it always got. */
     val resources: List<TaskResource> = emptyList(),
     /** A host-file proposal is inference only: no repository handle or tools go to its provider. */

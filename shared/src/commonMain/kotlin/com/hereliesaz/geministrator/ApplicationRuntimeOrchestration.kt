@@ -164,7 +164,8 @@ private suspend fun ApplicationRuntime.planInputs(
             availableAgents = agents,
             availableTemplates = com.hereliesaz.geministrator.template.BuiltInTemplates.forPlanner(),
             instruction = newWorkflowInstruction(cleanObjective, normalizedRepository) +
-                com.hereliesaz.geministrator.template.BuiltInTemplates.PLANNER_INSTRUCTION,
+                com.hereliesaz.geministrator.template.BuiltInTemplates.PLANNER_INSTRUCTION +
+                com.hereliesaz.geministrator.orchestration.PLACE_INSTRUCTION,
         )
     } else {
         OrchestrationPacket(

@@ -39,7 +39,7 @@ object OrchestratedWorkflowFactory {
             id = id,
             name = objective.take(80),
             description = "Workflow planned by Aive's local orchestration planner.",
-            tasks = withTutorialDocs(objective, validated.steps.map { step ->
+            tasks = com.hereliesaz.geministrator.orchestration.withPlaces(withTutorialDocs(objective, validated.steps.map { step ->
                 val templateId = step.templateId
                 if (templateId != null) {
                     val template = requireNotNull(com.hereliesaz.geministrator.template.BuiltInTemplates.byId[templateId]) {
@@ -56,6 +56,7 @@ object OrchestratedWorkflowFactory {
                         approvalPolicy = if (step.requiresHumanApproval) ApprovalPolicy.HumanApproval else made.approvalPolicy,
                         environmentPlanningPolicy = EnvironmentPlanningPolicy.NotRequired,
                         resources = stepResources(step),
+                        place = step.place,
                     )
                 }
                 val role = requireNotNull(rolesById[step.roleId]) {
@@ -80,8 +81,9 @@ object OrchestratedWorkflowFactory {
                     optional = teachingReview(objective, step.roleId),
                     escalationPolicy = teachingEscalation(objective, step.roleId),
                     verificationPolicy = teachingLessonCheck(objective, step.roleId),
+                    place = step.place,
                 )
-            }),
+            }), rolesById),
             testDesignPolicy = TestDesignPolicy.BeforeAndAfterImplementation,
         )
     }

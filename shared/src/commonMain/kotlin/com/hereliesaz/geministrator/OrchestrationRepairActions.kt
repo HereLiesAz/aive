@@ -80,6 +80,7 @@ suspend fun ApplicationRuntime.repairFailureEscalation(
                 }.value,
                 dependsOn = task.dependsOn.map { it.value }.sorted(),
                 requiresHumanApproval = task.approvalPolicy != com.hereliesaz.geministrator.domain.ApprovalPolicy.None,
+                place = task.place,
             )
         },
         failures = listOf(

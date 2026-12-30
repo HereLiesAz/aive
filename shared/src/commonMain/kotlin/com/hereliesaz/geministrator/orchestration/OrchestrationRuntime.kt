@@ -44,6 +44,8 @@ data class OrchestrationPlanStep(
      * `anchor × remote via hub`, or `none: <reason>`. The planner writes it; code only checks that it is there (R-bisociation).
      */
     val bisociation: String? = null,
+    /** The place this step is a line to ([com.hereliesaz.geministrator.domain.TaskDefinition.place]); null for an ordinary step. */
+    val place: String? = null,
 )
 
 /** A template the planner may use: its id, title, input ports (required ones first) and what it may change. Not research text. */
