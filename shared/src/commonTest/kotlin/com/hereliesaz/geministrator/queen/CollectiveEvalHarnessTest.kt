@@ -45,6 +45,25 @@ class CollectiveEvalHarnessTest {
     }
 
     @Test
+    fun everyModeMaySpendWhatTheCollectiveSpentAndDoes() = runTest {
+        val agents = listOf("a", "b", "c").map { Fake(it, mapOf("t1" to "right-t1", "t2" to "right-t2")) }
+        val (trials, overhead) = CollectiveEvalHarness.run(tasks, agents, verifier, budget = 1_000.0)
+        assertEquals(setOf(60.0), trials.map { it.budgetSpent }.toSet())
+        assertEquals(2, matchedBudgetGroups(trials, tolerance = 0.0).size)
+        // The separate answers that made up the spending are not talk, and only the first of each agent is its first answer.
+        assertEquals(1.0, meanRounds(overhead, EvalMode.Isolated))
+        assertEquals(5.0, meanMessagesShown(overhead, EvalMode.Centralized))
+        assertTrue(trials.all { it.initialAnswers.size == 3 })
+    }
+
+    @Test
+    fun anAnswerThatCostsNothingIsNotAskedForWithoutEnd() = runTest {
+        val free = listOf("a", "b").map { Fake(it, mapOf("t1" to "right-t1", "t2" to "right-t2"), estimate = 0.0) }
+        CollectiveEvalHarness.run(tasks, free, verifier, budget = 10.0)
+        assertTrue(free.all { it.calls < 20 })
+    }
+
+    @Test
     fun noModeEverSpendsPastTheBudgetAndAModeThatCannotAffordAStepSkipsIt() = runTest {
         val agents = listOf(Fake("a", mapOf("t1" to "right-t1", "t2" to "right-t2")), Fake("b", mapOf("t1" to "right-t1", "t2" to "right-t2")))
         // Budget for the two independent answers only: centralized and collective cannot take their second step.

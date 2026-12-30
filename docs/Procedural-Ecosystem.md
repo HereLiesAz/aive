@@ -502,7 +502,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 | Today | Change |
 |---|---|
 | `R/rng.rs` has a seeded generator (`DetRng`). The app does not use it | Build cultures from it, in a Rust module of their own |
-| `K/queen/CollectiveEvalHarness.kt` compares arrangements under one budget with a non-AI verifier. Only tests use it | Give it real providers and cultures. It is the start of the dish's runner |
+| `K/queen/CollectiveEvalHarness.kt` compares arrangements under one budget with a non-AI verifier. `aive eval` gives it real Sources and checked tasks ([how](Collective-Evaluation.md)); not yet run | Give it cultures. It is the start of the dish's runner |
 | The training swarm practises one domain and is judged by creatures (`K/queen/TrainingSwarm.kt`) | Leave it. The dish is separate, and judged by what becomes of the result |
 | No store for cultures, colonies or lineages | Add one: seeds, genomes, results, fossils |
 
