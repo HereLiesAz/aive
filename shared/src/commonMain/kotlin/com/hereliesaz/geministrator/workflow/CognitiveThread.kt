@@ -16,6 +16,8 @@ internal data class CognitiveThreadRow(
     val acknowledgedAt: Long?,
     /** Further causes it cited, as links to other notes (the thread still nests by [replyTo] alone). Only ids kept in this view are linked. */
     val alsoCauses: List<String> = emptyList(),
+    /** The app chose the receiver for a skill the sender asked for ([CognitiveEvent.recruited]). */
+    val recruited: Boolean = false,
 )
 
 /** How far a note got, from observed events only: nothing is said about whether it was read well or agreed with. */
@@ -45,6 +47,7 @@ internal fun cognitiveThreadRows(events: List<CognitiveEvent>): List<CognitiveTh
             },
             acknowledgedAt = list.firstOrNull { it.kind == CognitiveEventKind.NoteAcknowledged }?.at,
             alsoCauses = delivery.alsoCauses.filter { it in byNote && it != id },
+            recruited = delivery.recruited,
         )
     }
 }
@@ -90,6 +93,8 @@ internal fun cognitiveQueueSummary(events: List<CognitiveEvent>): CognitiveQueue
  */
 internal data class CreatureCollaboration(
     val sent: Int, val answered: Int, val refused: Int, val unconfirmed: Int, val received: Int, val waitingForIt: Int,
+    /** Of those it received, the ones it was chosen for because the sender asked for a skill. */
+    val calledIn: Int = 0,
 ) {
     val isEmpty: Boolean get() = sent == 0 && received == 0 && waitingForIt == 0
 }
@@ -106,5 +111,6 @@ internal fun creatureCollaboration(roleId: String?, events: List<CognitiveEvent>
         unconfirmed = mine.count { it.outcome == CognitiveOutcome.Uncertain },
         received = toMe.size,
         waitingForIt = toMe.count { it.acknowledgedAt == null },
+        calledIn = toMe.count { it.recruited },
     )
 }

@@ -677,6 +677,10 @@ class PeerConsultationGatewayTest {
             withTimeout(5_000L) {
                 while (registry.cognitiveEvents.recent().none { it.kind == CognitiveEventKind.NoteAcknowledged }) delay(10)
             }
+            // The event names both sessions' tasks, and that the sender named the receiver itself.
+            val sent = registry.cognitiveEvents.recent().single { it.kind == CognitiveEventKind.NoteSent }
+            assertEquals(listOf("run", sender.taskRunId.value, recipient.taskRunId.value), listOf(sent.run, sent.fromTask, sent.toTask))
+            assertEquals(false, sent.recruited)
             // Further output acknowledges nothing more: one acknowledgement per note.
             provider.reviewerEvents.send(AgentEvent.Message(recipient.providerRunId, "More"))
             delay(200)

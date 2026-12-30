@@ -207,7 +207,7 @@ internal class MemoryActions(
     /** Claims between agents and the specialists (SettingsAgentPanels.kt); null where no workflow runtime is at hand. */
     val claims: AgentClaimActions? = null,
     val specialists: SpecialistActions? = null,
-    /** Open objections in disputes (SettingsDissent.kt); null where no workflow runtime is at hand. */
+    /** Objections in disputes, open and settled, and what was checked again (SettingsDissent.kt); null where no workflow runtime is at hand. */
     val dissent: DissentActions? = null,
     /** How long notes between agents are kept (SettingsPeerRetention.kt); null where no workflow runtime is at hand. */
     val peerRetention: PeerRetentionActions? = null,

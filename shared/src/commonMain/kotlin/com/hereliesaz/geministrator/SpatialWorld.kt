@@ -352,6 +352,7 @@ internal fun SpatialWorld(
             delay(4_000)
         }
     }
+    val disputesInProgress by remember(places) { places?.disputes ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList<DisputeInProgress>()) }.collectAsState()
     // What is asked of the keeper floats over the bottom of the world as frosted glass.
     val density = androidx.compose.ui.platform.LocalDensity.current
     // The prompts' top edge, measured up from the screen's bottom (LocalHudBottomInset): the inset the box stands on plus the box's content. One number for everyone.
@@ -435,6 +436,7 @@ internal fun SpatialWorld(
     }
     CompositionLocalProvider(
         LocalPeerEvents provides peerEvents,
+        LocalDisputesInProgress provides disputesInProgress,
         LocalReleaseCreature provides releaseCreature,
         LocalWorldPlace provides placeState,
         LocalSpatialHiveMemory provides memoryLayer,

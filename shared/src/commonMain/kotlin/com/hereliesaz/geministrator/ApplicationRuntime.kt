@@ -578,6 +578,8 @@ class ApplicationRuntime private constructor(
     }
 
     private val collectiveChatMutex = Mutex()
+    /** The disputes being settled at this moment, for the world's light; [raiseDispute] adds one when it begins and takes it away when it ends. */
+    internal val disputesInProgress = MutableStateFlow<List<DisputeInProgress>>(emptyList())
     private val collectiveBackgroundJob = MutableStateFlow<Job?>(null)
     private val collectiveBackgroundChanges = MutableStateFlow(0L)
     internal val collectiveBackgroundRevision: StateFlow<Long> = collectiveBackgroundChanges.asStateFlow()

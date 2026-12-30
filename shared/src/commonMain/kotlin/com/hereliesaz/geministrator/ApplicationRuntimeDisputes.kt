@@ -13,6 +13,7 @@ import com.hereliesaz.geministrator.queen.disputeTestDefinition
 import com.hereliesaz.geministrator.research.ResearchInvestigation
 import com.hereliesaz.geministrator.workflow.WorkflowDefinitionPreparer
 import com.hereliesaz.geministrator.workflow.WorkflowLaunchService
+import kotlinx.coroutines.flow.update
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import com.hereliesaz.geministrator.queen.DisputeOutcome
@@ -58,6 +59,8 @@ internal suspend fun ApplicationRuntime.raiseDispute(
         if (sourceRun != null) listOf(runId) else emptyList(),
         captureWorkflowId = sourceRun?.id?.value,
     )
+    val settling = DisputeInProgress(caseKey, runId, parties.mapTo(linkedSetOf()) { it.id })
+    disputesInProgress.update { it + settling }
     return try {
         val roles = rolesInEffect()
         val conversationId = "dispute:$caseKey"
@@ -128,6 +131,7 @@ internal suspend fun ApplicationRuntime.raiseDispute(
         anchorNote(runId, caseKey, finalDispute, resolution)?.let { rememberDisputeNotes(runId, listOf(it)) }
         resolution
     } finally {
+        disputesInProgress.update { it - settling }
         memory.flushReplies()
     }
 }

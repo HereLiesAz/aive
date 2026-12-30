@@ -185,6 +185,9 @@ internal fun reportedReviewVerdict(
 /** The newest observed peer-note events, for a creature card's Collaboration line (empty where none are served). */
 internal val LocalPeerEvents = staticCompositionLocalOf<List<com.hereliesaz.geministrator.workflow.CognitiveEvent>> { emptyList() }
 
+/** The disputes being settled at this moment, for the light on the ones in them (empty where none are served). */
+internal val LocalDisputesInProgress = staticCompositionLocalOf<List<DisputeInProgress>> { emptyList() }
+
 internal val LocalModelUsageReports = staticCompositionLocalOf<List<ProviderUsageRecorded>> { emptyList() }
 
 /** Observed operational traits per agent role (OperationalGenome.kt), rebuilt like Echo. */

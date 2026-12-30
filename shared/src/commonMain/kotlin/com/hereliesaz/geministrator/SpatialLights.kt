@@ -6,7 +6,8 @@ import kotlin.math.sqrt
  * The hive's light, handed to the GPU: a small list of soft lights the fragment shader adds near a point. The mesh stays
  * static; only these change as the run's own records say something happened (SpatialSignals.kt): an activated memory
  * flipping blue, a pulse travelling down the tissue toward whom a creature is talking, a creature beating at its rate,
- * a creature bursting as it finishes. Rust works them out, once a frame, with the clocks (SpatialLiveSwarm.kt, `aive_core::live`). Nothing
+ * a creature bursting as it finishes. Rust works them out, once a frame, with the clocks (SpatialLiveSwarm.kt, `aive_core::live`), and the notes and disputes between creatures are added to them
+ * (SpatialCollectiveLights.kt). Nothing
  * here is evidence of anything: it only draws what the records say.
  */
 internal data class SpatialLight(

@@ -28,6 +28,7 @@ import com.hereliesaz.geministrator.resources.peerthreads_intent_resolution
 import com.hereliesaz.geministrator.resources.peerthreads_intent_verdict
 import com.hereliesaz.geministrator.resources.peerthreads_lead
 import com.hereliesaz.geministrator.resources.peerthreads_none
+import com.hereliesaz.geministrator.resources.peerthreads_recruited
 import com.hereliesaz.geministrator.resources.peerthreads_refresh
 import com.hereliesaz.geministrator.resources.peerthreads_rejected
 import com.hereliesaz.geministrator.resources.peerthreads_row
@@ -85,8 +86,9 @@ internal fun PeerThreadsPanel(peers: PeerThreadActions) {
                         CognitiveOutcome.Rejected -> stringResource(Res.string.peerthreads_rejected)
                         CognitiveOutcome.Uncertain -> stringResource(Res.string.peerthreads_uncertain)
                     }
+                    val chosen = if (row.recruited) stringResource(Res.string.peerthreads_recruited) else ""
                     Text(
-                        stringResource(Res.string.peerthreads_row, row.fromRole, row.toRole, intent, outcome).trim(),
+                        "${stringResource(Res.string.peerthreads_row, row.fromRole, row.toRole, intent, outcome).trim()} $chosen".trim(),
                         style = deviceDim,
                         modifier = Modifier.padding(start = (row.depth.coerceAtMost(4) * 12).dp),
                     )

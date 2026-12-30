@@ -351,7 +351,12 @@ internal fun SpatialHiveField(
             LaunchedEffect(lightFailure) { reportLight(lightFailure) }
             return
         }
-        val lights = snapshot.lights
+        // Notes between creatures and disputes being settled are no part of the workflow, so they come from their own records.
+        val peerEvents = LocalPeerEvents.current
+        val disputes = LocalDisputesInProgress.current
+        val notes = remember(run, peerEvents, editingCopy) { if (editingCopy) emptyList() else noteFlights(run, peerEvents) }
+        val inDispute = remember(run, scene, disputes, editingCopy) { if (editingCopy) emptySet() else bodiesInDispute(run, scene.nucleus.id, disputes) }
+        val lights = mergedLights(snapshot.lights, collectiveLights(clock, frame.bodies, notes, inDispute, reduced))
         Column(modifier.fillMaxSize()) {
             var surfaceOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
             val renderCamera = camera.renderCamera(if (reduced) 0f else snapshot.motionPhase, if (reduced) focusGoal else focusPosition).copy(highlight = marked?.position, focalMm = focalMm, tanHalf = tanHalf, density = density)
@@ -441,7 +446,7 @@ internal fun SpatialHiveField(
                         facts = creatureCardFacts(
                             run, cr.id, run.roleSnapshot.ifEmpty { BuiltInRoles.all }, LocalModelUsageReports.current,
                             LocalCumulativeEcho.current, LocalCumulativeTrophic.current, LocalOperationalTraits.current,
-                            LocalPeerEvents.current,
+                            peerEvents, inDispute = cr.id in inDispute,
                         ),
                         title = cr.label.ifBlank { cr.id }, subtitle = cr.taskLabel.orEmpty().replace('_', ' '),
                         // The role's own description; a step with no role says nothing here rather than repeat its name.

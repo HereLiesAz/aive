@@ -1257,6 +1257,15 @@ class ProviderBackedManagedSessionGateway(
                     } finally {
                         withContext(NonCancellable) {
                             mailbox.finish(claim, outcome, specialist)
+                            // An accepted activation is both: the specialist had the note, and its answer reached the asker.
+                            when (outcome) {
+                                PeerDelivery.Accepted -> {
+                                    recordCognitiveEvent(claim, CognitiveEventKind.NoteSent, null)
+                                    recordCognitiveEvent(claim, CognitiveEventKind.NoteAcknowledged, null)
+                                }
+                                PeerDelivery.Rejected -> recordCognitiveEvent(claim, CognitiveEventKind.NoteRejected, null)
+                                else -> recordCognitiveEvent(claim, CognitiveEventKind.NoteUncertain, null)
+                            }
                             activity.record(sender.activityKey(), SessionActivityKind.Consultation,
                                 "Advisory activation: ${outcome.name.lowercase()}")
                         }
@@ -1591,7 +1600,7 @@ class ProviderBackedManagedSessionGateway(
             try {
                 if (providerRegistry.peerMailbox.acknowledge(mail.id, handle.providerRunId.value)) {
                     recordRelationship(mail, RelationshipEvent.Acknowledged)
-                    recordCognitiveEvent(mail, CognitiveEventKind.NoteAcknowledged)
+                    recordCognitiveEvent(mail, CognitiveEventKind.NoteAcknowledged, handle.taskRunId.value)
                 }
             } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
         }
@@ -1599,7 +1608,7 @@ class ProviderBackedManagedSessionGateway(
 
     /** Durable sender-to-recipient tally between the two specialist instances, when the host attributed both. */
     @OptIn(ExperimentalTime::class)
-    private suspend fun recordCognitiveEvent(mail: PeerMail, kind: CognitiveEventKind) {
+    private suspend fun recordCognitiveEvent(mail: PeerMail, kind: CognitiveEventKind, toTask: String?) {
         try {
             providerRegistry.cognitiveEvents.append(CognitiveEvent(
                 at = Clock.System.now().toEpochMilliseconds(), kind = kind,
@@ -1608,6 +1617,7 @@ class ProviderBackedManagedSessionGateway(
                 noteId = mail.id, replyTo = mail.replyTo, alsoCauses = mail.alsoCauses, intent = mail.intent,
                 text = if (kind == CognitiveEventKind.NoteSent || kind == CognitiveEventKind.NoteRejected || kind == CognitiveEventKind.NoteUncertain)
                     com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.text).trim() else "",
+                run = mail.run, fromTask = mail.senderTask, toTask = toTask, recruited = mail.recruitmentKey != null,
             ))
         } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
     }
@@ -1684,7 +1694,7 @@ class ProviderBackedManagedSessionGateway(
                     PeerDelivery.Accepted -> CognitiveEventKind.NoteSent
                     PeerDelivery.Rejected -> CognitiveEventKind.NoteRejected
                     else -> CognitiveEventKind.NoteUncertain
-                })
+                }, handle.taskRunId.value)
                 if (outcome == PeerDelivery.Accepted && mail.basis != null) try {
                     peerClaimSink?.invoke(mail.run, mail.senderRole, mail.text, mail.basis.name, mail.evidence)
                 } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }

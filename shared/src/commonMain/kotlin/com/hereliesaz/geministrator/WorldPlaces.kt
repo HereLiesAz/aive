@@ -173,6 +173,8 @@ internal class WorldPlaceActions(
     val revise: (suspend (String) -> String?)? = null,
     /** The newest observed peer-note events (read about every few seconds for the creature card); empty where none are served. */
     val peerEvents: suspend () -> List<com.hereliesaz.geministrator.workflow.CognitiveEvent> = { emptyList() },
+    /** The disputes being settled at this moment; null where none are served. */
+    val disputes: kotlinx.coroutines.flow.StateFlow<List<DisputeInProgress>>? = null,
     /** Formatted summary of the Queen's append-only score breakdown for Evolve; null when no scores exist yet. */
     val queenScoreSummary: suspend () -> String? = { null },
 )

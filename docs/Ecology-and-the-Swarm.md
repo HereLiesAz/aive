@@ -30,8 +30,11 @@ What a life event is read from today:
 | Roaming | The run moving on to the next task of the same role |
 | The Antagonist's attack and takeover | The run's record of its case and its grant |
 | Spores and the clerks | Memory nodes made from a finished task's episodes |
+| Violet light from one creature to another | A delivered note, for twelve seconds after it |
+| Violet glow on the receiver | The note asked for a skill and the app chose this creature for it |
+| Red glow on the queen and two creatures | A dispute between them is being settled |
 
-An agent's consultation of another is recorded in the run's session activity (metadata only) and has no link of its own in the world.
+A note between creatures is not a dependency, so it is drawn as light and has no strand. A refused or unconfirmed note is not drawn. A dormant specialist that answers has no body, so its answer is only in the creature's card and in the notes between agents.
 
 Intended, and not built. Each has a real source and must not be drawn from anything else:
 

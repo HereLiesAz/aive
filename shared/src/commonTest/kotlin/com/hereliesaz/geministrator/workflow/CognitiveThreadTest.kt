@@ -84,6 +84,8 @@ class CognitiveThreadTest {
         assertEquals(2, reviewer.received)
         assertEquals(1, reviewer.waitingForIt)
         assertEquals(0, reviewer.sent)
+        assertEquals(0, reviewer.calledIn)
+        assertEquals(1, creatureCollaboration("reviewer", events + ev("f", 7, "architect", "reviewer").copy(recruited = true)).calledIn)
         // A role nobody wrote to or heard from, and a creature with no role, say nothing rather than zeros.
         assertEquals(true, creatureCollaboration("planner", events).isEmpty)
         assertEquals(true, creatureCollaboration(null, events).isEmpty)
