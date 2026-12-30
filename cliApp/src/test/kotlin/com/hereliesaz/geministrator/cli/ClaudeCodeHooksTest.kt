@@ -19,8 +19,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/** The host plugins' hooks, on made-up transcripts and a project folder in a temp folder. */
-class HostHooksTest {
+/** The Claude Code plugin's hooks, on made-up transcripts and a project folder in a temp folder. */
+class ClaudeCodeHooksTest {
     private val dir: File = Files.createTempDirectory("aive-hooks").toFile().canonicalFile
     private val project = File(dir, "project").apply { mkdirs() }
     private val transcript = File(dir, "s1.jsonl")
@@ -29,12 +29,12 @@ class HostHooksTest {
 
     @AfterTest fun clean() { dir.deleteRecursively() }
 
-    private fun hook(event: String, vararg more: Pair<String, String>, session: String = "s1", now: Long = System.currentTimeMillis(), host: String = "claude"): String {
+    private fun hook(event: String, vararg more: Pair<String, String>, session: String = "s1", now: Long = System.currentTimeMillis()): String {
         val out = ByteArrayOutputStream()
         val err = ByteArrayOutputStream()
-        val input = JsonObject((mapOf("session_id" to session, "transcript_path" to transcript.path, "cwd" to project.path) + more).mapValues { JsonPrimitive(it.value) })
+        val input = JsonObject((mapOf("session_id" to session, "transcript_path" to transcript.path) + more).mapValues { JsonPrimitive(it.value) })
         val code = runBlocking {
-            HostHooks(seeds, places, { project.path }) { now }.run(listOf(host, event), ByteArrayInputStream(input.toString().toByteArray()), PrintStream(out, true), PrintStream(err, true))
+            ClaudeCodeHooks(seeds, places, project.path) { now }.run(listOf("claude", event), ByteArrayInputStream(input.toString().toByteArray()), PrintStream(out, true), PrintStream(err, true))
         }
         assertEquals(MemoryExit.OK, code)
         assertEquals("", err.toString())
@@ -144,54 +144,4 @@ class HostHooksTest {
         assertTrue(chat.parts[3].text.startsWith("ACTION claude-code:Bash ok ") && chat.parts[3].text.endsWith("code.txt"))
         assertEquals(chat.parts.size + 1, chat.partsWithPrompt.size)
     }
-
-    @Test
-    fun codexKeepsItsSessionsUnderItsOwnNameAndItsSubagentsGetNoCues() {
-        val sub = File(dir, "rollout-7.jsonl")
-        say(codexUser("Plan the pelican survey."), codexAgent("The pelican survey starts in October."))
-        say("""{"type":"session_meta","payload":{"id":"7","parent_thread_id":"s1"}}""", codexUser("Count the pelicans."), codexAgent("Forty."), to = sub)
-        hook("start", host = "codex")
-        assertEquals("", hook("prompt", "prompt" to "Count the pelicans.", "agent_id" to "7", "transcript_path" to sub.path, host = "codex"))
-        hook("agent", "agent_id" to "7", "agent_transcript_path" to sub.path, host = "codex")
-        hook("stop", "last_assistant_message" to "/remindme", host = "codex")
-        assertTrue(banked("codex:s1", "s1"), "the session's own transcript is still the one that is banked")
-        assertTrue(banked("codex:s1/7", "s1/7"))
-        assertFalse(banked("claude:s1", "s1"))
-    }
-
-    @Test
-    fun geminiBanksItsSubagentsFromTheirFolderAndAnswersWithItsOwnEventName() {
-        val sub = File(dir, "g1/helper.jsonl").apply { parentFile.mkdirs() }
-        say(
-            gemini("u1", "user", "Help me plan the pelican migration survey for the harbour lighthouse in Lisbon."),
-            gemini("a1", "gemini", "Decision: the Lisbon harbour pelican survey starts on the first Saturday of October, and the lighthouse keeper Ines signs the ledger each evening."),
-        )
-        say(gemini("u2", "user", "Count the pelicans."), gemini("a2", "gemini", "Forty."), to = sub)
-        hook("stop", "prompt_response" to "Done.\n/remindme", session = "g1", host = "gemini")
-        assertTrue(banked("gemini:g1", "g1"))
-        assertTrue(banked("gemini:g1/helper", "g1/helper"))
-        hook("end", session = "g1", host = "gemini")
-
-        val other = File(dir, "g2.jsonl").path
-        fun ask() = Json.parseToJsonElement(hook("prompt", "prompt" to "When does the pelican survey at the harbour lighthouse start?", "transcript_path" to other, session = "g2", host = "gemini"))
-            .jsonObject.getValue("hookSpecificOutput").jsonObject
-        val first = ask()
-        assertEquals("BeforeAgent", first.getValue("hookEventName").jsonPrimitive.content)
-        assertTrue(first.getValue("additionalContext").jsonPrimitive.content.startsWith(MEMORY_PROTOCOL))
-        assertFalse(ask().getValue("additionalContext").jsonPrimitive.content.contains(MEMORY_PROTOCOL))
-        hook("compact", "transcript_path" to other, session = "g2", host = "gemini")
-        assertTrue(ask().getValue("additionalContext").jsonPrimitive.content.startsWith(MEMORY_PROTOCOL), "the host cut its context down")
-    }
-
-    @Test
-    fun aSessionOfOneHostThatWasKilledIsBankedByAnother() {
-        say(codexUser("Plan the pelican survey."), codexAgent("It starts in October."))
-        hook("start", host = "codex")
-        hook("sync", now = System.currentTimeMillis() + 13L * 60 * 60 * 1_000)
-        assertTrue(banked("codex:s1", "s1"))
-    }
-
-    private fun codexUser(text: String) = """{"type":"event_msg","payload":{"type":"user_message","message":${JsonPrimitive(text)}}}"""
-    private fun codexAgent(text: String) = """{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":${JsonPrimitive(text)}}]}}"""
-    private fun gemini(id: String, type: String, text: String) = """{"id":"$id","timestamp":"2027-01-15T08:00:00.000Z","type":"$type","content":[{"text":${JsonPrimitive(text)}}]}"""
 }

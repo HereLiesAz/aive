@@ -595,9 +595,9 @@ Hosts (Claude Code, Codex, Gemini CLI, Antigravity) can read schedules, Store li
 
 **Not covered.** The session is another program's output on your computer: whatever it does outside The Aive (its own tools, its own file access) is outside every approval here. It is not scanned for, sandboxed or timed. The audit trail is the app's log, not a tamper-proof record. The loopback tie-in assumes the host runs on this computer; another computer uses the listener below.
 
-### Memory banks in git (`aive memory git`, the Claude Code, Codex and Gemini CLI plugins, desktop)
+### Memory banks in git (`aive memory git`, the Claude Code plugin, desktop)
 
-The plugins' hooks bank whole chats, seal them and commit them to an orphan branch ([Memory banks in git](architecture/MEMORY_GIT_BANKS.md)).
+The plugin's hooks bank whole chats, seal them and commit them to an orphan branch ([Memory banks in git](architecture/MEMORY_GIT_BANKS.md)).
 
 **Assets.** Every chat, unscrubbed, with any secret that was shown in it; the seed that opens all of them.
 

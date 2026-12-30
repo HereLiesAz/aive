@@ -7,7 +7,6 @@
           {
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh",
-              "claude",
               "end"
             ],
             "command": "sh",
@@ -23,7 +22,6 @@
           {
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh",
-              "claude",
               "start"
             ],
             "command": "sh",
@@ -33,7 +31,6 @@
           {
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh",
-              "claude",
               "sync"
             ],
             "command": "sh",
@@ -49,7 +46,6 @@
           {
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh",
-              "claude",
               "stop"
             ],
             "command": "sh",
@@ -65,7 +61,6 @@
           {
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh",
-              "claude",
               "agent"
             ],
             "command": "sh",
@@ -81,7 +76,6 @@
           {
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh",
-              "claude",
               "prompt"
             ],
             "command": "sh",

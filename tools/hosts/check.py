@@ -8,8 +8,8 @@ Regenerates into a temp dir and compares with the repository, then validates:
   - every skill has name and description, and its name matches its folder
   - no bypass flags, no key-shaped text, no tokens in MCP configs
   - no memory tool, memory skill or memory command anywhere (memory is not a tool)
-  - the Claude Code, Codex and Gemini CLI plugins' hooks call hosts and events the CLI knows, and their one command is /remindme
-  - the workflow is pinned, runs for the memory branch only, has no more rights than it needs and names no owner
+  - the Claude Code plugin's hooks call events the CLI knows, its one command is /remindme, and its workflow is pinned,
+    runs for the memory branch only, has no more rights than it needs and names no owner
   - every tool's method and path is a real control API route (ControlApi.kt), and no tool is missing its route
   - every `aive <command>` and every endpoint a capability names exists in the headless CLI or the control API
 """
@@ -169,17 +169,12 @@ def validate(files):
     need(pj, ["name", "version", "description"], "plugin.json")
     if pj.get("name") and mp.get("plugins") and mp["plugins"][0]["name"] != pj["name"]:
         err("marketplace entry name and plugin.json name differ")
-    for rel in ("plugins/claude/aive/.mcp.json", "plugins/codex/mcp.json", "plugins/antigravity/mcp_config.json"):
+    for rel in ("plugins/claude/aive/.mcp.json", "plugins/antigravity/mcp_config.json"):
         j = jload(rel)
         for n, s in j.get("mcpServers", {}).items():
             need(s, ["command"], rel + " server " + n)
             if "env" in s or "headers" in s:
                 err(rel + ": holds env/headers; none are allowed (placeholders only in docs)")
-    cm = jload(".agents/plugins/marketplace.json")
-    need(cm, ["name", "plugins"], ".agents/plugins/marketplace.json")
-    for p in cm.get("plugins", []):
-        need(p, ["name", "source", "policy", "category"], ".agents/plugins/marketplace.json plugin")
-        need(jload(os.path.join(p["source"]["path"], "plugin.json")), ["$schema", "name", "version", "description"], "Codex plugin.json")
     ge = jload("plugins/gemini/aive/gemini-extension.json")
     need(ge, ["name", "version", "mcpServers"], "gemini-extension.json")
     oa = jload("plugins/openai/aive-collective.openapi.json")
@@ -218,42 +213,26 @@ def validate(files):
                     err("%s: safety text lacks '%s'" % (f, must))
 
 
-BANKS = {
-    # host: (plugin folder, how its hooks name the script, its command file)
-    "claude": ("plugins/claude/aive", "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh", "remindme.md"),
-    "codex": ("plugins/codex", "${PLUGIN_ROOT}/hooks/banks.sh", None),
-    "gemini": ("plugins/gemini/aive", "${extensionPath}/hooks/banks.sh", "remindme.toml"),
-}
-
-
 def check_banks():
+    base = "plugins/claude/aive"
     cli = cli_source()
     known = re.search(r"val EVENTS = listOf\(([^)]*)\)", cli)
     words = set(re.findall(r'"([a-z]+)"', known.group(1))) if known else set()
-    hosts = set(re.findall(r'^    [A-Z][a-z]+\("([a-z]+)", "[A-Za-z]+", "[a-z_]+", ', cli, re.M))
-    if hosts != set(BANKS):
-        err("plugins with memory hooks: %s; the CLI's hosts are %s" % (sorted(BANKS), sorted(hosts)))
+    script = open(os.path.join(ROOT, base, "hooks/banks.sh"), encoding="utf8").read()
     used = set()
-    for host, (base, script_path, command) in BANKS.items():
-        script = open(os.path.join(ROOT, base, "hooks/banks.sh"), encoding="utf8").read()
-        for event, groups in jload(base + "/hooks/hooks.json").get("hooks", {}).items():
-            for hook in (h for g in groups for h in g["hooks"]):
-                line = " ".join([hook.get("command", "")] + hook.get("args", [])).replace('"', "")
-                called = line.split()[-1] if line else ""
-                if line != "sh %s %s %s" % (script_path, host, called):
-                    err("%s hooks.json %s does not run the plugin's own script" % (host, event))
-                    continue
-                used.add(called)
-                if not re.search(r"^\s*(?:[a-z]+ \| )*%s(?: \| [a-z]+)*\)$" % called, script, re.M):
-                    err("banks.sh does not handle " + called)
-                if host == "codex" and event == "SessionEnd" and hook["timeout"] > 3:
-                    err("Codex allows SessionEnd three seconds")
-        folder = os.path.join(ROOT, base, "commands")
-        if (os.listdir(folder) if os.path.isdir(folder) else []) != ([command] if command else []):
-            err("the %s plugin has one command, %s" % (host, command))
+    for event, groups in jload(base + "/hooks/hooks.json").get("hooks", {}).items():
+        for hook in (h for g in groups for h in g["hooks"]):
+            args = hook.get("args", [])
+            if hook.get("command") != "sh" or len(args) != 2 or args[0] != "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh":
+                err("hooks.json %s does not run the plugin's own script" % event)
+                continue
+            used.add(args[1])
+            if not re.search(r"^\s*(?:[a-z]+ \| )*%s(?: \| [a-z]+)*\)$" % args[1], script, re.M):
+                err("banks.sh does not handle " + args[1])
     if used != words:
-        err("the plugins' hooks call %s; the CLI's hook events are %s" % (sorted(used), sorted(words)))
-    base = BANKS["claude"][0]
+        err("hooks.json calls %s; the CLI's hook events are %s" % (sorted(used), sorted(words)))
+    if os.listdir(os.path.join(ROOT, base, "commands")) != ["remindme.md"]:
+        err("the Claude Code plugin has one command, remindme.md")
     flow = open(os.path.join(ROOT, base, "workflow/aive-banks.yml"), encoding="utf8").read()
     for line in re.findall(r"uses:\s*(.+)", flow):
         if not re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40} # v[\d.]+", line):

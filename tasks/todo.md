@@ -25,7 +25,7 @@ One branch each, reviewed and merged to `main` as it finishes; the tests run the
 - [x] llama.cpp fetched by the desktop app
 - [x] Several swarms live at once
 - [x] What the swarm learns, part two: role, model, procedure and habit; the evaluation tasks; training a small model
-- [x] Memory banks in git for the other plugins; the embedder's reference files
+- [x] The embedder's reference files come from the app's Kotlin
 - [x] Relay host on the desktop, A2A server on Android, starting over the relay while the app is closed
 - [x] Role kits for the rest: plugins on a phone, commands, hooks and servers
 - [x] The ecology ledger: fever and crowded prompts
