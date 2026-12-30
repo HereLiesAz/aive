@@ -29,7 +29,8 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 - **Open.** Keep the graph of vectors between runs. It is rebuilt on the first recall of each lineage (`rust/crates/aive-memory/src/consolidate/context.rs`).
 - **Partly.** Add tests that a text is stored once and that no memory is left out of recall. `MemoryNeverDeletesTest` covers deletion.
 - **Partly.** Deep sleep runs each bank's upkeep (`MemoryLayerController.runLongTermWhileDeepRem`). Consolidating across the banks of a lineage is not built ([sleep](architecture/SLEEP.md)).
-- **Open.** Encrypted memory banks as git commits, for the LLM plugin only ([design](architecture/MEMORY_GIT_BANKS.md)). Nothing is built. Left to settle: how a new bank is announced, the Android route, and the workflow that runs it.
+- **Partly.** Encrypted memory banks as git commits, for the LLM plugins only ([design](architecture/MEMORY_GIT_BANKS.md)). Built for Claude Code, and not yet used in a live session. Codex, Gemini and Antigravity are not wired: their hooks and transcripts have to be checked first. The delay each prompt adds is not measured.
+- **Owner.** Consolidating those banks on GitHub needs the command line published as an archive (`:cliApp:distTar`), with its address and SHA-256 as repository variables, and the seed as a secret. One seed serves every project, so whoever can change a workflow in one of those repositories can open the memory of all of them; accept that or ask for a seed each.
 - **Open, later.** Sync across devices through a private repository in the keeper's own GitHub, encrypted on the device. `MemoryBackupCrypto` and `MemoryBackupDestination` exist, with a local file as the only destination. The questions to settle first are in section 11.
 - **Open.** Thinking in a language without Latin letters never triggers recall (`MemoryCueWatcher.kt`, `BisociationSource.kt`).
 - **Open.** A run with no project cannot reach its child's bank (`MemoryLineage.kt`).

@@ -4,6 +4,12 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The Claude Code plugin remembers (2026-12-30)
+
+- **Added** the Claude Code plugin keeps each session's chat, and its subagents' chats, in memory and brings up cues from earlier sessions as you write. Everything is encrypted and kept as commits on a git branch of its own, `aive-banks`. Nothing leaves your computer unless you choose a remote.
+- **Added** `aive memory git`: the status, sync and remote of that memory, how many generations recall reaches, neighbouring repositories to search too, and the key.
+- **Added** a workflow you can install on the memory branch, to consolidate on GitHub instead of on your computer.
+
 ## More of the world within reach (2026-12-30)
 
 - **Added** Schedules: change what starts a schedule, and set a trigger's smallest gap and its daily cap.
