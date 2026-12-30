@@ -2,8 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!--
       Remote access and the agent server (each opt-in, off by default): while either is on, AiveRelayHostService keeps an
-      encrypted link to the user's own IDEaz open, answers other agents on this device over loopback, and starts the swarms
-      they ask for while the app is closed. Only this build declares it; the Play
+      encrypted link to the user's own IDEaz open, and answers other agents on this device over loopback. Only this build declares it; the Play
       build does not (REMOTE_ACCESS_AVAILABLE), so Play needs no foreground-service declaration. docs/Remote-API.md, docs/A2A.md.
     -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -22,7 +21,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps an end-to-end encrypted link to the user's own IDEaz app open through a relay, only while the user has turned on Remote access in Settings, so IDEaz on another device can run prompts and start workflows on this device; and answers other agents on this device over loopback, only while the user has turned on the agent server. Workflows they start run in this service while the app is closed." />
+                android:value="Keeps an end-to-end encrypted link to the user's own IDEaz app open through a relay, only while the user has turned on Remote access in Settings, so IDEaz on another device can run prompts and start workflows on this device; and answers other agents on this device over loopback, only while the user has turned on the agent server." />
         </service>
 
         <service

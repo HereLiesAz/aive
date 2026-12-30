@@ -137,7 +137,7 @@ The GitHub build has the same server, off until the keeper turns it on with **Se
 - **Address.** `http://127.0.0.1:41241`, loopback only. There is no network switch, so other devices cannot reach it. Every app on the phone can reach loopback: any of them can read the public Agent Card (the swarm's roles), and only one that holds the token can do more.
 - **HTTP.** Android has no HTTP server of its own, so `LoopbackA2aHttp.kt` speaks the little that A2A needs: one request on each connection, with a `Content-Length`. A chunked body gets `411`.
 - **Token.** Encrypted under the Android Keystore and left out of backups. **Copy token** clears the clipboard after a minute.
-- **With the app closed.** The service plans and starts the run itself: see [Workflows while the app is closed](Remote-API.md#workflows-while-the-app-is-closed).
+- **With the app closed.** The request waits for the app to be opened: see [Workflows while the app is closed](Remote-API.md#workflows-while-the-app-is-closed).
 
 ## Tests
 

@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
  *   sealed prompts and launches through the same [AiveRemoteHandler] the bound [AiveRemoteService] uses (docs/Remote-API.md, "Relay").
  * - The A2A server for other agents on this phone ([AndroidA2aServer], docs/A2A.md).
  *
- * While it runs, a launch that arrives with the app closed is planned and started here ([ClosedAppSwarms]). The persistent
+ * Closing the app pauses its swarms: a launch that arrives then waits for the app to be opened ([ClosedAppSwarms] is off). The persistent
  * notification's Turn off turns off both, which deletes the relay's room and forgets the pairing; a service the system merely stops
  * leaves both switches and the pairing in place. Every start brings it to what the switches say.
  */
@@ -75,7 +75,7 @@ class AiveRelayHostService : Service() {
         }
         if (pairing != null && (link?.isActive != true || linked != pairing.toStorage())) openLink(pairing)
         agentServer = AndroidA2aServer.of(this).also { it.listen(agentsOn) }
-        if (closedApp?.isActive != true) {
+        if (ClosedAppSwarms.ENABLED && closedApp?.isActive != true) {
             val app = applicationContext
             closedApp = scope.launch(Dispatchers.Main) { ClosedAppSwarms.serve(app) }
         }
