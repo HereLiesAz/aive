@@ -43,6 +43,7 @@ class AzphaltShopPackTest {
         val hidden = listOf("app", "script", "composable", "font", "editor").map { summary("h-$it", it, "\"Starter\"") }
         assertTrue(hidden.forShop().isEmpty())
         assertFalse(summary("fontAsset", "asset", types = """["font"]""").isShownInShop())
+        assertTrue(summary("skills", "skill").isShownInShop())
         assertTrue(summary("modelAsset", "asset", types = """["onnx"]""").isShownInShop())
     }
 

@@ -117,6 +117,9 @@ internal class AndroidCliRuntime(
     private val previous = File(dataRoot, "root.previous")
     private val prefix = File(root, CliRunScript.RUNTIME_PREFIX.removePrefix("/"))
     private val home = File(root, CliRunScript.RUNTIME_HOME.removePrefix("/"))
+    /** The runtime's home folder as the app sees it, and where the app records the role kits it wrote there (outside the guest's reach by path). */
+    val kitHome: File get() = home
+    val kitManifest: File = File(dataRoot, "role-kits-manifest.json")
     private val archive = File(dataRoot, "download/bootstrap-aarch64.zip")
     private val prootTmp = File(dataRoot, "proot-tmp")
     private val readyMarker = File(dataRoot, "ready")
@@ -153,7 +156,7 @@ internal class AndroidCliRuntime(
     private fun initialState(): CliRuntimeState = unavailableReason()?.let { CliRuntimeState.NotAvailable(it) }
         ?: if (isPrepared()) CliRuntimeState.Ready else CliRuntimeState.NotPrepared
 
-    private fun isPrepared(): Boolean =
+    fun isPrepared(): Boolean =
         runCatching { readyMarker.isFile && readyMarker.readText() == readyContent && File(prefix, "bin/bash").exists() }.getOrDefault(false)
 
     /**
@@ -557,6 +560,7 @@ internal class AndroidCliRuntime(
         gate.alone {
             withContext(Dispatchers.IO) {
                 listOf(root, staging, previous, File(dataRoot, "download"), prootTmp, File(dataRoot, "proot-tmp-service")).forEach { deleteTree(it) }
+                kitManifest.delete()
                 readyMarker.delete()
             }
         }

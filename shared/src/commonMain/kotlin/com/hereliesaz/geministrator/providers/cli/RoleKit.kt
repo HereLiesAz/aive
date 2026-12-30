@@ -22,7 +22,7 @@ data class KitFile(val relativePath: String, val content: String, val kind: KitF
  */
 object RoleKit {
     const val MAX_FILE_CHARS: Int = 8_000
-    private const val MAX_INSTRUCTION_CHARS = 3_000
+    private const val MAX_INSTRUCTION_CHARS = 6_000
     private const val MAX_DESCRIPTION_CHARS = 400
     private const val MAX_SLUG = 40
 
@@ -56,23 +56,26 @@ object RoleKit {
     /**
      * CLIs whose user-level (global) location was verified against the vendor's documentation: Claude Code `~/.claude/skills|agents`,
      * Codex `~/.codex/AGENTS.md` (or `CODEX_HOME`), Gemini CLI `~/.gemini/GEMINI.md`, Qwen Code `~/.qwen/QWEN.md`, Goose
-     * `~/.config/goose/.goosehints`. Not verified, so never written globally: Copilot CLI and Crush.
+     * `~/.config/goose/.goosehints`, Copilot CLI `~/.copilot/copilot-instructions.md` (or `COPILOT_HOME`; docs.github.com, custom instructions
+     * for Copilot CLI) and Crush `~/.config/crush/CRUSH.md` (its repository's docs/advanced/03-global-context.md).
      */
-    val globalSupported: Set<String> = setOf("cli-claude", "cli-codex", "cli-gemini", "cli-qwen", "cli-goose")
+    val globalSupported: Set<String> = setOf("cli-claude", "cli-codex", "cli-gemini", "cli-qwen", "cli-goose", "cli-copilot", "cli-crush")
 
-    /** Like [filesFor], with each path relative to the user's home folder, for the CLIs in [globalSupported] only. Goose's own file takes the same block. */
+    /** Like [filesFor], with each path relative to the user's home folder, for the CLIs in [globalSupported] only. */
     fun globalFilesFor(providerId: String, role: RoleDefinition, mayEdit: Boolean): List<KitFile> {
         if (providerId !in globalSupported) return emptyList()
-        val prefix = when (providerId) {
-            "cli-codex" -> ".codex/"
-            "cli-gemini" -> ".gemini/"
-            "cli-qwen" -> ".qwen/"
-            "cli-goose" -> ".config/goose/"
-            else -> ""
-        }
         return filesFor(providerId, role, mayEdit).map {
-            val name = if (providerId == "cli-goose") ".goosehints" else it.relativePath
-            it.copy(relativePath = prefix + name)
+            it.copy(
+                relativePath = when (providerId) {
+                    "cli-codex" -> ".codex/AGENTS.md"
+                    "cli-gemini" -> ".gemini/GEMINI.md"
+                    "cli-qwen" -> ".qwen/QWEN.md"
+                    "cli-goose" -> ".config/goose/.goosehints"
+                    "cli-copilot" -> ".copilot/copilot-instructions.md"
+                    "cli-crush" -> ".config/crush/CRUSH.md"
+                    else -> it.relativePath
+                },
+            )
         }
     }
 

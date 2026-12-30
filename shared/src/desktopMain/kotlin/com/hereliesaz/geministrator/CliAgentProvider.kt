@@ -30,6 +30,8 @@ import com.hereliesaz.geministrator.providers.cli.CliPrompt
 import com.hereliesaz.geministrator.providers.cli.CliPromptChannel
 import com.hereliesaz.geministrator.providers.cli.CliRunMode
 import com.hereliesaz.geministrator.providers.cli.CliRunPlace
+import com.hereliesaz.geministrator.providers.cli.OneRunKit
+import com.hereliesaz.geministrator.providers.cli.OneRunKits
 import com.hereliesaz.geministrator.providers.cli.RoleKit
 import com.hereliesaz.geministrator.workflow.approvedEnginePlan
 import java.io.File
@@ -203,6 +205,14 @@ internal class CliAgentProvider(
                 RoleKit.filesFor(spec.id, role, mode == CliRunMode.EditFiles).takeIf { it.isNotEmpty() }
                     ?.let { RoleKitWorktree.install(worktree, RoleKit.slugOf(role), it) }
             }
+            // A Store kit or plugin chosen for this one run goes in beside it, and comes out first.
+            val runKey = request.orchestrationContext.workflowRunId?.value ?: request.taskRunId.value
+            val once = OneRunKits.take(runKey, spec.id, mode == CliRunMode.EditFiles, OneRunKit.Place.Project)
+                ?.let { (chosen, files) -> chosen.label to RoleKitWorktree.install(worktree, chosen.slug, files) }
+            once?.let { (label, it) ->
+                if (it.written.isNotEmpty()) send(AgentEvent.Progress(runId, "Added $label to the worktree for this run: ${it.written.joinToString(", ")}"))
+                if (it.skipped.isNotEmpty()) send(AgentEvent.Progress(runId, "$label skipped: ${it.skipped.joinToString("; ")}"))
+            }
             kit?.let {
                 if (it.written.isNotEmpty()) send(AgentEvent.Progress(runId, "Added the role kit for ${spec.displayName} to the worktree: ${it.written.joinToString(", ")}"))
                 if (it.skipped.isNotEmpty()) send(AgentEvent.Progress(runId, "Role kit skipped: ${it.skipped.joinToString("; ")}"))
@@ -232,7 +242,7 @@ internal class CliAgentProvider(
                         is CliEvent.Final -> Unit
                     }
                 }
-            } } finally { kit?.remove() } // the kit is out of the worktree before anything is looked at or committed
+            } } finally { once?.second?.remove(); kit?.remove() } // the kit is out of the worktree before anything is looked at or committed
             when {
                 result.startFailure != null -> return@channelFlow fail("Could not start ${spec.displayName}: ${result.startFailure}")
                 result.timedOut -> return@channelFlow fail("${spec.displayName} timed out and was stopped after ${timeoutMillis / 60_000} minutes.")

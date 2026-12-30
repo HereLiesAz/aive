@@ -4,39 +4,46 @@ import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 
 /**
- * Role kits from a signed Store package (docs/Local-CLI-Agents.md, "Role kits"). The package is an ordinary Azphalt `asset` package of asset
- * type `skill-kit`, installed and verified by the existing text-asset path (`AzphaltTextAssetInstaller`: digests, signature, trust chain, size
- * bounds, `.md` only). It carries one markdown file per role, `kit/<slug>.md`, and nothing else is read. The package never names a path on
- * the keeper's computer: [RoleKit] decides every file name and place from the slug, and writes only text. A kit from the Store
- * has no authority and no capability, so the text it produces says read-only and grants nothing.
- *
- * File format: the first `# ` heading is the role's name, the first paragraph after it is its description, and the rest are its instructions.
+ * Role kits from a signed Store package (docs/Local-CLI-Agents.md, "Role kits"): an Azphalt `skill` package (azphalt spec/skill.md), installed and
+ * verified by the text-asset path (`AzphaltTextAssetInstaller`: digests, signature, trust chain, size bounds). Each `skills/<id>/SKILL.md` becomes
+ * a role; nothing else is read. The package never names a path on the keeper's computer: [RoleKit] decides every file name and place from the id,
+ * and writes only text. The front matter gives the name and description and is otherwise dropped, so a skill cannot pre-approve a tool or set a
+ * hook. A skill that would run a command when it loads is left out. The role has no authority and no capability, so its kit grants nothing.
  */
 object StoreRoleKit {
-    const val PREFIX = "kit/"
     private const val MAX_ROLES = 16
+    private val path = Regex("""skills/([^/]+)/SKILL\.md""")
 
-    /** The roles in [files] (path -> text) of one installed package; files outside `kit/<slug>.md`, or with an unsafe slug, are ignored. */
+    /** The roles in [files] (path -> text) of one installed package. */
     fun roles(files: Map<String, String>): List<RoleDefinition> =
-        files.entries.asSequence()
-            .filter { (path, _) -> path.startsWith(PREFIX) && path.endsWith(".md") && path.count { it == '/' } == 1 }
-            .sortedBy { it.key }
-            .take(MAX_ROLES)
-            .mapNotNull { (path, text) ->
-                val slug = path.removePrefix(PREFIX).removeSuffix(".md")
-                if (slug.isEmpty() || slug.length > 40 || !slug.all { it in 'a'..'z' || it in '0'..'9' || it == '-' } || slug.startsWith("-") || slug.endsWith("-")) null
-                else parse("store-$slug", slug, text)
-            }
-            .toList()
+        files.entries.sortedBy { it.key }.mapNotNull { (file, text) ->
+            val id = path.matchEntire(file)?.groupValues?.get(1) ?: return@mapNotNull null
+            if (PluginKit.runsCommand(text)) null else role(id, text)
+        }.distinctBy { it.id }.take(MAX_ROLES)
 
-    private fun parse(id: String, slug: String, text: String): RoleDefinition {
+    private fun role(id: String, text: String): RoleDefinition {
         val lines = text.lines()
-        val headingAt = lines.indexOfFirst { it.startsWith("# ") }
-        val name = if (headingAt >= 0) lines[headingAt].removePrefix("# ").trim().ifEmpty { slug } else slug
-        val after = if (headingAt >= 0) lines.drop(headingAt + 1) else lines
-        val trimmed = after.dropWhile { it.isBlank() }
-        val description = trimmed.takeWhile { it.isNotBlank() }.joinToString(" ").trim()
-        val instructions = trimmed.dropWhile { it.isNotBlank() }.joinToString("\n").trim()
-        return RoleDefinition(id = RoleDefinitionId(id), name = name.take(80), description = description.take(800), instructions = instructions)
+        val end = if (lines.first().trim() == "---") lines.drop(1).indexOfFirst { it.trim() == "---" } else -1
+        val front = if (end >= 0) lines.subList(1, end + 1) else emptyList()
+        val body = if (end >= 0) lines.drop(end + 2) else lines
+        return RoleDefinition(
+            id = RoleDefinitionId("store-" + RoleKit.slug(id)),
+            name = (field(front, "name") ?: id).take(80),
+            description = field(front, "description").orEmpty().take(800),
+            instructions = body.joinToString("\n").trim(),
+        )
+    }
+
+    /** The value of a top-level [key] in YAML front matter: a plain or quoted one-line value, or the indented lines of a `>` or `|` block. */
+    private fun field(front: List<String>, key: String): String? {
+        val at = front.indexOfFirst { it.startsWith("$key:") }
+        if (at < 0) return null
+        val value = front[at].removePrefix("$key:").trim()
+        val text = if (value.isEmpty() || value.first() == '>' || value.first() == '|') {
+            front.drop(at + 1).takeWhile { it.isBlank() || it.startsWith(" ") }.joinToString(" ") { it.trim() }
+        } else {
+            value.trim('"', '\'')
+        }
+        return text.trim().ifEmpty { null }
     }
 }

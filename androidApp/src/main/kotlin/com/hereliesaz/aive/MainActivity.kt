@@ -407,7 +407,7 @@ class MainActivity : ComponentActivity() {
                     ) + listOfNotNull(
                         // Small text tasks on the memory clerks' installed model, when the keeper turns it on.
                         onDeviceTextProviderOrNull(onDeviceSmallTasksEnabled, memoryRuntime.onDeviceTextGenerator),
-                    ) + if (cliRuntime == null || cliAgents == null) emptyList() else configuredAndroidCliProviders(cliAgentSettings, cliRuntime, cliAgents, agentSecrets) { source ->
+                    ) + if (cliRuntime == null || cliAgents == null) emptyList() else configuredAndroidCliProviders(cliAgentSettings, cliRuntime, cliAgents, agentSecrets, linux.oneRunKits) { source ->
                         // The repository token reaches a clone only when the keeper turned on Passing keys for that CLI.
                         when (source) {
                             com.hereliesaz.geministrator.domain.RepositorySource.GitHub -> repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITHUB_ID)
@@ -609,6 +609,7 @@ class MainActivity : ComponentActivity() {
 
                 androidx.compose.runtime.CompositionLocalProvider(
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
+                        com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost provides androidx.compose.runtime.remember(linux) { linux.roleKits(azphaltHost.service.textAssetStore) },
                         // Only the Play build has the Report link on AI output (Play's AI-generated content policy); see AiOutputReporting.
                         com.hereliesaz.geministrator.LocalAiOutputReport provides AiOutputReporting.handler(this@MainActivity),
                     ) {

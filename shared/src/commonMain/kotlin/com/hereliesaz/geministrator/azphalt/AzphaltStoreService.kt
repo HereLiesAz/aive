@@ -105,6 +105,8 @@ class AzphaltStoreService(
     textAssetStoreOverride: AzphaltTextAssetStore? = null,
     /** Where the servers of an installed `mcp` package are added; null where this host has none, and such packages are then not offered. */
     private val mcpHost: McpHost? = null,
+    /** Whether this host can put a `skill` package to use (it runs vendor command-line agents); such packages are not offered where it cannot. */
+    private val usesSkills: Boolean = false,
 ) {
     val textAssetStore: AzphaltTextAssetStore by lazy {
         textAssetStoreOverride ?: SettingsAzphaltTextAssetStore(runCatching { com.russhwolf.settings.Settings() }.getOrElse { com.hereliesaz.geministrator.persistence.InMemorySettings() })
@@ -141,7 +143,9 @@ class AzphaltStoreService(
             .getOrNull()?.packages.orEmpty()
         val servers = if (mcpHost == null) emptyList() else runCatchingCancellable { repository.search(query = query, kinds = setOf("mcp"), page = page) }
             .getOrNull()?.packages.orEmpty()
-        val packages = (orchestration.packages + models.packages + llms + servers)
+        val skills = if (!usesSkills) emptyList() else runCatchingCancellable { repository.search(query = query, kinds = setOf("skill"), page = page) }
+            .getOrNull()?.packages.orEmpty()
+        val packages = (orchestration.packages + models.packages + llms + servers + skills)
             .forShop()
             .distinctBy(AzphaltPackageSummary::id)
         // total and pages are derived from the deduplicated merged list.
@@ -216,7 +220,7 @@ class AzphaltStoreService(
 
     suspend fun prepareTextAssetInstall(packageId: String, requestedVersion: String? = null): PreparedTextAsset {
         val detail = repository.detail(packageId)
-        require(detail.kind == "asset") { "Package ${detail.id} is not an asset package" }
+        require(detail.kind == "asset" || detail.kind == "skill") { "Package ${detail.id} is not an asset or skill package" }
         requireTargetsAive(detail.id, detail.targetApps)
         val version = requestedVersion?.let(AzphaltRepositoryClient::requireVersion) ?: detail.latest ?: detail.version
         requireNotRevoked(detail.id, version)

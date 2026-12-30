@@ -74,6 +74,8 @@ import com.hereliesaz.geministrator.resources.settings_store_language_model_addr
 import com.hereliesaz.geministrator.resources.settings_store_listing_not_prepared
 import com.hereliesaz.geministrator.resources.settings_store_listing_not_removed
 import com.hereliesaz.geministrator.resources.settings_store_data_package
+import com.hereliesaz.geministrator.resources.settings_store_skill_detail
+import com.hereliesaz.geministrator.resources.settings_store_skill_package
 import com.hereliesaz.geministrator.resources.settings_store_model
 import com.hereliesaz.geministrator.resources.settings_store_needs_first
 import com.hereliesaz.geministrator.resources.settings_store_not_a_package
@@ -655,7 +657,9 @@ private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, 
 private fun PreparedTextAsset(prepared: AzphaltStoreService.PreparedTextAsset, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
     val trust = prepared.verification
     PageHeader("${prepared.detail.name} ${prepared.version}", tag = "store-back", onBack = onCancel)
-    Text(stringResource(Res.string.settings_store_data_package), style = hudCaps(9))
+    val skills = prepared.detail.kind == "skill"
+    Text(stringResource(if (skills) Res.string.settings_store_skill_package else Res.string.settings_store_data_package), style = hudCaps(9))
+    if (skills) Text(stringResource(Res.string.settings_store_skill_detail), style = storeDim)
     Text(
         when {
             !trust.packageContents.signed -> stringResource(Res.string.settings_store_not_signed, trust.trustReason)

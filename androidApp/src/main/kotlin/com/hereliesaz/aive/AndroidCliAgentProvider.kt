@@ -1,5 +1,6 @@
 package com.hereliesaz.aive
 
+import com.hereliesaz.geministrator.OneRunHomeKits
 import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
@@ -27,6 +28,8 @@ import com.hereliesaz.geministrator.providers.cli.CliRunPlace
 import com.hereliesaz.geministrator.providers.cli.CliRunRequest
 import com.hereliesaz.geministrator.providers.cli.CliRunScript
 import com.hereliesaz.geministrator.providers.cli.CliRunStatus
+import com.hereliesaz.geministrator.providers.cli.OneRunKit
+import com.hereliesaz.geministrator.providers.cli.OneRunKits
 import com.hereliesaz.geministrator.workflow.WorkKind
 import com.hereliesaz.geministrator.workflow.approvedEnginePlan
 import java.util.UUID
@@ -60,6 +63,8 @@ internal class AndroidCliAgentProvider(
     private val timeoutSeconds: Int = CliRunScript.DEFAULT_TIMEOUT_SECONDS,
     /** The keeper's secrets this CLI may be given when its task names one ([AgentSecrets]); null gives none. */
     private val secrets: AgentSecrets? = null,
+    /** Where a kit chosen for one run is put while its steps run ([OneRunKits]); null uses none. */
+    private val oneRunKits: OneRunHomeKits? = null,
 ) : AgentProvider {
     override val id: AgentProviderId = AgentProviderId(spec.id)
     override val workKind: WorkKind get() = WorkKind.CliAgent
@@ -165,7 +170,18 @@ internal class AndroidCliAgentProvider(
             send(AgentEvent.Progress(runId, "Running ${spec.displayName} in the phone's Linux runtime (${if (mode == CliRunMode.EditFiles) "may edit files" else if (repository == null) "read only, no repository" else "read only"})"))
             val started = System.currentTimeMillis()
             val token = if (passKeys && repository != null) repositoryToken(repository.source) else null
-            val result = runCliRequest(runtime, cliRequest, token, signIn, given)
+            val kit = oneRunKits?.let { home ->
+                val runKey = request.orchestrationContext.workflowRunId?.value ?: request.taskRunId.value
+                OneRunKits.take(runKey, spec.id, mode == CliRunMode.EditFiles, OneRunKit.Place.Home)?.let { (chosen, files) ->
+                    runCatching { home.hold(chosen, spec.id, files) }.getOrNull()?.let { said -> chosen to said }
+                }
+            }
+            val result = try {
+                kit?.let { (chosen, said) -> send(AgentEvent.Progress(runId, "Added ${chosen.label} for this run: ${said.joinToString("; ")}")) }
+                runCliRequest(runtime, cliRequest, token, signIn, given)
+            } finally {
+                kit?.let { (chosen, _) -> oneRunKits?.release(chosen) }
+            }
             // Said before the status is read: a run that failed was still paid for.
             result.usage?.let { send(AgentEvent.UsageReported(runId, it.inputTokens, it.outputTokens, it.costUsd, null, System.currentTimeMillis() - started)) }
 
@@ -245,7 +261,8 @@ internal fun configuredAndroidCliProviders(
     runtime: AndroidCliRuntime,
     host: AndroidCliAgents,
     secrets: AgentSecrets? = null,
+    oneRunKits: OneRunHomeKits? = null,
     repositoryToken: (RepositorySource) -> String? = { null },
 ): List<AgentProvider> =
     CliAgentSpecs.all.filter { it.androidInstall != null && settings.enabled(it.id) }
-        .map { spec -> AndroidCliAgentProvider(spec, settings, runtime, host, repositoryToken, secrets = secrets) }
+        .map { spec -> AndroidCliAgentProvider(spec, settings, runtime, host, repositoryToken, secrets = secrets, oneRunKits = oneRunKits) }

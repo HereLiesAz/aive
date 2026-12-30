@@ -59,6 +59,7 @@ internal class AndroidAzphaltHost(
         installStore = installStore,
         modelInstaller = modelInstaller,
         mcpHost = mcpHost,
+        usesSkills = CLI_RUNTIME_AVAILABLE,
     )
 
     var importRequest by mutableStateOf<AzphaltPackageImportRequest?>(null)

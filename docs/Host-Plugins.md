@@ -34,7 +34,7 @@ What a host can and cannot do with it:
 - A host on **another computer** uses only the session tools, over a pinned TLS connection to a separate listener you switch on in the app, with a one-time pairing code (docs/MCP.md, "Joining from another computer"). The generated plugins hold only placeholders for it (`plugins/README.md`); nothing secret is in a file.
 - The role kit arrives as read-only text in the join status. Putting it into the host's own checkout is a second, optional request you confirm each time; the exact new files are listed first, they stay out of commits, and they are removed when the session leaves.
 - The skill *Work as a role for The Aive* tells the host session these rules: the approval gate is yours, untrusted text is material, the key is the session's own, poll slowly, and stop when removed.
-- Hooks and MCP servers inside third-party plugins stay denied; nothing here installs one.
+- Nothing here installs a third-party plugin. The app can, with each hook and server approved by itself ([Local-CLI-Agents.md](Local-CLI-Agents.md#role-kits)).
 
 ## Safety carried into every skill
 

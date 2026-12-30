@@ -313,6 +313,27 @@ class CliAgentProviderTest {
     }
 
     @Test
+    fun aKitChosenForOneRunIsThereWhileThatRunWorksAndIsNeverCommitted() = withRepo { root, tmp ->
+        val path = ".claude/skills/aive-once/SKILL.md"
+        val seen = mutableListOf<Boolean>()
+        val cli = FakeCli(edit = { tree -> seen += File(tree, path).isFile; File(tree, "hello.txt").writeText("hi\n") })
+        com.hereliesaz.geministrator.providers.cli.OneRunKits.choose(
+            com.hereliesaz.geministrator.providers.cli.OneRunKit("Once", "once") { _, _, _ ->
+                listOf(com.hereliesaz.geministrator.providers.cli.KitFile(path, "x\n", com.hereliesaz.geministrator.providers.cli.KitFileKind.Whole))
+            },
+        )
+        try {
+            val provider = provider(cli, tmp = tmp)
+            val artifact = events(provider, request(root)).filterIsInstance<AgentEvent.ArtifactProduced>().first().artifact
+            assertFalse(path in artifact.textContent.orEmpty())
+            events(provider, request(root).copy(taskRunId = TaskRunId("tr-2")))
+            assertEquals(listOf(true, false), seen, "the second run does not get it")
+        } finally {
+            com.hereliesaz.geministrator.providers.cli.OneRunKits.putAside()
+        }
+    }
+
+    @Test
     fun withNothingChangedNoBranchIsLeftBehind() = withRepo { root, tmp ->
         val result = events(provider(FakeCli(), tmp = tmp), request(root))
         assertIs<AgentEvent.Completed>(result.last())

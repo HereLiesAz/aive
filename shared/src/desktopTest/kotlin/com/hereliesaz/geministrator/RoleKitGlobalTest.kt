@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import com.hereliesaz.geministrator.providers.cli.OneRunKit
 import com.hereliesaz.geministrator.providers.cli.RoleKit
 import java.io.File
 import java.nio.file.Files
@@ -14,7 +15,7 @@ class RoleKitGlobalTest {
     private val role = RoleDefinition(RoleDefinitionId("code-reviewer"), "Code reviewer", "Reads a change.", "Look for bugs.")
     private val slug = RoleKit.slugOf(role)
     private fun home() = Files.createTempDirectory("kithome").toFile()
-    private fun engine(home: File) = RoleKitGlobal(home = home, codexHome = null, manifestFile = File(home, ".aive/manifest.json"))
+    private fun engine(home: File) = RoleKitGlobal(home = home, vendorFolders = emptyMap(), manifestFile = File(home, ".aive/manifest.json"))
 
     @Test
     fun onlyCliWithAVerifiedUserLevelPlaceGetTargetsAndNothingIsWrittenByAskingWhatWouldHappen() {
@@ -23,7 +24,7 @@ class RoleKitGlobalTest {
         assertEquals(
             listOf(
                 ".claude/skills/aive-code-reviewer/SKILL.md", ".claude/agents/aive-code-reviewer.md", ".codex/AGENTS.md",
-                ".gemini/GEMINI.md", ".config/goose/.goosehints", ".qwen/QWEN.md",
+                ".gemini/GEMINI.md", ".config/goose/.goosehints", ".qwen/QWEN.md", ".copilot/copilot-instructions.md", ".config/crush/CRUSH.md",
             ).sorted(),
             t.map { it.file.relativeTo(h.canonicalFile).invariantSeparatorsPath }.sorted(),
         )
@@ -75,6 +76,34 @@ class RoleKitGlobalTest {
         val report = e.check(slug)
         assertTrue(report.any { it.contains("aive-code-reviewer.md") && it.endsWith("changed") }, report.toString())
         assertTrue(report.any { it.contains("GEMINI.md") && it.endsWith("missing") }, report.toString())
+        h.deleteRecursively()
+    }
+
+    @Test
+    fun aFolderTheirEnvironmentMovedIsWhereTheKitGoes() {
+        val h = home(); val moved = File(h, "elsewhere")
+        val folders = RoleKitGlobal.movedFolders(mapOf("COPILOT_HOME" to File(moved, "cop").path, "XDG_CONFIG_HOME" to File(moved, "xdg").path, "CODEX_HOME" to " "))
+        val e = RoleKitGlobal(home = h, vendorFolders = folders, manifestFile = File(h, "m.json"))
+        assertEquals(
+            listOf("elsewhere/cop/copilot-instructions.md", ".codex/AGENTS.md", "elsewhere/xdg/crush/CRUSH.md").sorted(),
+            e.targets(role, listOf("cli-copilot", "cli-codex", "cli-crush")).map { it.file.relativeTo(h.canonicalFile).invariantSeparatorsPath }.sorted(),
+        )
+        h.deleteRecursively()
+    }
+
+    @Test
+    fun aKitForOneRunStaysWhileAnyStepHoldsItAndLeavesAnInstalledOneAlone() {
+        val h = home(); val e = engine(h); val once = OneRunHomeKits(e)
+        val kit = OneRunKit("Code reviewer", slug) { cli, mayEdit, _ -> RoleKit.globalFilesFor(cli, role, mayEdit) }
+        val files = kit.files("cli-gemini", false, OneRunKit.Place.Home)
+        assertTrue(once.hold(kit, "cli-gemini", files) != null && once.hold(kit, "cli-gemini", files) != null)
+        once.release(kit)
+        assertTrue(File(h, ".gemini/GEMINI.md").isFile, "another step still uses it")
+        once.release(kit)
+        assertFalse(File(h, ".gemini/GEMINI.md").exists())
+        e.install(slug, e.targets(role, listOf("cli-gemini")))
+        assertEquals(null, once.hold(kit, "cli-gemini", files), "it is installed already")
+        assertTrue(File(h, ".gemini/GEMINI.md").isFile)
         h.deleteRecursively()
     }
 
