@@ -37,6 +37,18 @@ fn cap<'a>(caps: &regex::Captures<'a>, n: usize) -> &'a str {
     caps.get(n).map_or("", |m| m.as_str())
 }
 
+/// `items` by `key`: groups in the order their keys first appear, each group in the items' order.
+fn group_by<K: Eq + std::hash::Hash, T>(
+    items: impl IntoIterator<Item = T>,
+    key: impl Fn(&T) -> K,
+) -> Vec<(K, Vec<T>)> {
+    let mut groups: indexmap::IndexMap<K, Vec<T>> = indexmap::IndexMap::new();
+    for item in items {
+        groups.entry(key(&item)).or_default().push(item);
+    }
+    groups.into_iter().collect()
+}
+
 pub mod action;
 pub mod archives;
 pub mod caution;
@@ -48,7 +60,6 @@ pub mod fold;
 pub mod formation;
 pub mod invocation;
 pub mod json;
-pub mod kotlin;
 pub mod ledger;
 pub mod log;
 pub mod macros;

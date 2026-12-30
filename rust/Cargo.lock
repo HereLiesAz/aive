@@ -77,7 +77,6 @@ name = "aive-memory"
 version = "0.1.0"
 dependencies = [
  "aive-core",
- "fancy-regex 0.22.0",
  "flate2",
  "indexmap",
  "ort",

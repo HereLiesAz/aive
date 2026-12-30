@@ -5,9 +5,8 @@
 //! back to the thing that was done.
 
 use super::hit;
-use super::kotlin::replace_all;
-use super::kotlin::KotlinStr;
 use super::redact::scrub;
+use crate::text::trim;
 use std::collections::HashSet;
 
 const MIN_SENTENCE_CHARS: usize = 12;
@@ -79,7 +78,7 @@ fn split_sentences(text: &str) -> Vec<&str> {
 fn sentences(text: &str) -> Vec<String> {
     split_sentences(text)
         .into_iter()
-        .map(|s| s.ktrim().to_string())
+        .map(|s| trim(s).to_string())
         .filter(|s| s.encode_utf16().count() >= MIN_SENTENCE_CHARS)
         .collect()
 }
@@ -101,14 +100,14 @@ fn distinct(items: Vec<String>) -> Vec<String> {
 }
 
 fn warns(sentence: &str) -> bool {
-    let body = replace_all(calm(), sentence, " ");
+    let body = calm().replace_all(sentence, " ");
     hit(negated(), sentence) || hit(strong(), &body) || hit(weak(), &body)
 }
 
 /// Whether `sentence` says nothing beyond a calm outcome of the work ("The build passed.").
 fn only_calm(sentence: &str, cue_words: &HashSet<String>) -> bool {
     hit(calm(), sentence)
-        && replace_all(calm(), sentence, " ")
+        && calm().replace_all(sentence, " ")
             .to_lowercase()
             .split(|c: char| !c.is_alphanumeric())
             .filter(|w| !w.is_empty())

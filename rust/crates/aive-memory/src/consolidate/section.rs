@@ -7,16 +7,15 @@
 //!    words. A fence is never cut.
 //! 3. Neighbours that fit one section together share it.
 //!
-//! The patterns read ASCII classes, `.` stops at any line terminator (`\n \r U+0085 U+2028 U+2029`), and `$` also matches before a final one.
-//! Lengths are UTF-16 units, as Kotlin's are.
+//! The patterns read ASCII classes. Lengths are UTF-16 units, as the app's limits are.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::LazyLock;
 
-use fancy_regex::Regex;
+use regex::Regex;
 
-use super::kt::{is_not_blank, len16, lowercase, trim};
 use super::sentences::{memory_sentences, WS};
+use crate::text::{is_blank, len16, lines, trim};
 
 /// `MemoryBlockType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,11 +38,7 @@ pub struct Block {
     pub text: String,
 }
 
-/// Java's `.`: anything but a line terminator.
-const DOT: &str = r"[^\n\r\u{85}\u{2028}\u{2029}]";
-/// Java's `$` (no MULTILINE): the end, or before a final line terminator.
-const EOL: &str = r"(?=[\n\r\u{85}\u{2028}\u{2029}]?\z)";
-/// Java's `\S` and `\w`/`\d` classes.
+/// Anything but ASCII white space.
 const NS: &str = r"[^ \t\n\x0B\f\r]";
 const W: &str = "A-Za-z0-9_";
 
@@ -51,21 +46,20 @@ fn re(pattern: String) -> Regex {
     Regex::new(&pattern).expect("the sectioning pattern compiles")
 }
 
-fn found(re: &Regex, text: &str) -> bool {
-    re.is_match(text).unwrap_or(false)
+fn opens_fence(trimmed: &str) -> bool {
+    trimmed.starts_with("```") || trimmed.starts_with("~~~")
 }
 
-static FENCE_OPEN: LazyLock<Regex> = LazyLock::new(|| re(format!(r"\A(?:```+|~~~+){DOT}*\z")));
 static HEADING: LazyLock<Regex> =
     LazyLock::new(|| re(format!(r"^[{WS}]{{0,3}}#{{1,6}}[{WS}]+{NS}")));
 static TRACE_HEADER: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"^[{WS}]*(?:Exception in thread {DOT}*|[{W}.$]*(?:Exception|Error)(?::{DOT}*)?|Traceback \(most recent call last\):)[{WS}]*{EOL}"
+        r"^[{WS}]*(?:Exception in thread .*|[{W}.$]*(?:Exception|Error)(?::.*)?|Traceback \(most recent call last\):)[{WS}]*$"
     ))
 });
 static TRACE_LINE: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r#"^[{WS}]+at[{WS}]+{NS}+|^[{WS}]*File "{DOT}*", line [0-9]+|^[{WS}]*Caused by:|^[{WS}]*\.\.\. [0-9]+ more"#
+        r#"^[{WS}]+at[{WS}]+{NS}+|^[{WS}]*File ".*", line [0-9]+|^[{WS}]*Caused by:|^[{WS}]*\.\.\. [0-9]+ more"#
     ))
 });
 static DIFF_START: LazyLock<Regex> = LazyLock::new(|| {
@@ -79,8 +73,7 @@ static LOG_LINE: LazyLock<Regex> = LazyLock::new(|| {
         r"^[{WS}]*\[?[0-9]{{4}}-[0-9][0-9]-[0-9][0-9][T ][0-9][0-9]:[0-9][0-9]|^[{WS}]*\[?(?:TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|E|W|I|D)\]?[{WS}/:]|^[{WS}]*[0-9][0-9]:[0-9][0-9]:[0-9][0-9]|^> Task :"
     ))
 });
-static TABLE_LINE: LazyLock<Regex> =
-    LazyLock::new(|| re(format!(r"^[{WS}]*\|{DOT}*\|[{WS}]*{EOL}")));
+static TABLE_LINE: LazyLock<Regex> = LazyLock::new(|| re(format!(r"^[{WS}]*\|.*\|[{WS}]*$")));
 static QUOTE_LINE: LazyLock<Regex> = LazyLock::new(|| re(format!(r"^[{WS}]*>")));
 static LIST_LINE: LazyLock<Regex> =
     LazyLock::new(|| re(format!(r"^[{WS}]*(?:[-*+]|[0-9]+[.)])[{WS}]+{NS}")));
@@ -88,8 +81,8 @@ static TILING_WORD: LazyLock<Regex> = LazyLock::new(|| re("[a-z][a-z0-9_]+".to_s
 
 static SEP_PARAGRAPH: LazyLock<Regex> = LazyLock::new(|| re(format!(r"\n[{WS}]*\n")));
 static SEP_LINE: LazyLock<Regex> = LazyLock::new(|| re(r"\n".to_string()));
-static SEP_SEMICOLON: LazyLock<Regex> = LazyLock::new(|| re(format!(r"(?<=;)[{WS}]+")));
-static SEP_COMMA: LazyLock<Regex> = LazyLock::new(|| re(format!(r"(?<=,)[{WS}]+")));
+static SEP_SEMICOLON: LazyLock<Regex> = LazyLock::new(|| re(format!(r";[{WS}]+")));
+static SEP_COMMA: LazyLock<Regex> = LazyLock::new(|| re(format!(r",[{WS}]+")));
 static SEP_SPACE: LazyLock<Regex> = LazyLock::new(|| re(format!(r"[{WS}]+")));
 
 const TEXTTILING_MIN_CHARS: usize = 2_000;
@@ -101,28 +94,11 @@ const TILING_STOPWORDS: &[&str] = &[
     "also", "just", "only", "very", "about", "after", "before", "because", "been", "being",
 ];
 
-/// The lines of `text` without their ends, and where each starts; the text's length closes the list of starts.
+/// The lines of `text` without their ends, and where each starts.
 fn lines_of(text: &str) -> (Vec<&str>, Vec<usize>) {
-    let mut lines = Vec::new();
-    let mut starts = Vec::new();
-    let bytes = text.as_bytes();
-    let mut from = 0;
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'\n' || bytes[i] == b'\r' {
-            lines.push(&text[from..i]);
-            starts.push(from);
-            if bytes[i] == b'\r' && bytes.get(i + 1) == Some(&b'\n') {
-                i += 1;
-            }
-            from = i + 1;
-        }
-        i += 1;
-    }
-    lines.push(&text[from..]);
-    starts.push(from);
-    starts.push(text.len());
-    (lines, starts)
+    lines(text)
+        .map(|line| (line, line.as_ptr() as usize - text.as_ptr() as usize))
+        .unzip()
 }
 
 fn run(lines: &[&str], from: usize, matches: impl Fn(&str) -> bool) -> usize {
@@ -135,13 +111,13 @@ fn run(lines: &[&str], from: usize, matches: impl Fn(&str) -> bool) -> usize {
 
 fn starts_block(line: &str) -> bool {
     let trimmed = trim(line);
-    found(&FENCE_OPEN, &trimmed)
-        || found(&HEADING, line)
-        || found(&DIFF_START, line)
-        || found(&TABLE_LINE, line)
-        || found(&QUOTE_LINE, line)
-        || found(&LIST_LINE, line)
-        || found(&TRACE_LINE, line)
+    opens_fence(trimmed)
+        || HEADING.is_match(line)
+        || DIFF_START.is_match(line)
+        || TABLE_LINE.is_match(line)
+        || QUOTE_LINE.is_match(line)
+        || LIST_LINE.is_match(line)
+        || TRACE_LINE.is_match(line)
 }
 
 /// A block and the bytes of the text it covers, from its first line to the end of its last.
@@ -168,65 +144,63 @@ fn typed_spans(text: &str) -> Vec<Span> {
         let trimmed = trim(line);
         if trimmed.is_empty() {
             i += 1;
-        } else if found(&FENCE_OPEN, &trimmed) {
-            let marker: String = trimmed
-                .chars()
-                .take_while(|&c| c == '`' || c == '~')
-                .collect();
+        } else if opens_fence(trimmed) {
+            let marker = &trimmed[..trimmed.len() - trimmed.trim_start_matches(['`', '~']).len()];
             let mut j = i + 1;
-            while j < lines.len() && !trim(lines[j]).starts_with(&marker) {
+            while j < lines.len() && !trim(lines[j]).starts_with(marker) {
                 j += 1;
             }
             let end = if j < lines.len() { j + 1 } else { lines.len() };
             take(&mut raw, BlockType::Fence, i, end);
             i = end;
-        } else if found(&HEADING, line) {
+        } else if HEADING.is_match(line) {
             take(&mut raw, BlockType::Heading, i, i + 1);
             i += 1;
-        } else if (found(&TRACE_HEADER, line)
+        } else if (TRACE_HEADER.is_match(line)
             && i + 1 < lines.len()
-            && found(&TRACE_LINE, lines[i + 1]))
-            || found(&TRACE_LINE, line)
+            && TRACE_LINE.is_match(lines[i + 1]))
+            || TRACE_LINE.is_match(line)
         {
             let mut j = i + 1;
             while j < lines.len()
-                && (found(&TRACE_LINE, lines[j]) || found(&TRACE_HEADER, lines[j]))
+                && (TRACE_LINE.is_match(lines[j]) || TRACE_HEADER.is_match(lines[j]))
             {
                 j += 1;
             }
             take(&mut raw, BlockType::StackTrace, i, j);
             i = j;
-        } else if found(&DIFF_START, line) {
+        } else if DIFF_START.is_match(line) {
             let mut j = i + 1;
-            while j < lines.len() && (found(&DIFF_LINE, lines[j]) || found(&DIFF_START, lines[j])) {
+            while j < lines.len() && (DIFF_LINE.is_match(lines[j]) || DIFF_START.is_match(lines[j]))
+            {
                 j += 1;
             }
             take(&mut raw, BlockType::Diff, i, j);
             i = j;
-        } else if found(&LOG_LINE, line) && run(&lines, i, |l| found(&LOG_LINE, l)) >= 3 {
+        } else if LOG_LINE.is_match(line) && run(&lines, i, |l| LOG_LINE.is_match(l)) >= 3 {
             let j = i + run(&lines, i, |l| {
-                found(&LOG_LINE, l) || (l.starts_with(' ') && is_not_blank(l))
+                LOG_LINE.is_match(l) || (l.starts_with(' ') && !is_blank(l))
             });
             take(&mut raw, BlockType::Log, i, j);
             i = j;
-        } else if found(&TABLE_LINE, line) {
-            let j = i + run(&lines, i, |l| found(&TABLE_LINE, l));
+        } else if TABLE_LINE.is_match(line) {
+            let j = i + run(&lines, i, |l| TABLE_LINE.is_match(l));
             take(&mut raw, BlockType::Table, i, j);
             i = j;
-        } else if found(&QUOTE_LINE, line) {
-            let j = i + run(&lines, i, |l| found(&QUOTE_LINE, l));
+        } else if QUOTE_LINE.is_match(line) {
+            let j = i + run(&lines, i, |l| QUOTE_LINE.is_match(l));
             take(&mut raw, BlockType::Quote, i, j);
             i = j;
-        } else if found(&LIST_LINE, line) {
+        } else if LIST_LINE.is_match(line) {
             // Items plus their indented continuation lines.
             let j = i + run(&lines, i, |l| {
-                found(&LIST_LINE, l) || (l.starts_with("  ") && is_not_blank(l))
+                LIST_LINE.is_match(l) || (l.starts_with("  ") && !is_blank(l))
             });
             take(&mut raw, BlockType::ListItems, i, j);
             i = j;
         } else {
             let mut j = i + 1;
-            while j < lines.len() && is_not_blank(lines[j]) && !starts_block(lines[j]) {
+            while j < lines.len() && !is_blank(lines[j]) && !starts_block(lines[j]) {
                 j += 1;
             }
             take(&mut raw, BlockType::Paragraph, i, j);
@@ -380,7 +354,6 @@ fn cut_into(text: &str, at: usize, levels: &[Level], max_chars: usize, out: &mut
 fn after(separator: &Regex, text: &str) -> Vec<usize> {
     separator
         .find_iter(text)
-        .flatten()
         .map(|m| m.end())
         .filter(|&at| at > 0 && at < text.len())
         .collect()
@@ -389,7 +362,7 @@ fn after(separator: &Regex, text: &str) -> Vec<usize> {
 fn hunk_starts(text: &str) -> Vec<usize> {
     let (lines, starts) = lines_of(text);
     (1..lines.len())
-        .filter(|&i| found(&DIFF_HUNK, lines[i]))
+        .filter(|&i| DIFF_HUNK.is_match(lines[i]))
         .map(|i| starts[i])
         .collect()
 }
@@ -399,11 +372,11 @@ fn sentence_starts(text: &str) -> Vec<usize> {
     starts_of(text, &memory_sentences(text))
 }
 
-fn starts_of(text: &str, sentences: &[String]) -> Vec<usize> {
+fn starts_of(text: &str, sentences: &[&str]) -> Vec<usize> {
     let mut from = 0;
     let mut out = Vec::new();
     for sentence in sentences {
-        let Some(at) = text[from..].find(sentence.as_str()) else {
+        let Some(at) = text[from..].find(sentence) else {
             continue;
         };
         if from + at > 0 {
@@ -437,15 +410,15 @@ fn topic_starts(text: &str) -> Vec<usize> {
 
 /// TextTiling over sentences: lexical cohesion between adjacent windows of `WINDOW_WORDS`-word pseudo-sentences, cut where the depth score
 /// exceeds mean - sd/2, snapped to sentence ends.
-fn text_tiling(sentences: &[String]) -> Vec<Vec<String>> {
+fn text_tiling<'a, 't>(sentences: &'a [&'t str]) -> Vec<&'a [&'t str]> {
     if sentences.len() < 6 {
-        return vec![sentences.to_vec()];
+        return vec![sentences];
     }
     // Pseudo-sentence index at the end of each real sentence.
     let mut words: Vec<String> = Vec::new();
     let mut sentence_ends: Vec<usize> = Vec::new();
     for sentence in sentences {
-        for m in TILING_WORD.find_iter(&lowercase(sentence)).flatten() {
+        for m in TILING_WORD.find_iter(&sentence.to_lowercase()) {
             let w = m.as_str();
             if !TILING_STOPWORDS.contains(&w) && len16(w) > 2 {
                 words.push(w.strip_suffix('s').unwrap_or(w).to_string());
@@ -455,7 +428,7 @@ fn text_tiling(sentences: &[String]) -> Vec<Vec<String>> {
     }
     let gaps = words.len() / WINDOW_WORDS;
     if gaps < 4 {
-        return vec![sentences.to_vec()];
+        return vec![sentences];
     }
     let pseudo: Vec<&[String]> = (0..gaps)
         .map(|g| &words[g * WINDOW_WORDS..words.len().min((g + 1) * WINDOW_WORDS)])
@@ -521,7 +494,7 @@ fn text_tiling(sentences: &[String]) -> Vec<Vec<String>> {
         .map(|i| (i + 1) * WINDOW_WORDS)
         .collect();
     if cut_words.is_empty() {
-        return vec![sentences.to_vec()];
+        return vec![sentences];
     }
     // Snap each cut to the nearest sentence end.
     let cuts: BTreeSet<usize> = cut_words
@@ -538,12 +511,12 @@ fn text_tiling(sentences: &[String]) -> Vec<Vec<String>> {
     let mut from = 0;
     for cut in cuts {
         if cut > from {
-            out.push(sentences[from..cut].to_vec());
+            out.push(&sentences[from..cut]);
         }
         from = cut;
     }
     if from < sentences.len() {
-        out.push(sentences[from..].to_vec());
+        out.push(&sentences[from..]);
     }
     out
 }
@@ -551,7 +524,6 @@ fn text_tiling(sentences: &[String]) -> Vec<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::consolidate::kt::is_blank;
 
     #[test]
     fn headings_join_the_block_after_them_and_fences_stay_whole() {
@@ -598,6 +570,34 @@ mod tests {
         assert!(pieces.iter().all(|p| text.contains(p) && len16(p) <= 200));
         let solid = |s: &str| s.split_whitespace().collect::<String>();
         assert_eq!(solid(&pieces.concat()), solid(&text));
+    }
+
+    #[test]
+    fn a_long_line_is_cut_after_its_semicolons_and_then_its_commas() {
+        let text = format!(
+            "{};  {}, {}",
+            "a".repeat(30),
+            "b".repeat(20),
+            "c".repeat(20)
+        );
+        let [a, b, c] = ["a".repeat(30) + ";", "b".repeat(20) + ",", "c".repeat(20)];
+        assert_eq!(sections(&text, 45), [&a, &format!("{b} {c}")]);
+        assert_eq!(sections(&text, 31), [&a, &b, &c]);
+    }
+
+    #[test]
+    fn a_trace_and_a_table_are_known_by_their_whole_line() {
+        let kinds = |text| {
+            typed_blocks(text)
+                .iter()
+                .map(|b| b.kind)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            kinds("java.io.IOException: gone\n    at a.B.c(D.kt:1)\n\n| a | b |\n| c | d |"),
+            [BlockType::StackTrace, BlockType::Table]
+        );
+        assert_eq!(kinds("| not a table"), [BlockType::Paragraph]);
     }
 
     #[test]

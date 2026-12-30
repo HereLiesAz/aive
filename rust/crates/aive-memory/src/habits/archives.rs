@@ -3,13 +3,13 @@
 //! happen before any storage mutation; an import adds what it carries beside what the bank holds and
 //! removes or replaces nothing.
 
-use super::kotlin::{len_utf16, take_utf16};
 use super::replay::sha256_hex;
 use super::store::{
     validate_snapshot, EpisodeId, ProcedureEvidence, ProcedureMutation, ProcedureReference,
     ProcedureSnapshot,
 };
 use super::trace::ProcedureTrace;
+use crate::text::{len16, take16};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -56,7 +56,7 @@ pub fn decode(
     destination_workflow_id: &str,
     available_source_episodes: &HashSet<String>,
 ) -> Result<ProcedureSnapshot, String> {
-    if len_utf16(serialized) > MAX_ARCHIVE_CHARS {
+    if len16(serialized) > MAX_ARCHIVE_CHARS {
         return Err("Procedure archive exceeds size limit".into());
     }
     let archive: ProcedureArchive = serde_json::from_str(serialized).map_err(|e| e.to_string())?;
@@ -107,12 +107,12 @@ pub fn decode(
 /// all of it, so the prefix always stands and two long ids never become one.
 fn prefixed(prefix: &str, id: &str, max: usize) -> String {
     let whole = format!("{prefix}{id}");
-    if len_utf16(&whole) <= max {
+    if len16(&whole) <= max {
         return whole;
     }
     let digest = sha256_hex(id.as_bytes());
     let tail = &digest[..16];
-    format!("{}-{tail}", take_utf16(&whole, max - 17))
+    format!("{}-{tail}", take16(&whole, max - 17))
 }
 
 /// What importing `incoming` deposits into `held`: EVERY procedure version, evidence record and receipt it

@@ -9,8 +9,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::kt::{len16, lowercase};
-use super::sentences::{AWB, WS};
+use super::sentences::{WB, WS};
+use crate::text::{is_blank, len16, lines};
 
 /// The score and the parts it is the sum of.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,27 +27,27 @@ fn re(pattern: String) -> Regex {
 
 static SPECIFIC: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"https?://[^{WS}]+|(?:[{W}.-]+/)+[{W}.-]+|{AWB}[a-z]+[A-Z][{W}]*{AWB}|{AWB}[{W}]+_[{W}]+{AWB}|`[^`]+`|{AWB}[0-9]+(?:\.[0-9]+)*{AWB}"
+        r"https?://[^{WS}]+|(?:[{W}.-]+/)+[{W}.-]+|{WB}[a-z]+[A-Z][{W}]*{WB}|{WB}[{W}]+_[{W}]+{WB}|`[^`]+`|{WB}[0-9]+(?:\.[0-9]+)*{WB}"
     ))
 });
 static TOOL_NOISE: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i)^[{WS}]*> Task :[^{WS}]+ (?:UP-TO-DATE|NO-SOURCE|SKIPPED|FROM-CACHE)[{WS}]*$|^[{WS}]*(?:Downloading|Download|Downloaded|Resolving|Fetching|Progress){AWB}.*[0-9]+[{WS}]*%|^[{WS}]*\[[=#>\-. ]{{5,}}\]|^[{WS}]*[0-9]+%[{WS}]*[|\[]"
+        r"(?i)^[{WS}]*> Task :[^{WS}]+ (?:UP-TO-DATE|NO-SOURCE|SKIPPED|FROM-CACHE)[{WS}]*$|^[{WS}]*(?:Downloading|Download|Downloaded|Resolving|Fetching|Progress){WB}.*[0-9]+[{WS}]*%|^[{WS}]*\[[=#>\-. ]{{5,}}\]|^[{WS}]*[0-9]+%[{WS}]*[|\[]"
     ))
 });
 static DECISION: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){AWB}(?:decid[{W}]*|chose|choose|prefer[{W}]*|must|never|always|should|instead|because|agreed|requirement|will use|going with){AWB}"
+        r"(?i){WB}(?:decid[{W}]*|chose|choose|prefer[{W}]*|must|never|always|should|instead|because|agreed|requirement|will use|going with){WB}"
     ))
 });
 static ERROR: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){AWB}(?:error|exception|fail[{W}]*|crash[{W}]*|bug|FAIL){AWB}|error:"
+        r"(?i){WB}(?:error|exception|fail[{W}]*|crash[{W}]*|bug|FAIL){WB}|error:"
     ))
 });
 static ACTION_ITEM: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){AWB}(?:TODO|FIXME|next step|follow[- ]up|need(?:s)? to|remaining|blocked on){AWB}"
+        r"(?i){WB}(?:TODO|FIXME|next step|follow[- ]up|need(?:s)? to|remaining|blocked on){WB}"
     ))
 });
 static TERM: LazyLock<Regex> = LazyLock::new(|| re(r"\p{L}[\p{L}\p{M}\p{N}_]+".to_string()));
@@ -58,12 +58,12 @@ static TECHNICAL_PATH: LazyLock<Regex> = LazyLock::new(|| {
 });
 static TECHNICAL_IDENTIFIER: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"{AWB}(?:[a-z]+[A-Z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+){AWB}"
+        r"{WB}(?:[a-z]+[A-Z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+){WB}"
     ))
 });
 static TECHNICAL_COMMAND: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){AWB}(?:git|gradle|gradlew|mvn|npm|pnpm|yarn|cargo|pytest|GET|POST|PUT|PATCH|DELETE){AWB}"
+        r"(?i){WB}(?:git|gradle|gradlew|mvn|npm|pnpm|yarn|cargo|pytest|GET|POST|PUT|PATCH|DELETE){WB}"
     ))
 });
 
@@ -81,7 +81,7 @@ fn is_match(re: &Regex, text: &str) -> bool {
 
 /// `String.looksStronglyTechnical` (`MemoryLexicalSemantics.kt`).
 pub fn looks_strongly_technical(text: &str) -> bool {
-    let lower = lowercase(text);
+    let lower = text.to_lowercase();
     text.contains(['`', '(', '{'])
         || text.contains("::")
         || lower.contains("http://")
@@ -93,7 +93,7 @@ pub fn looks_strongly_technical(text: &str) -> bool {
 
 /// The text's lowercase words of three or more characters, stop words out.
 pub fn terms(text: &str) -> Vec<String> {
-    TERM.find_iter(&lowercase(text))
+    TERM.find_iter(&text.to_lowercase())
         .map(|m| m.as_str().to_string())
         .filter(|t| len16(t) > 2 && !STOPWORDS.contains(&t.as_str()))
         .collect()
@@ -200,38 +200,25 @@ pub fn score(
     }
 }
 
-/// Kotlin `String.lines()`: split on `\r\n`, `\n` or `\r`.
-pub fn kt_lines(text: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    let bytes = text.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\n' => {
-                out.push(&text[start..i]);
-                start = i + 1;
-            }
-            b'\r' => {
-                out.push(&text[start..i]);
-                if bytes.get(i + 1) == Some(&b'\n') {
-                    i += 1;
-                }
-                start = i + 1;
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    out.push(&text[start..]);
-    out
+/// Two weights as one: `1 - (1 - a)(1 - b)` with both clamped to `0..=1`.
+pub fn memory_join(a: f64, b: f64) -> f64 {
+    1.0 - (1.0 - a.clamp(0.0, 1.0)) * (1.0 - b.clamp(0.0, 1.0))
 }
 
 /// Whole sections of build-tool bookkeeping: up-to-date tasks, download progress, bars.
 pub fn is_tool_noise(text: &str) -> bool {
-    let lines: Vec<&str> = kt_lines(text)
-        .into_iter()
-        .filter(|l| super::kt::is_not_blank(l))
-        .collect();
+    let lines: Vec<&str> = lines(text).filter(|l| !is_blank(l)).collect();
     !lines.is_empty() && lines.iter().all(|l| is_match(&TOOL_NOISE, l))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_weights_join_to_more_than_either_and_never_over_one() {
+        assert_eq!(memory_join(0.5, 0.5), 0.75);
+        assert_eq!(memory_join(-1.0, 0.25), 0.25);
+        assert_eq!(memory_join(2.0, 0.3), 1.0);
+    }
 }

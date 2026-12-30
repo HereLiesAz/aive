@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use super::kt::{self, is_digit, is_lower, is_upper, lowercase, units};
+use crate::text::{is_blank, is_digit};
 
 /// What contrast detection asks of WordNet (`MemoryContrastLexicon`): synonymy and sibling concepts, over the most
 /// frequent senses only.
@@ -243,26 +243,25 @@ pub fn tokens(text: &str) -> Vec<Token> {
             continue;
         }
         let raw = trim_quotes(&matched);
-        if kt::is_blank(raw) {
+        if is_blank(raw) {
             continue;
         }
-        let lower = lowercase(raw);
+        let lower = raw.to_lowercase();
         let norm = canonical(&lower);
         let negation = NEGATIONS.contains(&lower.as_str());
         let function = FUNCTION_WORDS.contains(&lower.as_str()) || negation;
-        let quoted = kt::len16(&matched) > kt::len16(raw)
-            && matches!(matched.chars().next(), Some('\'' | '"' | '`'));
-        let raw_units = units(raw);
-        let identifier = raw_units.iter().any(|&u| is_digit(u))
+        let quoted =
+            matched.len() > raw.len() && matches!(matched.chars().next(), Some('\'' | '"' | '`'));
+        let upper_inside = raw.chars().skip(1).any(char::is_uppercase);
+        let identifier = raw.chars().any(is_digit)
             || raw.contains('_')
             || raw.contains('.')
             || raw.contains('/')
-            || (raw_units.iter().skip(1).any(|&u| is_upper(u))
-                && raw_units.iter().any(|&u| is_lower(u)));
-        let first_upper = raw_units.first().is_some_and(|&u| is_upper(u));
+            || (upper_inside && raw.chars().any(char::is_lowercase));
+        let first_upper = raw.starts_with(char::is_uppercase);
         let name = first_upper
             && (!sentence_start
-                || (raw_units.len() > 1 && raw_units.iter().skip(1).any(|&u| is_upper(u)))
+                || upper_inside
                 || !COMMON_SENTENCE_STARTERS.contains(&lower.as_str()));
         let filler = !function
             && (quoted

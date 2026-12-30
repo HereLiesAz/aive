@@ -10,8 +10,8 @@ use std::sync::LazyLock;
 use indexmap::IndexSet;
 use regex::Regex;
 
-use super::kt::{is_blank, is_upper, len16, lowercase, trim, units};
-use super::sentences::{AWB, WS};
+use super::sentences::{WB, WS};
+use crate::text::{is_blank, len16, trim};
 
 /// `MemoryCodeSemanticHints`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -29,11 +29,11 @@ const ACTION_WORDS: &str = "create|creates|created|creating|read|reads|reading|w
 static BACKTICK: LazyLock<Regex> = LazyLock::new(|| re(r"`([^`\n]{1,160})`".into()));
 static DECLARATION: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){AWB}(class|interface|object|enum|data[{WS}]+class|fun|val|var|def|function|struct|type|const|let)[{WS}]+([A-Za-z_$][A-Za-z0-9_$]*)"
+        r"(?i){WB}(class|interface|object|enum|data[{WS}]+class|fun|val|var|def|function|struct|type|const|let)[{WS}]+([A-Za-z_$][A-Za-z0-9_$]*)"
     ))
 });
 static CALL: LazyLock<Regex> =
-    LazyLock::new(|| re(format!(r"{AWB}([A-Za-z_$][A-Za-z0-9_$.]*)[{WS}]*\(")));
+    LazyLock::new(|| re(format!(r"{WB}([A-Za-z_$][A-Za-z0-9_$.]*)[{WS}]*\(")));
 static PATH: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
         r"(?:^|[{WS}])([A-Za-z0-9_.-]+/)+(?:[A-Za-z0-9_.-]+)"
@@ -42,25 +42,25 @@ static PATH: LazyLock<Regex> = LazyLock::new(|| {
 static URL: LazyLock<Regex> = LazyLock::new(|| re(format!(r#"https?://[^{WS})'"]+"#)));
 static HTTP: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"{AWB}(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)[{WS}]+(/[^{WS}]*|https?://[^{WS}]+)"
+        r"{WB}(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)[{WS}]+(/[^{WS}]*|https?://[^{WS}]+)"
     ))
 });
 static SHELL_ACTION: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){AWB}(git[{WS}]+(?:add|commit|merge|rebase|checkout|switch|push|pull|fetch)|gradle|gradlew|mvn|npm|pnpm|yarn|cargo|pytest|test|build|deploy|release|compile|assemble){AWB}"
+        r"(?i){WB}(git[{WS}]+(?:add|commit|merge|rebase|checkout|switch|push|pull|fetch)|gradle|gradlew|mvn|npm|pnpm|yarn|cargo|pytest|test|build|deploy|release|compile|assemble){WB}"
     ))
 });
 static IDENTIFIER: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"{AWB}[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*{AWB}"
+        r"{WB}[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*{WB}"
     ))
 });
 static ACTION_WORD: LazyLock<Regex> =
-    LazyLock::new(|| re(format!(r"(?i){AWB}({ACTION_WORDS}){AWB}")));
+    LazyLock::new(|| re(format!(r"(?i){WB}({ACTION_WORDS}){WB}")));
 static CAMEL_BOUNDARY: LazyLock<Regex> = LazyLock::new(|| re("([a-z0-9])([A-Z])".into()));
 static CODE_WHITESPACE: LazyLock<Regex> = LazyLock::new(|| re(format!("[{WS}]+")));
 static ACTION_TERMS: LazyLock<HashSet<String>> =
-    LazyLock::new(|| ACTION_WORDS.split('|').map(lowercase).collect());
+    LazyLock::new(|| ACTION_WORDS.split('|').map(str::to_lowercase).collect());
 
 const CONTROL_WORDS: &[&str] = &[
     "if", "for", "while", "when", "switch", "catch", "return", "super", "this",
@@ -68,7 +68,7 @@ const CONTROL_WORDS: &[&str] = &[
 
 /// The plain form of an action word: the same verb, never another one that means much the same.
 pub fn normalize_action(value: &str) -> String {
-    let lower = lowercase(value);
+    let lower = value.to_lowercase();
     match lower.as_str() {
         "creates" | "created" | "creating" => "create",
         "reads" | "reading" => "read",
@@ -108,13 +108,15 @@ pub fn normalize_action(value: &str) -> String {
 
 fn identifier_terms(identifier: &str) -> Vec<String> {
     let expanded = identifier.replace(['.', '/', '-', '_'], " ");
-    let expanded = lowercase(&CAMEL_BOUNDARY.replace_all(&expanded, "${1} ${2}"));
+    let expanded = CAMEL_BOUNDARY
+        .replace_all(&expanded, "${1} ${2}")
+        .to_lowercase();
     let mut out = Vec::new();
     let mut from = 0;
     let mut push = |piece: &str| {
         let t = trim(piece);
-        if len16(&t) > 1 {
-            out.push(t);
+        if len16(t) > 1 {
+            out.push(t.to_string());
         }
     };
     for m in CODE_WHITESPACE.find_iter(&expanded) {
@@ -126,7 +128,7 @@ fn identifier_terms(identifier: &str) -> Vec<String> {
 }
 
 fn looks_code_like(value: &str) -> bool {
-    units(value).iter().any(|&u| is_upper(u))
+    value.contains(char::is_uppercase)
         || value.contains('_')
         || value.contains('.')
         || value.ends_with("Id")
@@ -151,7 +153,7 @@ pub fn extract_code_semantic_hints(text: &str) -> Hints {
     let add = |set: &mut IndexSet<String>, value: &str| {
         let t = trim(value);
         if !t.is_empty() {
-            set.insert(t);
+            set.insert(t.to_string());
         }
     };
     for m in BACKTICK.captures_iter(text) {
@@ -162,11 +164,11 @@ pub fn extract_code_semantic_hints(text: &str) -> Hints {
     }
     for m in CALL.captures_iter(text) {
         let callable = trim(&m[1]);
-        if callable.is_empty() || CONTROL_WORDS.contains(&callable.as_str()) {
+        if callable.is_empty() || CONTROL_WORDS.contains(&callable) {
             continue;
         }
-        nouns.insert(callable.clone());
-        add_terms(&callable, &mut verbs);
+        nouns.insert(callable.to_string());
+        add_terms(callable, &mut verbs);
     }
     for m in PATH.find_iter(text) {
         add(&mut nouns, m.as_str());
@@ -175,7 +177,7 @@ pub fn extract_code_semantic_hints(text: &str) -> Hints {
         nouns.insert(m.as_str().to_string());
     }
     for m in HTTP.captures_iter(text) {
-        verbs.insert(lowercase(&m[1]));
+        verbs.insert(m[1].to_lowercase());
         add(&mut nouns, &m[2]);
     }
     for m in SHELL_ACTION.captures_iter(text) {
@@ -192,7 +194,7 @@ pub fn extract_code_semantic_hints(text: &str) -> Hints {
         nouns.insert(identifier.to_string());
         add_terms(identifier, &mut verbs);
     }
-    for m in ACTION_WORD.find_iter(&lowercase(text)) {
+    for m in ACTION_WORD.find_iter(&text.to_lowercase()) {
         let action = normalize_action(m.as_str());
         if !action.is_empty() {
             verbs.insert(action);

@@ -10,9 +10,9 @@
 //! copied in, because a receipt cannot restore an input's exact name.
 
 use super::formation::FormedHabit;
-use super::kotlin::KotlinStr;
 use super::redactor::{slots_of, TaskExecutor};
 use super::sequences::FormedSequence;
+use crate::text::{is_ascii_space, is_blank};
 use std::collections::BTreeMap;
 
 /// An ordinary task a proposal would add: the human-approval task in front of it is the composition
@@ -88,7 +88,7 @@ pub fn propose_sequence(
     habits: &[FormedHabit],
     id_prefix: &str,
 ) -> SequenceProposal {
-    if id_prefix.kblank() {
+    if is_blank(id_prefix) {
         return SequenceProposal::Refused("Tasks need an id prefix.".into());
     }
     let mut tasks: Vec<ProposedTask> = Vec::new();
@@ -123,7 +123,7 @@ fn executor_of(
     inputs: &BTreeMap<String, String>,
 ) -> Option<TaskExecutor> {
     let (kind, rest) = operation.split_once(':').unwrap_or((operation, ""));
-    if rest.kblank() {
+    if is_blank(rest) {
         return None;
     }
     Some(match kind {
@@ -143,7 +143,7 @@ fn executor_of(
             let (service, op) = rest.split_once(':').unwrap_or((rest, ""));
             TaskExecutor::ExternalService {
                 service: service.into(),
-                operation: (!op.kblank()).then(|| op.to_string()),
+                operation: (!is_blank(op)).then(|| op.to_string()),
             }
         }
         "nested-workflow" => TaskExecutor::NestedWorkflow {
@@ -174,7 +174,7 @@ fn squash_spaces_keep(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut in_gap = false;
     for c in text.chars() {
-        if super::kotlin::is_java_space(c) {
+        if is_ascii_space(c) {
             if !in_gap {
                 out.push(' ');
             }

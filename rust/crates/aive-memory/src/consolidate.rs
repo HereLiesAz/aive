@@ -15,7 +15,6 @@ pub mod code_semantics;
 pub mod consolidation;
 pub mod context;
 pub mod contrast;
-pub mod kt;
 pub mod language;
 pub mod lexical;
 pub mod model;

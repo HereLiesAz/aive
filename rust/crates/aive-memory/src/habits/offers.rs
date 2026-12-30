@@ -3,10 +3,10 @@
 //! writes never tells the reader what to do: a habit is something the model may use or not.
 
 use super::formation::{FormedHabit, HabitSettings};
-use super::kotlin::KotlinStr;
-use super::kotlin::{cmp_utf16, len_utf16, squash_spaces, take_utf16};
 use super::sequences::FormedSequence;
 use super::trace::ProcedureDeliberationOutcome;
+use crate::bank::codec::cmp_utf16;
+use crate::text::{is_blank, len16, squash_spaces, take16};
 use std::collections::HashSet;
 
 /// A prompt has a size: this is how much of it one habits block may take. What does not fit is counted and named
@@ -109,14 +109,14 @@ pub fn fit(header: &str, entries: &[(String, String)]) -> String {
         .chain(entries.iter().map(|e| e.1.as_str()))
         .collect::<Vec<_>>()
         .join("\n");
-    if len_utf16(&whole) <= MAX_CHARS {
+    if len16(&whole) <= MAX_CHARS {
         return whole;
     }
     let room = MAX_CHARS - NOTE;
     let mut out = header.to_string();
     let mut shown = 0;
     for (_, text) in entries {
-        if len_utf16(&out) + 1 + len_utf16(text) > room {
+        if len16(&out) + 1 + len16(text) > room {
             break;
         }
         out.push('\n');
@@ -124,9 +124,9 @@ pub fn fit(header: &str, entries: &[(String, String)]) -> String {
         shown += 1;
     }
     if shown == 0 {
-        let left = room.saturating_sub(len_utf16(&out) + 1);
+        let left = room.saturating_sub(len16(&out) + 1);
         out.push('\n');
-        out.push_str(&take_utf16(&entries[0].1, left));
+        out.push_str(take16(&entries[0].1, left));
         out.push_str(" ... (cut here for length)");
         shown = 1;
     }
@@ -134,8 +134,8 @@ pub fn fit(header: &str, entries: &[(String, String)]) -> String {
     if !rest.is_empty() {
         let names = rest.join(", ");
         let most = NOTE - 80;
-        let named = if len_utf16(&names) > most {
-            format!("{} ...", take_utf16(&names, most))
+        let named = if len16(&names) > most {
+            format!("{} ...", take16(&names, most))
         } else {
             names
         };
@@ -161,7 +161,7 @@ pub fn offer_text(
         .flatten()
         .collect::<Vec<_>>()
         .join("\n");
-    (!joined.kblank()).then_some(joined)
+    (!is_blank(&joined)).then_some(joined)
 }
 
 /// The sequences whose first step a task names.

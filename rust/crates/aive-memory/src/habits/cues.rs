@@ -4,8 +4,8 @@
 //! A number, flag or null is not a cue (a timestamp is not a topic).
 
 use super::json::Jv;
-use super::kotlin::KotlinStr;
-use super::kotlin::{hash_hex, string_hash, take_utf16};
+use crate::bank::codec::{java_string_hash, string_hash_hex};
+use crate::text::{is_blank, take16};
 use std::collections::{HashSet, VecDeque};
 
 pub const MAX_CHARS: usize = 2_000;
@@ -14,7 +14,7 @@ fn collect(element: &Jv, out: &mut Vec<String>) {
     match element {
         Jv::Obj(entries) => entries.iter().for_each(|(_, v)| collect(v, out)),
         Jv::Arr(items) => items.iter().for_each(|v| collect(v, out)),
-        Jv::Str(s) if !s.kblank() => out.push(s.clone()),
+        Jv::Str(s) if !is_blank(s) => out.push(s.clone()),
         _ => {}
     }
 }
@@ -53,9 +53,9 @@ pub fn cue_text_of(type_name: Option<&str>, element: &Jv) -> String {
     let head = type_name.map(type_words).unwrap_or_default();
     let all: Vec<String> = std::iter::once(head)
         .chain(leaves)
-        .filter(|s| !s.kblank())
+        .filter(|s| !is_blank(s))
         .collect();
-    take_utf16(&all.join("\n"), MAX_CHARS)
+    take16(&all.join("\n"), MAX_CHARS).to_string()
 }
 
 fn collect_said(element: &Jv, out: &mut Vec<String>) {
@@ -68,7 +68,7 @@ fn collect_said(element: &Jv, out: &mut Vec<String>) {
             }
         }
         Jv::Arr(items) => items.iter().for_each(|v| collect_said(v, out)),
-        Jv::Str(s) if !s.kblank() => out.push(s.clone()),
+        Jv::Str(s) if !is_blank(s) => out.push(s.clone()),
         _ => {}
     }
 }
@@ -78,7 +78,7 @@ fn collect_said(element: &Jv, out: &mut Vec<String>) {
 pub fn fill_text_of(element: &Jv) -> String {
     let mut leaves = Vec::new();
     collect_said(element, &mut leaves);
-    take_utf16(&leaves.join("\n"), MAX_CHARS)
+    take16(&leaves.join("\n"), MAX_CHARS).to_string()
 }
 
 fn leaf_of(element: Option<&Jv>) -> Option<String> {
@@ -187,7 +187,7 @@ pub fn safe_id_part(text: &str) -> String {
 /// names) a short hash of them.
 pub fn ref_tag(reference: &str) -> String {
     if reference.starts_with(super::sequences::REF_PREFIX) {
-        format!("seq-{}", hash_hex(reference))
+        format!("seq-{}", string_hash_hex(reference))
     } else {
         safe_id_part(reference.strip_prefix("proc:").unwrap_or(reference))
     }
@@ -245,7 +245,7 @@ impl EventHabitCues {
         occurred_at: i64,
         refs: &[String],
     ) {
-        let task_id = task_id.filter(|t| !t.kblank());
+        let task_id = task_id.filter(|t| !is_blank(t));
         if Self::is_habit_task(task_id) || refs.is_empty() {
             return;
         }
@@ -289,10 +289,13 @@ impl EventHabitCues {
         at_epoch_millis: i64,
         refs: &[String],
     ) {
-        if text.kblank() || refs.is_empty() {
+        if is_blank(text) || refs.is_empty() {
             return;
         }
-        let identity = format!("keeper:{run_id}:{}:{at_epoch_millis}", string_hash(text));
+        let identity = format!(
+            "keeper:{run_id}:{}:{at_epoch_millis}",
+            java_string_hash(text)
+        );
         let mut distinct: Vec<&String> = Vec::new();
         for r in refs {
             if !distinct.contains(&r) {

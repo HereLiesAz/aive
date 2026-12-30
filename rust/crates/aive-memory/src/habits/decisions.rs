@@ -3,9 +3,8 @@
 //! line that does not parse is ignored, never guessed at.
 
 use super::hit;
-use super::kotlin::lines;
-use super::kotlin::KotlinStr;
 use super::trace::{is_operation, ProcedureDeliberationOutcome};
+use crate::text::{is_blank, lines, trim};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Decision {
@@ -22,9 +21,8 @@ pub const INSTRUCTION: &str = "To record a decision about a habit, write one lin
 pub fn parse(text: &str) -> Vec<Decision> {
     let re = find!(r"(?i)^[^A-Za-z0-9_]*habit[-_ ]?decision\s*:\s*(.+)$");
     lines(text)
-        .into_iter()
         .filter_map(|raw| {
-            let caps = re.captures(raw.ktrim())?;
+            let caps = re.captures(trim(raw))?;
             decision_of(caps.get(1)?.as_str())
         })
         .collect()
@@ -45,7 +43,7 @@ fn decision_of(body: &str) -> Option<Decision> {
         _ => return None,
     };
     let reason = fields[2].to_string();
-    if reason.kblank() {
+    if is_blank(&reason) {
         return None;
     }
     if outcome != ProcedureDeliberationOutcome::Overrides {
@@ -58,10 +56,10 @@ fn decision_of(body: &str) -> Option<Decision> {
         });
     }
     let instead = fields.get(3)?.to_string();
-    if instead.kblank() {
+    if is_blank(&instead) {
         return None;
     }
-    let named = fields.get(4).copied().filter(|n| !n.kblank());
+    let named = fields.get(4).copied().filter(|n| !is_blank(n));
     if fields.len() > 5 {
         return None;
     }

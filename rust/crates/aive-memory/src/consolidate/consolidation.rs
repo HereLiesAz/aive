@@ -12,12 +12,13 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::alike::normalized;
 use super::contrast::{turns, FUNCTION_WORDS};
-use super::kt::{cmp_f32, cmp_utf16, len16, stable_hash};
 use super::model::{Bank, Batch, Edge, Node, Policy, Relation};
 use super::names::{Names, Reading};
 use super::sentences::memory_sentences;
 use super::time::{occurrences, time_range_metadata, version_valid_from, MEMORY_OCCURRENCES};
 use super::writer;
+use crate::bank::codec::{cmp_utf16, stable_hash};
+use crate::text::len16;
 
 /// The vectors a pass chooses sentences by. It cannot make one itself: it asks for those it lacks ([`Vectors::wanted`]), and is run again
 /// with them until it lacks none.
@@ -157,7 +158,7 @@ fn groups<'a>(
         }
     }
     for links in similar.values_mut() {
-        links.sort_by(|a, b| cmp_f32(b.1, a.1).then(cmp_utf16(a.0, b.0)));
+        links.sort_by(|a, b| b.1.total_cmp(&a.1).then(cmp_utf16(a.0, b.0)));
     }
 
     let mut starts: Vec<&Node> = similar.keys().map(|id| open[id]).collect();
@@ -312,7 +313,7 @@ fn sentences(text: &str) -> Vec<(&'static str, String)> {
                 (false, 0) => "\n",
                 (false, _) => " ",
             };
-            out.push((before, sentence));
+            out.push((before, sentence.to_string()));
         }
     }
     out

@@ -13,13 +13,14 @@
 use super::action::{action_habits, ActionBody, ActionRecord, SlottedActionBody};
 use super::cues::{self, safe_id_part};
 use super::formation::FormedHabit;
+use super::group_by;
 use super::invocation::{propose, propose_sequence, Proposal, ProposedTask, SequenceProposal};
-use super::kotlin::group_by;
 use super::offers;
 use super::redactor::TaskExecutor;
 use super::replay::{self, catalogue, eligible, ReplayLedgerState};
 use super::sequences::{self, FormedSequence, SlottedSequence};
 use super::store::{ProcedureArtifact, ProcedureMutation, SqlProcedureStore, StoreError};
+use crate::text::{is_blank, take16, trim};
 use std::collections::{BTreeMap, HashSet};
 
 /// What the macro maker reads of the banks in reach of one workflow.
@@ -620,9 +621,8 @@ pub fn launch_prefix(reference: &str) -> String {
 /// The operation of a habit step by its task name (`Habit: op` or `Habit step n of m: op`), else none.
 pub fn habit_operation_of(name: &str) -> Option<String> {
     if name.starts_with("Habit: ") || name.starts_with("Habit step ") {
-        let op =
-            super::kotlin::KotlinStr::ktrim(name.split_once(": ").map_or(name, |(_, rest)| rest));
-        (!super::kotlin::KotlinStr::kblank(op)).then(|| op.to_string())
+        let op = trim(name.split_once(": ").map_or(name, |(_, rest)| rest));
+        (!is_blank(op)).then(|| op.to_string())
     } else {
         None
     }
@@ -792,7 +792,7 @@ pub fn plan_launch(
     Ok(LaunchPlan {
         operations: operations.join(" then "),
         objective: steps[0].objective.clone(),
-        run_name: super::kotlin::take_utf16(&steps[0].name, 80),
+        run_name: take16(&steps[0].name, 80).to_string(),
         steps,
     })
 }

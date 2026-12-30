@@ -2,8 +2,9 @@
 //! executions of one named operation. Nothing here judges: the counts are facts, and strength says only
 //! how often the habit has been used. A decline restarts the count and never disqualifies for good.
 
-use super::kotlin::{cmp_utf16, first_max_by_key, group_by};
+use super::group_by;
 use super::trace::*;
+use crate::bank::codec::cmp_utf16;
 use std::collections::HashSet;
 
 /// The keeper's decision on formation (HABITS_AS_MEMORY.md section 9): a habit is offered at three uses.
@@ -560,6 +561,21 @@ fn habit_of(
         habit_override: override_of(&decided, uses, all_ops),
         environments,
     }
+}
+
+/// The first element with the greatest key (Rust's `max_by_key` takes the last).
+fn first_max_by_key<T, K: Ord>(
+    items: impl IntoIterator<Item = T>,
+    key: impl Fn(&T) -> K,
+) -> Option<T> {
+    let mut best: Option<(K, T)> = None;
+    for item in items {
+        let k = key(&item);
+        if best.as_ref().is_none_or(|(bk, _)| k > *bk) {
+            best = Some((k, item));
+        }
+    }
+    best.map(|(_, t)| t)
 }
 
 /// The newest override, with the uses since it was written of the habit and of the alternative it names.

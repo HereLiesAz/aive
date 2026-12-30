@@ -13,13 +13,13 @@ use super::action::{fingerprint, MAX_SOURCE_BYTES};
 use super::fold;
 use super::formation::{self, FormedHabit, HabitSettings};
 use super::hit;
-use super::kotlin::KotlinStr;
 use super::log::{self, HabitLogEntry};
 use super::replay::sha256_hex;
 use super::sequences;
 use super::trace::{
     ProcedureTrace, ProcedureTraceOutcome, ProcedureTracePhase, ProcedureTraceVerification,
 };
+use crate::text::{is_blank, len16};
 use rusqlite::{params, Connection, OptionalExtension, ToSql, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -61,14 +61,6 @@ CREATE TABLE IF NOT EXISTS procedure_artifact (
 );
 ";
 
-fn chars(text: &str) -> usize {
-    text.encode_utf16().count()
-}
-
-fn blank(text: &str) -> bool {
-    text.kblank()
-}
-
 /// Workflow identity is part of the address; names alone cannot identify trusted code.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -80,7 +72,7 @@ pub struct ProcedureReference {
 
 impl ProcedureReference {
     pub fn validate(&self) -> Result<(), String> {
-        if blank(&self.workflow_id) || chars(&self.workflow_id) > 256 {
+        if is_blank(&self.workflow_id) || len16(&self.workflow_id) > 256 {
             return Err("Invalid procedure workflow".into());
         }
         if !hit(full!("[a-z][a-z0-9.-]{0,127}"), &self.name) {
@@ -174,7 +166,7 @@ pub struct EpisodeId {
 impl ProcedureDefinition {
     pub fn validate(&self) -> Result<(), String> {
         self.reference.validate()?;
-        if blank(&self.summary) || chars(&self.summary) > 240 {
+        if is_blank(&self.summary) || len16(&self.summary) > 240 {
             return Err("A summary is 1..240 characters".into());
         }
         if !hit(full!("sha256:[0-9a-f]{64}"), &self.content_digest) {
@@ -182,7 +174,7 @@ impl ProcedureDefinition {
         }
         if self.source_episode_ids.is_empty()
             || self.source_episode_ids.len() > 128
-            || self.source_episode_ids.iter().any(|e| blank(&e.value))
+            || self.source_episode_ids.iter().any(|e| is_blank(&e.value))
         {
             return Err("A procedure names 1..128 source episodes".into());
         }
@@ -215,10 +207,10 @@ impl ProcedureDefinition {
             if earlier.contains(step.id.as_str()) {
                 return Err("Step ids are unique".into());
             }
-            if blank(&step.executor_kind)
-                || chars(&step.executor_kind) > 64
-                || blank(&step.operation_id)
-                || chars(&step.operation_id) > 128
+            if is_blank(&step.executor_kind)
+                || len16(&step.executor_kind) > 64
+                || is_blank(&step.operation_id)
+                || len16(&step.operation_id) > 128
             {
                 return Err("Invalid step executor or operation".into());
             }
@@ -226,7 +218,7 @@ impl ProcedureDefinition {
                 || step
                     .parameter_bindings
                     .iter()
-                    .any(|(k, v)| !hit(full!("[A-Za-z][A-Za-z0-9_]{0,63}"), k) || chars(v) > 256)
+                    .any(|(k, v)| !hit(full!("[A-Za-z][A-Za-z0-9_]{0,63}"), k) || len16(v) > 256)
                 || step.depends_on.len() > 32
             {
                 return Err("Invalid step bindings".into());
@@ -242,7 +234,7 @@ impl ProcedureDefinition {
                 .preconditions
                 .iter()
                 .chain(&self.verification_checks)
-                .any(|t| blank(t) || chars(t) > 256)
+                .any(|t| is_blank(t) || len16(t) > 256)
         {
             return Err("Invalid preconditions or checks".into());
         }
@@ -273,17 +265,17 @@ pub struct ProcedureEvidence {
 
 impl ProcedureEvidence {
     pub fn validate(&self) -> Result<(), String> {
-        if blank(&self.id) || chars(&self.id) > 128 {
+        if is_blank(&self.id) || len16(&self.id) > 128 {
             return Err("Invalid evidence id".into());
         }
         self.procedure.validate()?;
-        if blank(&self.source_episode_id.value) {
+        if is_blank(&self.source_episode_id.value) {
             return Err("Evidence names its source episode".into());
         }
-        if blank(&self.task_run_id)
-            || chars(&self.task_run_id) > 256
-            || blank(&self.receipt_id)
-            || chars(&self.receipt_id) > 256
+        if is_blank(&self.task_run_id)
+            || len16(&self.task_run_id) > 256
+            || is_blank(&self.receipt_id)
+            || len16(&self.receipt_id) > 256
         {
             return Err("Invalid evidence receipt".into());
         }
@@ -314,7 +306,7 @@ impl ProcedureArtifact {
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if blank(&self.workflow_id) || chars(&self.workflow_id) > 256 {
+        if is_blank(&self.workflow_id) || len16(&self.workflow_id) > 256 {
             return Err("Invalid artifact workflow".into());
         }
         if !hit(full!("sha256:[0-9a-f]{64}"), &self.digest) {
@@ -482,7 +474,7 @@ pub fn apply(
 }
 
 fn bank_key(workflow_id: &str) -> Result<(), String> {
-    if blank(workflow_id) {
+    if is_blank(workflow_id) {
         Err("A procedure bank requires a workflow id".into())
     } else {
         Ok(())

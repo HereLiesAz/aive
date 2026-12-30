@@ -2,8 +2,8 @@
 //! ([`lexical_terms`]). A verb is known only when its plain form is in a bounded vocabulary of actions ([`resolve_verb`]), and it keeps its own
 //! verb: "saved" is "save", not "persist". Ported from `MemoryLexicalSemantics.kt`, which mapped some verbs to others.
 
-use super::kt::{is_blank, lowercase, trim, units};
 use super::synthesis::memory_semantic_key as semantic_key;
+use crate::text::{is_blank, is_letter_or_digit, len16, trim};
 
 const VERB_DETACHMENT_RULES: &[(&str, &str)] = &[
     ("ies", "y"),
@@ -74,18 +74,15 @@ const CANONICAL_ACTIONS: &[&str] = &[
     "run",
 ];
 
-fn is_letter_or_digit_or_mark(unit: u16) -> bool {
-    super::text_clerks::is_letter_or_digit(unit) || unit == b'_' as u16 || unit == b'-' as u16
+fn is_letter_or_digit_or_mark(c: char) -> bool {
+    is_letter_or_digit(c) || matches!(c, '_' | '-')
 }
 
 /// `String.memoryLexicalToken`: lowercased, trimmed of anything that is not a letter, digit, `_` or `-`; `None` when nothing is left.
 fn lexical_token(word: &str) -> Option<String> {
-    let lower = lowercase(&trim(word));
-    let u = units(&lower);
-    let start = u.iter().position(|&c| is_letter_or_digit_or_mark(c))?;
-    let end = u.iter().rposition(|&c| is_letter_or_digit_or_mark(c))? + 1;
-    let token = String::from_utf16_lossy(&u[start..end]);
-    (!is_blank(&token)).then_some(token)
+    let lower = trim(word).to_lowercase();
+    let token = lower.trim_matches(|c| !is_letter_or_digit_or_mark(c));
+    (!token.is_empty()).then(|| token.to_string())
 }
 
 fn normalize_known_action(value: &str) -> Option<String> {
@@ -97,7 +94,7 @@ fn normalize_known_action(value: &str) -> Option<String> {
         return Some(lower);
     }
     for (suffix, replacement) in VERB_DETACHMENT_RULES {
-        if lower.encode_utf16().count() > suffix.len() + 1 && lower.ends_with(suffix) {
+        if len16(&lower) > suffix.len() + 1 && lower.ends_with(suffix) {
             let candidate = format!("{}{replacement}", &lower[..lower.len() - suffix.len()]);
             if CANONICAL_ACTIONS.contains(&candidate.as_str()) {
                 return Some(candidate);
@@ -349,7 +346,7 @@ pub fn lexical_features_with(text: &str, lexicon: &dyn Lexicon) -> Vec<Feature> 
             add_feature(
                 &mut features,
                 FeatureKind::CodeEntity,
-                semantic_key(&trimmed),
+                semantic_key(trimmed),
                 CODE_CONFIDENCE,
             );
         }

@@ -8,10 +8,10 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::analyzer::{Analyzer, ConceptKind};
 use super::blend::MIN_SHARE;
-use super::kt::{is_blank, len16, trim};
 use super::model::{Edge, Node, NodeKind, Relation};
 use super::sentences::memory_sentences;
 use super::synthesis::{content_words, summarize, SUMMARY_MAX_CHARS};
+use crate::text::{is_blank, len16, trim};
 
 /// `ProgrammaticMemoryClerks.MODEL_PREFIX`.
 pub const MODEL_PREFIX: &str = "programmatic/";
@@ -104,6 +104,7 @@ impl WorkItem {
             .split(',')
             .map(trim)
             .filter(|s| !s.is_empty())
+            .map(str::to_string)
             .collect()
     }
 
@@ -333,7 +334,7 @@ pub fn summarize_packet(packet: &WorkPacket, now: i64) -> Result<MutationBatch, 
     let mut nodes: Vec<Node> = Vec::new();
     let mut edges: Vec<Edge> = Vec::new();
     for (length, members) in groups {
-        let sentences: Vec<String> = members
+        let sentences: Vec<&str> = members
             .iter()
             .flat_map(|m| memory_sentences(&m.text))
             .collect();

@@ -6,11 +6,11 @@
 
 use super::action::action_habits;
 use super::formation::FormedHabit;
-use super::kotlin::KotlinStr;
-use super::kotlin::{cmp_utf16, len_utf16, lines, replace_all, split_spaces, take_utf16};
 use super::ledger::HabitReplayLedger;
 use super::redact::scrub;
 use super::{cap, hit};
+use crate::bank::codec::cmp_utf16;
+use crate::text::{is_blank, is_digit, len16, lines, take16, trim, words};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
@@ -81,18 +81,11 @@ pub mod shape {
         pub spans: Vec<String>,
     }
 
-    fn is_digit(c: char) -> bool {
-        super::super::kotlin::is_digit(c)
-    }
-
     /// A word is a varying span when it has a digit, an underscore, a dot, a slash or an at sign, is
     /// quoted, or is capitalised away from the start of a sentence. Neighbouring such words are one span.
     /// The shape is the other words in lower case with `_` where a span was.
     pub fn parse(objective: &str) -> Parsed {
-        let tokens: Vec<&str> = split_spaces(objective.ktrim())
-            .into_iter()
-            .filter(|t| !t.is_empty())
-            .collect();
+        let tokens: Vec<&str> = words(trim(objective)).collect();
         let mut shape: Vec<String> = Vec::new();
         let mut spans: Vec<String> = Vec::new();
         let mut run: Vec<String> = Vec::new();
@@ -140,11 +133,7 @@ pub mod shape {
         let digits = find!("[0-9]+");
         let mut masked: Vec<String> = criteria
             .iter()
-            .map(|c| {
-                replace_all(digits, &c.to_lowercase(), "#")
-                    .ktrim()
-                    .to_string()
-            })
+            .map(|c| trim(&digits.replace_all(&c.to_lowercase(), "#")).to_string())
             .collect();
         masked.sort_by(|a, b| cmp_utf16(a, b));
         masked.join("|")
@@ -191,9 +180,9 @@ impl ReplaySlotType {
             ),
             Self::Identifier => hit(full!(r"[A-Za-z0-9_.:#@/-]+"), value),
             Self::Phrase => {
-                !value.kblank()
+                !is_blank(value)
                     && !value.contains('\n')
-                    && split_spaces(value.ktrim()).len() <= MAX_PHRASE_WORDS
+                    && words(trim(value)).count() <= MAX_PHRASE_WORDS
             }
         }
     }
@@ -250,7 +239,7 @@ impl ReplayBinder {
                     regex::Regex::new(&format!(r"(?imR)^\s*{}\s*:\s*(.+)$", regex::escape(key)))
                         .ok()?;
                 let caps = re.captures(&item.text)?;
-                Some(caps.get(1)?.as_str().ktrim().to_string())
+                Some(trim(caps.get(1)?.as_str()).to_string())
             }
             Self::Literal { value } => Some(value.clone()),
         }
@@ -258,8 +247,7 @@ impl ReplayBinder {
 }
 
 pub(crate) fn criterion_tokens(text: &str) -> Vec<String> {
-    split_spaces(text)
-        .into_iter()
+    words(text)
         .map(|t| {
             t.trim_matches(|c| matches!(c, '"' | '\'' | '(' | ')'))
                 .trim_end_matches(['.', ',', ';', ':', '!', '?'])
@@ -273,7 +261,7 @@ pub(crate) fn context_field_keys(text: &str) -> Vec<String> {
     let re = find!(r"(?m)^\s*([A-Za-z][A-Za-z0-9 _-]{0,30}?)\s*:\s*\S");
     let mut seen = HashSet::new();
     re.captures_iter(text)
-        .filter_map(|c| c.get(1).map(|m| m.as_str().ktrim().to_string()))
+        .filter_map(|c| c.get(1).map(|m| trim(m.as_str()).to_string()))
         .filter(|k| seen.insert(k.clone()))
         .collect()
 }
@@ -327,7 +315,7 @@ impl ReplayTemplate {
         let mut out = self.parts.first()?.clone();
         for slot in &self.slots {
             let value = slot.binder.resolve(inputs)?;
-            let value = value.ktrim();
+            let value = trim(&value);
             if !slot.kind.accepts(value) {
                 return None;
             }
@@ -472,14 +460,9 @@ pub mod generalizer {
 
     pub fn atoms(text: &str) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        let normalized = text.ktrim().replace("\r\n", "\n");
+        let normalized = trim(text).replace("\r\n", "\n");
         for line in lines(&normalized) {
-            out.extend(
-                split_spaces(line.ktrim())
-                    .into_iter()
-                    .filter(|p| !p.is_empty())
-                    .map(String::from),
-            );
+            out.extend(words(trim(line)).map(String::from));
             out.push(NL.into());
         }
         while out.last().is_some_and(|a| a == NL) {
@@ -624,13 +607,10 @@ pub mod generalizer {
         let fixed_length: usize = units
             .iter()
             .filter(|u| *u != MARK && *u != NL)
-            .map(|u| len_utf16(u) + 1)
+            .map(|u| len16(u) + 1)
             .sum();
-        let average_length = texts
-            .iter()
-            .map(|t| len_utf16(&join(t)) as f64)
-            .sum::<f64>()
-            / texts.len() as f64;
+        let average_length =
+            texts.iter().map(|t| len16(&join(t)) as f64).sum::<f64>() / texts.len() as f64;
         if (fixed_length as f64) < min_skeleton_share * average_length {
             return no(
                 SkeletonTooSmall,
@@ -726,8 +706,8 @@ pub mod generalizer {
         }
         for candidate in candidates {
             if inputs.iter().enumerate().all(|(i, inp)| {
-                candidate.resolve(inp).map(|v| v.ktrim().to_string())
-                    == Some(values[i].ktrim().to_string())
+                candidate.resolve(inp).map(|v| trim(&v).to_string())
+                    == Some(trim(&values[i]).to_string())
             }) {
                 return Some(candidate);
             }
@@ -766,10 +746,7 @@ pub mod criteria {
         );
         let must_include = find!(r#"(?i)\b(?:include|mention|contain)s?\s+["“]([^"”]+)["”]"#);
         let mut failures: Vec<String> = Vec::new();
-        let words = split_spaces(text.ktrim())
-            .into_iter()
-            .filter(|w| !w.is_empty())
-            .count() as i64;
+        let words = words(trim(text)).count() as i64;
         let lower = text.to_lowercase();
         let number = |s: &str| s.parse::<i64>().unwrap_or(i64::MAX);
         for criterion in criteria.iter().map(String::as_str) {
@@ -800,7 +777,7 @@ pub mod criteria {
                     failures.push(format!("includes \"{}\"", cap(&caps, 1)));
                 }
             }
-            for caps in must_include.captures_iter(replace_all(must_not, criterion, " ").as_str()) {
+            for caps in must_include.captures_iter(&must_not.replace_all(criterion, " ")) {
                 if !lower.contains(&cap(&caps, 1).to_lowercase()) {
                     failures.push(format!("lacks \"{}\"", cap(&caps, 1)));
                 }
@@ -1194,7 +1171,7 @@ pub fn catalogue(state: &ReplayLedgerState, executor_habits: &[FormedHabit]) -> 
             let line = format!(
                 "- {}: text for tasks like \"{}\", from {} accepted runs, {} inputs.",
                 h.reference(),
-                take_utf16(&h.template.shape, 80),
+                take16(&h.template.shape, 80),
                 h.template.source_runs,
                 h.template.slots.len()
             );

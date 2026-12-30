@@ -135,7 +135,7 @@ impl ModelTextEmbedder {
     fn ask_model(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
         // The runtime rejects blank input; a blank text embeds to the zero vector.
         let non_blank: Vec<usize> = (0..texts.len())
-            .filter(|&i| !crate::consolidate::kt::is_blank(&texts[i]))
+            .filter(|&i| !crate::text::is_blank(&texts[i]))
             .collect();
         let answered = if non_blank.is_empty() {
             Vec::new()

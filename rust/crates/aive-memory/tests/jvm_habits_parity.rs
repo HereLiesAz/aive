@@ -5,13 +5,13 @@
 //! `java.util.regex`; the JSON parts use the real kotlinx.serialization). Every line is
 //! `<kind>\t<hex input>\t<hex output>`; the Rust port must reproduce every output exactly.
 
+use aive_memory::bank::codec::java_string_hash;
 use aive_memory::habits::action::{
     frame_text, secret_shaped, ActionBody, ActionGate, ActionRecord,
 };
 use aive_memory::habits::cues;
 use aive_memory::habits::decisions;
 use aive_memory::habits::json::Jv;
-use aive_memory::habits::kotlin::string_hash;
 use aive_memory::habits::redact::scrub;
 use aive_memory::habits::replay::{
     criteria, generalizer, guards, sha256_hex, shape, ReplayContextItem, ReplayGeneralization,
@@ -121,7 +121,7 @@ fn expected(kind: &str, input: &str) -> String {
             })
             .collect::<Vec<_>>()
             .join("\u{2}"),
-        "H" => string_hash(input).to_string(),
+        "H" => java_string_hash(input).to_string(),
         "C" => {
             let list: Vec<String> = input.split('\u{2}').map(String::from).collect();
             shape::criteria_shape(&list)

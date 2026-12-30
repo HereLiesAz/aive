@@ -10,8 +10,8 @@
 
 use super::action::{action_habits, operation_of, ActionBody};
 use super::json::Jv;
-use super::kotlin::take_utf16;
 use super::store::AttemptJournal;
+use crate::text::take16;
 
 /// A tool the connected MCP servers offer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,7 +126,7 @@ pub fn dispatch(ctx: DispatchContext<'_>, journal: &mut dyn AttemptJournal) -> S
         Err(why) => return failed(format!("The call failed: {why}")),
     };
     if outcome.is_error {
-        return failed(take_utf16(&outcome.text, MAX_REASON_CHARS));
+        return failed(take16(&outcome.text, MAX_REASON_CHARS));
     }
     StepExecution {
         status: StepStatus::Completed,

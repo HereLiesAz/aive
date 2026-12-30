@@ -8,8 +8,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::kt::cmp_utf16;
 use super::model::{Bank, Edge, NodeKind, Relation};
+use crate::bank::codec::cmp_utf16;
 use crate::bank::model::Result;
 use crate::bank::store::SqlMemoryStore;
 use crate::recall::vectors::{rescore_exact, BinaryIndex, BINARY_RERANK_FACTOR};

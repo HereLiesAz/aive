@@ -3,8 +3,8 @@
 //! record of them ([`ProcedureTraceFold`]).
 
 use super::hit;
-use super::kotlin::hash_hex;
-use super::kotlin::KotlinStr;
+use crate::bank::codec::string_hash_hex;
+use crate::text::{is_blank, len16};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -111,10 +111,6 @@ pub enum ProcedureParameterType {
     Identifier,
 }
 
-fn chars(text: &str) -> usize {
-    text.encode_utf16().count()
-}
-
 /// A model's or the keeper's written decision about a habit, in its own words and kept as data.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -148,15 +144,15 @@ impl ProcedureTraceDeliberation {
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if self.author.kblank() || chars(&self.author) > 128 {
+        if is_blank(&self.author) || len16(&self.author) > 128 {
             return Err("Invalid deliberation author".into());
         }
-        if self.text.kblank() {
+        if is_blank(&self.text) {
             return Err("A deliberation says something".into());
         }
         if self.outcome == ProcedureDeliberationOutcome::Overrides {
             match &self.alternative {
-                Some(a) if !a.kblank() => {}
+                Some(a) if !is_blank(a) => {}
                 _ => {
                     return Err("An override names its alternative".into());
                 }
@@ -202,10 +198,10 @@ impl ProcedureTraceFlag {
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if self.author.kblank() || chars(&self.author) > 128 {
+        if is_blank(&self.author) || len16(&self.author) > 128 {
             return Err("Invalid flag author".into());
         }
-        if self.text.kblank() {
+        if is_blank(&self.text) {
             return Err("A flag says something".into());
         }
         Ok(())
@@ -226,7 +222,7 @@ pub const MAX_SLOTS: usize = 16;
 
 /// A long run with no separator reads as a key, not a name.
 pub fn looks_like_key(value: &str) -> bool {
-    chars(value) >= 20 && !value.chars().any(|c| matches!(c, '.' | '-' | '_' | '/'))
+    len16(value) >= 20 && !value.chars().any(|c| matches!(c, '.' | '-' | '_' | '/'))
 }
 
 impl ProcedureTraceSlot {
@@ -421,10 +417,10 @@ impl ProcedureTrace {
             }
             folded.validate(self.recorded_at_epoch_millis)?;
         }
-        if self.workflow_id.kblank() || self.project_id.kblank() {
+        if is_blank(&self.workflow_id) || is_blank(&self.project_id) {
             return Err("A receipt names its workflow and project".into());
         }
-        if self.task_run_id.kblank() || self.task_definition_id.kblank() {
+        if is_blank(&self.task_run_id) || is_blank(&self.task_definition_id) {
             return Err("A receipt names its task run and definition".into());
         }
         if self.attempt < 0 || self.artifact_count < 0 || self.artifact_kinds.len() > 32 {
@@ -480,7 +476,7 @@ impl ProcedureTrace {
                     key.push_str(&format!(
                         ":{}:{about}:{}",
                         f.source.name(),
-                        hash_hex(&f.text)
+                        string_hash_hex(&f.text)
                     ));
                 }
             }
@@ -490,7 +486,7 @@ impl ProcedureTrace {
                     key.push_str(&format!(
                         ":{}:{about}:{}",
                         d.outcome.name(),
-                        hash_hex(&d.text)
+                        string_hash_hex(&d.text)
                     ));
                 }
             }
