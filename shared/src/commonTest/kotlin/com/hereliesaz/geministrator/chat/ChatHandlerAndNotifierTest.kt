@@ -75,7 +75,7 @@ class ChatHandlerAndNotifierTest {
         val host = RecordingHost()
         val h = handler(host, TestClock())
         val ok = h.handle(ChatCommand.Run("Docs", "write the docs"))
-        assertTrue("Started run run-new" in ok && "plan approval" in ok, ok)
+        assertTrue("Started run run-new" in ok && "needs your approval" in ok, ok)
         assertEquals("hive-a", host.lastStart?.get("hiveId")?.toString()?.trim('"'))
         host.startRefusal = "This swarm has no queen, so it cannot start."
         val refused = h.handle(ChatCommand.Run("hive-a", "again"))

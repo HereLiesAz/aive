@@ -3347,8 +3347,12 @@ class ApplicationRuntime private constructor(
                 throw cancellation
             } catch (_: Exception) {
                 // It is tried again next cycle; the ended run is as it was persisted.
+                return
             }
-        } else if (run !== shown && quarantineReviews.none { it.startsWith("${ended.id.value}:") }) {
+        }
+        // A review stays "due" when no model can give one, so what holds the run is work in hand, not work owed.
+        if (run !== shown && quarantineReviews.none { it.startsWith("${ended.id.value}:") } &&
+            !takeoverPleas.containsKey(ended.id.value) && !antagonistWatch.hasWork(ended.id.value)) {
             letGo(run)
         }
     }
