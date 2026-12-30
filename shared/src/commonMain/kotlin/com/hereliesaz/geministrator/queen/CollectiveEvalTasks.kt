@@ -56,7 +56,7 @@ object CollectiveEvalTasks {
     private fun numberIn(text: String): Long? = WHOLE_NUMBER.matchEntire(text)?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull()
 
     /** A small generator of its own, so the tasks of a seed never change with a library. */
-    private class Draw(seed: Long) {
+    internal class Draw(seed: Long) {
         private var state = (seed * 2_654_435_761L + 12_345L) and MASK
 
         fun upTo(bound: Int): Int {

@@ -25,7 +25,7 @@ aive resume
 
 A run has no repository unless you name one. `--repository` links it to the run's project, and takes a folder on this computer (`.`, `~/work/app` or a full path; the top folder of a Git repository), a `github.com` or `gitlab.com` address, or `owner/name` on GitHub. A saved hive runs in it too. The control API and MCP cannot name one: only this command, typed on this computer, does.
 
-`aive eval` compares models working separately and together on tasks with exact answers, at equal budgets. It asks nothing of any model until you add `--go` ([Collective evaluation](Collective-Evaluation.md)).
+`aive eval --arrangements` compares ways of arranging an argument, with the same rule about `--go`. `aive eval` compares models working separately and together on tasks with exact answers, at equal budgets. It asks nothing of any model until you add `--go` ([Collective evaluation](Collective-Evaluation.md)).
 
 ## Long-running daemon and API
 

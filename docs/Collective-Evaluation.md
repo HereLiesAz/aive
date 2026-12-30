@@ -46,3 +46,34 @@ It opens no engine: no swarm, no memory, no approval, and nothing is kept but th
 - **How alike the models' mistakes are**: near 1, more of these models add little; near 0, they cover for each other.
 
 With 24 tasks a difference of one or two answers is chance. Use a few hundred, or several seeds, before believing one.
+
+## The arrangement experiment
+
+`aive eval --arrangements` is stage 1 of the [procedural ecosystem](Procedural-Ecosystem.md) (section 7): the same generated problems, on the same tokens, in ten arrangements. It has not been run on live models.
+
+~~~sh
+aive eval --arrangements --list           # the problems; no model is asked
+aive eval --arrangements                  # how many requests and tokens it would take; still nothing asked
+aive eval --arrangements --go --claims --out arrangements.jsonl
+~~~
+
+| | Nobody answers anyone | Each answers a claim it chooses | Each answers a claim drawn by lot |
+|---|---|---|---|
+| One line | `one line, apart` | `one line, chosen` | `one line, by lot` |
+| Three lines, one model | `three lines, one model, apart` | `…, chosen` | `…, by lot` |
+| Three lines, three models | `three lines, three models, apart` | `…, chosen` | `…, by lot` |
+
+The tenth is `alone`: one agent with the same tokens.
+
+Every agent gets the same kind of prompt: what is at issue, what has been said, and what it answers. None is told what it is, what to aim for or that it is tested.
+
+Choices the design did not fix, so say to change any:
+
+- A line is three agents. Each speaks twice: once before hearing anyone, once after.
+- A line's answer is the one most of its three end on. With three lines, one more request, standing for whoever asked, compiles them without being told whose they are.
+- A problem's tokens are split evenly over the requests still to come, so more agents mean less room for each.
+- The model that starts changes from problem to problem.
+- The two families are a week's rota and a storeroom's notes (`ArrangementCultures.kt`). Everything is stated from the start. **Arrived** passes what is checked at once; **held** also passes what only use brings to light: two more conditions of the rota, or the delivery the notes say was sent back.
+- `--claims`: each argued result that held is run again without one wrong opening claim and its author, one claim at a time. It counts as **carried** if it then fails. Models do not answer the same way twice, so read it beside the other columns and repeats.
+
+By default it is 5 problems of each family, 3 times over: 4,020 requests, at most about 18 million tokens. `--problems 5 --repeats 1` is 1,340 requests.

@@ -47,6 +47,23 @@ class EvalCommandTest {
         assertFalse((good.prompts + bad.prompts).any { Regex("evaluat|agent|collective|budget|score", RegexOption.IGNORE_CASE).containsMatchIn(it) })
     }
 
+    @Test fun theArrangementsAreSizedBeforeAnythingIsAsked() {
+        assertEquals(0, command.run(listOf("--arrangements", "--agent", "good", "--agent", "bad", "--agent", "good", "--problems", "1"), output))
+        assertTrue(output.contains("804 requests"), output.toString())
+        assertTrue(good.prompts.isEmpty() && bad.prompts.isEmpty())
+    }
+
+    @Test fun eachArrangementIsReported() {
+        val any = object : TextGenerationApi {
+            override val modelId = "any"
+            override suspend fun generate(prompt: String) = TextGenerationResult("ANSWER: 1", inputTokens = 100, outputTokens = 50)
+        }
+        val arrangements = EvalCommand(emptyMap(), api = { any }, linked = { listOf("a", "b", "c") })
+        assertEquals(0, arrangements.run(listOf("--arrangements", "--go", "--problems", "1", "--repeats", "1"), output))
+        assertTrue(Regex("(?m)^alone +0% +0%").containsMatchIn(output), output.toString())
+        assertTrue("three lines, three models, by lot" in output, output.toString())
+    }
+
     @Test fun oneModelOrAnUnknownOptionIsRefused() {
         assertFailsWith<IllegalArgumentException> { command.run(listOf("--agent", "good"), output) }
         assertFailsWith<IllegalArgumentException> { command.run(listOf("--nope"), output) }
