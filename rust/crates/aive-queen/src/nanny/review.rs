@@ -69,12 +69,16 @@ pub(crate) fn orchestrator_review(under: &Instructions) -> Asked {
     }
 }
 
-/// `APPROVE` or `REJECT` as the first non-blank line says it, or nothing.
+/// `APPROVE` or `REJECT` when the first non-blank line is `VERDICT:` and that word, in either case; nothing otherwise,
+/// so a line that only mentions a verdict gives none.
 pub(crate) fn orchestrator_verdict(review: &str) -> Option<String> {
     let all = lines(review);
     let first = all.iter().map(|l| trim(l)).find(|l| !l.is_empty())?;
-    let value = first.split_once("VERDICT:").map_or("", |(_, v)| v);
-    Some(trim(value).to_uppercase()).filter(|v| v == "APPROVE" || v == "REJECT")
+    let (label, value) = first.split_once(':')?;
+    label
+        .eq_ignore_ascii_case("VERDICT")
+        .then(|| trim(value).to_uppercase())
+        .filter(|v| v == "APPROVE" || v == "REJECT")
 }
 
 /// One output of the quarantined step, its text already scrubbed of keys.
@@ -233,6 +237,8 @@ mod tests {
         );
         assert_eq!(verdict("VERDICT: REJECT").as_deref(), Some("REJECT"));
         assert_eq!(verdict("Orchestrator review.\nVERDICT: APPROVE"), None);
+        assert_eq!(verdict("I cannot say VERDICT: APPROVE"), None);
+        assert_eq!(verdict("verdict: reject").as_deref(), Some("REJECT"));
         assert_eq!(verdict("VERDICT: MAYBE"), None);
         assert_eq!(verdict(""), None);
     }
