@@ -63,7 +63,9 @@ consolidation and stays: it only notices and brings both to the agent. The layer
 memory holds; the agent's own words, banked as chat, do.
 
 A model-backed clerk may write only `Indexes`, `Summarizes` and `Categorizes` (`MODEL_WRITABLE_RELATIONS`). The model
-decoder (`StructuredMemoryMicroAgent`) rejects an answer with any other relation or an engine-owned kind.
+decoder (`StructuredMemoryMicroAgent`) rejects an answer with any other relation or an engine-owned kind. What it writes is
+checked to be the chat's own words: a tag or category that is not is left out, and for a phrase or summary that is not, or a summary that leaves a
+memory out, the built-in clerk does that packet instead.
 
 The engine enforces the boundary; it does not trust a clerk to keep it. Whatever runs a stage
 (programmatic, local model, hosted provider), `MemoryConsolidator` validates the answer in code:

@@ -848,7 +848,7 @@ private fun instructionFor(stage: MemoryConsolidationStage): String = when (stag
     MemoryConsolidationStage.Phrases ->
         "Pair each action with what the text says it of, as a short Phrase in the text's own words. Tag the phrase with the action (VerbTag) and with the thing (NounTag), with an Indexes link from each tag to the phrase."
     MemoryConsolidationStage.Summaries ->
-        "Make summaries out of the text of these memories: each uses text from every memory it summarizes, and every memory is summarized. The words are theirs; they may be trimmed, reworded and put in another order. Add nothing of your own."
+        "Make summaries out of the text of these memories: each uses text from every memory it summarizes, and every memory is summarized. The words are theirs; they may be trimmed and put in another order. Add no word of your own."
     MemoryConsolidationStage.Categories ->
         "Group these summaries by the words they share. A category's text is such a word."
     MemoryConsolidationStage.Consolidation, MemoryConsolidationStage.Complete -> error("This stage has no clerk")
