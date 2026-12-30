@@ -7,6 +7,10 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 ## Several swarms, learning and remote hosts (2026-12-30)
 
 - **Added** several swarms can run at the same time. Starting, forking, opening or stopping one no longer touches another, and after a restart every one that was live goes on. A swarm left behind now goes on spending; hourly caps are shared and per-swarm caps still hold.
+- **Added** a swarm in the background that waits for you is now in Messages and counts in the badge. An agent's question can be answered there; for anything else, "Show it" puts that swarm on show.
+- **Added** Android, GitHub version: with Remote access or Agent server on, swarms that were still going when you closed the app go on, also after Android ended the process. A notification names each swarm that waits for you, once.
+- **Changed** remote access on the phone and in `aive serve` reports every live swarm, with `shown` on the one on show (Remote API version 4). The Claude connector lists the others as `otherRuns`.
+- **Changed** `aive run` and `aive resume` follow every live swarm until none goes on. In the console of `aive serve`, `approve <run-id> <task-id>` names the swarm when several wait.
 - **Added** two swarms on the same linked folder take turns with Git steps that use its checkout.
 - **Changed** past hives lists unfinished swarms first; open one to switch to it. A schedule waits only for its own hive. In a chat bot, `/stop <run id>` stops the swarm you name.
 - **Added** the app also picks roles, models, procedures and habits by how they have done before, and still tries others now and then. It never swaps a role or model you chose.

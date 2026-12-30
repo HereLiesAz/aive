@@ -31,7 +31,7 @@ class RelayHostRouterTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val actions = FakeActions()
-    private val status = MutableStateFlow<RemoteRunStatus?>(null)
+    private val status = MutableStateFlow<List<RemoteRunStatus>>(emptyList())
     private val outcomes = MutableSharedFlow<RemoteLaunchOutcome>(extraBufferCapacity = 16)
 
     /** What the router handed to the (fake) socket: relay client id to sealed data. */
@@ -42,7 +42,7 @@ class RelayHostRouterTest {
         actions = actions,
         scope = scope,
         send = { clientId, data -> sent.send(clientId to data) },
-        runStatus = status,
+        runStatuses = status,
         outcomes = outcomes,
         clock = { now },
     )
@@ -79,7 +79,7 @@ class RelayHostRouterTest {
         fun newRouter() = RelayHostRouter(
             room = room, key = key, actions = actions, scope = scope,
             send = { clientId, data -> sent.send(clientId to data) },
-            runStatus = status, outcomes = outcomes, clock = { now }, guard = guard,
+            runStatuses = status, outcomes = outcomes, clock = { now }, guard = guard,
         )
         val captured = client.frame { put("t", "ping"); put("id", 21) }
         newRouter().onFrame("c1", captured)
@@ -219,7 +219,7 @@ class RelayHostRouterTest {
         router.onFrame("bystander", TestClient(sid = "1111111111111111").frame { put("t", "ping"); put("id", 31) })
         assertEquals("pong", nextMessage().second.str("t"))
 
-        status.value = RemoteRunStatus("run-1", "build", "Running", tasksTotal = 4, tasksDone = 1, progressMessage = "compiling")
+        status.value = listOf(RemoteRunStatus("run-1", "build", "Running", tasksTotal = 4, tasksDone = 1, progressMessage = "compiling"))
         val (to, run) = nextMessage()
         assertEquals("watcher", to)
         assertEquals("run_status", run.str("t"))
@@ -247,14 +247,51 @@ class RelayHostRouterTest {
 
     @Test
     fun watchingReportsTheCurrentRunImmediately() = runBlocking<Unit> {
-        status.value = RemoteRunStatus("run-2", "ship", "Running", tasksTotal = 2, tasksDone = 0, progressMessage = null)
+        status.value = listOf(RemoteRunStatus("run-2", "ship", "Running", tasksTotal = 2, tasksDone = 0, progressMessage = null))
         router.onFrame("c1", client.frame { put("t", "watch"); put("id", 40) })
         val (_, run) = nextMessage()
         assertEquals("run-2", run.str("runId"))
         assertNull(run["progressMessage"])
     }
 
-    private val runEvents = MutableStateFlow(RemoteRunEventLog.EMPTY)
+    @Test
+    fun everyLiveRunIsReportedTheOneOnShowLastAndOnlyWhatChangedIsSentAgain() = runBlocking<Unit> {
+        fun run(id: String, done: Int, shown: Boolean) =
+            RemoteRunStatus(id, id, "Running", tasksTotal = 2, tasksDone = done, progressMessage = null, shown = shown)
+        status.value = listOf(run("back", 0, shown = false), run("front", 0, shown = true))
+        router.onFrame("c1", client.frame { put("t", "watch"); put("id", 41) })
+        val first = listOf(nextMessage().second, nextMessage().second)
+        assertEquals(listOf("back", "front"), first.map { it.str("runId") })
+        assertEquals(listOf("false", "true"), first.map { (it["shown"] as JsonPrimitive).content })
+
+        router.start()
+        // The start sends what there is once more; only then is a change told from it.
+        assertEquals(listOf("back", "front"), listOf(nextMessage().second, nextMessage().second).map { it.str("runId") })
+        status.value = listOf(run("back", 1, shown = false), run("front", 0, shown = true))
+        val changed = nextMessage().second
+        assertEquals("back", changed.str("runId"))
+        assertEquals(1L, changed.num("tasksDone"))
+        assertNothingSent()
+    }
+
+    @Test
+    fun eventsOfTwoRunsReachAWatcherEachOnce() = runBlocking<Unit> {
+        val front = log(1, started(1), started(2))
+        runEvents.value = listOf(front, log(1, started(1, runId = "run-2"), runId = "run-2"))
+        eventRouter.start()
+        runEvents.subscriptionCount.first { it > 0 }
+        eventRouter.onFrame("c1", client.frame {
+            put("t", "watch"); put("id", 6); put("events", true); put("runId", "run-1"); put("afterSeq", 1)
+        })
+        fun JsonObject.ids() = (getValue("events") as JsonArray).map { (it as JsonObject).let { e -> e.str("runId") to e.num("eventSeq") } }
+        assertEquals(listOf("run-1" to 2L, "run-2" to 1L), nextMessage().second.ids())
+
+        runEvents.value = listOf(front, log(1, started(1, runId = "run-2"), started(2, runId = "run-2"), runId = "run-2"))
+        assertEquals(listOf("run-2" to 2L), nextMessage().second.ids())
+        assertNothingSent()
+    }
+
+    private val runEvents = MutableStateFlow<List<RemoteRunEventLog>>(emptyList())
     private val eventHolds = java.util.concurrent.atomic.AtomicInteger(0)
     private val eventRouter = RelayHostRouter(
         room = room,
@@ -262,7 +299,7 @@ class RelayHostRouterTest {
         actions = actions,
         scope = scope,
         send = { clientId, data -> sent.send(clientId to data) },
-        runStatus = status,
+        runStatuses = status,
         outcomes = outcomes,
         clock = { now },
         runEvents = runEvents,
@@ -284,7 +321,7 @@ class RelayHostRouterTest {
 
     @Test
     fun oldClientsThatWatchWithoutEventsGetNoRunEvents() = runBlocking<Unit> {
-        runEvents.value = log(1, started(1), started(2))
+        runEvents.value = listOf(log(1, started(1), started(2)))
         eventRouter.start()
         runEvents.subscriptionCount.first { it > 0 }
 
@@ -293,8 +330,8 @@ class RelayHostRouterTest {
         assertNothingSent()
         assertEquals(0, eventHolds.get(), "a client that never asked for events does not make the UI load the timeline")
 
-        runEvents.value = log(1, started(1), started(2), started(3))
-        status.value = RemoteRunStatus("run-1", "build", "Running", tasksTotal = 1, tasksDone = 0, progressMessage = null)
+        runEvents.value = listOf(log(1, started(1), started(2), started(3)))
+        status.value = listOf(RemoteRunStatus("run-1", "build", "Running", tasksTotal = 1, tasksDone = 0, progressMessage = null))
         val (to, message) = nextMessage()
         assertEquals("old", to)
         assertEquals("run_status", message.str("t"))
@@ -303,7 +340,7 @@ class RelayHostRouterTest {
 
     @Test
     fun eventWatchersGetTheBacklogThenEachNewEventOnceInOrder() = runBlocking<Unit> {
-        runEvents.value = log(1, started(1), started(3))
+        runEvents.value = listOf(log(1, started(1), started(3)))
         eventRouter.start()
         runEvents.subscriptionCount.first { it > 0 }
 
@@ -318,7 +355,7 @@ class RelayHostRouterTest {
         assertEquals("Running", first.str("status"))
         assertEquals(1, eventHolds.get())
 
-        runEvents.value = log(1, started(1), started(3), started(4), started(5))
+        runEvents.value = listOf(log(1, started(1), started(3), started(4), started(5)))
         val (_, live) = nextMessage()
         assertEquals(listOf(4L, 5L), live.eventSeqs())
         assertNothingSent()
@@ -326,13 +363,13 @@ class RelayHostRouterTest {
         // Watching again without events stops them and lets go of the hold.
         eventRouter.onFrame("new", client.frame { put("t", "watch"); put("id", 3) })
         assertEquals(0, eventHolds.get())
-        runEvents.value = log(1, started(1), started(3), started(4), started(5), started(6))
+        runEvents.value = listOf(log(1, started(1), started(3), started(4), started(5), started(6)))
         assertNothingSent()
     }
 
     @Test
     fun aWatcherResumesAfterTheLastEventItSawAndStartsOverOnANewRun() = runBlocking<Unit> {
-        runEvents.value = log(1, started(1), started(2), started(3))
+        runEvents.value = listOf(log(1, started(1), started(2), started(3)))
         eventRouter.start()
         runEvents.subscriptionCount.first { it > 0 }
 
@@ -341,7 +378,7 @@ class RelayHostRouterTest {
         })
         assertEquals(listOf(3L), nextMessage().second.eventSeqs())
 
-        runEvents.value = log(2, started(1, runId = "run-2"), runId = "run-2")
+        runEvents.value = listOf(log(2, started(1, runId = "run-2"), runId = "run-2"))
         val next = nextMessage().second
         assertEquals(listOf(1L), next.eventSeqs())
         assertEquals("run-2", ((next.getValue("events") as JsonArray)[0] as JsonObject).str("runId"))
@@ -356,7 +393,7 @@ class RelayHostRouterTest {
                 sizeBytes = 100_000, preview = "x".repeat(RemoteRunEventLimits.PREVIEW_BYTES), truncated = true, withheld = false,
             )
         }
-        runEvents.value = RemoteRunEventLog(1, "run-1", big.size, big)
+        runEvents.value = listOf(RemoteRunEventLog(1, "run-1", big.size, big))
         eventRouter.onFrame("c1", client.frame { put("t", "watch"); put("id", 5); put("events", true) })
         val received = mutableListOf<Long>()
         var frames = 0

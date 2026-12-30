@@ -25,8 +25,8 @@ Field details:
 - **`promptFd`** is a `ParcelFileDescriptor`: the read end of a pipe carrying the UTF-8 prompt, up to 4 MiB. Prompts do not travel in the Bundle because large prompts would hit Binder's transaction limit.
 - **`repositoryUrl`** must be `https://github.com/owner/name`.
 - **`LAUNCH_OUTCOME`** carries `launchId`, `launchStarted` (boolean) and, when the launch did not start, `error`.
-- **`RUN_STATUS`** carries `runId`, `objective`, `runStatus` (a `WorkflowRunStatus` name), `tasksTotal`, `tasksDone` and `progressMessage`.
-- **`events`** (boolean) asks for the run's events; **`runId`** and **`afterSeq`** (long) resume after the last event the client saw. **`RUN_EVENT`** carries one event's fields (see Run events) as Bundle values.
+- **`RUN_STATUS`** carries `runId`, `objective`, `runStatus` (a `WorkflowRunStatus` name), `tasksTotal`, `tasksDone`, `progressMessage` and `shown` (boolean: this is the run The Aive is showing).
+- **`events`** (boolean) asks for the runs' events; **`runId`** and **`afterSeq`** (long) resume that run after the last event the client saw. **`RUN_EVENT`** carries one event's fields (see Run events) as Bundle values.
 
 ## Behavior
 
@@ -37,14 +37,14 @@ Field details:
   - The objective did not come from the keeper's own typing, so the run marks it as external content: a step that can change something waits at a context-taint gate for a person (docs/THREAT_MODEL.md, Context provenance).
   - A request leaves the queue only when its launch has started or failed; each ends in exactly one `LAUNCH_OUTCOME`. If The Aive closes mid-launch, the request stays queued and is launched again.
   - The queue lives in memory only. It is lost if Android kills The Aive's process, holds at most 10 requests (further requests get `ERROR`), and a request still queued an hour after it arrived expires with a failed `LAUNCH_OUTCOME` instead of launching.
-- **Watching** reports whichever run The Aive is currently showing, plus the outcomes of queued launches (the 10 most recent are replayed when watching starts). Updates continue until the client unbinds, dies, or sends another watch request.
-- The protocol is at version 3. Version 2 added `launchId` and `LAUNCH_OUTCOME`, and version 3 run events, which a client gets only when it watches with `events` true. Older clients can ignore all three.
+- **Watching** reports every live run, each with its own `runId`, plus the outcomes of queued launches (the 10 most recent are replayed when watching starts). `shown` marks the run The Aive is showing; when watching starts it comes last. The desktop app still reports only the run it is showing. Updates continue until the client unbinds, dies, or sends another watch request.
+- The protocol is at version 4. Version 2 added `launchId` and `LAUNCH_OUTCOME`, version 3 run events, which a client gets only when it watches with `events` true, and version 4 the runs that are not on show, with `shown`. A client that follows one run must go by `runId`, or by `shown`.
 
 ## Run events
 
-A watching client that asks for `events` receives the typed, ordered events of the run The Aive is showing, modelled on AG-UI's event categories (run lifecycle, steps, interrupts, state) but in this API's flat field format. `RUN_STATUS` / `run_status` remains the state snapshot; events say what changed.
+A watching client that asks for `events` receives the typed, ordered events of every live run, modelled on AG-UI's event categories (run lifecycle, steps, interrupts, state) but in this API's flat field format. `RUN_STATUS` / `run_status` remains the state snapshot; events say what changed.
 
-Every event has `type`, `runId`, `eventSeq` (long) and `at` (epoch milliseconds). `eventSeq` is the event's 1-based position in the run's timeline: it only grows within a run, has gaps where a timeline entry tells a client nothing (executor routing), and starts again at 1 for another run. On its first watch a client gets the newest 200 retained events, or, when it passes `runId` and `afterSeq` for the run still showing, only the later ones; after that each event arrives once, in order.
+Every event has `type`, `runId`, `eventSeq` (long) and `at` (epoch milliseconds). `eventSeq` is the event's 1-based position in the run's timeline: it only grows within a run, has gaps where a timeline entry tells a client nothing (executor routing), and starts again at 1 for another run. On its first watch a client gets the newest 200 retained events of each run, or, for the run it names with `runId` and `afterSeq`, only the later ones; after that each event arrives once, in order within its run.
 
 | `type` | From | Fields |
 |---|---|---|
@@ -60,7 +60,7 @@ Limits: `preview` and `planPreview` hold at most 4,096 UTF-8 bytes, `reason` and
 
 The stream is read-only. Gates are approved or rejected only on the device: a remote client cannot decide one, because the pairing code is a bearer secret that cannot be told apart from its owner (see `docs/THREAT_MODEL.md`). The one exception is the local control API on a headless engine the owner started with `AIVE_ALLOW_REMOTE_APPROVAL=1`: `POST /approvals/{run}/{creature}/approve` approves a creature that waits for a person. Off otherwise (403 `policy_denied`); it never rejects.
 
-The Aive reads the run's timeline only while some client watches events, so it costs nothing otherwise. The constants are in `RemoteRunEvents.kt` (`RemoteRunEventFields`, `RemoteRunEventLimits`).
+The Aive reads the runs' timelines only while some client watches events, so it costs nothing otherwise. The constants are in `RemoteRunEvents.kt` (`RemoteRunEventFields`, `RemoteRunEventLimits`).
 
 ## Web-call trigger (desktop)
 
@@ -137,7 +137,7 @@ A receiver silently drops (no reply) a frame whose tag or associated data does n
 |---|---|---|
 | `prompt` | `id`, `prompt`; optional `providerId`, `model` | `result` or `error` |
 | `launch` | `id`, `projectName`, `objective`; optional `repositoryUrl` | `launched` or `error` |
-| `watch` | `id`; optional `events` (boolean), `runId`, `afterSeq` | `run_status` now (if a run is showing) and whenever it changes, and `launch_outcome` for queued launches; with `events` true also `run_events` |
+| `watch` | `id`; optional `events` (boolean), `runId`, `afterSeq` | `run_status` for each live run now and whenever it changes, and `launch_outcome` for queued launches; with `events` true also `run_events` |
 | `ping` | `id` | `pong` |
 
 **Host to client:**
@@ -148,7 +148,7 @@ A receiver silently drops (no reply) a frame whose tag or associated data does n
 | `error` | `id`, `error` (a user-facing message; `id` is 0 when the request had none) |
 | `launched` | `id`, `launchId` |
 | `launch_outcome` | `launchId`, `started`, optional `error` |
-| `run_status` | `runId`, `objective`, `runStatus`, `tasksTotal`, `tasksDone`, optional `progressMessage` |
+| `run_status` | `runId`, `objective`, `runStatus`, `tasksTotal`, `tasksDone`, `shown`, optional `progressMessage` |
 | `run_events` | `events`: an array of run events (see Run events), oldest first |
 | `pong` | `id` |
 
@@ -156,7 +156,7 @@ The messages mean the same as the Messenger ones above, and run through the same
 
 ### The Claude connector
 
-`connector/` is a second client of this protocol: a Worker that fronts a pairing for Claude's connectors (docs/Connector.md). It sends only `ping` and `watch`, so Claude can read the shown run and its events but cannot launch, prompt or decide anything. Unlike the relay, **the connector holds the pairing (key included) encrypted at rest and reads plaintext while a call is in flight**, so a keeper who connects it trusts its operator with what a pairing code allows. Pair again or turning Remote access off ends its access, as for any client.
+`connector/` is a second client of this protocol: a Worker that fronts a pairing for Claude's connectors (docs/Connector.md). It sends only `ping` and `watch`, so Claude can read the live runs and their events but cannot launch, prompt or decide anything. Unlike the relay, **the connector holds the pairing (key included) encrypted at rest and reads plaintext while a call is in flight**, so a keeper who connects it trusts its operator with what a pairing code allows. Pair again or turning Remote access off ends its access, as for any client.
 
 ### Opt-in and the foreground service
 
@@ -173,18 +173,20 @@ Android 13 and later ask for the notification permission when Remote access is t
 Prompts run headless, as with the Messenger API. A `launch` is queued in memory (`launched` confirms that), and then:
 
 - **A screen of The Aive exists**, also behind another app: the app's own runtime starts it.
-- **No screen exists:** the service starts it (`ClosedAppSwarms.kt`). It makes the runtime the screen would make, on the same stores, and keeps the swarm going until it ends, has only steps that wait for the keeper, or a screen opens. The screen then takes the run over where it stands. There is never more than one runtime on the device's databases.
+- **No screen exists:** the service starts it (`ClosedAppSwarms.kt`). It makes the runtime the screen would make, on the same stores, and keeps every live swarm going until none can go on without the keeper, or a screen opens. The screen then takes the runs over where they stand. There is never more than one runtime on the device's databases.
+
+**Swarms that were still going** go on the same way, without a launch: when the last screen is destroyed, and when Android starts the service again after it ended the process. The service first waits three seconds, in case the screen is only being made again. It looks at the stored runs and starts nothing when none of them can go on: a swarm that only waits for the keeper, is frozen, is stopped on spend, or is paused with nothing under way. What a session could not take further is not tried again until a screen opened, a launch arrives or the process starts anew.
 
 The same holds for launches from the [A2A server](A2A.md#server-on-android) and from the bound service, while the foreground service runs. A `watch`ing client gets its `launch_outcome` and `run_status` as they happen.
 
 Nothing is answered for the keeper while the app is closed:
 
 - **A reviewed plan does not start.** It is kept, a notification says a plan is ready, and it comes up when The Aive is opened. The client's `launch_outcome` says that the plan waits and nothing has started. Until it is answered, further launches are refused.
-- **Gates wait.** Approval habits do not answer them. A notification says that a swarm is waiting.
+- **Gates wait.** Approval habits do not answer them. A notification names the swarms that wait, as soon as one does, also while others work. It comes once for each thing that waits, also across a restart of the process.
 - **MCP tools that would ask are refused.** Tools set to always allow work.
 - **Not used:** the installed Gemini app (it needs its own screen) and other devices of the compute pool.
 
-Limits: a swarm that was working when its screen was destroyed stands still until the app is opened or another launch arrives. So does one whose process Android ended. The service holds no wake lock, so work can pause while the phone sleeps. A request still queued an hour after it arrived expires, as described under Behavior.
+Limits: this needs the foreground service, so Remote access or Agent server must be on; without them, and in the Google Play build, a swarm stands still from the moment its screen is destroyed until The Aive is opened. After Android ends the process the swarms go on when it starts the service again, which it may delay or, after a force stop, not do. A session also ends when nothing is under way and nothing has moved for ten minutes, such as a step whose Source stays unavailable. The service holds no wake lock, so work can pause while the phone sleeps. A request still queued an hour after it arrived expires, as described under Behavior.
 
 #### On the desktop
 
