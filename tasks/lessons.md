@@ -142,3 +142,7 @@ Rules learned from corrections. Quoted words are the owner's.
 ## Failure has to teach
 
 - "Then what fucking good can the bad swarm do?" A poor verdict was built to starve creatures and drop records, and nothing learns why it was poor. Before building what a bad outcome does, name what the hive learns from it; a rule that only punishes, hides or removes is a guard.
+
+## Changing built-in text
+
+- A test that quotes a built-in prompt breaks when the prompt changes (#2051 broke `StarterWorkflowEndToEndTest` this way). Search every test file for each old sentence, not only for the constant's name.
