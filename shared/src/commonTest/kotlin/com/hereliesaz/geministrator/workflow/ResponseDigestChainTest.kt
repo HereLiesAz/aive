@@ -4,10 +4,18 @@ import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ArtifactRef
+import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunId
+import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.events.ChainStatus
+import com.hereliesaz.geministrator.events.ChainTip
 import com.hereliesaz.geministrator.events.ProviderResponseRecorded
 import com.hereliesaz.geministrator.events.ResponseRecordFault
 import com.hereliesaz.geministrator.events.ResponseRecordMismatch
@@ -129,5 +137,35 @@ class ResponseDigestChainTest {
         assertEquals(ResponseDigest.of(sent).artifactKey, ResponseDigest.of(stored("edited")).artifactKey)
         assertNotEquals(ResponseDigest.of(sent).payloadSha256, ResponseDigest.of(stored("edited")).payloadSha256)
         assertTrue(ResponseDigest.ofMessage("the report").payloadSha256 != ResponseDigest.of(sent).payloadSha256)
+    }
+
+    private fun storedRun(vararg artifacts: ArtifactRef) = WorkflowRun(
+        id = run, projectId = ProjectId("project"), workflowDefinitionId = WorkflowDefinitionId("hive"), objective = "write",
+        status = WorkflowRunStatus.Completed,
+        taskRuns = mapOf(
+            task to TaskRun(
+                id = handle.taskRunId, taskDefinitionId = task, status = TaskRunStatus.Completed, assignedRoleId = null,
+                artifacts = artifacts.toList(),
+            ),
+        ),
+        createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+    )
+
+    private fun storedReport(text: String, label: String = "Report") =
+        ArtifactRef(ArtifactId("a-$label"), ArtifactKind.Summary, handle.taskRunId, label, textContent = text, createdAtEpochMillis = 5L)
+
+    @Test
+    fun readingARunBackFindsAnAlteredArtifactAndAnAlteredJournalOnce(): Unit = runBlocking {
+        val journal = Journal()
+        journal.session(resumed = false).deliver("the report")
+        // A run that is only read back has no open session.
+        val reader = ProviderResponseRecord(journal) { 2L }
+
+        reader.checkRun(storedRun(storedReport("the report"), storedReport("made by the app", "Note")), ChainStatus.Intact(1))
+        assertEquals(emptyList(), journal.findings)
+
+        val altered = ChainStatus.Altered(recorded = ChainTip(2, "a"), actual = ChainTip(1, "b"))
+        repeat(2) { reader.checkRun(storedRun(storedReport("edited")), altered) }
+        assertEquals(listOf(ResponseRecordFault.JournalAltered, ResponseRecordFault.ArtifactAltered), journal.findings.map { it.fault })
     }
 }
