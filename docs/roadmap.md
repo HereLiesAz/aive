@@ -121,7 +121,6 @@ None of this blocks 1.0.
 - **Open.** A release pipeline for small specialist models. No specialist is released: exact code does those jobs. Prompts 12 to 18 of [the orchestration layer](Orchestration_layer.md) were never run.
 - **Open.** BITCOS: the last push run of its workflow failed (2026-12-21, "Shared planner tests"). Fix it or retire `native/bitcos`. Its fused kernels and tokenizer are not built, and no model uses it ([BITCOS](architecture/BITCOS.md)).
 - **Open.** The BitNet comparison needs BitNet models trained for the same tasks. None exist.
-- **Owner.** Delete `tools/orchestration_training/dashboard/`? It follows training from one fixed folder on one Windows computer, named in `server.py`. `train_local_gpu.py` is separate: it has no fixed folder, and trains three of the nine specialists the notebooks already train.
 
 ## 8. Rust
 - **Open.** Kotlin still paces and retries providers itself; the port in `aive-rules/src/pacing.rs` has no caller.

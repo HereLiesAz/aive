@@ -22,7 +22,6 @@ for any model answer that is malformed or less conservative than the baseline.
 | `aive_orchestration_specialists.ipynb` | All roles in one run (multitask and/or adapters on the shared base); the central training workflow runs the root copy |
 | `make_notebook.py` | Source of every notebook here; edit this, then regenerate |
 | `register_catalog.py` | Registers a released `catalog.json` in the app |
-| `train_local_gpu.py`, `dashboard/` | A local-GPU trainer for three roles, and a page that follows it. The page reads logs from one fixed Windows folder, so it works on no other machine |
 
 The app-integration adapter notebook (`tools/app_integration_training/`) reuses this pipeline's LoRA shape and shared ONNX base; see its README, section "Kaggle".
 
