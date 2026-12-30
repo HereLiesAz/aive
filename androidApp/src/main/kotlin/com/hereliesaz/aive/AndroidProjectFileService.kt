@@ -23,6 +23,7 @@ import com.hereliesaz.geministrator.RoleSurfaceFilePicker
 import com.hereliesaz.geministrator.SETUP_FILE_MIME_TYPE
 import com.hereliesaz.geministrator.memory.MEMORY_BACKUP_MIME_TYPE
 import com.hereliesaz.geministrator.memory.asMemoryBackupFileName
+import com.hereliesaz.geministrator.TRAINING_EXAMPLES_MIME_TYPE
 import com.hereliesaz.geministrator.asSetupFileName
 import com.hereliesaz.geministrator.asIveFileName
 import java.io.File
@@ -68,6 +69,15 @@ internal class AndroidProjectFileService(
     ) { uri ->
         pendingMemoryCreate?.complete(uri)
         pendingMemoryCreate = null
+    }
+
+    private var pendingTrainingCreate: CompletableDeferred<Uri?>? = null
+
+    private val createTrainingLauncher = activity.registerForActivityResult(
+        ActivityResultContracts.CreateDocument(TRAINING_EXAMPLES_MIME_TYPE),
+    ) { uri ->
+        pendingTrainingCreate?.complete(uri)
+        pendingTrainingCreate = null
     }
 
     private var pendingAttachments: CompletableDeferred<List<Uri>>? = null
@@ -280,6 +290,20 @@ internal class AndroidProjectFileService(
         val uri = deferred.await() ?: return null
         return withContext(Dispatchers.IO) {
             writeNewDocument(uri, content, "memory backup")
+            descriptorForUri(uri)
+        }
+    }
+
+    override suspend fun saveTrainingExamplesAs(fileName: String, content: String): ProjectFileDescriptor? {
+        check(pendingTrainingCreate == null) { "A save picker for training examples is already open" }
+        val deferred = CompletableDeferred<Uri?>()
+        pendingTrainingCreate = deferred
+        withContext(Dispatchers.Main.immediate) {
+            createTrainingLauncher.launch(fileName)
+        }
+        val uri = deferred.await() ?: return null
+        return withContext(Dispatchers.IO) {
+            writeNewDocument(uri, content, "training examples")
             descriptorForUri(uri)
         }
     }

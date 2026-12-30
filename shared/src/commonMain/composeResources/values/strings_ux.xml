@@ -731,6 +731,15 @@
     <string name="share_nothing">Nothing to send yet.</string>
     <string name="share_sent">Sent.</string>
     <string name="share_failed">Not sent. Your notes and counts are kept.</string>
+    <string name="training_keep">Keep training examples</string>
+    <string name="training_keep_detail">Off unless you turn it on. When a hive works a task in refinement levels, keeps each level's instructions, its answer and what its gate decided, on this device, to train a small model with. They hold the text of your work. Nothing sends them: they leave only in a file you save.</string>
+    <string name="training_held">Examples kept: %1$d. The newest 200 are kept, so save them before older ones go; the notebook joins several files.</string>
+    <string name="training_level">Level %1$d: %2$d ready to train on, of about %3$d needed.</string>
+    <string name="training_save">Save examples</string>
+    <string name="training_erase">Erase examples</string>
+    <string name="training_saved">Saved to %1$s.</string>
+    <string name="training_not_saved">Not saved: %1$s</string>
+    <string name="confirm_erase_training">Erase the training examples on this device? Files you saved stay.</string>
     <string name="device_crashlog_name">Crash log on this computer</string>
     <string name="device_crashlog_detail">Kept here. Keys and your home folder are hidden. It leaves this computer only if you copy it or add a crash to the report you share with the maintainer.</string>
     <string name="device_crashlog_show">View</string>

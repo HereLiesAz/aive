@@ -1584,6 +1584,8 @@ fun App(
                             localCrashLog = localCrashLogSetting,
                             share = maintainerShare,
                             controlApi = controlApiSetting,
+                            training = runtime?.let { com.hereliesaz.geministrator.workflow.refinement.LadderDatasetBridge.capture }
+                                ?.let { capture -> projectFileService?.let { TrainingExamplesActions(capture, it::saveTrainingExamplesAs) } },
                         ),
                         repositories = onSaveRepositoryCredential?.let {
                             RepositoryActions(availableRepositorySources, connectedRepositoryServiceIds, it, onDisconnectRepositoryService, githubLogin, githubToken)

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Builds the refinement-level training corpus from an exported ladder dataset.
 
-Input: JSONL of `aive.ladder.record.v1` records (LadderDatasetCapture.exportJsonl()).
+Input: one or more JSONL files of `aive.ladder.record.v1` records, as the app saves them (Settings > This device >
+Diagnostics and sharing > Save examples). The app keeps only its newest 200, so several saves are joined by record id.
 Output, per ladder level N: `refinement-level-N.jsonl` and `refinement-level-N.config.json`, in the
 same row shape as tools/orchestration_training (`id`, `input`, `expected`, `split`, `tags`), plus
 `rejected.jsonl` (levels a gate turned back, never trained on) and an immutable `manifest.json`.
@@ -59,7 +60,7 @@ def split_of(ladder: str) -> str:
 
 def read_records(path: Path) -> list[dict]:
     records = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
         if not line.strip():
             continue
         try:
@@ -70,6 +71,15 @@ def read_records(path: Path) -> list[dict]:
             raise SystemExit(f"{path}:{number}: schema is {record.get('schema')!r}, expected {RECORD_SCHEMA}")
         records.append(record)
     return records
+
+
+def merge_records(paths: list[Path]) -> list[dict]:
+    """Every record of every file once: saves overlap, and an id names one observation."""
+    merged: dict[str, dict] = {}
+    for path in paths:
+        for record in read_records(path):
+            merged.setdefault(record["id"], record)
+    return list(merged.values())
 
 
 def parse_level(text: str | None, level: int, total: int):
@@ -168,12 +178,12 @@ def shortcut_rates(rows: list[dict]) -> dict:
     }
 
 
-def write(out: Path, rows: dict[int, list[dict]], rejected: list[dict], source: Path, ladders: set[str]) -> dict:
+def write(out: Path, rows: dict[int, list[dict]], rejected: list[dict], sources: list[Path], ladders: set[str]) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     manifest = {
         "schema": MANIFEST_SCHEMA,
         "generator": "tools/refinement_training/build_corpus.py",
-        "source_sha256": sha256(source.read_bytes()),
+        "source_sha256": sorted(sha256(source.read_bytes()) for source in sources),
         "label_source": "gate-agent",
         "label_note": "Labels are verdicts of a reviewing agent, not an exact checker.",
         "ladders": len(ladders),
@@ -223,10 +233,10 @@ def write(out: Path, rows: dict[int, list[dict]], rejected: list[dict], source: 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--input", required=True, type=Path, help="exported ladder dataset (JSONL)")
+    parser.add_argument("--input", required=True, type=Path, nargs="+", help="training examples saved by the app (JSONL), one or more")
     parser.add_argument("--out", required=True, type=Path, help="output directory")
     args = parser.parse_args(argv)
-    records = read_records(args.input)
+    records = merge_records(args.input)
     rows, rejected, ladders = build(records)
     if not rows:
         print("no approved, valid level rows in the input; nothing written", file=sys.stderr)

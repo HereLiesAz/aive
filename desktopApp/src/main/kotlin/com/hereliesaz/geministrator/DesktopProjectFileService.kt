@@ -196,6 +196,21 @@ internal class DesktopProjectFileService(
         )
     }
 
+    override suspend fun saveTrainingExamplesAs(fileName: String, content: String): ProjectFileDescriptor? {
+        val chooser = JFileChooser().apply {
+            isAcceptAllFileFilterUsed = true
+            fileSelectionMode = JFileChooser.FILES_ONLY
+            fileFilter = FileNameExtensionFilter("Training examples (*.jsonl)", "jsonl")
+            dialogTitle = "Save training examples"
+            selectedFile = setupDirectory().resolve(fileName).toFile()
+        }
+        if (chooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) return null
+        val selected = chooser.selectedFile.toPath().toAbsolutePath().normalize()
+        selected.parent?.let(Files::createDirectories)
+        writeAtomically(selected, content)
+        return requireNotNull(descriptor(selected))
+    }
+
     private fun memoryBackupChooser(): JFileChooser = JFileChooser().apply {
         isAcceptAllFileFilterUsed = true
         fileSelectionMode = JFileChooser.FILES_ONLY

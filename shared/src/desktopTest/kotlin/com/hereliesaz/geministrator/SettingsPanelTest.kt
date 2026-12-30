@@ -104,6 +104,30 @@ class SettingsPanelTest {
         assertEquals(0, sent)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun trainingExamplesAreKeptOnlyOnceSwitchedOnAndLeaveOnlyInASavedFile() = runComposeUiTest {
+        val settings = MapSettings()
+        val store = com.hereliesaz.geministrator.workflow.refinement.SettingsLadderDatasetStore(settings)
+        val capture = com.hereliesaz.geministrator.workflow.refinement.LadderDatasetCapture(settings, store)
+        runBlocking {
+            store.append(listOf(com.hereliesaz.geministrator.workflow.refinement.LadderDatasetRecord(id = "r/a/level-1/a1", kind = "level", ladder = "r/a", taskId = "t", level = 1, total = 2, capturedAtEpochMillis = 1L)))
+        }
+        val saved = mutableListOf<Pair<String, String>>()
+        val device = DeviceActions(training = TrainingExamplesActions(capture) { name, content -> saved += name to content; ProjectFileDescriptor("x", name, "Documents") })
+        assertEquals(true, device.offered)
+        setContent { LoadAzphaltFonts(); HudCard { SectionMenu("Settings", SettingsActions(device = device), SettingsGroup.Settings, onClose = {}, startOn = SettingsSection.Device) } }
+        onNodeWithTag("device-diagnostics").performClick()
+        assertEquals(false, capture.enabled)
+        onNodeWithTag("device-training").performClick()
+        waitForIdle()
+        assertEquals(true, capture.enabled)
+        onNodeWithTag("device-training-save").performClick()
+        waitUntil { saved.isNotEmpty() }
+        assertEquals(TRAINING_EXAMPLES_FILE_NAME, saved.single().first)
+        assertTrue("r/a/level-1/a1" in saved.single().second)
+    }
+
     @Test
     fun repositoryServicesAreListedOnlyWhereThePlatformOffersThem() {
         val none = RepositoryActions(emptySet(), emptySet(), { _, _ -> }, {})

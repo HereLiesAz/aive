@@ -130,13 +130,15 @@ internal class DeviceActions(
     val localCrashLog: LocalCrashLogSetting? = null,
     /** Opt-in sharing of delivery counts and typed notes with the maintainer (docs/PRIVACY.md). */
     val share: MaintainerShare? = null,
+    /** Training examples kept from work in refinement levels, off until turned on; null before the runtime has a capture. */
+    val training: TrainingExamplesActions? = null,
     /** Desktop loopback control API switch and token rotation (docs/MCP.md); null where unavailable. */
     val controlApi: ControlApiSetting? = null,
 ) {
     /** There is something here to show. */
     val offered: Boolean
         get() = planner != null || specialists != null || smallTasks?.modelInstalled == true || agentServer != null || remote != null ||
-            crash != null || limits.remote != null || limits.localAgents != null || motion || textSize || localCrashLog != null || share != null || controlApi != null
+            crash != null || limits.remote != null || limits.localAgents != null || motion || textSize || localCrashLog != null || share != null || controlApi != null || training != null
 }
 
 data class ControlApiSetting(
@@ -181,7 +183,7 @@ internal fun DeviceSection(device: DeviceActions) {
                     device.limits.remote?.let { Text(platformLimitText(it, remote = true), style = deviceDim) }
                     device.limits.localAgents?.let { Text(platformLimitLocalAgentsText(it), style = deviceDim) }
                 },
-                if (device.crash == null && device.localCrashLog == null && device.share == null) null
+                if (device.crash == null && device.localCrashLog == null && device.share == null && device.training == null) null
                 else MenuScreen(stringResource(Res.string.device_row_diagnostics), stringResource(Res.string.device_row_diagnostics_detail), "device-diagnostics") {
                     device.crash?.let { crash ->
                         DeviceSwitch(stringResource(Res.string.device_crash_send), crash.enabled, "device-crash", detail = crash.payloadPreview()?.let { stringResource(Res.string.device_crash_waiting, it) } ?: stringResource(Res.string.device_crash_detail), onChange = crash.onEnabledChange)
@@ -189,6 +191,7 @@ internal fun DeviceSection(device: DeviceActions) {
                     var crashNotes by remember { mutableStateOf(0) }
                     device.localCrashLog?.let { LocalCrashLogRows(it, device.share) { crashNotes++ } }
                     device.share?.let { ShareRows(it, crashNotes) }
+                    device.training?.let { TrainingExamplesRows(it) }
                 },
             ),
         )
