@@ -1,0 +1,43 @@
+//! The queen's rules: her decisions, the prompts they are asked in and the parsers of what comes back (the owner,
+//! 2026-12-30). The app calls her models, keeps what is decided and draws it.
+//!
+//! One call is one operation, `module.name`, JSON in and JSON out. The JSON is the app's own serialised types, read
+//! here field by field: a module declares only what its rules use, and never writes a record back whole.
+#![forbid(unsafe_code)]
+
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+
+mod text;
+
+/// Runs `op` on `json`. The error says what was wrong with the call; nothing is kept between calls.
+pub fn call(op: &str, json: &str) -> Result<String, String> {
+    match op.split_once('.') {
+        Some(("text", name)) => text::call(name, json),
+        _ => Err(unknown(op)),
+    }
+}
+
+pub(crate) fn unknown(op: &str) -> String {
+    format!("the queen has no operation {op:?}")
+}
+
+pub(crate) fn read<T: DeserializeOwned>(json: &str) -> Result<T, String> {
+    serde_json::from_str(json).map_err(|e| format!("the queen could not read the call: {e}"))
+}
+
+pub(crate) fn write<T: Serialize + ?Sized>(value: &T) -> Result<String, String> {
+    serde_json::to_string(value).map_err(|e| format!("the queen could not answer: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unknown_operation_is_refused_by_name() {
+        for op in ["text", "text.nothing", "nothing.line", ""] {
+            assert!(call(op, "null").is_err(), "{op}");
+        }
+    }
+}

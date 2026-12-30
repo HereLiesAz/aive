@@ -7,6 +7,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 ## Several swarms, learning and remote hosts (2026-12-30)
 
 - Private repository: with your GitHub sign-in, produced files, archived hives and sealed backups can go to `aive-keep`, a private repository on your account. Off until switched on ([Private repository](docs/Private-Repository.md)).
+- **Changed** the queen's rules are moving from Kotlin to Rust, a part at a time; nothing you see changes.
 - **Added** more than one Antagonist: one for every five creatures, or part of five. Each may put its case for a takeover twice and hold one takeover, and no two go after the same role.
 - **Changed** the queen's review of a swarm no longer ranks the Antagonist among the creatures: it takes no mark.
 - **Added** places: the planner may send several steps as lines to one result. Any one arriving is enough, losing one does not end the swarm while another can still arrive, and the lines do not starve each other.

@@ -31,6 +31,7 @@ pub mod injection;
 pub mod lexical;
 pub mod memory;
 pub mod pacing;
+pub mod queen;
 pub mod run_machine;
 pub mod runtime;
 pub mod workflow;
@@ -45,7 +46,7 @@ pub mod signals;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 69;
+pub const ABI_VERSION: u32 = 70;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
@@ -136,6 +137,11 @@ pub enum FfiError {
         /// What was refused.
         reason: String,
     },
+    /// A call to the queen that she could not read or has no operation for: the app and the library disagree.
+    Queen {
+        /// What was wrong with the call.
+        reason: String,
+    },
 }
 
 impl std::fmt::Display for FfiError {
@@ -151,6 +157,7 @@ impl std::fmt::Display for FfiError {
             Self::MemoryInvalid { reason } => f.write_str(reason),
             Self::MemoryCorrupt { reason } => write!(f, "memory bank: {reason}"),
             Self::Run { reason } => f.write_str(reason),
+            Self::Queen { reason } => f.write_str(reason),
         }
     }
 }

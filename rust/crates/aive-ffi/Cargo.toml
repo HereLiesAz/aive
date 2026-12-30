@@ -25,6 +25,7 @@ required-features = ["bindgen"]
 [dependencies]
 aive-core = { workspace = true }
 aive-memory = { path = "../aive-memory" }
+aive-queen = { path = "../aive-queen" }
 aive-rules = { workspace = true }
 aive-runtime = { workspace = true }
 rusqlite = { version = "0.44", features = ["bundled"] }

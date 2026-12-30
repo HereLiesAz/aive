@@ -928,6 +928,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_source_rate_limit(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_queen_call(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_backoff_delay_millis(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_classify_failure(
@@ -1522,6 +1524,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_source_rate_limit(`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_queen_call(`op`: RustBuffer.ByValue,`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_backoff_delay_millis(`consecutiveFailures`: Int,`retryAfterMillis`: RustBuffer.ByValue,`baseMillis`: Long,`capMillis`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_func_classify_failure(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1944,6 +1948,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_source_rate_limit() and 0xFFFF) != 56963) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_queen_call() and 0xFFFF) != 26795) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_backoff_delay_millis() and 0xFFFF) != 10905) {
@@ -19284,6 +19291,20 @@ sealed class FfiException: kotlin.Exception() {
             get() = "reason=${ `reason` }"
     }
     
+    /**
+     * A call to the queen that she could not read or has no operation for: the app and the library disagree.
+     */
+    class Queen(
+        
+        /**
+         * What was wrong with the call.
+         */
+        val `reason`: kotlin.String
+        ) : FfiException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
 
     
 
@@ -19323,6 +19344,9 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
                 FfiConverterString.read(buf),
                 )
             8 -> FfiException.Run(
+                FfiConverterString.read(buf),
+                )
+            9 -> FfiException.Queen(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -19370,6 +19394,11 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
                 4UL
                 + FfiConverterString.allocationSize(value.`reason`)
             )
+            is FfiException.Queen -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
         }
     }
 
@@ -19411,6 +19440,11 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
             }
             is FfiException.Run -> {
                 buf.putInt(8)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is FfiException.Queen -> {
+                buf.putInt(9)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
@@ -29712,6 +29746,22 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Runs the queen's operation `op` on `json` and returns its JSON.
+         */
+    @Throws(FfiException::class) fun `queenCall`(`op`: kotlin.String, `json`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_queen_call(
+    
+        
+        FfiConverterString.lower(`op`),
+        FfiConverterString.lower(`json`),_status)
 }
     )
     }
