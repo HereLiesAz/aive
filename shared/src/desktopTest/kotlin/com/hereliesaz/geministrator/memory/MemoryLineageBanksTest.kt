@@ -485,6 +485,44 @@ class MemoryLineageBanksTest {
         assertEquals("~3 times, 1970-01-01", MemoryTimeRange.label(before.nodes.single()))
     }
 
+    @Test
+    fun theSessionsAroundAMemoryAreThoseOfItsOwnBankAtItsTime() = runBlocking<Unit> {
+        val w = World()
+        w.memory.registerWorkflow("root", "P")
+        w.write("root", "r1" to "The keystore lives in the vault.", "r2" to "The vault has two doors.", at = 1L)
+        w.write("root", "late" to "The vault was painted.", at = 400L * 86_400_000L)
+        w.memory.registerWorkflow("next", "P", parents = listOf("root"))
+        w.write("next", "n1" to "The keystore password rotates monthly.", at = 1L)
+
+        val inherited = w.memory.memories("next", 10).single { it.id.value == "r1" }
+        assertEquals(listOf("e-r2"), w.memory.sessionsAround("next", inherited).map { it.id.value })
+    }
+
+    @Test
+    fun theKeeperTurnsAWorkingAgentsOwnDialAndHoldsItBack() = runBlocking<Unit> {
+        val w = World()
+        val handle = ManagedSessionHandle(TaskRunId("agent-a"), AgentProviderId("p"), ProviderRunId("r"))
+        assertTrue(w.memory.runningAttention().isEmpty())
+        w.memory.observer.onSessionStarted(
+            handle,
+            AgentTaskRequest(
+                TaskRunId("agent-a"), "Pick the database", "", emptyList(),
+                orchestrationContext = AgentOrchestrationContext(workflowRunId = WorkflowRunId("wf"), projectId = ProjectId("P")),
+            ),
+        )
+        assertEquals(listOf("Pick the database" to 0.5f), w.memory.runningAttention().map { it.objective to it.level })
+
+        w.memory.setAttentionLevel("agent-a", 0.75f)
+        assertEquals(0.75f, w.memory.runningAttention().single().level)
+        w.memory.suppressAttention("agent-a", 0f)
+        val held = w.memory.runningAttention().single()
+        assertTrue(held.heldBack)
+        assertEquals(0f to 0.75f, held.level to held.baseline)
+
+        w.memory.observer.onSessionFinished(handle, com.hereliesaz.geministrator.workflow.ManagedSessionStatus.Completed)
+        assertTrue(w.memory.runningAttention().isEmpty(), "an ended session has no dial")
+    }
+
     private val noClerk = object : MemoryManagerAgent {
         override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch = error("consolidation asks no clerk")
     }

@@ -1606,6 +1606,7 @@ class ProviderBackedManagedSessionGateway(
                 fromRole = com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.senderRole),
                 toRole = com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.recipientRole),
                 noteId = mail.id, replyTo = mail.replyTo, alsoCauses = mail.alsoCauses, intent = mail.intent,
+                runId = mail.run.takeIf { it == mail.destinationRun },
                 text = if (kind == CognitiveEventKind.NoteSent || kind == CognitiveEventKind.NoteRejected || kind == CognitiveEventKind.NoteUncertain)
                     com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.text).trim() else "",
             ))

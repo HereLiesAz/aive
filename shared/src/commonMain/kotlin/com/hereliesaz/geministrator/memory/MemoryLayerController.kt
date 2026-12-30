@@ -475,6 +475,15 @@ class MemoryLayerController(
         settingsStore.update { it.copy(attentionLevel = level) }
     }
 
+    /** The dials of the agents at work, for the keeper, in the order their sessions began. */
+    suspend fun runningAttention(): List<RunningAttention> {
+        val running = cueMutex.withLock { cueSessions.mapNotNull { (id, session) -> session.request?.takeIf { session.binding != null }?.let { id to it } } }
+        return running.map { (id, request) ->
+            val state = attention.forAgent(id).currentState()
+            RunningAttention(id, request.orchestrationContext.roleId?.value, request.objective, state.baselineLevel, state.effectiveLevel)
+        }
+    }
+
     /** Turns one running agent's dial persistently. */
     suspend fun setAttentionLevel(taskRunId: String, level: Float) {
         attention.setLevel(taskRunId, level)
@@ -554,6 +563,18 @@ class MemoryLayerController(
     suspend fun episodesAround(workflow: String, episodeId: MemoryEpisodeId, axis: MemoryTimeAxis = MemoryTimeAxis.Ingest): Set<MemoryEpisodeId> {
         if (workflow !in banks.known()) return emptySet()
         return runCatchingCancellable { layerFor(workflow).episodesAround(episodeId, axis) }.getOrDefault(emptySet())
+    }
+
+    /**
+     * The other sessions that were remembered around the same time as [node]'s own, oldest first and without their chats. They are looked for in
+     * the bank that holds [node]'s session: [workflow]'s, or one it inherits.
+     */
+    suspend fun sessionsAround(workflow: String, node: MemoryNode): List<MemoryEpisode> {
+        val from = node.sourceEpisodeIds.firstOrNull() ?: return emptyList()
+        val ids = (listOf(workflow) + lineage.ancestorsOf(workflow)).firstNotNullOfOrNull { bank -> episodesAround(bank, from).takeIf { it.isNotEmpty() } }.orEmpty()
+        val store = lineageStore(workflow)
+        // A page of chats is let go of before the next is read.
+        return ids.chunked(SESSIONS_PER_READ).flatMap { page -> store.episodesByIds(page).map { it.copy(chunks = emptyList()) } }.sortedBy { it.createdAtEpochMillis }
     }
 
     /** An approximate layout of [workflow]'s memory web from the one made in sleep (new memories set beside their neighbours); null when there is none or the web has grown past it. */
@@ -3474,6 +3495,9 @@ private const val RESPONSIBILITY_UNITS_PER_PASS = 500
 private const val SORT_PAGE_SIZE = 25
 private const val SORT_PAGES = 4
 private const val SORT_POOL = 40
+
+/** Chats read at a time when only what they were asked is wanted. */
+private const val SESSIONS_PER_READ = 32
 
 /** Of two packets, the more urgent: the higher priority, then the one queued earlier. */
 internal fun mostUrgent(a: Pair<String, MemoryQueueEntry>?, b: Pair<String, MemoryQueueEntry>): Pair<String, MemoryQueueEntry> {

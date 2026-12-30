@@ -43,7 +43,7 @@ And at every level:
 - **Hysteresis:** once open, the gate closes only 0.05 below the threshold, so recall does not flicker.
 - **Bursts:** up to 2 cues may come back to back, then one more per interval.
 
-**Lowering one agent's level is temporary.** A lowered level climbs back toward the baseline as tokens are used, over 256 tokens for a shallow dip and up to 4,096 for the deepest, and comes to rest a quarter of the dip above the baseline until the baseline is set again. Tokens, not the clock, measure effort here. So a focused agent cannot silence its own memory for good. This is built (`MemoryLayerController.suppressAttention`), but **nothing in the app calls it yet**: neither an agent nor the keeper can lower a running agent's level.
+**Lowering one agent's level is temporary.** A lowered level climbs back toward the baseline as tokens are used, over 256 tokens for a shallow dip and up to 4,096 for the deepest, and comes to rest a quarter of the dip above the baseline until the baseline is set again. Tokens, not the clock, measure effort here. So a focused agent cannot silence its own memory for good. The keeper does this for one agent at work beside the default level: **Hold back for a while** lowers it to 0 (`MemoryLayerController.suppressAttention`), and another level sets its baseline for as long as it works (`setAttentionLevel`). An agent has no command to turn its own dial.
 
 What an agent asks for by its own words (a `#tag`, "let me see what I remember about", an echo of a cue) bypasses the dial ([Recall triggers in thought](GRIP.md#recall-triggers-in-thought)).
 

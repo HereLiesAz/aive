@@ -320,7 +320,8 @@ asked for, stores nothing and removes nothing.
 | 1 week | unlimited | |
 
 It buckets by ingest time, or by valid time when asked (`MemoryTimeAxis.Valid`). `MemoryLayerController.episodesAround` returns the other
-episodes in an episode's finest bucket. **Nothing in the app reads either yet**: no screen and no recall uses them.
+episodes in an episode's finest bucket. The page that shows one memory (Memory › Look at one memory) lists them as the sessions around the same
+time (`sessionsAround`). Recall does not use them.
 
 ### Raw history is never removed
 
@@ -419,7 +420,7 @@ The tree's algorithm, and the chain of on-device summarizers that writes it, are
     level (`MemoryModelsPanel.kt`).
 
 `MemoryLayerSettings` is kept on the device and travels in the setup file (`SetupFileTransfer`), which can replace it. The world chat log
-banks what is committed to it through `bankKeeperMemory`. Not built: a memory's history inside the Memory place's note panel.
+banks what is committed to it through `bankKeeperMemory`. The Memory place's note panel shows a memory's earlier wordings.
 
 ### Engines
 

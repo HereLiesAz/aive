@@ -341,6 +341,10 @@
     <string name="memmodel_attention_even">Evenly</string>
     <string name="memmodel_attention_high">Often</string>
     <string name="memmodel_attention_now">Current: %1$s</string>
+    <string name="memmodel_attention_agents">Agents at work</string>
+    <string name="memmodel_attention_agents_none">No agent is working.</string>
+    <string name="memmodel_attention_hold">Hold back for a while</string>
+    <string name="memmodel_attention_held">Held back. Memory comes to mind again as the agent works.</string>
     <string name="habits_lead">What your swarms keep doing the same way. Approve one to be replayed, or put your own words on it. Nothing here hides or blocks a habit.</string>
     <string name="habits_none">No habit has formed yet.</string>
     <string name="habits_stats">%1$s habits, %2$s offered, %3$s uses, %4$s failed.</string>
@@ -454,7 +458,7 @@
     <string name="mempanel_bank_expand_done">%1$s includes %2$s.</string>
 
     <string name="mempanel_inspect_title">Look at one memory</string>
-    <string name="mempanel_inspect_lead">Pick a memory to see its earlier wordings, its links and the summary levels it sits under.</string>
+    <string name="mempanel_inspect_lead">Pick a memory to see its earlier wordings, its links, the summary levels it sits under and what else was going on.</string>
     <string name="mempanel_inspect_none">Nothing to look at yet.</string>
     <string name="mempanel_inspect_pick">%1$s</string>
     <string name="mempanel_inspect_history">Earlier wordings</string>
@@ -465,6 +469,8 @@
     <string name="mempanel_inspect_levels_none">None above it.</string>
     <string name="mempanel_inspect_outline">The summary tree of its session</string>
     <string name="mempanel_inspect_outline_none">That session has no summary tree.</string>
+    <string name="mempanel_inspect_around">Sessions around the same time</string>
+    <string name="mempanel_inspect_around_none">No other session was remembered around then.</string>
     <string name="mempanel_inspect_failed">That memory could not be read.</string>
     <string name="mempanel_cost_title">What summarizing has cost</string>
     <string name="mempanel_cost_none">Nothing has been summarized since this start.</string>
