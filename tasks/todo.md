@@ -6,14 +6,15 @@ The plan of the work in hand. Everything else that is open is in [the roadmap](.
 
 On `main`:
 
-- [ ] See #2028 compile and pass, the Rust check included (its eight failures are fixed in #2029)
+- [ ] See #2028 compile and pass, the Rust check included (its eight failures are fixed in #2029; the Rust check failed again there, its log is awaited)
 - [ ] Pass the live Android check (its packaging fault is fixed in #2029; dispatch it again after that merges)
 
-In #2029, one branch each, reviewed and merged as it finishes:
+One branch each, reviewed and merged to `main` as it finishes; the tests run there:
 
 - [ ] Memory in Rust: bank size, the vector graph, measurements
 - [ ] Memory in Kotlin: passive memory in direct chats and the rest of section 2
-- [ ] World controls, two parts (section 3)
+- [x] World controls, part one (section 3)
+- [ ] World controls, part two (section 3)
 - [ ] Providers, the command line, role kits (section 4)
 - [ ] Security (section 5)
 - [ ] What the swarm learns (section 6)
