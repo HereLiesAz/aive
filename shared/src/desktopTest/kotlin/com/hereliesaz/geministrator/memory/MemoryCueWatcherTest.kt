@@ -138,11 +138,11 @@ class MemoryCueWatcherTest {
             }
         }
         assertTrue(sent.first().startsWith(MEMORY_MESSAGE_MARKER) && "replace SettingsMemoryStore" in sent.first(), sent.first())
-        // Each follow is recorded at the level it brought back: a summary first, then deeper, never shallower.
+        // Each follow is recorded at what it brought back, down the ladder of [MemoryDepth]: that is its order, not the size of a piece.
         val levels = controller.deliveries().filter { it.level > MemoryDeliveryLevel.Tag }.map { it.level }
-        assertEquals(MemoryDeliveryLevel.Gist, levels.first(), "$levels")
-        assertTrue(levels.last() > levels.first(), "$levels")
-        assertEquals(levels.sorted(), levels)
+        val ladder = MemoryDepth.entries.map(::deliveryLevelOfDepth)
+        assertEquals(ladder, levels.distinct(), "$levels")
+        assertEquals(levels.sortedBy(ladder::indexOf), levels, "never back up")
         assertEquals(before, store.read(), "surfacing writes nothing to a stored memory")
     }
 
