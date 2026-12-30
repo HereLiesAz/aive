@@ -95,7 +95,7 @@ class RemoteApprovalTest {
 
     private suspend fun DistributedComputeExecutorIntegration.send(definition: WorkflowDefinition, run: WorkflowRun): TaskExecutorExecution {
         val task = definition.tasks.first { it.id == push }
-        return dispatch(TaskExecutorContext(project, definition, run, task, run.taskRuns.getValue(push), task.executor, 10L))
+        return dispatch(TaskExecutorContext(project, definition, run, task, run.taskRuns.getValue(push), checkNotNull(task.executor), 10L))
     }
 
     @Test

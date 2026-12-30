@@ -45,7 +45,7 @@ class ResponseDigestChainTest {
         val findings get() = events.filterIsInstance<ResponseRecordMismatch>()
     }
 
-    private fun report(text: String) = ProviderArtifact(ArtifactKind.Summary, "Report", textContent = text)
+    private fun report(text: String) = ProviderArtifact(ArtifactKind.Research, "Report", textContent = text)
 
     private suspend fun Journal.session(resumed: Boolean, redelivers: Boolean = false) =
         ProviderResponseRecord(this) { 1L }.also { it.open(handle, run, task, resumed, redelivers) }
@@ -152,7 +152,7 @@ class ResponseDigestChainTest {
     )
 
     private fun storedReport(text: String, label: String = "Report") =
-        ArtifactRef(ArtifactId("a-$label"), ArtifactKind.Summary, handle.taskRunId, label, textContent = text, createdAtEpochMillis = 5L)
+        ArtifactRef(ArtifactId("a-$label"), ArtifactKind.Research, handle.taskRunId, label, textContent = text, createdAtEpochMillis = 5L)
 
     @Test
     fun readingARunBackFindsAnAlteredArtifactAndAnAlteredJournalOnce(): Unit = runBlocking {
