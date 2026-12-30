@@ -1777,6 +1777,24 @@ class ApplicationRuntime private constructor(
     }
 
     /**
+     * The keeper holds, or releases, the output of one creature of the live run (docs/Ecology-and-the-Swarm.md, "The user holds, the user
+     * releases"). Steps that start while it is held run without it; one that already has it keeps it. Only the run changes, not the
+     * saved hive. Returns false when there is no such step in an unfinished run, or it already stands that way.
+     */
+    suspend fun setOutputHold(taskId: TaskDefinitionId, hold: Boolean): Boolean = runtimeMutex.withLock {
+        val snapshot = current ?: return@withLock false
+        val run = newestRun(snapshot.state.run)
+        if (run.status.isTerminal()) return@withLock false
+        val changed = setTerrariumHold(snapshot.definition, taskId, hold) as? TerrariumDependencyEditResult.Applied ?: return@withLock false
+        // As a live edit does: the run records the hive it follows, so the hold survives a restart.
+        val followed = run.copy(definitionSnapshot = changed.definition)
+        persistence.runs.put(followed)
+        replaceCurrent(snapshot.copy(definition = changed.definition, state = snapshot.state.copy(run = followed)))
+        publishCurrent()
+        true
+    }
+
+    /**
      * Adds the staffed steps [extension] to the run on screen after the keeper approved the plan (docs/Keepers-Room.md), for a swarm
      * that asked for it by having the plan-approval step ([com.hereliesaz.geministrator.orchestration.RunExtension.GATE_STEP_ID]).
      * Only a swarm that is running or waiting on the keeper, not paused, frozen or stopped. The extension meets the validation any plan meets: the pure rules

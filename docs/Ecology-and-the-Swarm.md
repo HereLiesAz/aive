@@ -46,7 +46,7 @@ Intended, and not built. Each has a real source and must not be drawn from anyth
 | Low glucose | The budget running out across the swarm |
 | Wake and sleep of the whole hive | Runs in flight, and the memory layer consolidating |
 
-Of the keeper's own acts, the world has approving, rejecting and talking, the spend caps (Evolve › Sources) and connecting a Source. Holding a creature's output and detaching it have no control.
+Of the keeper's own acts, the world has approving, rejecting and talking, the spend caps (Evolve › Sources), connecting a Source, and holding and releasing a creature's output (its card, while the swarm runs). Detaching a creature has no control.
 
 ## The central truth: Echo is real
 
@@ -87,7 +87,7 @@ So the keeper's work is diversity and challenge: several models, providers and i
 `workflow/OutputQuarantine.kt`. Who checks held work depends on who held it.
 
 - **The engine holds, the queen checks.** When a step ends whose role was septic (Echo 85 or more, from the runs settled before this run began), its output is quarantined on the task run. Steps waiting on it wait for her. She releases it, and they run with it, or keeps it held, and they run without it while the creature stays drawn held. She is shown the output as fenced, untrusted data; only her own verdict line releases. It stays held when no model is there for her, when her call fails, when she cannot see all of it (no text, excluded from payloads, or over 24,000 characters), or when the role is her own. While a spend cap leaves no room for her call it stays pending.
-- **The user holds, the user releases** (an assumption, not an owner ruling). That is `TaskDefinition.holdOutput`: the queen never lifts it. No control sets or clears it.
+- **The user holds, the user releases** (an assumption, not an owner ruling). That is `TaskDefinition.holdOutput`: the queen never lifts it. **Hold its output** and **Release its output** on the creature's card set and clear it for the live run (`ApplicationRuntime.setOutputHold`); the saved hive is not changed. Steps that start while it is held run without it; one that has started keeps what it was given.
 - **The Hall Monitor** decides no quarantine, and a quarantined report or review cannot open its pause.
 - A quarantined creature cannot release itself: the hold lives on the task run, which only the engine sets and only the queen's ruling changes.
 - Not covered: memory the creature wrote while working, and readers that are not task inputs (the keeper's screens, run analysis).
@@ -148,7 +148,7 @@ Steps apply in order of report time within a run, and of settlement across runs,
 
 A task with no planned dependents is exempt: its output goes to the keeper. A role is **barren** in a run only when every one of its downstream paths is known and none was accepted. The reserve starts at 50, gains the rates above (shared as in [Competition](Node-Creature-Genome.md#competition)), and loses 10 per barren run (provisional). A role with no downstream evidence is unreported.
 
-**Pruning** disables a role whose reserve is 0 and never deletes it. Only a hatched, enabled agent role is eligible; one that a saved hive names is skipped, and nothing is pruned while a run is live. It is off by default and has no control. A role that starves while its output is plainly used would show the rates are wrong.
+**Pruning** disables a role whose reserve is 0 and never deletes it. Only a hatched, enabled agent role is eligible; one that a saved hive names is skipped, and nothing is pruned while a run is live. It is off by default; the switch is Evolve › **Decisions** › **Starved roles**. A role that starves while its output is plainly used would show the rates are wrong.
 
 ## Light in the spatial hive
 

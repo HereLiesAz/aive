@@ -119,6 +119,10 @@
     <string name="device_pair_code">Pairing code: %1$s</string>
     <string name="card_focus">Focus</string>
     <string name="card_capabilities">Capabilities</string>
+    <string name="card_hold_output">Hold its output</string>
+    <string name="card_release_output">Release its output</string>
+    <string name="card_output_hold_note">Held, no step that starts later gets it.</string>
+    <string name="card_output_held">You hold its output. Steps that start run without it until you release it.</string>
     <string name="card_rerun">Run again from here</string>
     <string name="card_needs_you">Alert</string>
     <string name="card_assign">Assign work</string>
@@ -839,6 +843,9 @@
     <string name="prompts_plan_reviewed">The plan, reviewed</string>
     <string name="app_starting_starter">Starting the starter swarm…</string>
     <string name="app_not_ready">The app is not ready.</string>
+    <string name="app_done_output_held">Its output is held</string>
+    <string name="app_done_output_released">Its output is released</string>
+    <string name="app_output_hold_failed">That could not be changed</string>
     <string name="app_creature_no_words">The creature could not take your words</string>
     <string name="app_run_not_rerun">The swarm could not be started again</string>
     <string name="app_reading_objective">Reading your objective…</string>
@@ -1108,6 +1115,9 @@
     <string name="device_row_diagnostics_detail">Crash reports and what you share</string>
     <string name="places_not_adopted">It could not be adopted.</string>
     <string name="places_adopt_and_use">Adopt and use</string>
+    <string name="places_starved_roles">Starved roles</string>
+    <string name="places_starved_roles_switch">Switch off roles that starve</string>
+    <string name="places_starved_roles_note">A hatched role starves when the steps after it keep leaving its work unused. When a swarm ends, a starved role that no saved hive names is switched off. Nothing is deleted: it goes back under New, where you can adopt it again.</string>
     <string name="places_queen_score">The Queen's score</string>
     <string name="places_queen_score_summary">How well the calls have gone</string>
     <string name="sources_menu_list">Your Sources</string>

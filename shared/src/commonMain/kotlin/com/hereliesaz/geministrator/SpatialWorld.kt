@@ -123,6 +123,8 @@ internal fun SpatialWorld(
     onForkFromTick: ((runId: WorkflowRunId, request: com.hereliesaz.geministrator.workflow.ForkRequest) -> Unit)? = null,
     /** The keeper's words to a working creature's session; null where the runtime cannot take them. */
     onMessageTask: ((taskId: String, text: String) -> Unit)? = null,
+    /** Holds a creature's output from the steps after it, or releases it; null where the runtime cannot. */
+    onHoldOutput: ((taskId: String, hold: Boolean) -> Unit)? = null,
     /** Choosing a repository for a first goal; null where there is nothing to choose from. */
     repositories: RepositoryPicker? = null,
     /** Picking files or a folder to put on a goal; null where there is no picker. */
@@ -441,12 +443,12 @@ internal fun SpatialWorld(
         LocalModelUsageReports provides modelReports,
         LocalSpatialRunEvents provides journalEvents,
         LocalUiEventRecorder provides onRecordUiEvent,
-        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation, onRerunFromTask, onMessageTask, liveWorkflow?.run?.id) {
+        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation, onRerunFromTask, onMessageTask, onHoldOutput, liveWorkflow?.run?.id) {
             val liveRunId = liveWorkflow?.run?.id
             SpatialCreatureActions(
                 approve = onApproveTask, rejectPlan = onRejectPlan, resolveEscalation = onResolveEscalation,
                 rerunFrom = if (onRerunFromTask != null && liveRunId != null) { taskId -> onRerunFromTask(liveRunId, taskId) } else null,
-                message = onMessageTask,
+                message = onMessageTask, hold = onHoldOutput,
             )
         },
         LocalCumulativeEcho provides cumulativeEcho,

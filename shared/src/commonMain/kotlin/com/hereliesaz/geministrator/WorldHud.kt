@@ -168,6 +168,8 @@ internal data class HudCard(
     val canMessage: Boolean = false,
     /** The memory notes the creature is linked to; the card's Memory tab is there only when there are some. */
     val notes: List<MemoryNoteRef> = emptyList(),
+    /** Whether the keeper holds the step's output from the steps after it; null where the card has nothing to hold ([keeperHoldOf]). */
+    val held: Boolean? = null,
 )
 
 /** A creature waiting on the keeper, as the mailbox lists it. */
@@ -204,6 +206,8 @@ internal class HudCommands(
     val rerun: (() -> Unit)? = null,
     /** Sends words to the selected creature's live session; null where the world has no way to. */
     val message: ((String) -> Unit)? = null,
+    /** Holds the selected creature's output from the steps after it, or releases it; null where the world has no way to. */
+    val hold: ((Boolean) -> Unit)? = null,
     /** Selects a memory note by its id in the world (the note panel opens and the camera goes to it). */
     val openNote: (String) -> Unit = {},
     /** Puts the selected creature's card away (the world forgets the selection); null where there is nothing to go back to. */

@@ -8,6 +8,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.queen.qDefinition
+import com.hereliesaz.geministrator.queen.qRun
+import com.hereliesaz.geministrator.queen.qTask
 
 /** The controls inside the world: the bar's camera buttons reach the spatial camera, and a creature's waits sit beside it. */
 class SpatialHiveControlsTest {
@@ -55,6 +60,22 @@ class SpatialHiveControlsTest {
             assertEquals(emptyList(), creatureActionsFor(qTaskRun("a", it)), "$it waits on no one")
         }
         assertEquals(emptyList(), creatureActionsFor(null))
+    }
+
+    @Test
+    fun anOutputIsHeldOnlyWhileAStepAfterItIsStillToStart() {
+        val b = qTask("b").copy(dependsOn = setOf(TaskDefinitionId("a")))
+        val definition = qDefinition(qTask("a"), b)
+        fun run(second: TaskRunStatus, status: WorkflowRunStatus = WorkflowRunStatus.Running, held: Boolean = false) =
+            qRun(qTaskRun("a", TaskRunStatus.Running), qTaskRun("b", second), status = status).copy(
+                definitionSnapshot = definition.copy(tasks = listOf(qTask("a").copy(holdOutput = held), b)),
+            )
+        assertEquals(false, keeperHoldOf(run(TaskRunStatus.Created), "a"))
+        assertEquals(true, keeperHoldOf(run(TaskRunStatus.Created, held = true), "a"))
+        assertNull(keeperHoldOf(run(TaskRunStatus.Running), "a"), "the only step after it already has it")
+        assertEquals(true, keeperHoldOf(run(TaskRunStatus.Running, held = true), "a"), "a held one can be released")
+        assertNull(keeperHoldOf(run(TaskRunStatus.Created), "b"), "nothing builds on it")
+        assertNull(keeperHoldOf(run(TaskRunStatus.Created, WorkflowRunStatus.Completed, held = true), "a"), "the run is over")
     }
 
     @Test

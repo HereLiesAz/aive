@@ -71,6 +71,26 @@ class MenuRowsTest {
     }
 
     @Test
+    fun anEarlierHiveWithoutAVerdictTakesOneFromPastHives() = runComposeUiTest {
+        val given = mutableListOf<Pair<String, Boolean>>()
+        val open = mutableSetOf("a")
+        val actions = WorldPlaceActions(
+            runs = { listOf(pastRun("a"), pastRun("b")) }, openRun = {}, train = { _, _ -> false },
+            verdict = RunVerdictActions(isOpen = { it.value in open }, give = { id, good -> given += id.value to good; open.remove(id.value) }),
+        )
+        setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Swarm, actions, null, null, null, onClose = {}) }
+        waitForIdle()
+        onNodeWithTag("work-past").performClick()
+        waitForIdle()
+        onNodeWithTag("work-judge-b").assertDoesNotExist()
+        onNodeWithTag("work-judge-a").performClick()
+        onNodeWithTag("work-verdict-a-poor").performClick()
+        waitForIdle()
+        assertEquals(listOf("a" to false), given.toList())
+        onNodeWithTag("work-judge-a").assertDoesNotExist()
+    }
+
+    @Test
     fun aNewScheduleHasAScreenOfItsOwn() = runComposeUiTest {
         setContent { LoadAzphaltFonts(); DialogFrame("Schedules") { SchedulesSection(schedules) } }
         onNodeWithTag("schedule-make").assertDoesNotExist()

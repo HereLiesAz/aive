@@ -1,6 +1,9 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.resources.app_creature_no_words
+import com.hereliesaz.geministrator.resources.app_done_output_held
+import com.hereliesaz.geministrator.resources.app_done_output_released
+import com.hereliesaz.geministrator.resources.app_output_hold_failed
 import com.hereliesaz.geministrator.resources.world_train_started
 import com.hereliesaz.geministrator.resources.app_not_ready
 import com.hereliesaz.geministrator.resources.app_reading_objective
@@ -401,8 +404,9 @@ fun App(
     }
 
     // Apoptosis (docs/Node-Creature-Genome.md, Survival): a hatched config whose trophic reserve is spent is retired
-    // (disabled, never deleted) once a run settles. Off by default; no control for it yet, so the key is the switch.
-    val pruneStarved = rememberDurableBooleanState("trophic.prune").value
+    // (disabled, never deleted) once a run settles. Off until the keeper turns it on under Evolve, Decisions.
+    val pruneSetting = rememberDurableBooleanState("trophic.prune")
+    val pruneStarved = pruneSetting.value
     LaunchedEffect(liveRun?.run?.id, liveRun?.run?.status, pruneStarved) {
         val presentation = liveRun ?: return@LaunchedEffect
         if (!pruneStarved || presentation.run.status !in setOf(
@@ -1149,6 +1153,10 @@ fun App(
             ),
         )
     } else null
+    // One verdict on a run, asked over a finished swarm and in Swarm, Past hives.
+    val runVerdict = remember(runtime) {
+        runtime?.let { active -> RunVerdictActions(isOpen = { active.runVerdictOpen(it) }, give = { id, good -> active.giveRunVerdict(id, good) }) }
+    }
     GeministratorTheme {
         CompositionLocalProvider(
             LocalRoleEditor provides runtime?.let { active ->
@@ -1214,16 +1222,14 @@ fun App(
                     },
                     planningStage = planningStage,
                     memoryLayer = memoryLayer,
-                    verdict = remember(runtime) {
-                        runtime?.let { active ->
-                            RunVerdictActions(isOpen = { active.runVerdictOpen(it) }, give = { id, good -> active.giveRunVerdict(id, good) })
-                        }
-                    },
+                    verdict = runVerdict,
                     places = remember(runtime, libraryHost) {
                         runtime?.let { active ->
                             WorldPlaceActions(
                                 runs = { active.loadRunHistory() },
                                 queenScoreSummary = { queenScoreStore.overallBreakdown().takeIf { it.entries.isNotEmpty() }?.formatSummary() },
+                                pruneStarved = pruneSetting,
+                                verdict = runVerdict,
                                 openRun = { id -> scope.launch { active.switchToRun(id) } },
                                 train = { roleId, domain ->
                                     trainAnnounced(scope, { active.startTrainingFromActive(roleId, domain) }) { actionDone = getString(Res.string.world_train_started) }
@@ -1356,6 +1362,18 @@ fun App(
                             throw failure
                         } catch (failure: Exception) {
                             actionFailure = actionFailureOf(getString(Res.string.app_creature_no_words), failure)
+                        }
+                    }
+                },
+                onHoldOutput = { taskId, hold ->
+                    scope.launch {
+                        try {
+                            val done = runtime?.setOutputHold(TaskDefinitionId(taskId), hold) ?: false
+                            if (done) actionDone = getString(if (hold) Res.string.app_done_output_held else Res.string.app_done_output_released)
+                        } catch (failure: CancellationException) {
+                            throw failure
+                        } catch (failure: Exception) {
+                            actionFailure = actionFailureOf(getString(Res.string.app_output_hold_failed), failure)
                         }
                     }
                 },
