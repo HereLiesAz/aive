@@ -125,6 +125,7 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import com.hereliesaz.geministrator.resources.habits_then
 
 /*
  * Settings > Memory > Habits (docs/architecture/HABITS_AS_MEMORY.md, docs/architecture/PROCEDURAL_MEMORY.md), a row to each screen: the habits
@@ -295,10 +296,11 @@ private fun FormedHabits(controller: MemoryLayerController, bank: String, revisi
             Text(stringResource(Res.string.habits_sequences_title), style = habitsTitle)
             sequences.forEach { sequence ->
                 SectionItem {
+                val inOrder = sequence.operations.reduceOrNull { before, next -> stringResource(Res.string.habits_then, before, next) }.orEmpty()
                 Text(
                     stringResource(
                         Res.string.habits_sequence_line,
-                        sequence.operations.joinToString(", then "), sequence.runs.toString(), sequence.cleanRuns.toString(),
+                        inOrder, sequence.runs.toString(), sequence.cleanRuns.toString(),
                     ),
                     style = deviceDim,
                 )
@@ -308,7 +310,8 @@ private fun FormedHabits(controller: MemoryLayerController, bank: String, revisi
                         is HabitInvocation.SequenceResult.Proposed -> {
                             proposal = result.tasks
                             scope.launch {
-                                message = getString(Res.string.habits_proposed, result.tasks.joinToString(", then ") { it.name }, result.tasks.first().objective)
+                                message = getString(Res.string.habits_proposed,
+                                    result.tasks.map { it.name }.reduceOrNull { before, next -> getString(Res.string.habits_then, before, next) }.orEmpty(), result.tasks.first().objective)
                             }
                         }
                         is HabitInvocation.SequenceResult.Refused -> {

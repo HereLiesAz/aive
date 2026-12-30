@@ -203,6 +203,8 @@
     <string name="hive_edit_card_copied">Copied. The card has no keys, paths or memory in it.</string>
     <string name="hive_edit_card_refused">This hive cannot be made into a card (a card holds at most 12 steps, with safe names).</string>
     <string name="hive_dep_undo">Undo</string>
+    <string name="schedules_switch">%1$s on</string>
+    <string name="schedules_hours">%1$s h</string>
     <string name="schedules_less">Less: %1$s</string>
     <string name="schedules_more">More: %1$s</string>
     <string name="schedules_the_saved_schedules_could_no">The saved schedules could not be read, so none will start.</string>
@@ -384,6 +386,7 @@
     <string name="habits_added">Added %1$s tasks to %2$s.</string>
     <string name="habits_add_failed">Could not add them. %1$s</string>
     <string name="habits_sequences_title">Sequences</string>
+    <string name="habits_then">%1$s, then %2$s</string>
     <string name="habits_sequence_line">%1$s. Seen in %2$s swarms, %3$s of them with every step clean.</string>
     <string name="habits_sequence_propose">Propose these steps</string>
     <string name="habits_replay_title">Replay</string>
@@ -573,6 +576,10 @@
     <string name="log_shorten">Shorten this message</string>
     <string name="log_read_all">Read all of this message</string>
     <string name="log_you">You</string>
+    <string name="ref_show">Show %1$s</string>
+    <string name="ref_open">Open %1$s</string>
+    <string name="ref_go_to">Go to %1$s</string>
+    <string name="ref_open_in_memory">Open %1$s in Memory</string>
     <string name="log_open_creature">Open %1$s: its Source and instructions</string>
     <string name="log_its_card">its card</string>
     <string name="log_open_sources">Open the Sources</string>

@@ -95,6 +95,8 @@ import com.hereliesaz.geministrator.workflow.schedule.WorkflowSchedule
 import com.hereliesaz.geministrator.workflow.schedule.WorkflowScheduleStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.hereliesaz.geministrator.resources.schedules_switch
+import com.hereliesaz.geministrator.resources.schedules_hours
 
 /**
  * Hives set to run by themselves (docs/Scheduled-Workflows.md). A new schedule is off; turning it on reads the hive again, and a hive that
@@ -195,7 +197,7 @@ internal fun SchedulesSection(actions: SchedulesActions) {
                                 reload++
                             }
                         },
-                        "${schedule.name} on", tag = "schedule-on-${schedule.id}",
+                        stringResource(Res.string.schedules_switch, schedule.name), tag = "schedule-on-${schedule.id}",
                     )
                 }
                 val starts = when (schedule.trigger.kind) {
@@ -340,7 +342,7 @@ private fun StartFields(actions: SchedulesActions, choice: StartChoice) {
         Stepper(stringResource(Res.string.schedules_at), choice.hour.toString().padStart(2, '0') + ":00", { choice.hour = (choice.hour + 23) % 24 }, { choice.hour = (choice.hour + 1) % 24 })
     }
     when (choice.cadenceKind) {
-        ScheduleCadence.Kind.EveryHours -> Stepper(stringResource(Res.string.schedules_every), "${choice.hours} h", { choice.hours = (choice.hours - 1).coerceAtLeast(1) }, { choice.hours = (choice.hours + 1).coerceAtMost(24 * 31) })
+        ScheduleCadence.Kind.EveryHours -> Stepper(stringResource(Res.string.schedules_every), stringResource(Res.string.schedules_hours, choice.hours.toString()), { choice.hours = (choice.hours - 1).coerceAtLeast(1) }, { choice.hours = (choice.hours + 1).coerceAtMost(24 * 31) })
         ScheduleCadence.Kind.Daily -> atHour()
         ScheduleCadence.Kind.Weekly -> {
             Stepper(stringResource(Res.string.schedules_on), stringResource(WEEKDAYS[choice.day - 1]), { choice.day = (choice.day + 5) % 7 + 1 }, { choice.day = choice.day % 7 + 1 })
