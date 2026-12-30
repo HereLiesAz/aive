@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.workflow.launchStamp
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.rt_rework_unusable
 import org.jetbrains.compose.resources.getString
@@ -50,7 +51,6 @@ import com.hereliesaz.geministrator.workflow.improvement.declinedPlanRunId
 import com.hereliesaz.geministrator.workflow.improvement.planScoreBatch
 import com.hereliesaz.geministrator.workflow.WorkflowDefinitionPreparer
 import com.hereliesaz.geministrator.workflow.WorkflowLaunchService
-import com.hereliesaz.geministrator.workflow.uniqueLaunchStamp
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -295,7 +295,7 @@ private suspend fun ApplicationRuntime.startPlannedWorkflow(
     planningBank: String? = null,
 ) {
     val now = Clock.System.now().toEpochMilliseconds()
-    val stamp = persistence.uniqueLaunchStamp(now, newProject = inputs.existingProject == null)
+    val stamp = launchStamp(now)
     val project = inputs.existingProject?.copy(
         name = inputs.projectName,
         repository = inputs.repository ?: inputs.existingProject.repository,

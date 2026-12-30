@@ -319,14 +319,13 @@ history is held (`rawUsage`: characters and episodes), nothing more.
   append of a `MemoryStoreMutation`). `MemoryNeverDeletesTest` keeps the public API of the controller, the stores and the lineage free
   of any method that removes or replaces.
 - **Import and restore only add.** `importJson` (one swarm's export), `restoreEverythingJson` (a backup),
-  `importChatArchives` and `importProceduresJson` deposit what they bring as new records beside what is held
-  (`MemoryAdditiveImport.kt`: every id the document defines gets a per-import prefix, and every reference
-  between those records follows; references to an ancestor's records are left alone) and commit it by
-  compare-and-set, so a session banked meanwhile is never lost. They never replace, overwrite, clear or delete a
-  bank or any of its records. The same document brought in twice is held twice and weighs twice: no repeat is
-  detected or policed. This holds for procedures too: `importProceduresJson` deposits every version, evidence record and
-  receipt of the file under its own per-import prefix. The one exception is a source (`ProcedureArtifact`), which is addressed by the
-  SHA-256 of its own bytes: identical bytes are one source, not stored again.
+  `importChatArchives` and `importProceduresJson` never replace, overwrite, clear or delete a bank or any of its records,
+  and commit by compare-and-set, so a session banked meanwhile is never lost. A record that matches a held one is discarded;
+  a new one is added; an altered one is added beside the held one under an id carrying a mark of its content
+  (`MemoryAdditiveImport.kt`: references between the added records follow; references to an ancestor's records are left
+  alone), so the same document brought in twice adds nothing the second time. A tag is one record in every bank and takes
+  the added memories. Procedures follow the same rule (`ProcedureArchives.kt`); a source (`ProcedureArtifact`) is addressed
+  by the SHA-256 of its own bytes, so identical bytes are one source.
 - **Runs fold into their habit.** The runs of one action (the same operation with the same values, in the same place, ended the same
   way) become one record as they are written, with how often it ran and what followed it; the newest six runs of a workflow stay whole.
   Runs are the same action only when they match exactly, never by likeness of meaning. Every run counts, folded or whole, and habits are formed
@@ -403,7 +402,7 @@ The tree's algorithm, and the chain of on-device summarizers that writes it, are
   - each stage's engine with the reason it fell back, the consolidation fields as bounded steps, the vector model, and the default attention
     level (`MemoryModelsPanel.kt`).
 
-`MemoryLayerSettings` is kept on the device and travels in the setup file (`SetupFileTransfer`), which can replace it. The world chat log
+`MemoryLayerSettings` is kept on the device and travels in the setup file (`SetupFileTransfer`), which sets it only where none is stored. The world chat log
 banks what is committed to it through `bankKeeperMemory`. The Memory place's note panel shows a memory's earlier wordings.
 
 ### Engines

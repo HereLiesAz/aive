@@ -48,7 +48,7 @@ class MemoryKeeperControlsTest {
     }
 
     @Test
-    fun theWholeExportComesBackAsNewRecordsBesideWhatIsHeld() = runBlocking {
+    fun restoringTheWholeExportOverWhatItCameFromAddsNothing() = runBlocking {
         val f = fixture()
         f.controller.drainHeld = true
         f.seed()
@@ -56,45 +56,44 @@ class MemoryKeeperControlsTest {
         val exported = f.controller.exportEverything().json
 
         assertEquals(2, f.controller.restoreEverythingJson(exported))
-        // Every session is now held twice: what was there stays, and the file's copy is added.
-        assertEquals(
-            listOf("Newest session.", "Newest session.", "Middle session", "Middle session", "Oldest session", "Oldest session"),
-            f.held(),
-        )
-        // Nothing that was held changed: each old episode is still there, exactly as it was.
-        assertTrue(f.a.read().episodes.containsAll(before[0].episodes))
-        assertTrue(f.b.read().episodes.containsAll(before[1].episodes))
+        assertEquals(before.map { it.episodes }, listOf(f.a.read().episodes, f.b.read().episodes))
+        assertEquals(before.map { it.queue.size }, listOf(f.a.read().queue.size, f.b.read().queue.size))
     }
 
     @Test
-    fun theSameDocumentRestoredTwiceIsHeldThreeTimesAndNothingIsDeduplicated() = runBlocking {
-        val f = fixture()
-        f.controller.drainHeld = true
-        f.b.session("wf-b", "b1", "Only in B", 1_000L)
-        val exported = f.controller.exportEverything().json
-        f.controller.restoreEverythingJson(exported)
-        f.controller.restoreEverythingJson(exported)
-        assertEquals(listOf("Only in B", "Only in B", "Only in B"), f.held())
-        assertEquals(3, f.b.read().episodes.map { it.id }.distinct().size)
-    }
-
-    @Test
-    fun aRestoreOnlyAddsToTheSwarmsItNames() = runBlocking {
+    fun anAlteredRecordIsAddedBesideTheHeldOneAndOnlyOnce() = runBlocking {
         val f = fixture()
         f.controller.drainHeld = true
         f.b.session("wf-b", "b1", "Only in B", 1_000L)
         val whole = MemoryBackupPayloadJson.decodePayload(f.controller.exportEverything().json)
+        val bank = whole.banks.getValue("wf-b")
+        val altered = MemoryBackupPayloadJson.encodePayload(
+            whole.copy(banks = mapOf("wf-b" to bank.copy(episodes = bank.episodes.map { it.copy(userPrompt = "Rewritten") }))),
+        )
+        f.controller.restoreEverythingJson(altered)
+        f.controller.restoreEverythingJson(altered)
+        assertEquals(listOf("Only in B", "Rewritten"), f.held().sorted())
+        assertTrue(f.b.read().episodes.containsAll(bank.episodes))
+    }
+
+    @Test
+    fun aRestoreOnlyAddsToTheSwarmsItNames() = runBlocking {
+        val source = fixture()
+        source.controller.drainHeld = true
+        source.b.session("wf-b", "b1", "Only in B", 1_000L)
+        val whole = MemoryBackupPayloadJson.decodePayload(source.controller.exportEverything().json)
         val onlyB = MemoryBackupPayloadJson.encodePayload(whole.copy(banks = whole.banks.filterKeys { it == "wf-b" }))
+        val f = fixture()
+        f.controller.drainHeld = true
         f.a.session("wf-a", "a1", "Kept in A", 5_000L)
 
         assertEquals(1, f.controller.restoreEverythingJson(onlyB))
-        // Swarm A was not named, so it is untouched; swarm B holds its own session and the file's. Newest first.
-        assertEquals(listOf("Kept in A", "Only in B", "Only in B"), f.held())
+        assertEquals(listOf("Kept in A", "Only in B"), f.held())
         assertEquals(1, f.a.read().episodes.size)
     }
 
     @Test
-    fun anImportedMemoryIsNewAndItsTagIsTheOneTheBankHas() = runBlocking {
+    fun aMatchingMemoryIsDiscardedAndAnAlteredOneSharesItsTag() = runBlocking {
         val f = fixture()
         f.controller.drainHeld = true
         val episode = MemoryEpisode(MemoryEpisodeId("e1"), "s1", workflowRunId = "wf-a", userPrompt = "Cache moved", chunks = emptyList(), createdAtEpochMillis = 7L)
@@ -107,18 +106,23 @@ class MemoryKeeperControlsTest {
         )
         f.controller.restoreEverythingJson(payload)
         f.controller.restoreEverythingJson(payload)
+        assertEquals(1, f.a.read().episodes.size)
+        assertEquals(n1.id, f.a.read().nodes.single { it.kind == MemoryNodeKind.Context }.id)
+
+        val rewritten = payload.replace("The cache moved.", "The cache moved again.")
+        f.controller.restoreEverythingJson(rewritten)
+        f.controller.restoreEverythingJson(rewritten)
         val held = f.a.read()
-        assertEquals(2, held.episodes.size)
+        assertEquals(1, held.episodes.size)
         val copies = held.nodes.filter { it.kind == MemoryNodeKind.Context }
         assertEquals(2, copies.size)
-        assertEquals(2, copies.map { it.sourceEpisodeIds.single() }.distinct().size)
-        // One tag, however often it is brought in, and it finds both copies.
+        // One tag, and it finds both.
         assertEquals(n2.id, held.nodes.single { it.kind == MemoryNodeKind.NounTag }.id)
         assertEquals(copies.map { it.id.value }.toSet(), held.tagged.single().memories.keys)
     }
 
     @Test
-    fun importingASwarmExportTwiceAddsTwiceAndLeavesTheHeldRecordsAlone() = runBlocking {
+    fun importingASwarmsOwnExportAddsNothing() = runBlocking {
         val f = fixture()
         f.controller.drainHeld = true
         f.controller.selectBank("wf-a")
@@ -127,11 +131,8 @@ class MemoryKeeperControlsTest {
         val exported = f.controller.exportJson()
 
         f.controller.importJson(exported)
-        assertEquals(listOf("Held already", "Held already"), f.a.read().episodes.map { it.userPrompt })
         f.controller.importJson(exported)
-        assertEquals(3, f.a.read().episodes.size)
-        // The record that was held is exactly as it was.
-        assertTrue(f.a.read().episodes.contains(held.episodes.single()))
+        assertEquals(held.episodes, f.a.read().episodes)
         assertEquals(0, f.b.read().episodes.size)
     }
 

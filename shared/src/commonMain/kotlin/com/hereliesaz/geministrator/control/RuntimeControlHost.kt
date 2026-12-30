@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.control
 
+import com.hereliesaz.geministrator.domain.idTail
 import com.hereliesaz.geministrator.ApplicationRuntime
 import com.hereliesaz.geministrator.HiveDeleteRefusal
 import com.hereliesaz.geministrator.HiveDeleteVerdict
@@ -368,7 +369,7 @@ class RuntimeControlHost(
         val existing = r.persistence.definitions.all().map { it.id.value }.toSet()
         val id = spec.str("id")?.let(::slug)?.takeIf { it.isNotEmpty() }?.also {
             if (it in existing) fail(ControlErrorCode.Conflict, "A hive with id $it exists")
-        } ?: uniqueId(slug(name).ifEmpty { "hive" }, existing)
+        } ?: uniqueId("${slug(name).ifEmpty { "hive" }}-${idTail()}", existing)
         val definition = WorkflowDefinition(
             id = WorkflowDefinitionId(id),
             name = name,

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.domain.idTail
 import com.hereliesaz.geministrator.decodeHallMonitorReportPayload
 import com.hereliesaz.geministrator.domain.AcceptanceCriterion
 import com.hereliesaz.geministrator.domain.BuiltInRoles
@@ -124,8 +125,8 @@ class HallMonitorSolutionTrialService(
         }
 
         val trialId = "hall-monitor-solution-trial:${sourceRun.id.value}:$nowEpochMillis"
-        val trialDefinitionId = WorkflowDefinitionId("hall-monitor-trial-$nowEpochMillis")
-        val trialRunId = WorkflowRunId("hall-monitor-trial-run-$nowEpochMillis")
+        val trialDefinitionId = WorkflowDefinitionId("hall-monitor-trial-$nowEpochMillis-${idTail()}")
+        val trialRunId = WorkflowRunId("hall-monitor-trial-run-$nowEpochMillis-${idTail()}")
         val experimentObjective = "Test Nanny solution '${solution.title}' against the paused workflow objective: ${sourceRun.objective}"
         val packet = OrchestrationPacket(
             objective = experimentObjective,

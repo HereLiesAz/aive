@@ -359,7 +359,8 @@ fun App(
     LaunchedEffect(runtimeState, projectFileService) {
         if (automaticProjectRestoreAttempted) return@LaunchedEffect
         if (runtimeState is ApplicationRuntimeState.Loading) return@LaunchedEffect
-        if (runtimeState !is ApplicationRuntimeState.NoProject) {
+        // Restoring a saved file is for a first start. With every hive archived there is still nothing on screen, but the hives are here.
+        if (runtimeState !is ApplicationRuntimeState.NoProject || runtime?.persistence?.projects?.all()?.isNotEmpty() == true) {
             automaticProjectRestoreAttempted = true
             return@LaunchedEffect
         }
@@ -1633,7 +1634,7 @@ fun App(
                                                 // Once writing starts it finishes: closing Settings must not leave half a setup brought in.
                                                 val applyNow: suspend () -> SetupImportResult = { withContext(NonCancellable) {
                                                     try {
-                                                        val summary = applyDecodedSetupFile(activeRuntime.persistence, setupSecretStore, decoded, crashReportingSetting?.onEnabledChange, memoryLayer)
+                                                        val summary = applyDecodedSetupFile(activeRuntime.persistence, setupSecretStore, decoded, memoryLayer)
                                                         SetupImportResult(setupSummaryWords(summary), summary.held)
                                                     } catch (failure: CancellationException) {
                                                         throw failure

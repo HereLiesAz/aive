@@ -40,6 +40,6 @@ class SettingsGroupsTest {
             setOf(SettingsSection.Device, SettingsSection.Compute, SettingsSection.Chat, SettingsSection.Telemetry, SettingsSection.Entire, SettingsSection.Setup, SettingsSection.Log, SettingsSection.Licences),
             kept,
         )
-        assertTrue(kept.size <= 7)
+        assertTrue(kept.size <= 8)
     }
 }

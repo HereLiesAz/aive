@@ -5,6 +5,7 @@ import com.hereliesaz.geministrator.resources.setup_note_compute_relay_moved
 import com.hereliesaz.geministrator.resources.setup_note_compute_relay_needs_token
 import com.hereliesaz.geministrator.resources.setup_note_compute_relay_not_secure
 import com.hereliesaz.geministrator.resources.setup_note_compute_unreadable
+import com.hereliesaz.geministrator.resources.setup_note_kept_here
 import com.hereliesaz.geministrator.resources.setup_note_local_models
 import com.hereliesaz.geministrator.resources.setup_note_model_endpoint_added
 import com.hereliesaz.geministrator.resources.setup_note_model_endpoint_moves
@@ -22,6 +23,7 @@ import com.hereliesaz.geministrator.memory.MemoryLayerSettingsStore
 import com.hereliesaz.geministrator.persistence.PersistenceSnapshot
 import com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence
 import com.hereliesaz.geministrator.persistence.WorkflowPersistence
+import com.hereliesaz.geministrator.persistence.additionsBeside
 import com.russhwolf.settings.Settings
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -89,6 +91,7 @@ enum class SetupNoteKind(val words: org.jetbrains.compose.resources.StringResour
     RemoteRelay(Res.string.setup_note_remote_relay),
     ComputeRelayMoved(Res.string.setup_note_compute_relay_moved),
     ModelEndpointAdded(Res.string.setup_note_model_endpoint_added),
+    KeptHere(Res.string.setup_note_kept_here),
 }
 
 data class SetupImportSummary(
@@ -111,8 +114,8 @@ data class SetupImportSummary(
 /**
  * Collects and applies the plain part of a setup file. Only setup is touched: workflow runs,
  * events, artifacts, approval gates, memory contents and UI drafts are neither read nor written.
- * Imports merge: an imported project, definition, role or setting replaces the one with the same
- * id or key, and everything the file does not mention is left alone.
+ * An import never replaces anything: what matches what is here is discarded, what is new is added, an
+ * altered hive, swarm or role is added beside yours ([additionsBeside]), and a setting you already have stays.
  */
 class SetupFileTransfer(
     private val persistence: WorkflowPersistence,
@@ -158,10 +161,34 @@ class SetupFileTransfer(
         // device's absolute model paths.
         val skipped = mutableListOf<SetupNote>()
         val destinationChanges = mutableListOf<SetupNote>()
+        val additions = additionsBeside(
+            written = workflow,
+            held = PersistenceSnapshot(
+                projects = persistence.projects.all(),
+                definitions = persistence.definitions.all(),
+                roles = persistence.roles.all(),
+            ),
+        ).records
         val importedSettings = linkedMapOf<String, String>()
+        var kept = 0
         contents.settings.filterKeys(::isSetupSettingsKey).forEach { (key, value) ->
-            val vetted = vetSetting(key, value, secrets, skipped, destinationChanges)
-            if (vetted != null) importedSettings[key] = vetted
+            val mine = settings.getStringOrNull(key)
+            when {
+                mine == value -> Unit
+                // One value can be set only once, so yours stays. Lists take what they do not have.
+                mine != null && key !in LIST_SETTINGS_KEYS -> kept += 1
+                else -> vetSetting(key, value, secrets, skipped, destinationChanges)
+                    ?.takeIf { it != mine }
+                    ?.let { importedSettings[key] = it }
+            }
+        }
+        if (kept > 0) skipped += SetupNote(SetupNoteKind.KeptHere, kept.toString())
+        // A swarm copied in beside one of yours is yours to edit if the one it was copied from was.
+        val authored = contents.settings[AUTHORED_KEY]?.lineSequence()?.map(String::trim)?.toSet().orEmpty()
+        val copies = additions.definitions.map { it.id.value }.filter { '~' in it && it.substringBeforeLast('~') in authored }
+        if (copies.isNotEmpty()) {
+            val listed = importedSettings[AUTHORED_KEY] ?: settings.getStringOrNull(AUTHORED_KEY)
+            importedSettings[AUTHORED_KEY] = mergeLines(listed, copies.joinToString("\n"))
         }
         val importedInference = contents.inferenceRegistrations?.let { raw ->
             runCatching { inferenceRegistrationsOf(json.parseToJsonElement(raw).jsonObject) }.getOrElse { failure ->
@@ -195,17 +222,17 @@ class SetupFileTransfer(
         }
 
         // Roles and definitions before projects, so a project never points at a missing workflow.
-        workflow.roles.forEach { persistence.roles.put(it) }
-        workflow.definitions.forEach { persistence.definitions.put(it) }
-        workflow.projects.forEach { persistence.projects.put(it) }
+        additions.roles.forEach { persistence.roles.put(it) }
+        additions.definitions.forEach { persistence.definitions.put(it) }
+        additions.projects.forEach { persistence.projects.put(it) }
         importedSettings.forEach { (key, value) -> settings.putString(key, value) }
         importedInference?.let(::mergeInferenceRegistrations)
         if (GROUND_KEY in importedSettings) Azphalt.reloadGround()
 
         return SetupImportSummary(
-            projects = workflow.projects.size,
-            definitions = workflow.definitions.size,
-            roles = workflow.roles.size,
+            projects = additions.projects.size,
+            definitions = additions.definitions.size,
+            roles = additions.roles.size,
             settings = importedSettings.size + if (importedInference != null) 1 else 0,
             providers = 0,
             repositories = 0,
@@ -215,6 +242,18 @@ class SetupFileTransfer(
             destinationChanges = destinationChanges,
         )
     }
+
+    /** True when what is stored under [key] is what the file says: there was nothing there, or the same. */
+    private fun storesAsInFile(contents: SetupFileContents, key: String): Boolean =
+        contents.settings[key]?.let { settings.getStringOrNull(key) == it } == true
+
+    /** True when the file's compute settings were not taken: its pool token is not for the ones kept here. */
+    internal fun keptOwnCompute(contents: SetupFileContents): Boolean =
+        COMPUTE_KEY in contents.settings && !storesAsInFile(contents, COMPUTE_KEY)
+
+    /** The memory settings of the file when they are the ones now stored here, for a host that holds them in a live controller. */
+    internal fun takenMemorySettings(contents: SetupFileContents): MemoryLayerSettings? =
+        importedMemorySettings(contents)?.takeIf { storesAsInFile(contents, MemoryLayerSettingsStore.DEFAULT_KEY) }
 
     /** The value to write for [key], or null (with a reason in [skipped]) when it must not be imported. */
     private fun vetSetting(
@@ -238,6 +277,10 @@ class SetupFileTransfer(
                     ?: skip(SetupNoteKind.UnreadableMemory)
             key == COMPUTE_KEY -> vetComputeConfiguration(value, secrets, skipped, destinationChanges)
             key == PINS_KEY -> mergePins(value) ?: skip(SetupNoteKind.UnreadablePins)
+            key == AUTHORED_KEY -> mergeLines(settings.getStringOrNull(key), value)
+            key == INSTALLED_WORKFLOWS_KEY ->
+                mergeRecords(settings.getStringOrNull(key), value, "packageId") ?: skip(SetupNoteKind.NotJson)
+            key == ADDONS_KEY -> mergeAddons(settings.getStringOrNull(key), value) ?: skip(SetupNoteKind.NotJson)
             key == com.hereliesaz.geministrator.azphalt.StoreLlmProviders.STORAGE_KEY ->
                 mergeInstalledLlms(value, skipped, destinationChanges) ?: skip(SetupNoteKind.UnreadableModels)
             else -> value.takeIf { runCatching { json.parseToJsonElement(it) }.isSuccess } ?: skip(SetupNoteKind.NotJson)
@@ -311,10 +354,10 @@ class SetupFileTransfer(
                 else -> true
             }
         }
-        accepted.filter { entry -> existing.none { it.packageId == entry.packageId } }
-            .forEach { destinationChanges += SetupNote(SetupNoteKind.ModelEndpointAdded, it.packageId, it.baseUrl) }
-        val kept = existing.filterNot { old -> accepted.any { it.packageId == old.packageId } }
-        return json.encodeToString(serializer, (kept + accepted).sortedBy { it.packageId })
+        val added = accepted.filter { entry -> existing.none { it.packageId == entry.packageId } }
+        added.forEach { destinationChanges += SetupNote(SetupNoteKind.ModelEndpointAdded, it.packageId, it.baseUrl) }
+        if (added.isEmpty()) return settings.getStringOrNull(com.hereliesaz.geministrator.azphalt.StoreLlmProviders.STORAGE_KEY) ?: value
+        return json.encodeToString(serializer, (existing + added).sortedBy { it.packageId })
     }
 
     private fun mergeInferenceRegistrations(imported: JsonObject) {
@@ -326,9 +369,9 @@ class SetupFileTransfer(
         INFERENCE_REGISTRATION_IDS.forEach { (listKey, idKey) ->
             val incoming = (imported[listKey] as? JsonArray).orEmpty()
             if (incoming.isEmpty()) return@forEach
-            val incomingIds = incoming.mapNotNull { it.idOf(idKey) }.toSet()
-            val kept = (existing[listKey] as? JsonArray).orEmpty().filterNot { it.idOf(idKey) in incomingIds }
-            merged[listKey] = JsonArray(kept + incoming)
+            val mine = (existing[listKey] as? JsonArray).orEmpty()
+            val held = mine.mapNotNullTo(hashSetOf()) { it.idOf(idKey) }
+            merged[listKey] = JsonArray(mine + incoming.filterNot { it.idOf(idKey) in held })
         }
         inferenceSettings.putString(INFERENCE_STATE_KEY, JsonObject(merged).toString())
     }
@@ -355,6 +398,16 @@ private const val PINS_KEY = "aive.azphalt.publisher-pins.v1"
 private const val COMPUTE_KEY = "aive.distributed-compute.configuration.v1"
 private const val INFERENCE_STATE_KEY = "aive.inference.fabric.v1"
 private const val TERRARIUM_LAYOUT_PREFIX = "aive.terrarium.layout.v1."
+private const val ADDONS_KEY = "addon_state"
+private const val AUTHORED_KEY = "aive.workflows.authored.v1"
+private const val INSTALLED_WORKFLOWS_KEY = "aive.azphalt.installed-workflows.v1"
+private val LIST_SETTINGS_KEYS = setOf(
+    ADDONS_KEY,
+    AUTHORED_KEY,
+    INSTALLED_WORKFLOWS_KEY,
+    PINS_KEY,
+    com.hereliesaz.geministrator.azphalt.StoreLlmProviders.STORAGE_KEY,
+)
 
 /**
  * Settings keys that hold setup, each owned by its store: theme ground, memory layer settings,
@@ -386,10 +439,63 @@ private fun inferenceRegistrationsOf(state: JsonObject): JsonObject = JsonObject
     },
 )
 
+/** Every line of [mine], then each line of [theirs] that is not one of them. */
+private fun mergeLines(mine: String?, theirs: String): String = if (mine == null) {
+    theirs
+} else {
+    (mine.lineSequence() + theirs.lineSequence()).map(String::trim).filter(String::isNotEmpty)
+        .toCollection(linkedSetOf()).joinToString("\n")
+}
+
+private fun parsed(text: String): kotlinx.serialization.json.JsonElement? = runCatching { Json.parseToJsonElement(text) }.getOrNull()
+
+/** The records of [mine] (a JSON list), then each of [theirs] whose [idKey] none of them has; null when [theirs] cannot be read. */
+private fun mergeRecords(mine: String?, theirs: String, idKey: String): String? {
+    val incoming = parsed(theirs) ?: return null
+    if (mine == null) return theirs
+    val here = parsed(mine) as? JsonArray ?: return mine
+    val held = here.mapNotNullTo(hashSetOf()) { it.idOf(idKey) }
+    val added = (incoming as? JsonArray ?: return null).filterNot { it.idOf(idKey) in held }
+    return if (added.isEmpty()) mine else JsonArray(here + added).toString()
+}
+
+/** Add-on state: the installations and history of [mine], then what [theirs] has that they do not. */
+private fun mergeAddons(mine: String?, theirs: String): String? {
+    val incoming = parsed(theirs) ?: return null
+    if (mine == null) return theirs
+    val here = parsed(mine) as? JsonObject ?: return mine
+    if (incoming !is JsonObject) return null
+    val installed = (here["installations"] as? JsonArray).orEmpty()
+    val held = installed.mapNotNullTo(hashSetOf()) { it.idOf("id") }
+    val history = (here["history"] as? JsonArray).orEmpty()
+    val merged = JsonObject(
+        here + mapOf(
+            "installations" to JsonArray(installed + (incoming["installations"] as? JsonArray).orEmpty().filterNot { it.idOf("id") in held }),
+            "history" to JsonArray((history + (incoming["history"] as? JsonArray).orEmpty()).distinct()),
+        ),
+    )
+    return if (merged == here) mine else merged.toString()
+}
+
 private fun kotlinx.serialization.json.JsonElement.idOf(idKey: String): String? =
     ((this as? JsonObject)?.get(idKey) as? JsonPrimitive)?.contentOrNull
 
 private fun JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> = this ?: emptyList()
+
+/**
+ * The keys and tokens of a file that this device has no counterpart of; what is stored here is never written over. A pairing counts
+ * as stored once it names a relay.
+ */
+private fun SetupSecrets.beside(held: SetupSecrets, computeKept: Boolean): SetupSecrets {
+    val paired = held.remoteRelayPairing != null && !held.remoteRelayUrl.isNullOrBlank()
+    return copy(
+        providerCredentials = providerCredentials.filterKeys { it !in held.providerCredentials },
+        repositoryCredentials = repositoryCredentials.filterKeys { it !in held.repositoryCredentials },
+        distributedComputeToken = distributedComputeToken.takeIf { held.distributedComputeToken == null && !computeKept },
+        remoteRelayUrl = remoteRelayUrl.takeIf { !paired },
+        remoteRelayPairing = remoteRelayPairing.takeIf { !paired },
+    )
+}
 
 /** Builds and encrypts a setup file off the main thread (PBKDF2 takes a moment). */
 internal suspend fun exportSetupFile(
@@ -415,10 +521,9 @@ internal suspend fun importSetupFile(
     secretStore: SetupSecretStore?,
     encoded: String,
     passphrase: String,
-    onCrashReportingChange: ((Boolean) -> Unit)?,
     memoryLayer: com.hereliesaz.geministrator.memory.MemoryLayerController?,
 ): SetupImportSummary =
-    applyDecodedSetupFile(persistence, secretStore, decodeSetupFile(encoded, passphrase), onCrashReportingChange, memoryLayer)
+    applyDecodedSetupFile(persistence, secretStore, decodeSetupFile(encoded, passphrase), memoryLayer)
 
 /** The first half of an import: decrypts and validates [encoded]; throws [SetupFileException] with nothing written. */
 internal suspend fun decodeSetupFile(encoded: String, passphrase: String): DecodedSetupFile =
@@ -444,24 +549,25 @@ internal suspend fun applyDecodedSetupFile(
     persistence: WorkflowPersistence,
     secretStore: SetupSecretStore?,
     decoded: DecodedSetupFile,
-    onCrashReportingChange: ((Boolean) -> Unit)?,
     memoryLayer: com.hereliesaz.geministrator.memory.MemoryLayerController?,
 ): SetupImportSummary {
     val secrets = decoded.secrets
-    val summary = SetupFileTransfer(persistence).apply(decoded.contents, secrets)
+    val transfer = SetupFileTransfer(persistence)
+    val summary = transfer.apply(decoded.contents, secrets)
     // Read before writing: write() leaves a pairing for another relay alone, and the keeper may confirm it.
     val heldRelay = secretStore?.heldRelayChange(secrets)
-    secretStore?.write(secrets)
-    decoded.contents.crashReportingEnabled?.let { onCrashReportingChange?.invoke(it) }
-    SetupFileTransfer.importedMemorySettings(decoded.contents)?.let { imported ->
+    val added = secretStore?.let { secrets.beside(it.read(), computeKept = transfer.keptOwnCompute(decoded.contents)) }
+    added?.let { secretStore.write(it) }
+    // The crash-report switch is not touched: it is this device's consent, and a file replaces nothing.
+    transfer.takenMemorySettings(decoded.contents)?.let { imported ->
         memoryLayer?.updateSettings { imported }
     }
     if (secretStore == null) return summary
     return summary.copy(
-        providers = secrets.providerCredentials.size,
-        repositories = secrets.repositoryCredentials.size,
-        computeToken = secrets.distributedComputeToken != null,
-        remoteRelay = secretStore.storesRemotePairing && secrets.remoteRelayPairing != null && heldRelay == null,
+        providers = added?.providerCredentials?.size ?: 0,
+        repositories = added?.repositoryCredentials?.size ?: 0,
+        computeToken = added?.distributedComputeToken != null,
+        remoteRelay = secretStore.storesRemotePairing && added?.remoteRelayPairing != null && heldRelay == null,
         held = heldRelay?.let { relay -> HeldSetupChange(relay) { secretStore.confirmRelayChange(secrets) } },
     )
 }

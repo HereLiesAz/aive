@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.idTail
 import com.hereliesaz.geministrator.resources.hive_dep_any_outcome
 import com.hereliesaz.geministrator.resources.hive_dep_failure_of
 import com.hereliesaz.geministrator.resources.hive_edit_already_prerequisite
@@ -520,7 +521,7 @@ internal fun HiveDependencyEditor(
                     onTakeOut = { ids -> editCopy({ HiveCompositions.takeOut(it, ids, seed.roles) }) { if (selected in ids) selected = null } },
                     // Only where the hive the steps are folded into can be saved with the copy.
                     onFold = if (library == null) null else { ids ->
-                        when (val fold = HiveCompositions.fold(definition, ids, WorkflowDefinitionId("inside-${made.size + 1}"))) {
+                        when (val fold = HiveCompositions.fold(definition, ids, WorkflowDefinitionId("inside-${idTail()}"))) {
                             is HiveFold.Refused -> { feedback = HiveFeedback(fold.why.reason, fold.why.args) }
                             is HiveFold.Folded -> editCopy({ HiveEdit.Valid(fold.parent) }) {
                                 made[fold.inside.id] = fold.inside

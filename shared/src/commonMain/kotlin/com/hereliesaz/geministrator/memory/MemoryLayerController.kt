@@ -1470,7 +1470,7 @@ class MemoryLayerController(
 
     /**
      * Adds the swarms' memory of an [exportEverything] document to what each swarm named in it already holds; nothing held is replaced,
-     * overwritten or removed, and bringing the same document in again holds it twice. The whole document is checked first (every episode must
+     * overwritten or removed, what is already held is discarded and what differs is added beside it. The whole document is checked first (every episode must
      * belong to the swarm it is listed under, every note must come from an episode held in the document, and carry no other swarm's mark) and
      * nothing is written if it does not hold together.
      * Returns how many swarms' memory was added to.
@@ -1500,7 +1500,7 @@ class MemoryLayerController(
         }
         drainMutex.withLock {
             val names = payload.banks.keys.toList()
-            val added = addedRecordsOf(names.map { payload.banks.getValue(it) }, importPrefix())
+            val added = addedRecordsOf(names.map { payload.banks.getValue(it) }, names.map { banks.store(it).read() })
             names.forEachIndexed { index, bank -> depositAll(banks.store(bank), added[index]) }
             resetLayers()
         }
@@ -1510,8 +1510,8 @@ class MemoryLayerController(
     }
 
     /**
-     * Adds an exported graph to the selected workflow's own records, as new records beside what it holds (nothing is replaced or removed, and
-     * the same export brought in twice is held twice). Refused ([MemoryCrossBankException]) when the export holds another workflow's episode.
+     * Adds an exported graph to the selected workflow's own records: what they already hold is discarded, what differs or is new is added
+     * beside them, and nothing is replaced or removed. Refused ([MemoryCrossBankException]) when the export holds another workflow's episode.
      */
     suspend fun importJson(json: String) {
         val snapshot = MemoryPersistence.defaultJson.decodeFromString(MemorySnapshot.serializer(), json)
@@ -1526,15 +1526,13 @@ class MemoryLayerController(
                     "Memory ${node.id.value} is tagged with workflow $tagged but is imported into $workflowId"
                 }
             }
-            depositAll(requireSelectedOwnStore(), addedRecordsOf(listOf(snapshot), importPrefix()).single())
+            val own = requireSelectedOwnStore()
+            depositAll(own, addedRecordsOf(listOf(snapshot), listOf(own.read())).single())
             resetLayers()
         }
         publish()
         drainSoon()
     }
-
-    /** Makes ids of one import new: no two imports, of the same document or not, share one. */
-    private fun importPrefix(): String = "imp-${nowEpochMillis()}-${kotlin.random.Random.nextLong().toULong().toString(36)}:"
 
     /**
      * Deposits [records] into [own] as a commit against the revision just read: a session banked since is never dropped, the commit is read
@@ -1581,9 +1579,9 @@ class MemoryLayerController(
     }
 
     /**
-     * A deliberate, validated, non-executable procedure import. It only adds: every procedure version, evidence record and receipt is
-     * deposited as a new record under this import's own id prefix, so the same document imported twice is held twice; nothing held is
-     * replaced or removed. (A source is addressed by the digest of its bytes, so identical bytes are not stored a second time.)
+     * A deliberate, validated, non-executable procedure import. It only adds: a procedure version, evidence record or receipt that is
+     * already held is discarded, one that differs from the held one of the same name is added beside it; nothing held is replaced or
+     * removed. (A source is addressed by the digest of its bytes, so identical bytes are not stored a second time.)
      * No cross-project re-homing.
      */
     suspend fun importProceduresJson(serialized: String) {
@@ -1595,10 +1593,9 @@ class MemoryLayerController(
             }.toSet()
             val imported = ProcedureArchives.decode(serialized, workflow, sources)
             val own = catalog.own(workflow)
-            val prefix = importPrefix().replace(":", "").lowercase().let { "i" + it.removePrefix("imp-") + "." }
             while (true) {
                 val current = own.read()
-                val additions = imported.addedWith(prefix, current)
+                val additions = imported.addedWith(current)
                 if (additions == ProcedureMutation()) break
                 if (own.commit(current.revision, additions)) break
             }

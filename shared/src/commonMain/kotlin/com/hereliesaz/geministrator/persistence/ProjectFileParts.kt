@@ -3,7 +3,6 @@ package com.hereliesaz.geministrator.persistence
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.aiveBuiltInRoles
-import com.hereliesaz.geministrator.workflow.isTerminal
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -47,12 +46,19 @@ internal fun PersistenceSnapshot.previewBeside(here: PersistenceIds, encoded: St
 internal class PersistenceIds(val definitions: Set<String>, val runs: Set<String>, val roles: Set<String>)
 
 /**
- * What an import writes beside [here]. With no [choice] (the file taken at the first start) it is the whole file. With one it is the chosen
- * parts, and whatever this device already has stays as it is: its project, hives and runs are never replaced by the file's. A past run of a
- * hive that differs here carries the file's own checked hive, so it is drawn as it ran.
+ * What a .ive import adds beside [held] ([additionsBeside]): the whole file when there is no [choice] (the file taken at the first
+ * start), otherwise only the chosen parts of it. A role never arrives switched on, and never takes a built-in's id.
  */
-internal fun PersistenceSnapshot.partsToImport(choice: ProjectFileChoice?, here: PersistenceSnapshot, json: Json): PersistenceSnapshot {
-    if (choice == null) return copy(roles = quarantineImportedRoles(here.roles, roles))
+internal fun ProjectFileRecords.additions(choice: ProjectFileChoice?, held: PersistenceSnapshot, json: Json): ImportAdditions =
+    additionsBeside(
+        written = if (choice == null) written else written.chosen(choice, json),
+        held = held,
+        arriving = arriving.copy(roles = quarantineImportedRoles(held.roles, arriving.roles)),
+        json = json,
+    )
+
+/** The parts of the file [choice] asks for. */
+private fun PersistenceSnapshot.chosen(choice: ProjectFileChoice, json: Json): PersistenceSnapshot {
     val inFile = definitions.associateBy { it.id }
     val chosen = linkedSetOf<WorkflowDefinitionId>()
     val waiting = ArrayDeque(definitions.map { it.id }.filter { it.value in choice.hives })
@@ -62,25 +68,15 @@ internal fun PersistenceSnapshot.partsToImport(choice: ProjectFileChoice?, here:
         if (chosen.add(id)) waiting.addAll(hive.tasks.mapNotNull { it.executor?.nestedWorkflowDefinitionId() })
     }
     val hives = chosen.map(inFile::getValue)
-    val hivesHere = here.definitions.associateBy { it.id }
-    val runsHere = here.runs.mapTo(hashSetOf()) { it.id }
-    val past = if (!choice.pastRuns) emptyList() else runs
-        // The import has already stopped every run that was going; one that says otherwise is not history.
-        .filter { it.workflowDefinitionId in chosen && it.id !in runsHere && it.status.isTerminal() }
-        .map { run ->
-            val saved = inFile.getValue(run.workflowDefinitionId)
-            val own = hivesHere[run.workflowDefinitionId]
-            if (own == null || own == saved) run else run.copy(definitionSnapshot = saved)
-        }
+    val past = if (!choice.pastRuns) emptyList() else runs.filter { it.workflowDefinitionId in chosen }
     val runIds = past.mapTo(hashSetOf()) { it.id }
     val taskRunIds = past.flatMap { it.taskRuns.values }.mapTo(hashSetOf()) { it.id }
     val named = hives.flatMapTo(hashSetOf<String>()) { stringsIn(json.encodeToJsonElement(WorkflowDefinition.serializer(), it)) }
     return copy(
-        projects = projects.filter { project -> here.projects.none { it.id == project.id } },
-        definitions = hives.filter { it.id !in hivesHere },
+        definitions = hives,
         runs = past,
         events = events.filter { it.workflowRunId in runIds },
-        roles = quarantineImportedRoles(here.roles, roles.filter { (choice.everyRole || it.id.value in named) && !isRoleCollectionMarkerId(it.id.value) }),
+        roles = roles.filter { (choice.everyRole || it.id.value in named) && !isRoleCollectionMarkerId(it.id.value) },
         artifacts = artifacts.filter { it.taskRunId in taskRunIds },
         approvalGates = approvalGates.filter { it.workflowRunId in runIds },
     )

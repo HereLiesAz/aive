@@ -149,7 +149,7 @@ class A2aHiveCardTest {
     fun exportThenImportKeepsCreaturesStrandsAndAssignments() {
         val result = ready(exported())
         val made = result.definition
-        assertEquals("hive-2", made.id.value)
+        assertTrue(made.id.value.startsWith("hive-") && made.id.value != "hive-1", made.id.value)
         assertEquals("Spec to code", made.name)
         assertEquals(hive.tasks.map { it.id }, made.tasks.map { it.id })
         assertEquals(hive.tasks.map { it.dependsOn }, made.tasks.map { it.dependsOn })
@@ -249,7 +249,8 @@ class A2aHiveCardTest {
     @Test
     fun theImportIsAlwaysANewHive() {
         val taken = setOf("hive-1", "hive-2", "hive-3")
-        assertEquals("hive-4", ready(exported(), context(taken = taken)).definition.id.value)
+        val id = ready(exported(), context(taken = taken)).definition.id.value
+        assertTrue(id.startsWith("hive-") && id !in taken, id)
     }
 
     @Test

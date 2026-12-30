@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.a2a
 
+import com.hereliesaz.geministrator.domain.idTail
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ProviderConstraints
 import com.hereliesaz.geministrator.domain.RoleDefinition
@@ -286,7 +287,7 @@ object A2aHiveCard {
         }
 
         val taken = context.existingHiveIds
-        val hiveId = generateSequence(1) { it + 1 }.map { "hive-$it" }.first { it !in taken }
+        val hiveId = generateSequence { "hive-${idTail()}" }.first { it !in taken }
         val name = a2aOneLine((params["hive"] as? JsonObject)?.string("name"), MAX_NAME_CHARS).ifBlank { context.defaultName }
         val definition = WorkflowDefinition(id = WorkflowDefinitionId(hiveId), name = name, tasks = wired)
         val errors = WorkflowGraphValidator.validate(definition)
