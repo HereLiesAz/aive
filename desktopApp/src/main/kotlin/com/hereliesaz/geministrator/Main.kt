@@ -64,7 +64,6 @@ import javax.swing.JFileChooser
 import javax.swing.UIManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import com.hereliesaz.geministrator.orchestration.OrchestrationQuestion
@@ -85,6 +84,7 @@ import com.hereliesaz.geministrator.memory.MemoryMicroAgentPlatform
 import com.hereliesaz.geministrator.memory.desktopSqlMemoryBanks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
@@ -438,20 +438,6 @@ fun main() {
                         news.next(waits())?.let { trayState.sendNotification(Notification(it.title(), it.text())) }
                     }
                 }
-                // A paired app that starts to watch now: App is handed its observer in a recomposition, which a hidden window does not get.
-                LaunchedEffect(Unit) {
-                    val active = controlRuntime.get() ?: return@LaunchedEffect
-                    combine(active.state, relayHost.bridge.eventWatchers) { state, watchers -> state to watchers }.collect { (state, watchers) ->
-                        if (state !is ApplicationRuntimeState.Live || watchers == 0) return@collect
-                        try {
-                            relayHost.bridge.publishTimeline(active.loadRunTimeline())
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (failure: Exception) {
-                            AppLog.record("ClosedWindow", "The run timeline could not be loaded: ${failure.message ?: failure::class.simpleName}")
-                        }
-                    }
-                }
             }
             Window(
                 visible = !finishingUp && !inTray,
@@ -782,7 +768,8 @@ fun main() {
                 // The paired app's launches and other agents' go to the one runtime through one queue.
                 val outsideLaunches = remember { joinLaunchQueues(uiScope, relayHost.bridge.pendingLaunches, a2aServer.core.pendingLaunches) }
                 val relayState by relayHost.state.collectAsState()
-                val relayEventWatchers by relayHost.bridge.eventWatchers.collectAsState()
+                // The paired app follows every live swarm. Launched here, not in an effect: a hidden window gets no recomposition to start one.
+                val relayFollowing = remember { java.util.concurrent.atomic.AtomicReference<Job?>(null) }
                 val a2aServerSetting = A2aServerSetting(
                     enabled = a2aEnabled,
                     agentCardUrl = a2aServer.agentCardUrl.takeIf { a2aStatus is A2aServerStatus.Listening },
@@ -1007,15 +994,14 @@ fun main() {
                                 },
                             )
                         },
-                        onRunTimelineChanged = if (relayEventWatchers > 0) relayHost.bridge::publishTimeline else null,
                         onRuntimeStateChanged = { state ->
-                            relayHost.bridge.publish(state)
                             val shown = (state as? ApplicationRuntimeState.Live)?.presentation?.run?.id?.value
                             uiScope.launch { a2aServer.core.runtimeShowsRun(shown) }
                         },
                         onRuntimeAvailable = { active ->
                             a2aServer.attachRuntime(active)
                             controlRuntime.set(active)
+                            relayFollowing.getAndSet(active?.let { uiScope.launch { relayHost.bridge.follow(it) } })?.cancel()
                         },
                         onSwarmDrafterAvailable = { drafter -> controlDrafter.set(drafter) },
                         localOrchestrationSpecialistSetting = localOrchestrationSetting,

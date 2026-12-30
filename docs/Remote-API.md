@@ -37,7 +37,7 @@ Field details:
   - The objective did not come from the keeper's own typing, so the run marks it as external content: a step that can change something waits at a context-taint gate for a person (docs/THREAT_MODEL.md, Context provenance).
   - A request leaves the queue only when its launch has started or failed; each ends in exactly one `LAUNCH_OUTCOME`. If The Aive closes mid-launch, the request stays queued and is launched again.
   - The queue lives in memory only. It is lost if Android kills The Aive's process, holds at most 10 requests (further requests get `ERROR`), and a request still queued an hour after it arrived expires with a failed `LAUNCH_OUTCOME` instead of launching.
-- **Watching** reports every live run, each with its own `runId`, plus the outcomes of queued launches (the 10 most recent are replayed when watching starts). `shown` marks the run The Aive is showing; when watching starts it comes last. The desktop app still reports only the run it is showing. Updates continue until the client unbinds, dies, or sends another watch request.
+- **Watching** reports every live run, each with its own `runId`, plus the outcomes of queued launches (the 10 most recent are replayed when watching starts). `shown` marks the run The Aive is showing; when watching starts it comes last. Updates continue until the client unbinds, dies, or sends another watch request.
 - The protocol is at version 4. Version 2 added `launchId` and `LAUNCH_OUTCOME`, version 3 run events, which a client gets only when it watches with `events` true, and version 4 the runs that are not on show, with `shown`. A client that follows one run must go by `runId`, or by `shown`.
 
 ## Run events

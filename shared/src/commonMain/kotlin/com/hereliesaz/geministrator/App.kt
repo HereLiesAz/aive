@@ -205,11 +205,6 @@ fun App(
     onExternalWorkflowLaunchHandled: (requestId: Long, failure: String?) -> Unit = { _, _ -> },
     /** Every runtime state, for observers outside the UI (the Android remote service). */
     onRuntimeStateChanged: (ApplicationRuntimeState) -> Unit = {},
-    /**
-     * When set, the shown run's event timeline after each runtime state change, for observers
-     * outside the UI (Android remote clients watching run events). Null, the default, loads nothing.
-     */
-    onRunTimelineChanged: ((List<com.hereliesaz.geministrator.events.WorkflowEvent>) -> Unit)? = null,
     /** The runtime once it exists (null while it is replaced), for hosts outside the UI (the desktop A2A server). */
     onRuntimeAvailable: (ApplicationRuntime?) -> Unit = {},
     /** The linked planner's swarm draft (null while there is none), for hosts outside the UI (the desktop control API, docs/MCP.md). */
@@ -977,22 +972,6 @@ fun App(
             }
         } finally {
             withContext(NonCancellable) { currentWebCall?.onWantedChange?.invoke(false) }
-        }
-    }
-    LaunchedEffect(runtime, onRunTimelineChanged) {
-        val observer = onRunTimelineChanged ?: return@LaunchedEffect
-        val activeRuntime = runtime ?: return@LaunchedEffect
-        snapshotFlow { runtimeState }.collectLatest { shown ->
-            if (shown !is ApplicationRuntimeState.Live) return@collectLatest
-            val timeline = try {
-                activeRuntime.loadRunTimeline()
-            } catch (failure: CancellationException) {
-                throw failure
-            } catch (failure: Exception) {
-                com.hereliesaz.geministrator.log.AppLog.record("App", "The run timeline could not be loaded: ${failure.message ?: failure::class.simpleName}")
-                return@collectLatest
-            }
-            observer(timeline)
         }
     }
     LaunchedEffect(runtime) { onRuntimeAvailable(runtime) }

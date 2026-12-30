@@ -31,7 +31,6 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 New controls need the keeper's agreement first.
 
 - **Owner.** Account sign-in for Hugging Face and Pollinations needs each site's public client ID, given to the build as `aive.huggingfaceOAuthClientId` and `aive.pollinationsOAuthClientId`. Until then only OpenRouter offers it. The desktop has no account sign-in.
-- **Open.** Surfaces that still follow only the swarm on show: the phone's remote bridge and background service, the Messages badge and questions, and the command line's `follow`. A swarm in the background that waits for you shows in past hives, the control API and chat, not in Messages.
 - **Owner.** Two of the queen's suggestions still say "Keeper's room" (`strings.xml`). That place is now Settings and Evolve; choose the words.
 - **Owner.** One event in the ecology ledger is not drawn: capillaries need a design from you ([ecology](Ecology-and-the-Swarm.md), "The ledger").
 
@@ -43,7 +42,6 @@ New controls need the keeper's agreement first.
 - **Partly.** Role kits and plugins ([local agents](Local-CLI-Agents.md)). Left: the scripts and other files a plugin bundles. No kit or plugin has been loaded in a real vendor CLI, and the phone's plugin fetch has not been run on a device.
 - **Owner.** ChatGPT can use the plugin through `aive-mcp --http` on a public https address of your own, with a token you set ([how](MCP.md#a-public-address-for-chatgpt)). Its sign-in was built from OpenAI's documentation and not tried against ChatGPT.
 - **Owner.** Remote access in the Play build needs a foreground service declaration in the Play Console, with a video.
-- **Open.** On Android, a swarm that was working when its screen was destroyed, or when Android ended the process, stands still until the app is opened or another launch arrives ([platform parity](Platform-Parity.md)).
 - **Watch.** The desktop app stays in the tray with its window closed and starts swarms there ([how](Remote-API.md#with-the-window-closed)). Not tried on a real Windows, macOS or Linux desktop. Where the system has no tray, use `aive serve`.
 - **Owner.** Google Play's version has neither Remote access nor the agent server until the `specialUse` foreground service is declared in the Console.
 
@@ -88,6 +86,7 @@ Desktop reaches 1.0 after Android.
 Each needs one real run. Write the result in the changelog and delete the line.
 
 **On a phone**
+- Swarms that go on with the app closed (the GitHub build, Remote access or Agent server on): close the app while a swarm works, end the process, turn the phone.
 - A hive of ten or more creatures: is the force-close gone, and do the lighter creatures and water look right?
 - "Run on this device" for a Store model, on a phone and on a computer ([local GGUF](Local-GGUF.md)).
 - Deep sleep, the idle responsibilities and the mycelial layout, with the second embedder installed.
