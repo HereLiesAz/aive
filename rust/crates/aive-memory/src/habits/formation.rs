@@ -3,6 +3,7 @@
 //! how often the habit has been used. A decline restarts the count and never disqualifies for good.
 
 use super::group_by;
+use super::invalid::Invalid;
 use super::trace::*;
 use crate::bank::codec::cmp_utf16;
 use std::collections::HashSet;
@@ -20,9 +21,9 @@ impl Default for HabitSettings {
 }
 
 impl HabitSettings {
-    pub fn new(offer_at_uses: usize) -> Result<Self, String> {
+    pub fn new(offer_at_uses: usize) -> Result<Self, Invalid> {
         if offer_at_uses < 1 {
-            return Err("The threshold is at least 1".into());
+            return Err(Invalid::Value("The threshold is at least 1"));
         }
         Ok(Self { offer_at_uses })
     }

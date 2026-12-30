@@ -3,6 +3,7 @@
 //! record of them ([`ProcedureTraceFold`]).
 
 use super::hit;
+use super::invalid::Invalid;
 use crate::bank::codec::string_hash_hex;
 use crate::text::{is_blank, len16};
 use serde::{Deserialize, Serialize};
@@ -131,7 +132,7 @@ impl ProcedureTraceDeliberation {
         text: &str,
         alternative: Option<&str>,
         alternative_operation: Option<&str>,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Invalid> {
         let d = Self {
             outcome,
             author: author.into(),
@@ -143,27 +144,27 @@ impl ProcedureTraceDeliberation {
         Ok(d)
     }
 
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), Invalid> {
         if is_blank(&self.author) || len16(&self.author) > 128 {
-            return Err("Invalid deliberation author".into());
+            return Err(Invalid::Value("Invalid deliberation author"));
         }
         if is_blank(&self.text) {
-            return Err("A deliberation says something".into());
+            return Err(Invalid::Value("A deliberation says something"));
         }
         if self.outcome == ProcedureDeliberationOutcome::Overrides {
             match &self.alternative {
                 Some(a) if !is_blank(a) => {}
                 _ => {
-                    return Err("An override names its alternative".into());
+                    return Err(Invalid::Value("An override names its alternative"));
                 }
             }
             if let Some(op) = &self.alternative_operation {
                 if !is_operation(op) {
-                    return Err("Invalid alternative operation".into());
+                    return Err(Invalid::Value("Invalid alternative operation"));
                 }
             }
         } else if self.alternative.is_some() || self.alternative_operation.is_some() {
-            return Err("Only an override has an alternative".into());
+            return Err(Invalid::Value("Only an override has an alternative"));
         }
         Ok(())
     }
@@ -186,7 +187,7 @@ impl ProcedureTraceFlag {
         author: &str,
         text: &str,
         tainted: bool,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Invalid> {
         let f = Self {
             source,
             author: author.into(),
@@ -197,12 +198,12 @@ impl ProcedureTraceFlag {
         Ok(f)
     }
 
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), Invalid> {
         if is_blank(&self.author) || len16(&self.author) > 128 {
-            return Err("Invalid flag author".into());
+            return Err(Invalid::Value("Invalid flag author"));
         }
         if is_blank(&self.text) {
-            return Err("A flag says something".into());
+            return Err(Invalid::Value("A flag says something"));
         }
         Ok(())
     }
@@ -226,7 +227,7 @@ pub fn looks_like_key(value: &str) -> bool {
 }
 
 impl ProcedureTraceSlot {
-    pub fn new(name: &str, kind: ProcedureParameterType, value: &str) -> Result<Self, String> {
+    pub fn new(name: &str, kind: ProcedureParameterType, value: &str) -> Result<Self, Invalid> {
         let s = Self {
             name: name.into(),
             kind,
@@ -236,29 +237,29 @@ impl ProcedureTraceSlot {
         Ok(s)
     }
 
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), Invalid> {
         if !hit(full!("[a-z][a-z0-9_]{0,63}"), &self.name) {
-            return Err("Invalid slot name".into());
+            return Err(Invalid::Value("Invalid slot name"));
         }
         match self.kind {
             ProcedureParameterType::Integer => {
                 if !hit(full!("-?[0-9]{1,18}"), &self.value) {
-                    return Err("Invalid integer slot".into());
+                    return Err(Invalid::Value("Invalid integer slot"));
                 }
             }
             ProcedureParameterType::Boolean => {
                 if self.value != "true" && self.value != "false" {
-                    return Err("Invalid boolean slot".into());
+                    return Err(Invalid::Value("Invalid boolean slot"));
                 }
             }
             ProcedureParameterType::Identifier => {
                 if !hit(full!("[A-Za-z0-9][A-Za-z0-9._/-]{0,39}"), &self.value)
                     || looks_like_key(&self.value)
                 {
-                    return Err("Invalid identifier slot".into());
+                    return Err(Invalid::Value("Invalid identifier slot"));
                 }
             }
-            other => return Err(format!("Slot type {other:?} is not captured")),
+            other => return Err(Invalid::SlotType(other)),
         }
         Ok(())
     }
@@ -304,7 +305,7 @@ pub struct ProcedureTraceFold {
 }
 
 impl ProcedureTraceFold {
-    fn validate(&self, last: i64) -> Result<(), String> {
+    fn validate(&self, last: i64) -> Result<(), Invalid> {
         let newest = &self.newest_at_epoch_millis;
         if newest.is_empty()
             || newest.len() > super::formation::RECENT.min(self.uses as usize)
@@ -312,7 +313,9 @@ impl ProcedureTraceFold {
             || newest.windows(2).any(|w| w[0] < w[1])
             || self.first_at_epoch_millis > newest[newest.len() - 1]
         {
-            return Err("A folded receipt's counts and times disagree".into());
+            return Err(Invalid::Value(
+                "A folded receipt's counts and times disagree",
+            ));
         }
         if self.followed_by.iter().any(|steps| {
             steps.operations.is_empty()
@@ -321,7 +324,7 @@ impl ProcedureTraceFold {
                 || steps.clean as usize > steps.operations.len()
                 || !steps.operations.iter().all(|o| is_operation(o))
         }) {
-            return Err("Invalid steps after a folded receipt".into());
+            return Err(Invalid::Value("Invalid steps after a folded receipt"));
         }
         Ok(())
     }
@@ -396,12 +399,16 @@ impl ProcedureTrace {
         }
     }
 
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), Invalid> {
         if (self.phase == ProcedureTracePhase::Flag) != self.flag.is_some() {
-            return Err("A flag is carried by, and only by, a Flag receipt".into());
+            return Err(Invalid::Value(
+                "A flag is carried by, and only by, a Flag receipt",
+            ));
         }
         if (self.phase == ProcedureTracePhase::Deliberation) != self.deliberation.is_some() {
-            return Err("A deliberation is carried by, and only by, a Deliberation receipt".into());
+            return Err(Invalid::Value(
+                "A deliberation is carried by, and only by, a Deliberation receipt",
+            ));
         }
         if let Some(folded) = &self.folded {
             if !matches!(
@@ -413,34 +420,38 @@ impl ProcedureTrace {
                     ProcedureTraceOutcome::Completed | ProcedureTraceOutcome::Failed
                 )
             {
-                return Err("Only finished runs of a named operation are folded".into());
+                return Err(Invalid::Value(
+                    "Only finished runs of a named operation are folded",
+                ));
             }
             folded.validate(self.recorded_at_epoch_millis)?;
         }
         if is_blank(&self.workflow_id) || is_blank(&self.project_id) {
-            return Err("A receipt names its workflow and project".into());
+            return Err(Invalid::Value("A receipt names its workflow and project"));
         }
         if is_blank(&self.task_run_id) || is_blank(&self.task_definition_id) {
-            return Err("A receipt names its task run and definition".into());
+            return Err(Invalid::Value(
+                "A receipt names its task run and definition",
+            ));
         }
         if self.attempt < 0 || self.artifact_count < 0 || self.artifact_kinds.len() > 32 {
-            return Err("A receipt's counts are out of range".into());
+            return Err(Invalid::Value("A receipt's counts are out of range"));
         }
         if let Some(op) = &self.operation {
             if !is_operation(op) {
-                return Err("Invalid operation name".into());
+                return Err(Invalid::Value("Invalid operation name"));
             }
         }
         if let Some(env) = &self.environment {
             if !is_environment(env) {
-                return Err("Invalid environment name".into());
+                return Err(Invalid::Value("Invalid environment name"));
             }
         }
         let mut names: Vec<&str> = self.slots.iter().map(|s| s.name.as_str()).collect();
         names.sort_unstable();
         names.dedup();
         if self.slots.len() > MAX_SLOTS || names.len() != self.slots.len() {
-            return Err("Slots must be unique and bounded".into());
+            return Err(Invalid::Value("Slots must be unique and bounded"));
         }
         for slot in &self.slots {
             slot.validate()?;
@@ -553,8 +564,8 @@ impl ProcedureTrace {
     }
 
     /// Decodes a stored receipt and checks it, as a store does: an invalid receipt is an error, never skipped.
-    pub fn from_json(text: &str) -> Result<Self, String> {
-        let trace: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    pub fn from_json(text: &str) -> Result<Self, Invalid> {
+        let trace: Self = serde_json::from_str(text)?;
         trace.validate()?;
         Ok(trace)
     }

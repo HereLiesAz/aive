@@ -34,6 +34,16 @@ Today: a session's text is stored three times (episode, sections, context memori
 - [x] Docs: `Memory-layer.md`, `GRAPH_OF_TAGS.md` and the memory docs around them, `CHANGELOG.md`
 - [x] Recall from disk instead of a snapshot in RAM; the vector model loaded only when it is needed
 
+# Rust written as Kotlin: the rest of the list (2026-12-30, PR 2020)
+
+- [x] 1, 2. The run machine's outputs and state ("Run machine: Rust types in place of strings", below)
+- [x] 3. Kotlin's standard library, rebuilt twice: one `aive_memory::text` over slices
+- [x] 4. Java's pattern rules in `sentences`, `section`, `analyzer`: the `regex` crate, look-behinds checked in code
+- [x] 5. Habit refusals are `Invalid` and `AddRefusal`, not strings; every sentence unchanged
+- [ ] JSON records over FFI: convert only where profiling shows a cost. Nothing is profiled, so they stay
+
+Clippy and fmt pass. No test was run; CI on the merge is the first run.
+
 # Menu audit (2026-12-26): three PRs, each merged when its checks pass
 
 ## A. Broken, and the leftovers from #1996

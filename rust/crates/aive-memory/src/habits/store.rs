@@ -13,6 +13,7 @@ use super::action::{fingerprint, MAX_SOURCE_BYTES};
 use super::fold;
 use super::formation::{self, FormedHabit, HabitSettings};
 use super::hit;
+use super::invalid::Invalid;
 use super::log::{self, HabitLogEntry};
 use super::replay::sha256_hex;
 use super::sequences;
@@ -71,15 +72,15 @@ pub struct ProcedureReference {
 }
 
 impl ProcedureReference {
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), Invalid> {
         if is_blank(&self.workflow_id) || len16(&self.workflow_id) > 256 {
-            return Err("Invalid procedure workflow".into());
+            return Err(Invalid::Value("Invalid procedure workflow"));
         }
         if !hit(full!("[a-z][a-z0-9.-]{0,127}"), &self.name) {
-            return Err("Invalid procedure name".into());
+            return Err(Invalid::Value("Invalid procedure name"));
         }
         if self.version == 0 {
-            return Err("A procedure version is positive".into());
+            return Err(Invalid::Value("A procedure version is positive"));
         }
         Ok(())
     }
@@ -164,55 +165,55 @@ pub struct EpisodeId {
 }
 
 impl ProcedureDefinition {
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), Invalid> {
         self.reference.validate()?;
         if is_blank(&self.summary) || len16(&self.summary) > 240 {
-            return Err("A summary is 1..240 characters".into());
+            return Err(Invalid::Value("A summary is 1..240 characters"));
         }
         if !hit(full!("sha256:[0-9a-f]{64}"), &self.content_digest) {
-            return Err("Procedure digest must be SHA-256".into());
+            return Err(Invalid::Value("Procedure digest must be SHA-256"));
         }
         if self.source_episode_ids.is_empty()
             || self.source_episode_ids.len() > 128
             || self.source_episode_ids.iter().any(|e| is_blank(&e.value))
         {
-            return Err("A procedure names 1..128 source episodes".into());
+            return Err(Invalid::Value("A procedure names 1..128 source episodes"));
         }
         let names: HashSet<&str> = self.parameters.iter().map(|p| p.name.as_str()).collect();
         if self.parameters.len() > 32 || names.len() != self.parameters.len() {
-            return Err("Parameters must be unique and bounded".into());
+            return Err(Invalid::Value("Parameters must be unique and bounded"));
         }
         for p in &self.parameters {
             if !hit(full!("[A-Za-z][A-Za-z0-9_]{0,63}"), &p.name) {
-                return Err("Invalid parameter name".into());
+                return Err(Invalid::Value("Invalid parameter name"));
             }
             if !(1..=4096).contains(&p.max_length) {
-                return Err("Parameter bound must be 1..4096".into());
+                return Err(Invalid::Value("Parameter bound must be 1..4096"));
             }
         }
         if !(1..=32).contains(&self.steps.len()) {
-            return Err("A procedure has 1..32 steps".into());
+            return Err(Invalid::Value("A procedure has 1..32 steps"));
         }
         if self.kind == ProcedureKind::Reflex && self.steps.len() != 1 {
-            return Err("A reflex is one step".into());
+            return Err(Invalid::Value("A reflex is one step"));
         }
         if self.kind == ProcedureKind::Habit && self.steps.len() < 2 {
-            return Err("A habit is two or more steps".into());
+            return Err(Invalid::Value("A habit is two or more steps"));
         }
         let mut earlier: HashSet<&str> = HashSet::new();
         for step in &self.steps {
             if !hit(full!("[A-Za-z][A-Za-z0-9_-]{0,63}"), &step.id) {
-                return Err("Invalid step id".into());
+                return Err(Invalid::Value("Invalid step id"));
             }
             if earlier.contains(step.id.as_str()) {
-                return Err("Step ids are unique".into());
+                return Err(Invalid::Value("Step ids are unique"));
             }
             if is_blank(&step.executor_kind)
                 || len16(&step.executor_kind) > 64
                 || is_blank(&step.operation_id)
                 || len16(&step.operation_id) > 128
             {
-                return Err("Invalid step executor or operation".into());
+                return Err(Invalid::Value("Invalid step executor or operation"));
             }
             if step.parameter_bindings.len() > 32
                 || step
@@ -221,10 +222,10 @@ impl ProcedureDefinition {
                     .any(|(k, v)| !hit(full!("[A-Za-z][A-Za-z0-9_]{0,63}"), k) || len16(v) > 256)
                 || step.depends_on.len() > 32
             {
-                return Err("Invalid step bindings".into());
+                return Err(Invalid::Value("Invalid step bindings"));
             }
             if !step.depends_on.iter().all(|d| earlier.contains(d.as_str())) {
-                return Err("Dependencies must refer to earlier steps".into());
+                return Err(Invalid::Value("Dependencies must refer to earlier steps"));
             }
             earlier.insert(step.id.as_str());
         }
@@ -236,7 +237,7 @@ impl ProcedureDefinition {
                 .chain(&self.verification_checks)
                 .any(|t| is_blank(t) || len16(t) > 256)
         {
-            return Err("Invalid preconditions or checks".into());
+            return Err(Invalid::Value("Invalid preconditions or checks"));
         }
         Ok(())
     }
@@ -264,20 +265,20 @@ pub struct ProcedureEvidence {
 }
 
 impl ProcedureEvidence {
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), Invalid> {
         if is_blank(&self.id) || len16(&self.id) > 128 {
-            return Err("Invalid evidence id".into());
+            return Err(Invalid::Value("Invalid evidence id"));
         }
         self.procedure.validate()?;
         if is_blank(&self.source_episode_id.value) {
-            return Err("Evidence names its source episode".into());
+            return Err(Invalid::Value("Evidence names its source episode"));
         }
         if is_blank(&self.task_run_id)
             || len16(&self.task_run_id) > 256
             || is_blank(&self.receipt_id)
             || len16(&self.receipt_id) > 256
         {
-            return Err("Invalid evidence receipt".into());
+            return Err(Invalid::Value("Invalid evidence receipt"));
         }
         Ok(())
     }
@@ -294,8 +295,8 @@ pub struct ProcedureArtifact {
 }
 
 impl ProcedureArtifact {
-    pub fn from_source(workflow_id: &str, source: &str) -> Result<Self, String> {
-        let digest = fingerprint(source).ok_or("A source is at most 64 KiB")?;
+    pub fn from_source(workflow_id: &str, source: &str) -> Result<Self, Invalid> {
+        let digest = fingerprint(source).ok_or(Invalid::Value("A source is at most 64 KiB"))?;
         let a = Self {
             workflow_id: workflow_id.into(),
             digest,
@@ -305,28 +306,28 @@ impl ProcedureArtifact {
         Ok(a)
     }
 
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), Invalid> {
         if is_blank(&self.workflow_id) || len16(&self.workflow_id) > 256 {
-            return Err("Invalid artifact workflow".into());
+            return Err(Invalid::Value("Invalid artifact workflow"));
         }
         if !hit(full!("sha256:[0-9a-f]{64}"), &self.digest) {
-            return Err("Invalid artifact digest".into());
+            return Err(Invalid::Value("Invalid artifact digest"));
         }
         if self.source.is_empty()
             || self.source.contains('\0')
             || self.source.len() > MAX_SOURCE_BYTES
         {
-            return Err("Invalid procedure source".into());
+            return Err(Invalid::Value("Invalid procedure source"));
         }
         Ok(())
     }
 
     /// Always recompute; a caller-supplied digest is not proof of content integrity.
-    pub fn verify(&self) -> Result<(), String> {
+    pub fn verify(&self) -> Result<(), Invalid> {
         if fingerprint(&self.source).as_deref() == Some(self.digest.as_str()) {
             Ok(())
         } else {
-            Err("Procedure source digest does not match its content".into())
+            Err(Invalid::Tampered)
         }
     }
 }
@@ -372,21 +373,31 @@ fn all_unique<T: std::hash::Hash + Eq>(items: impl Iterator<Item = T>) -> bool {
 }
 
 /// Checks a whole snapshot against the invariants of a bank: nothing foreign, duplicated or dangling.
-pub fn validate_snapshot(workflow_id: &str, s: &ProcedureSnapshot) -> Result<(), String> {
+pub fn validate_snapshot(workflow_id: &str, s: &ProcedureSnapshot) -> Result<(), Invalid> {
     validate_records(workflow_id, s)?;
     let refs: HashSet<&ProcedureReference> = s.definitions.iter().map(|d| &d.reference).collect();
     if !s.evidence.iter().all(|e| refs.contains(&e.procedure)) {
-        return Err(DANGLING.into());
+        return Err(DANGLING);
     }
     Ok(())
 }
 
-const DANGLING: &str = "Evidence must reference an existing procedure in this bank";
+const EMPTY: Invalid = Invalid::Value("Empty procedural memory mutation");
+const DANGLING: Invalid =
+    Invalid::Missing("Evidence must reference an existing procedure in this bank");
+const VERSION_HELD: Invalid =
+    Invalid::Duplicate("A procedure version is immutable and may be inserted only once");
+const EVIDENCE_HELD: Invalid = Invalid::Duplicate("Duplicate procedural evidence id");
+const USE_HELD: Invalid =
+    Invalid::Duplicate("An execution receipt may be recorded only once per procedure");
+const RECEIPT_HELD: Invalid =
+    Invalid::Duplicate("An execution receipt can be stored only once per workflow and attempt");
+const SOURCE_HELD: Invalid = Invalid::Duplicate("Duplicate procedure artifact digest");
 
 /// The invariants records keep among themselves; what evidence refers to is checked where it can be looked up.
-fn validate_records(workflow_id: &str, s: &ProcedureSnapshot) -> Result<(), String> {
+fn validate_records(workflow_id: &str, s: &ProcedureSnapshot) -> Result<(), Invalid> {
     if s.revision < 0 {
-        return Err("A revision is not negative".into());
+        return Err(Invalid::Value("A revision is not negative"));
     }
     for d in &s.definitions {
         d.validate()?;
@@ -405,39 +416,45 @@ fn validate_records(workflow_id: &str, s: &ProcedureSnapshot) -> Result<(), Stri
         .iter()
         .all(|d| d.reference.workflow_id == workflow_id)
     {
-        return Err("Cannot write a procedure belonging to another workflow bank".into());
+        return Err(Invalid::Foreign(
+            "Cannot write a procedure belonging to another workflow bank",
+        ));
     }
     if !all_unique(s.definitions.iter().map(|d| d.reference.clone())) {
-        return Err("A procedure version is immutable and may be inserted only once".into());
+        return Err(VERSION_HELD);
     }
     if !s
         .evidence
         .iter()
         .all(|e| e.procedure.workflow_id == workflow_id)
     {
-        return Err("Cannot bank evidence for another workflow".into());
+        return Err(Invalid::Foreign(
+            "Cannot bank evidence for another workflow",
+        ));
     }
     if !all_unique(s.evidence.iter().map(|e| e.id.clone())) {
-        return Err("Duplicate procedural evidence id".into());
+        return Err(EVIDENCE_HELD);
     }
     if !all_unique(
         s.evidence
             .iter()
             .map(|e| (e.procedure.clone(), e.receipt_id.clone())),
     ) {
-        return Err("An execution receipt may be recorded only once per procedure".into());
+        return Err(USE_HELD);
     }
     if !s.traces.iter().all(|t| t.workflow_id == workflow_id) {
-        return Err("Cannot bank a trace for another workflow".into());
+        return Err(Invalid::Foreign("Cannot bank a trace for another workflow"));
     }
     if !all_unique(s.traces.iter().map(ProcedureTrace::receipt_key)) {
-        return Err("An execution receipt can be stored only once per workflow and attempt".into());
+        return Err(RECEIPT_HELD);
     }
     if !s.artifacts.iter().all(|a| a.workflow_id == workflow_id) {
-        return Err("Cannot store another workflow's procedure artifact".into());
+        return Err(Invalid::Foreign(
+            "Cannot store another workflow's procedure artifact",
+        ));
     }
     if !all_unique(s.artifacts.iter().map(|a| a.digest.clone())) {
-        return Err("Duplicate procedure artifact digest".into());
+        return Err(SOURCE_HELD);
     }
     Ok(())
 }
@@ -448,12 +465,12 @@ pub fn apply(
     current: &ProcedureSnapshot,
     expected_revision: i64,
     mutation: &ProcedureMutation,
-) -> Result<Option<ProcedureSnapshot>, String> {
+) -> Result<Option<ProcedureSnapshot>, Invalid> {
     if current.revision != expected_revision {
         return Ok(None);
     }
     if mutation.is_empty() {
-        return Err("Empty procedural memory mutation".into());
+        return Err(EMPTY);
     }
     let next = ProcedureSnapshot {
         revision: current.revision + 1,
@@ -473,9 +490,9 @@ pub fn apply(
     Ok(Some(next))
 }
 
-fn bank_key(workflow_id: &str) -> Result<(), String> {
+fn bank_key(workflow_id: &str) -> Result<(), Invalid> {
     if is_blank(workflow_id) {
-        Err("A procedure bank requires a workflow id".into())
+        Err(Invalid::Value("A procedure bank requires a workflow id"))
     } else {
         Ok(())
     }
@@ -490,7 +507,7 @@ pub struct InMemoryProcedureStore {
 }
 
 impl InMemoryProcedureStore {
-    pub fn new(workflow_id: &str, initial: ProcedureSnapshot) -> Result<Self, String> {
+    pub fn new(workflow_id: &str, initial: ProcedureSnapshot) -> Result<Self, Invalid> {
         bank_key(workflow_id)?;
         validate_snapshot(workflow_id, &initial)?;
         Ok(Self {
@@ -507,7 +524,7 @@ impl InMemoryProcedureStore {
         &mut self,
         expected_revision: i64,
         mutation: &ProcedureMutation,
-    ) -> Result<bool, String> {
+    ) -> Result<bool, Invalid> {
         match apply(
             &self.workflow_id,
             &self.snapshot,
@@ -543,20 +560,26 @@ fn corrupt(e: impl std::fmt::Display) -> StoreCorruption {
 #[derive(Debug)]
 pub enum StoreError {
     /// The write breaks an invariant (foreign workflow, duplicate, dangling reference, bad value).
-    Invalid(String),
+    Invalid(Invalid),
     Corrupt(StoreCorruption),
 }
 
 impl std::fmt::Display for StoreError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Invalid(m) => f.write_str(m),
+            Self::Invalid(why) => why.fmt(f),
             Self::Corrupt(c) => c.fmt(f),
         }
     }
 }
 
 impl std::error::Error for StoreError {}
+
+impl From<Invalid> for StoreError {
+    fn from(why: Invalid) -> Self {
+        Self::Invalid(why)
+    }
+}
 
 impl From<StoreCorruption> for StoreError {
     fn from(c: StoreCorruption) -> Self {
@@ -619,7 +642,7 @@ pub struct SqlProcedureStore {
 
 impl SqlProcedureStore {
     pub fn open(workflow_id: &str, conn: Connection) -> Result<Self, StoreError> {
-        bank_key(workflow_id).map_err(StoreError::Invalid)?;
+        bank_key(workflow_id)?;
         conn.execute_batch(SCHEMA)
             .map_err(|e| StoreError::Corrupt(corrupt(e)))?;
         Ok(Self {
@@ -749,9 +772,7 @@ impl SqlProcedureStore {
         mutation: &ProcedureMutation,
     ) -> Result<(), StoreError> {
         if mutation.is_empty() {
-            return Err(StoreError::Invalid(
-                "Empty procedural memory mutation".into(),
-            ));
+            return Err(EMPTY.into());
         }
         let records = ProcedureSnapshot {
             revision: 0,
@@ -760,13 +781,13 @@ impl SqlProcedureStore {
             traces: mutation.traces_to_add.clone(),
             artifacts: mutation.artifacts_to_add.clone(),
         };
-        validate_records(workflow_id, &records).map_err(StoreError::Invalid)?;
+        validate_records(workflow_id, &records)?;
         for a in &records.artifacts {
-            a.verify().map_err(StoreError::Invalid)?;
+            a.verify()?;
         }
-        let refuse = |held: bool, why: &str| {
+        let refuse = |held: bool, why: Invalid| {
             if held {
-                Err(StoreError::Invalid(why.into()))
+                Err(StoreError::Invalid(why))
             } else {
                 Ok(())
             }
@@ -775,7 +796,7 @@ impl SqlProcedureStore {
         for d in &records.definitions {
             refuse(
                 exists(&tx, HAS_DEFINITION, &[&d.reference.key()])?,
-                "A procedure version is immutable and may be inserted only once",
+                VERSION_HELD,
             )?;
         }
         for e in &records.evidence {
@@ -785,7 +806,7 @@ impl SqlProcedureStore {
                     "SELECT 1 FROM procedure_evidence WHERE id = ?",
                     &[&e.id],
                 )?,
-                "Duplicate procedural evidence id",
+                EVIDENCE_HELD,
             )?;
             refuse(
                 exists(
@@ -793,7 +814,7 @@ impl SqlProcedureStore {
                     "SELECT 1 FROM procedure_evidence WHERE procedure_ref = ? AND receipt_id = ?",
                     &[&e.procedure.key(), &e.receipt_id],
                 )?,
-                "An execution receipt may be recorded only once per procedure",
+                USE_HELD,
             )?;
             let defined = records
                 .definitions
@@ -803,16 +824,10 @@ impl SqlProcedureStore {
             refuse(!defined, DANGLING)?;
         }
         for t in &records.traces {
-            refuse(
-                holds_receipt(&tx, &t.receipt_key())?,
-                "An execution receipt can be stored only once per workflow and attempt",
-            )?;
+            refuse(holds_receipt(&tx, &t.receipt_key())?, RECEIPT_HELD)?;
         }
         for a in &records.artifacts {
-            refuse(
-                exists(&tx, HAS_ARTIFACT, &[&a.digest])?,
-                "Duplicate procedure artifact digest",
-            )?;
+            refuse(exists(&tx, HAS_ARTIFACT, &[&a.digest])?, SOURCE_HELD)?;
         }
         let revision = Self::revision(&tx)? + 1;
         let db = |e: rusqlite::Error| StoreError::Corrupt(corrupt(e));

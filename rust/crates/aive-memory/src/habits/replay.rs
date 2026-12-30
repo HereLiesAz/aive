@@ -6,6 +6,7 @@
 
 use super::action::action_habits;
 use super::formation::FormedHabit;
+use super::invalid::Invalid;
 use super::ledger::HabitReplayLedger;
 use super::redact::scrub;
 use super::{cap, hit};
@@ -1001,15 +1002,17 @@ impl HabitFormationSettings {
         min_runs: usize,
         min_skeleton_share: f64,
         runs_per_class: usize,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Invalid> {
         if min_runs < 2 {
-            return Err("A template needs at least 2 runs".into());
+            return Err(Invalid::Value("A template needs at least 2 runs"));
         }
         if !(0.05..=1.0).contains(&min_skeleton_share) {
-            return Err("The skeleton share is between 5% and 100%".into());
+            return Err(Invalid::Value("The skeleton share is between 5% and 100%"));
         }
         if runs_per_class < min_runs {
-            return Err("The window cannot be smaller than the minimum of runs".into());
+            return Err(Invalid::Value(
+                "The window cannot be smaller than the minimum of runs",
+            ));
         }
         Ok(Self {
             min_runs,

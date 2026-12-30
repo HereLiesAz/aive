@@ -589,8 +589,7 @@ pub fn record_action(
         action.is_error,
         action.finished_at,
         body.needs_approval(),
-    )
-    .map_err(StoreError::Invalid)?;
+    )?;
     store.add_missing(&ProcedureMutation {
         traces_to_add: vec![trace],
         artifacts_to_add: vec![artifact],
@@ -639,6 +638,37 @@ pub struct AddedStep {
     pub approval_objective: Option<String>,
 }
 
+/// Why [`add_proposed_tasks`] adds nothing. Its text is what the person is told.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AddRefusal {
+    Nothing,
+    /// The proposed ids the workflow uses already.
+    TakenIds(Vec<String>),
+    RepeatedIds,
+    /// The tasks to follow that the workflow does not have.
+    UndefinedTasks(Vec<String>),
+    /// The id of an approval task is in use.
+    TakenApprovalId(String),
+    InvalidGraph,
+}
+
+impl std::fmt::Display for AddRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Nothing => f.write_str("There is nothing to add."),
+            Self::TakenIds(ids) => write!(f, "Task ids already in use: {}", ids.join(", ")),
+            Self::RepeatedIds => f.write_str("Proposed task ids repeat."),
+            Self::UndefinedTasks(ids) => {
+                write!(f, "Cannot follow undefined tasks: {}", ids.join(", "))
+            }
+            Self::TakenApprovalId(id) => write!(f, "Task id already in use: {id}"),
+            Self::InvalidGraph => f.write_str("The workflow graph is not valid."),
+        }
+    }
+}
+
+impl std::error::Error for AddRefusal {}
+
 /// `WorkflowCompositionService.addProposedTasks`'s decision: each proposed step gets its own human-approval
 /// task right before it, until the keeper has approved that habit's continued use (`continued_use`, by the
 /// habit's operation): then its step is added without a fresh approval task. A step the graph rules say must
@@ -652,34 +682,31 @@ pub fn add_proposed_tasks(
     connect_from: &[String],
     continued_use: &dyn Fn(&str) -> bool,
     graph_accepts: &dyn Fn(&[AddedStep]) -> bool,
-) -> Result<Vec<AddedStep>, String> {
+) -> Result<Vec<AddedStep>, AddRefusal> {
     if tasks.is_empty() {
-        return Err("There is nothing to add.".into());
+        return Err(AddRefusal::Nothing);
     }
-    let clashes: Vec<&str> = tasks
+    let clashes: Vec<String> = tasks
         .iter()
-        .map(|t| t.id.as_str())
-        .filter(|id| taken_ids.contains(*id))
+        .map(|t| t.id.clone())
+        .filter(|id| taken_ids.contains(id))
         .collect();
     if !clashes.is_empty() {
-        return Err(format!("Task ids already in use: {}", clashes.join(", ")));
+        return Err(AddRefusal::TakenIds(clashes));
     }
     let own: HashSet<&str> = tasks.iter().map(|t| t.id.as_str()).collect();
     if own.len() != tasks.len() {
-        return Err("Proposed task ids repeat.".into());
+        return Err(AddRefusal::RepeatedIds);
     }
-    let missing: Vec<&str> = connect_from
+    let missing: Vec<String> = connect_from
         .iter()
-        .map(String::as_str)
         .filter(|id| !taken_ids.contains(*id))
+        .cloned()
         .collect();
     if !missing.is_empty() {
-        return Err(format!(
-            "Cannot follow undefined tasks: {}",
-            missing.join(", ")
-        ));
+        return Err(AddRefusal::UndefinedTasks(missing));
     }
-    let build = |skip_approved: bool| -> Result<Vec<AddedStep>, String> {
+    let build = |skip_approved: bool| -> Result<Vec<AddedStep>, AddRefusal> {
         let mut added: Vec<AddedStep> = Vec::new();
         for (index, proposed) in tasks.iter().enumerate() {
             let mut task = proposed.clone();
@@ -704,7 +731,7 @@ pub fn add_proposed_tasks(
                 || added.iter().any(|a| a.task.id == gate_id)
                 || own.contains(gate_id.as_str())
             {
-                return Err(format!("Task id already in use: {gate_id}"));
+                return Err(AddRefusal::TakenApprovalId(gate_id));
             }
             let objective = format!(
                 "A person approves before {} runs.{}",
@@ -726,7 +753,7 @@ pub fn add_proposed_tasks(
         if graph_accepts(&added) {
             Ok(added)
         } else {
-            Err("The workflow graph is not valid.".into())
+            Err(AddRefusal::InvalidGraph)
         }
     };
     let any_approved = tasks.iter().any(|t| {

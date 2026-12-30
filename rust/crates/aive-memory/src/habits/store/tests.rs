@@ -116,7 +116,7 @@ fn stale_revision_and_duplicates_never_overwrite_history() {
     assert!(!store
         .commit(0, &defs(definition("root", 2, ProcedureKind::Reflex)))
         .unwrap());
-    assert!(store.commit(1, &defs(first.clone())).is_err());
+    assert_eq!(store.commit(1, &defs(first.clone())), Err(VERSION_HELD));
     assert_eq!(store.read().revision, 1);
     assert!(store
         .commit(1, &defs(definition("root", 2, ProcedureKind::Reflex)))
@@ -136,10 +136,14 @@ fn stale_revision_and_duplicates_never_overwrite_history() {
 fn cross_bank_and_orphan_evidence_are_rejected_before_commit() {
     let (mut root, mut child) = (mem("root"), mem("child"));
     let def = definition("root", 1, ProcedureKind::Reflex);
-    assert!(child.commit(0, &defs(def.clone())).is_err());
-    assert!(root
-        .commit(0, &evs(evidence(&def.reference, "receipt-1")))
-        .is_err());
+    assert!(matches!(
+        child.commit(0, &defs(def.clone())),
+        Err(Invalid::Foreign(_))
+    ));
+    assert_eq!(
+        root.commit(0, &evs(evidence(&def.reference, "receipt-1"))),
+        Err(DANGLING)
+    );
     assert_eq!((root.read().revision, child.read().revision), (0, 0));
     assert!(root.commit(0, &defs(def)).unwrap());
     let foreign = ProcedureReference {
@@ -147,9 +151,10 @@ fn cross_bank_and_orphan_evidence_are_rejected_before_commit() {
         name: "other".into(),
         version: 1,
     };
-    assert!(root
-        .commit(1, &evs(evidence(&foreign, "receipt-9")))
-        .is_err());
+    assert!(matches!(
+        root.commit(1, &evs(evidence(&foreign, "receipt-9"))),
+        Err(Invalid::Foreign(_))
+    ));
     assert_eq!(root.read().revision, 1);
 }
 
@@ -163,7 +168,7 @@ fn a_duplicate_receipt_is_rejected_even_with_another_evidence_id() {
         .unwrap());
     let mut again = evidence(&def.reference, "receipt-1");
     again.id = "another-report".into();
-    assert!(store.commit(2, &evs(again)).is_err());
+    assert_eq!(store.commit(2, &evs(again)), Err(USE_HELD));
     assert_eq!(store.read().evidence.len(), 1);
 }
 

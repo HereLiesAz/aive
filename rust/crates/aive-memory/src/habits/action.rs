@@ -5,6 +5,7 @@
 
 use super::cues::{cue_words_of_args, matches as cues_match};
 use super::formation::{FormedHabit, HabitStrength};
+use super::invalid::Invalid;
 use super::json::{quote, Jv};
 use super::redact::{scrub, secret_name};
 use super::replay::MIN_VERIFIED_USES;
@@ -116,12 +117,12 @@ impl ActionRecord {
         effect_hint: bool,
         started_at: i64,
         finished_at: i64,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Invalid> {
         if operation.is_empty() || operation.chars().any(is_space) {
-            return Err("An action's operation is one token".into());
+            return Err(Invalid::Value("An action's operation is one token"));
         }
         if finished_at < started_at {
-            return Err("An action finishes after it starts".into());
+            return Err(Invalid::Value("An action finishes after it starts"));
         }
         Ok(Self {
             operation: operation.into(),
@@ -431,7 +432,7 @@ pub mod action_habits {
         failed: bool,
         at_epoch_millis: i64,
         needs_approval: bool,
-    ) -> Result<ProcedureTrace, String> {
+    ) -> Result<ProcedureTrace, Invalid> {
         let mut t = ProcedureTrace::new(
             workflow_id,
             project_id,

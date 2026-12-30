@@ -58,6 +58,7 @@ pub mod decisions;
 pub mod executor;
 pub mod fold;
 pub mod formation;
+pub mod invalid;
 pub mod invocation;
 pub mod json;
 pub mod ledger;

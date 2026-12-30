@@ -45,7 +45,9 @@ fn refused(e: impl std::fmt::Display) -> FfiError {
 
 fn store_error(e: StoreError) -> FfiError {
     match e {
-        StoreError::Invalid(reason) => FfiError::ProcedureInvalid { reason },
+        StoreError::Invalid(why) => FfiError::ProcedureInvalid {
+            reason: why.to_string(),
+        },
         StoreError::Corrupt(c) => refused(c),
     }
 }
@@ -228,7 +230,9 @@ fn mutation_of(mutation: &ProcedureMutationRecord) -> Result<ProcedureMutation, 
             .traces
             .iter()
             .map(|b| {
-                ProcedureTrace::from_json(b).map_err(|reason| FfiError::ProcedureInvalid { reason })
+                ProcedureTrace::from_json(b).map_err(|why| FfiError::ProcedureInvalid {
+                    reason: why.to_string(),
+                })
             })
             .collect::<Result<_, _>>()?,
         artifacts_to_add: bodies::<ProcedureArtifact>(&mutation.artifacts)?,
