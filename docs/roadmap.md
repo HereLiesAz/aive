@@ -17,7 +17,7 @@ Done, by the owner's word on 2026-12-30: the support address, the screenshots an
 3. **Owner.** Raise MAJOR to 1 in `version.properties`, then promote the release to production. No workflow does either.
 
 ### Buildable
-- **Open.** Dispatch `android-live-acceptance` by hand (`.github/workflows/android-ci.yml`, an emulator with a keyless provider). The one dispatch, on 2026-12-29 (run 52518275970), stopped at a compile error that has since been fixed.
+- **Open.** Pass the live Android check (`android-live-acceptance` in `.github/workflows/android-ci.yml`, dispatched by hand). The run of 2026-12-30 (52738157452) compiled and failed both tests: its test app had no Rust library. That is fixed and has not been run again.
 - **Open.** Update `fastlane/metadata/android/en-US/changelogs/whatsnew-en-US` (500 characters) before each release that needs its own wording. Last written 2026-12-30.
 
 ## 2. Memory

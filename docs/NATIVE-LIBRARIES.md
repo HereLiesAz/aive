@@ -95,7 +95,7 @@ The mesh is built later, off the main thread (`rememberSpatialMesh`), so its cal
 
 ## Targets and loading
 
-- **Android**: `cargo ndk` builds `libaive_ffi.so` for **arm64-v8a and x86_64 only** (no 32-bit ABIs) into `androidApp/build/generated/aive-ffi/jniLibs`, which the APK packages (`buildAndroidAiveFfiNative` in `androidApp/build.gradle.kts`, 16 KB aligned). The bindings use JNA; the app takes JNA's AAR, which carries `libjnidispatch.so`. R8 keeps `com.sun.jna.**` and `uniffi.**`.
+- **Android**: `cargo ndk` builds `libaive_ffi.so` for **arm64-v8a and x86_64 only** (no 32-bit ABIs) into `androidApp/build/generated/aive-ffi/jniLibs`, which the APK packages (`buildAndroidAiveFfiNative` in `androidApp/build.gradle.kts`, 16 KB aligned). The bindings use JNA; the app takes JNA's AAR, which carries `libjnidispatch.so`. R8 keeps `com.sun.jna.**` and `uniffi.**`. The device test of `:providers:llm` is an APK of its own and takes the same library (`stageAndroidNativeCore` in `providers/llm/build.gradle.kts`).
 - **Desktop JVM**: `cargo build --release` builds the host library, which `:shared:buildAiveFfiHost` stages as a classpath resource under JNA's own platform folder (`linux-x86-64/libaive_ffi.so`, `darwin-aarch64/libaive_ffi.dylib`, `win32-x86-64/aive_ffi.dll`). JNA extracts and loads it from the jar, so desktop tests and the packaged app find it the same way. Each desktop installer is built on its own OS and carries its own library.
 - **Why JNA**: it is what UniFFI 0.33 (current stable) generates for Kotlin, and it is the only generated Kotlin binding that runs on both Android and the desktop JVM.
 
