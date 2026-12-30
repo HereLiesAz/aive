@@ -423,7 +423,8 @@ pub(crate) struct Recorded {
 
 /// Whether a record says there is no pair.
 fn says_none(record: &str) -> bool {
-    after_prefix(record, "none").is_some()
+    after_prefix(record, "none")
+        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric()))
 }
 
 /// Nothing when the step's record is acceptable, else what is missing.
