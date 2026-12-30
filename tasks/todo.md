@@ -203,7 +203,7 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [x] Docs; UD English-EWT licence notice
 - [ ] Ask Az: delete the unused files of the `memory-layer-epoch8` release
 
-# Run machine: Rust types in place of strings (plan, 2026-12-30; stage 1 built)
+# Run machine: Rust types in place of strings (plan, 2026-12-30; built)
 
 What is wrong, in `rust/crates/aive-core/src/workflow/run.rs`:
 - `Event` and `Effect` are a string `kind`, a string `cause`, and fields that are empty unless the kind uses them. Kotlin matches the same strings, so a typo or a missed case compiles. `WorkflowEngine.reconcile` drops an unknown `cause` in silence.
@@ -221,10 +221,10 @@ The app opens a short-lived machine per pass (five call sites) and never runs th
 - [x] Tests moved to the types: `run.rs`, `run_machine.rs`, `RunJournalTest`, `NativeCoreParityTest` (`RunOracleTest` reads no kinds). `jvm_runloop_parity` writes the old names from the types, so its fixture does not change
 
 ## Stage 2: the machine's state
-- [ ] One `waiting: Option<Waiting>` per task (`Release`, `Prepare`, `Draft { provider }`, `Start { provider, planning }`, `Dispatch`, `Poll`) in place of `pending`, `asking`, `drafting`, `starting`, `dispatching`, `polling`; a regression test for the double wait
-- [ ] Definitions apart from state, never copied: only task state is kept to restore after a refused input. Applying inputs is the only part of a step that can be refused, so the passes run in place
-- [ ] The `RunTask` list settling reads is built once at `open`; only its run states are updated, and it replaces the `settled` copy
-- [ ] The idle-step allocation test keeps its bound of none
+- [x] One `waiting: Option<Waiting>` per task (`Release`, `Prepare`, `Draft { provider }`, `Start { provider, planning }`, `Dispatch`, `Poll`) in place of `pending`, `asking`, `drafting`, `starting`, `dispatching`, `polling`; a regression test for the double wait
+- [x] Definitions apart from state, never copied: only task state is kept to restore after a refused input. Applying inputs is the only part of a step that can be refused, so the passes run in place
+- [x] The `RunTask` list settling reads is built once at `open`; only its run states are updated, and it replaces the `settled` copy
+- [x] The idle-step allocation test keeps its bound of none
 
 ## Left as they are
 - Lookup by scanning ids: runs are small, and nothing measured says it costs.
@@ -232,6 +232,10 @@ The app opens a short-lived machine per pass (five call sites) and never runs th
 - `aive-ffi` keeps its mirror types: deriving UniFFI in `aive-core` would add a dependency to a crate that has none.
 
 ## Done when
-- [ ] `docs/RUST-ENGINE-RUNLOOP.md` (4.4, 4.5, default 43) and `CHANGELOG.md` say what is there
-- [ ] `cargo check`, `cargo fmt` and clippy pass. Tests are written and not run; Kotlin is first compiled by CI on the merge to main
-- [ ] One pull request, one commit per stage
+- [x] `docs/RUST-ENGINE-RUNLOOP.md` (4.4, 4.5, default 43) and `CHANGELOG.md` say what is there
+- [x] `cargo check`, `cargo fmt` and clippy pass. Tests are written and not run; Kotlin is first compiled by CI on the merge to main
+- [x] One pull request, one commit per stage
+
+## Result
+- One golden line changed on purpose (`docs/RUST-DE-JAVA.md`, "Run machine: one question at a time"); its new value was worked out by hand. CI on the merge is the first run of every test here and the first Kotlin compile.
+- A task that waits on a prepare, a draft or a start is not asked about its release until that answer is in, so a session already started is never forgotten.

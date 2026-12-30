@@ -185,3 +185,11 @@ Left as is, because they are the bank format Kotlin still reads and writes and c
 | `minhash::candidates`, 120 texts | 7,874,678 / 6,861,003 | 4,900,217 / 4,776,528 |
 
 The embedder is about 2.2 times faster (no `Vec<u16>` per word, stem, trigram and bigram feature, no per-feature `Vec<u16>` prefix copy; the hash walks bytes) and MinHash about 1.5 times (shingles hash a byte slice instead of a `Vec<u16>` of the whole text). Before is `origin/main` at the rebase (first-seen order already in); the first measurement before the rebase read 3.86 ms and 6.8 ms for the same two.
+
+## Run machine: one question at a time
+
+`aive_core::workflow::run` kept what each task waits on in six sets and maps, as the Kotlin loop's own bookkeeping was laid out, so a task could be in two. It is one `Option<Waiting>` per task now, and a new question replaces the old one.
+
+- **Goldens.** `jvm_runloop_fixture.txt`: 1 of 19,400 cases changed. A system task polled, then parked as unavailable, then asked to dispatch again had two questions out and took two answers; the second is now `ERR:notpending`, which refuses its step. The line carries `# de-Java'd: was <old>`. The new expected value was worked out by hand and has not been run.
+- **Fixed.** One answer cleared only one of the two questions, and the task was not polled again until another answer came.
+- **Copies.** A step that can be refused keeps the tasks' state, not the whole machine; settling reads one list built at `open` instead of copying every id, dependency and condition each round. Nothing was measured.

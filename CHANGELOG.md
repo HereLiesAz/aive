@@ -4,7 +4,9 @@ All notable changes to **The Aive** are documented here from the current product
 
 ## The run machine speaks in types (2026-12-30)
 
-- What the Rust run machine writes to the journal and asks of the app are typed values instead of text codes, so a case the app does not handle no longer compiles. What a run does is unchanged. (Kotlin not compiled, tests not run.)
+- What the Rust run machine writes to the journal and asks of the app are typed values instead of text codes, so a case the app does not handle no longer compiles. What a run does is unchanged.
+- **Fixed** a system step that waited on two answers at once and was not checked again after the first. The app does not run that part of the machine yet.
+- A step of the machine copies only the state it may have to put back. (Kotlin not compiled, tests not run.)
 
 ## Long prompts reach the on-device models whole (2026-12-29)
 

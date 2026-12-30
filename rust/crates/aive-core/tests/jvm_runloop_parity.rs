@@ -1,7 +1,8 @@
 //! The run loop's observable behaviour against Kotlin's, transcribed into Java (`scripts/gen-jvm-runloop-fixture.java`).
 //! A script is a run (its tasks as flat facts), a list of steps (each a list of inputs) and, from the Java side, what every
 //! step answers and what the run is afterwards; the Rust machine is fed the same script and must answer the same, step by
-//! step, and snapshot the same. The line format is in the generator's header.
+//! step, and snapshot the same. The line format is in the generator's header. A line starting with `#` is a note
+//! (`de-Java'd: was ...`, docs/RUST-DE-JAVA.md), not a case.
 
 use aive_core::workflow::graph::Condition;
 use aive_core::workflow::readiness::RunStatus;

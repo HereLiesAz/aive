@@ -181,7 +181,7 @@ Effects come **back as data**, not as callbacks into Kotlin. Reasons: the gatewa
 | `NoteSoftDeadline` | nothing yet: the soft point is on the clock | none |
 | `SpendStop(cap)`: `RunCost`, `RunCostUnknown` or `Hourly` | words the stop and pauses the run | `Flags` |
 
-Effects are idempotent by kind, task and attempt. The machine emits an effect once and tracks it as in flight; if Kotlin never answers (a crash), `open` from the persisted run re-derives it exactly as today's `resume` does (a Running task with no handle is reconnected or escalated as outcome-uncertain by the existing Kotlin recovery, which stays).
+Effects are idempotent by kind, task and attempt. The machine emits an effect once and tracks it as in flight. A task waits on one answer at a time: a question that replaces another (a dispatch where a poll was out) makes the old one's answer `NotPending`, which refuses the step it comes in; if Kotlin never answers (a crash), `open` from the persisted run re-derives it exactly as today's `resume` does (a Running task with no handle is reconnected or escalated as outcome-uncertain by the existing Kotlin recovery, which stays).
 
 ### 4.6 What the machine is asked and what Kotlin decides first
 
