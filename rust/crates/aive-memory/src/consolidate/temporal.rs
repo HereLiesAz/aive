@@ -3,8 +3,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::bank::codec::cmp_utf16;
-
 /// `MemoryTemporalLevel`, in declaration order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
@@ -103,7 +101,7 @@ pub fn build(episodes: &[Timed]) -> Vec<Bucket> {
     // Per level: start -> episode ids in insertion order.
     let mut by_level: Vec<BTreeMap<i64, Vec<String>>> = vec![BTreeMap::new(); LEVELS.len()];
     let mut sorted: Vec<&Timed> = episodes.iter().collect();
-    sorted.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| cmp_utf16(&a.0, &b.0)));
+    sorted.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
     for (id, time) in sorted {
         let start = align(*time, Level::FifteenMinutes.duration_millis());
         by_level[0].entry(start).or_default().push(id.clone());

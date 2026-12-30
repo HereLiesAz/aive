@@ -133,7 +133,7 @@ pub fn slots_of(executor: &TaskExecutor) -> Vec<ProcedureTraceSlot> {
             }
         }
     }
-    slots.sort_by(|a, b| a.name.encode_utf16().cmp(b.name.encode_utf16()));
+    slots.sort_by(|a, b| a.name.cmp(&b.name));
     slots.truncate(MAX_SLOTS);
     slots
 }
@@ -147,7 +147,7 @@ fn slot_of(raw_name: &str, value: &str) -> Option<ProcedureTraceSlot> {
         return None;
     }
     // A long value with path separators is a path or a URL, whatever the input is called.
-    if value.contains('/') && value.encode_utf16().count() > MAX_SLASH_VALUE_CHARS {
+    if value.contains('/') && value.chars().count() > MAX_SLASH_VALUE_CHARS {
         return None;
     }
     let kind = if hit(full!("-?[0-9]{1,18}"), value) {

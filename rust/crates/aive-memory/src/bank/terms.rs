@@ -2,9 +2,8 @@
 //! the bank's `memory_term` table is written with them and recall counts the words of a memory with them,
 //! so both sides must split text the same way.
 //!
-//! Kotlin walks UTF-16 code units: a unit is part of a word when `Char.isLetterOrDigit()` (a letter
-//! `L*` or a decimal digit `Nd`), or is `_` or `-`; a surrogate half is never one, so a supplementary
-//! letter breaks a word. A word counts only when longer than one unit.
+//! A character is part of a word when it is a letter (`L*`) or a decimal digit (`Nd`) of any script, or is `_` or `-`. A word counts only
+//! when longer than one character.
 
 use super::model::{MemoryNode, Metadata};
 use std::collections::{BTreeSet, HashMap};
@@ -44,13 +43,7 @@ fn is_letter(c: char) -> bool {
     )
 }
 
-fn is_word_unit(unit: u16) -> bool {
-    if (0xD800..=0xDFFF).contains(&unit) {
-        return false;
-    }
-    let Some(c) = char::from_u32(unit as u32) else {
-        return false;
-    };
+fn is_word_char(c: char) -> bool {
     c == '_' || c == '-' || is_letter(c) || get_general_category(c) == Gc::DecimalNumber
 }
 
@@ -80,7 +73,7 @@ pub fn term_counts(text: &str) -> HashMap<String, u32> {
     counts
 }
 
-/// Each word of the lowercased `text` longer than one unit, in order, repeats included.
+/// Each word of the lowercased `text` longer than one character, in order, repeats included.
 fn words(text: &str) -> Vec<String> {
     phrase_words(&text.to_lowercase())
         .into_iter()
@@ -88,29 +81,21 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The words of `phrase` (lowercase) longer than one unit, in order, each with whether it stands whole wherever the phrase does: its first word may
+/// The words of `phrase` (lowercase) longer than one character, in order, each with whether it stands whole wherever the phrase does: its first word may
 /// be the end of a longer one there, and its last the start.
 pub(crate) fn phrase_words(phrase: &str) -> Vec<(String, bool)> {
+    let long_enough = |word: &str| word.chars().nth(1).is_some();
     let mut out = Vec::new();
-    let mut token: Vec<u16> = Vec::new();
-    let mut from_start = true;
-    for unit in phrase.encode_utf16() {
-        if is_word_unit(unit) {
-            token.push(unit);
-            continue;
+    let mut rest = phrase;
+    while let Some(start) = rest.find(is_word_char) {
+        let after_start = start > 0 || rest.len() < phrase.len();
+        rest = &rest[start..];
+        let end = rest.find(|c| !is_word_char(c));
+        let word = &rest[..end.unwrap_or(rest.len())];
+        if long_enough(word) {
+            out.push((word.to_string(), after_start && end.is_some()));
         }
-        if token.len() > 1 {
-            if let Ok(word) = String::from_utf16(&token) {
-                out.push((word, !from_start));
-            }
-        }
-        token.clear();
-        from_start = false;
-    }
-    if token.len() > 1 {
-        if let Ok(word) = String::from_utf16(&token) {
-            out.push((word, false));
-        }
+        rest = &rest[word.len()..];
     }
     out
 }
@@ -193,7 +178,10 @@ mod tests {
         assert_eq!(counts.get("build-system"), Some(&1));
         assert_eq!(counts.get("a_b"), Some(&1));
         assert_eq!(counts.get("2nd"), Some(&1));
-        assert!(!counts.contains_key("x"), "a one-unit word is not indexed");
+        assert!(
+            !counts.contains_key("x"),
+            "a one-character word is not indexed"
+        );
         assert!(!counts.contains_key("s"));
     }
 
@@ -213,10 +201,12 @@ mod tests {
     }
 
     #[test]
-    fn a_supplementary_letter_breaks_a_word() {
-        // U+1D4D0 (a mathematical letter) is a surrogate pair in UTF-16: Kotlin's isLetterOrDigit is false for each half.
-        let counts = term_counts("ab\u{1D4D0}cd");
-        assert!(counts.contains_key("ab") && counts.contains_key("cd"));
+    fn a_letter_of_any_script_is_part_of_a_word() {
+        // U+10400 lowercases to U+10428; both are letters outside the Basic Multilingual Plane, and an emoji is none.
+        let counts = term_counts("ab\u{10400}cd \u{10400}\u{10400} \u{10400} x\u{1F600}yz");
+        let mut words: Vec<&str> = counts.keys().map(String::as_str).collect();
+        words.sort_unstable();
+        assert_eq!(words, ["ab\u{10428}cd", "yz", "\u{10428}\u{10428}"]);
     }
 
     #[test]

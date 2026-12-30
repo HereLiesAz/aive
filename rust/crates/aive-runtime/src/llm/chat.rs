@@ -2,6 +2,7 @@
 //! the `<think>` splitter (`StreamingTextGeneration.kt:122-170`) and the
 //! terminal checks (`requireStreamTerminated`, finish reason `length`).
 
+use super::decode::parse_event;
 use serde_json::Value;
 
 /// A piece of a streamed generation.
@@ -105,9 +106,57 @@ impl ThinkTagSplitter {
     }
 }
 
-/// Why a stream failed after it started.
+/// What kind of failure ended a stream, as Kotlin tells them apart: each is a different exception there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FailureNature {
+    /// Nothing is known to have been billed (`IllegalStateException`).
+    #[default]
+    Plain,
+    /// The provider answered and billed, but the answer is unusable (`SpentGenerationFailure`).
+    Spent,
+    /// The answer was cut at an output limit (`OutputTruncatedException`).
+    Truncated,
+}
+
+/// Why a stream failed after it started, with whatever usage the provider had reported by then.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ChatFailure(pub String);
+pub struct ChatFailure {
+    /// What went wrong.
+    pub message: String,
+    /// Which of Kotlin's failures it is.
+    pub nature: FailureNature,
+    /// The billed tokens; empty unless the provider reported them.
+    pub usage: Usage,
+}
+
+impl ChatFailure {
+    /// A failure with no known bill.
+    pub fn plain(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            nature: FailureNature::Plain,
+            usage: Usage::default(),
+        }
+    }
+
+    /// An answer that was billed and cannot be used.
+    pub fn spent(message: impl Into<String>, usage: Usage) -> Self {
+        Self {
+            message: message.into(),
+            nature: FailureNature::Spent,
+            usage,
+        }
+    }
+
+    /// An answer cut at an output limit.
+    pub fn truncated(message: impl Into<String>, usage: Usage) -> Self {
+        Self {
+            message: message.into(),
+            nature: FailureNature::Truncated,
+            usage,
+        }
+    }
+}
 
 /// Folds SSE data payloads into a result, enforcing the terminal rules.
 #[derive(Debug)]
@@ -145,10 +194,13 @@ impl ChatAccumulator {
         for c in chunks {
             self.produced += c.len();
             if self.produced > self.max_output_chars {
-                return Err(ChatFailure(format!(
-                    "Compatible chat stream was truncated at the output limit of {} characters; output is incomplete",
-                    self.max_output_chars
-                )));
+                return Err(ChatFailure::truncated(
+                    format!(
+                        "Compatible chat stream was truncated at the output limit of {} characters; output is incomplete",
+                        self.max_output_chars
+                    ),
+                    Usage::default(),
+                ));
             }
             match &c {
                 LlmChunk::Thinking(s) => self.reasoning.push_str(s),
@@ -165,15 +217,15 @@ impl ChatAccumulator {
             self.done = true;
             return Ok(());
         }
-        let v: Value = serde_json::from_str(data).map_err(|e| {
-            ChatFailure(format!("Compatible chat stream sent unreadable data: {e}"))
-        })?;
+        let v: Value = parse_event(data, "Compatible chat")?;
         if let Some(err) = v.get("error").filter(|e| !e.is_null()) {
             let msg = err
                 .get("message")
                 .and_then(Value::as_str)
                 .map_or_else(|| data.chars().take(300).collect(), String::from);
-            return Err(ChatFailure(format!("Compatible chat stream error: {msg}")));
+            return Err(ChatFailure::plain(format!(
+                "Compatible chat stream error: {msg}"
+            )));
         }
         if let Some(u) = v.get("usage").filter(|u| u.is_object()) {
             self.usage = Usage {
@@ -182,7 +234,9 @@ impl ChatAccumulator {
                 cached_tokens: u
                     .get("prompt_tokens_details")
                     .and_then(|d| d.get("cached_tokens"))
-                    .and_then(Value::as_u64),
+                    .and_then(Value::as_u64)
+                    // DeepSeek's own name for the same count.
+                    .or_else(|| u.get("prompt_cache_hit_tokens").and_then(Value::as_u64)),
             };
         }
         for choice in v
@@ -222,18 +276,20 @@ impl ChatAccumulator {
         let rest = self.splitter.finish();
         self.deliver(rest, out)?;
         if !(self.done || self.finish_reason.is_some()) {
-            return Err(ChatFailure("Compatible chat stream ended before the response was complete; output is incomplete".into()));
+            return Err(ChatFailure::plain("Compatible chat stream ended before the response was complete; output is incomplete"));
         }
         if self
             .finish_reason
             .as_deref()
             .is_some_and(|r| r.eq_ignore_ascii_case("length"))
         {
-            return Err(ChatFailure("Compatible chat response was truncated because the provider reached its output-token limit".into()));
+            // Billed, and "truncated" in its text, but not Kotlin's truncation type.
+            return Err(ChatFailure::spent("Compatible chat response was truncated because the provider reached its output-token limit", self.usage));
         }
         if self.text.trim().is_empty() {
-            return Err(ChatFailure(
-                "Compatible chat response did not contain assistant text".into(),
+            return Err(ChatFailure::spent(
+                "Compatible chat response did not contain assistant text",
+                self.usage,
             ));
         }
         let thinking = self.reasoning.trim();
@@ -263,6 +319,7 @@ impl super::decode::StreamDecoder for ChatAccumulator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::llm::chat::FailureNature::{Plain, Spent, Truncated};
 
     fn run(events: &[&str]) -> (Vec<LlmChunk>, Result<ChatResult, ChatFailure>) {
         let mut acc = ChatAccumulator::new(1000);
@@ -337,17 +394,20 @@ mod tests {
     #[test]
     fn terminal_rules() {
         let (_, cut) = run(&[r#"{"choices":[{"delta":{"content":"partial"}}]}"#]);
-        assert!(cut.unwrap_err().0.contains("output is incomplete"));
+        assert!(cut.unwrap_err().message.contains("output is incomplete"));
         let (_, len) =
             run(&[r#"{"choices":[{"delta":{"content":"x"},"finish_reason":"length"}]}"#]);
-        assert!(len.unwrap_err().0.contains("truncated"));
+        assert!(len.unwrap_err().message.contains("truncated"));
         let (_, empty) = run(&[r#"{"choices":[{"delta":{},"finish_reason":"stop"}]}"#]);
         assert!(empty
             .unwrap_err()
-            .0
+            .message
             .contains("did not contain assistant text"));
         let (_, err) = run(&[r#"{"error":{"message":"boom"}}"#]);
-        assert_eq!(err.unwrap_err().0, "Compatible chat stream error: boom");
+        assert_eq!(
+            err.unwrap_err().message,
+            "Compatible chat stream error: boom"
+        );
         let (_, bad) = run(&["not json"]);
         assert!(bad.is_err());
     }
@@ -357,6 +417,27 @@ mod tests {
         let mut acc = ChatAccumulator::new(5);
         let mut out = Vec::new();
         let r = acc.on_data(r#"{"choices":[{"delta":{"content":"123456"}}]}"#, &mut out);
-        assert!(r.unwrap_err().0.contains("output limit"));
+        assert!(r.unwrap_err().message.contains("output limit"));
+    }
+
+    #[test]
+    fn a_failure_says_its_kind_and_what_was_billed() {
+        const USAGE: &str = r#"{"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":2,"prompt_cache_hit_tokens":4}}"#;
+        let billed = Usage {
+            prompt_tokens: Some(5),
+            completion_tokens: Some(2),
+            cached_tokens: Some(4),
+        };
+        let length = r#"{"choices":[{"delta":{"content":"x"},"finish_reason":"length"}]}"#;
+        let f = run(&[length, USAGE, "[DONE]"]).1.unwrap_err();
+        assert_eq!((f.nature, f.usage), (Spent, billed));
+        let f = run(&[USAGE, "[DONE]"]).1.unwrap_err();
+        assert_eq!((f.nature, f.usage), (Spent, billed));
+        let f = run(&[USAGE]).1.unwrap_err();
+        assert_eq!((f.nature, f.usage), (Plain, Usage::default()));
+        let f = ChatAccumulator::new(2)
+            .on_data(length.replace('x', "xyz").as_str(), &mut Vec::new())
+            .unwrap_err();
+        assert_eq!((f.nature, f.usage), (Truncated, Usage::default()));
     }
 }

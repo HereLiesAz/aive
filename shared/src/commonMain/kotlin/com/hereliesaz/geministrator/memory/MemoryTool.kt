@@ -76,17 +76,11 @@ internal fun memoryIndexTerms(node: MemoryNode): Set<String> =
 internal fun memoryQueryTerms(text: String): Set<String> = text.memoryTermCounts().keys
 
 
-private fun String.memoryTermCounts(): Map<String, Int> {
-    val counts = HashMap<String, Int>()
-    val token = StringBuilder()
-    fun flush() {
-        if (token.length > 1) counts[token.toString()] = (counts[token.toString()] ?: 0) + 1
-        token.clear()
-    }
-    lowercase().forEach { char -> if (char.isLetterOrDigit() || char == '_' || char == '-') token.append(char) else flush() }
-    flush()
-    return counts
-}
+/** A run of letters and decimal digits of any script, `_` and `-` (Rust's `bank/terms.rs`). */
+private val MEMORY_WORD = Regex("[\\p{L}\\p{Nd}_-]+")
+
+private fun String.memoryTermCounts(): Map<String, Int> =
+    MEMORY_WORD.findAll(lowercase()).map { it.value }.filter { it.characterCount() > 1 }.groupingBy { it }.eachCount()
 
 private const val MAX_OUTLINE_DEPTH = 64
 

@@ -11,8 +11,7 @@ use super::redact::{scrub, secret_name};
 use super::replay::MIN_VERIFIED_USES;
 use super::trace::*;
 use super::{cap, hit};
-use crate::bank::codec::cmp_utf16;
-use crate::text::{is_space, len16, take16, words};
+use crate::text::{char_count, is_space, take_chars, words};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
@@ -138,7 +137,7 @@ impl ActionRecord {
 
     /// True when the arguments are small enough to keep as a replayable body in the sidecar.
     pub fn replayable(&self) -> bool {
-        len16(&self.args.to_string()) <= MAX_REPLAY_ARGS_CHARS
+        char_count(&self.args.to_string()) <= MAX_REPLAY_ARGS_CHARS
     }
 }
 
@@ -322,7 +321,7 @@ impl ActionBody {
         format!(
             "Call {} with {}",
             self.operation,
-            take16(&self.args.to_string(), MAX_DESCRIBED_CHARS)
+            take_chars(&self.args.to_string(), MAX_DESCRIBED_CHARS)
         )
     }
 
@@ -613,7 +612,7 @@ pub fn frame_of(body: &ActionBody) -> String {
         .as_obj()
         .map(|e| e.iter().map(|(k, _)| k.as_str()).collect())
         .unwrap_or_default();
-    names.sort_by(|a, b| cmp_utf16(a, b));
+    names.sort();
     format!("{}\u{1f}{}", body.operation, names.join("\u{1e}"))
 }
 
@@ -643,7 +642,7 @@ impl SlottedActionBody {
             .iter()
             .map(|(k, _)| k.as_str())
             .collect();
-        names.sort_by(|a, b| cmp_utf16(a, b));
+        names.sort();
         for name in names {
             let values: Vec<&Jv> = bodies
                 .iter()

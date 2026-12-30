@@ -1,6 +1,6 @@
 # `aive-runtime` design: from Kotlin supervision to tokio task trees
 
-**Status: design.** Migration step 3 of [`RUST-CENTRIC-BLUEPRINT.md`](RUST-CENTRIC-BLUEPRINT.md). The first compiling slice (effect executor, process supervisor, event feedback loop) lives in `rust/crates/aive-runtime`; everything marked *later* below is not built. Kotlin is unchanged and remains the behavior of record.
+**Status: design.** Migration step 3 of [`RUST-CENTRIC-BLUEPRINT.md`](RUST-CENTRIC-BLUEPRINT.md). The components marked *built* live in `rust/crates/aive-runtime`; everything marked *later* is not built. Kotlin reaches two of them through `aive-ffi` (section 3b): the MCP stdio client is live on the desktop, and the hosted-model stream client is wired to the end but switched off until the owner decides (section 3b, "What the owner decides"). For everything else Kotlin remains the behavior of record.
 
 What was read to write this: `shared/src/desktopMain/.../BoundedProcess.kt`, `CliProcess.kt`, `CliAgentProvider.kt`, `mcp/McpStdioTransport.kt`; `shared/src/commonMain/.../mcp/McpTransport.kt`, `duplex/DuplexMcpPeer.kt`, `control/ControlApi.kt`, `net/BoundedBody.kt`; `mcpBridge/.../McpServer.kt`; `relay/src/worker.js`; `computeRelay/.../ComputeRelayServer.kt`. The hosted-LLM adapters are inventoried in section 1a.
 
@@ -87,9 +87,20 @@ Ports `runBoundedProcess` / `CliProcess`:
 
 An `EffectExecutor` trait and a `RuntimeLoop` that owns `State`, drains the inbox each tick, calls `advance`, dispatches effects, and stops on its token. Tests use a fake executor, a fake clock (`tokio::time::pause`) and the scripted `hygiene_cascade` inputs.
 
-### 3.3 MCP client over stdio (built; Kotlin still the behavior of record)
+### 3.3 MCP client over stdio (built; live on the desktop)
 
-`aive-runtime::mcp`: `McpStdioClient` ports `McpStdioTransport` (request ids to waiting callers, write lock, bounded stderr tail quoted in the stop message, reader stop fails waiters and refuses later calls, ping answered and other server requests declined with -32601, dropped call sends `notifications/cancelled`, oversized line stops the server, close kills the tree). `LineReader` ports `StdioLineReader` (8,000,000-byte line cap), `jsonrpc` ports `McpJsonRpc` framing and `command` ports `McpCommandLine`. Each ported Kotlin test is mirrored by a Rust test of the same name and inputs. Not ported: `ChildProcessEnvironment.allowed` (the caller passes the allowlist), the HTTP transport, and the graceful destroy-then-force step (one group kill). Nothing in Kotlin calls it yet: that needs `aive-ffi` (blueprint step 4). Original design:
+`aive-runtime::mcp`: `McpStdioClient` ports `McpStdioTransport` (request ids to waiting callers, write lock, bounded stderr tail quoted in the stop message, reader stop fails waiters and refuses later calls, ping answered and other server requests declined with -32601, dropped call sends `notifications/cancelled`, oversized line stops the server, close kills the tree). `LineReader` ports `StdioLineReader` (8,000,000-byte line cap), `jsonrpc` ports `McpJsonRpc` framing and `command` ports `McpCommandLine`. The Rust tests carry the cases of the Kotlin tests they replaced (`StdioLineReader` and its test are gone). Kotlin's `McpStdioTransport` is now a thin wrapper over it (section 3b). Still Kotlin: `ChildProcessEnvironment.allowed` (the caller passes the allowlist) and the HTTP transport.
+
+How it runs a server:
+
+- One task owns stdin and writes whole lines from a queue of 16, so a caller cancelled in mid-write never leaves half a line.
+- A message crosses as the text the caller wrote and the server sent. Rust reads only `id` and `method`, so numbers, escapes and key order arrive untouched.
+- Closing goes: close stdin, wait 2 s, `SIGTERM` to the group, wait 2 s, `SIGKILL` to the group. On Windows there is no polite signal, so the job is ended after the two waits. Dropping the client kills at once.
+- The group is signalled no later than the moment the leader is seen to have exited, because after that its id may belong to another program.
+- Before the spawn, every descriptor of this process above 2 is marked close-on-exec (`close_fds`, a safe call), since the JVM opens sockets a child would inherit. The mark is process-wide: a program the JVM itself is starting at that very instant could lose a pipe. The window is microseconds and no case has been seen; the alternative is `unsafe` code between fork and exec.
+- A server that puts itself in a new session (`setsid`) leaves the group and is not killed. Kotlin's walk of the descendants could miss such a process too, once its parent had gone.
+
+Original design:
 
 A supervised child (3.1 with stdin kept open) plus a line codec. Request ids map to `oneshot` senders in a map owned by the reader task; when the reader stops, every waiter is failed and later calls are refused, exactly as in `McpStdioTransport`. Tool results become `Event`s.
 
@@ -97,11 +108,11 @@ A supervised child (3.1 with stdin kept open) plus a line codec. Request ids map
 
 `mcpBridge` in Rust: the same JSON-RPC surface, but in-process against `aive-core` instead of through the loopback control API. The loopback transport stays as a compatibility mode because Kotlin remains the host for a while.
 
-### 3.5 LLM streaming (built: OpenAI-compatible chat)
+### 3.5 LLM streaming (built: all four formats; wired, not switched on)
 
 `aive-runtime::llm`: `reqwest` with `rustls-no-provider` plus the pure-Rust `rustls-graviola` crypto provider and bundled Mozilla roots (`webpki-roots`), so there is no OpenSSL and, unlike `ring` or `aws-lc`, no C compiler is needed: `cargo check --target aarch64-linux-android` passes without an NDK (with `ring` it failed in its build script). `sse` is a bounded SSE parser with Kotlin's rules and caps; `chat` folds OpenAI-compatible chunks (thinking, `<think>` splitting, usage, `[DONE]`, finish reason `length`, cut-off detection, output cap); `errors` ports `classifyError`, `Retry-After`, `backoffMillis`, failover and cooldown rules; `client::stream_chat` sends typed chunks over an `mpsc` channel and is cancelled by dropping the future or the receiver. Only the routing-gateway hiccup is retried inside the client, exactly as Kotlin does; everything else is returned classified, for the caller (failover, cooldown) to decide. `stream_failure_input` maps a failover-worthy failure to a trust drift on the asking node.
 
-Formats: OpenAI-compatible chat, Anthropic Messages, OpenAI/xAI Responses and Gemini each have a `StreamDecoder`; error bodies are scrubbed by `llm::redact` (a port of `ControlRedaction`) before they become messages. Not ported: the retries that switch a rejected reasoning option off, carrying billed tokens on a failure, and the memory-interrupt restart of a generation. Per-source pacing (`keylessRateLimit`) is ported in `aive-rules` (`pacing`). `graviola` is young and its own documentation says it has not been audited; swapping the provider is one function in `client.rs`.
+Formats: OpenAI-compatible chat, Anthropic Messages, OpenAI/xAI Responses and Gemini each have a `StreamDecoder`; error bodies are scrubbed by `llm::redact` (a port of `ControlRedaction`) before they become messages. A failure carries what the provider billed and says whether it was a truncation or an unusable answer (`ChatFailure`), and the request's own credentials are masked in every error whatever their shape. Kept in Kotlin on purpose, because they sit above one request and work the same over either transport: the retries that switch a rejected reasoning option or amount of thinking off, the resend without pictures, and the memory-interrupt restart. Per-source pacing (`keylessRateLimit`) is ported in `aive-rules` (`pacing`). `graviola` is young and its own documentation says it has not been audited; swapping the provider is one function in `client.rs`.
 
 ### 3.6 Relays (later, probably not)
 
@@ -112,20 +123,86 @@ Formats: OpenAI-compatible chat, Anthropic Messages, OpenAI/xAI Responses and Ge
 The owner decided to keep `rustls-graviola` as the rustls crypto provider for `aive-runtime`.
 
 - **Why:** pure Rust, so no C compiler and no NDK is needed to build it; `cargo check --target aarch64-linux-android` passes (and the `x86_64-pc-windows-gnu` check passes) with it. No OpenSSL anywhere.
-- **Caveat:** it is young, and its own documentation says it has not been audited. `ring` was tried and rejected because its build script needs the NDK even for `cargo check`; `aws-lc` is C and was not considered.
+- **Caveat:** it is young, and nobody has published an audit of it. `ring` was tried and rejected because its build script needs the NDK even for `cargo check`; `aws-lc` is C and was not considered.
 - **Pinned:** `rustls-graviola = "=0.4.6"` in `rust/crates/aive-runtime/Cargo.toml` and `0.4.6` in `rust/Cargo.lock`. A version bump is a deliberate change, not a `cargo update`.
 - **Containment:** the provider is chosen in exactly one place, `build_client` in `rust/crates/aive-runtime/src/llm/client.rs`. Swapping it touches that function and the dependency line only.
 - **Revisit:** when graviola publishes an audit, or a stable release changes the picture (for example `ring` or another provider no longer needing a C toolchain for `check`). Tracked in `docs/roadmap.md`, Security open items.
+
+**Checked again 2026-12-30: the decision stands.** The next look is due when the pinned version is to change, or before hosted models move to Rust (section 3b).
+
+- **Audit:** none found. The README's own words are "very new, so exercise due caution".
+- **Releases:** 0.4.6 (2026-12-04) is still the latest.
+- **What is proven and what is not:** the big-number, NIST-curve, X25519, SHA-3 and ML-KEM arithmetic is assembler from `s2n-bignum`, which is formally verified. The Rust around it, the AES-GCM and ChaCha20-Poly1305 code and the table look-ups are not. The crate tests itself against Wycheproof and NIST vectors.
+- **The others:** `ring` (0.17.14, March 2025) still builds C. `rustls-rustcrypto` is pure Rust and still a pre-release (0.1.0-pre.0, 2026-11-09).
+- **A limit the first decision missed:** it needs a CPU with AES instructions (aarch64: `aes`, `neon`, `pmull`, `sha2`, which leaves out a Raspberry Pi 4; x86_64: about 2014 and later, with `adx`, `avx2` and `bmi1`) and panics without them. `build_client` refuses in words on such a machine.
+- **Our own check:** `tests/llm_tls.rs` had graviola at both ends, where an error it shares with itself would pass. It also speaks to a server on `ring`, for tests only.
+
+## 3b. How Kotlin hands it work
+
+The boundary is `rust/crates/aive-ffi/src/async_runtime.rs`. Three objects cross:
+
+| Rust | What it is | Kotlin above it |
+|---|---|---|
+| `NativeRuntime` | The one tokio runtime: 2 workers for all work, at most 8 blocking threads. Nothing starts until the first stream or server. | `NativeAsyncRuntime` (`jvmNativeMain`), one per process, made on first use |
+| `NativeLlmStream` | One request in progress; `next()` waits for the next pieces, the result, or the failure | `nativeLlmStream(request): Flow<NativeStreamPart>` |
+| `NativeMcpServer` | One running server; `exchange(message)` and `stop()` | `McpStdioTransport` (`desktopMain`) |
+
+**Rules.**
+
+1. **Kotlin pulls; Rust never calls Kotlin.** An exported `async fn` is a suspend function that waits on a tokio channel while the work runs on tokio's threads. There is no callback, so none can reach an object that has gone, and no thread is spent per call.
+2. **Cancelling is dropping.** Cancelling the coroutine drops the waiting future. For a stream, the flow then releases the `NativeLlmStream`, which aborts the request and closes its connection. For an MCP call, the server is sent `notifications/cancelled`. The drop happens on Kotlin's thread, so nothing in the path may need tokio's context.
+3. **Backpressure.** 64 pieces are held for a reader that is behind; then the socket is not read. `next()` hands over all that has arrived in one crossing.
+4. **Order and loss.** Every piece that arrived is delivered before the result or the failure, and a cancelled `next()` loses nothing.
+5. **Stopping.** `McpStdioTransport.close()` runs on the runtime and finishes even when its caller is cancelled. `NativeRuntime.shutdown()` closes all servers together (6 s at most), ends the streams and stops the threads; later calls are refused. The desktop calls it on exit, after `McpHost.close()`. Android never calls it: the process ends.
+6. **Keys.** They are arguments of `stream_llm` (in `headers`), never fields of an exported record, because a generated Kotlin data class prints its fields. `ChatRequest`'s `Debug` names its headers without values.
+7. **A missing library.** `NativeCoreUnavailable` is thrown when something is asked of the runtime. Making an API, a flow or a launcher loads nothing.
+
+**Failures.** One Rust variant for each Kotlin failure, so failover, retries and accounting read what they always read:
+
+| `LlmStreamError` | In Kotlin | Read by |
+|---|---|---|
+| `Rejected { status, body, retry_after_millis }` | `StreamRejected` | the reasoning, thinking and picture retries; pacing |
+| `Truncated { reason, tokens }` | `OutputTruncatedException` | the compact plan retry; billed tokens |
+| `Spent { reason, tokens }` | `SpentGenerationFailure` | billed tokens |
+| `Connection { reason }` | an `IllegalStateException`, classified by its text (offline, timed out) | failover |
+| `Failed { reason }`, `Stopped` | an `IllegalStateException` | failover |
+
+`McpServerError` becomes `McpProtocolException`. A device whose processor lacks the instructions graviola needs is refused in `build_client` before any cryptography runs, and arrives as `Failed`; nothing panics across the boundary.
+
+**What runs where.**
+
+| Path | Runs in | Why |
+|---|---|---|
+| Local MCP servers, desktop | Rust | Needs no TLS |
+| Local MCP servers, Android | nowhere | Android has never offered them: `MainActivity` gives `McpHost` no launcher |
+| Hosted models, streamed answers | Kotlin (Ktor); Rust is ready | Waits for the owner, below |
+| Hosted models, one-shot and tool calls (`generate`, `converse`) | Kotlin | Not streams: `aive-runtime` has no client for them |
+| MCP over HTTP | Kotlin | Not ported |
+
+**Not exported: the supervisor, the effect executor and `RuntimeLoop`.** The run loop is `aive_core::workflow::run` behind `NativeRunMachine`: it returns effects as data and Kotlin's adapters carry them out. `RuntimeLoop` drives the older swarm `State`, which nothing in Kotlin feeds. `run_process` returns only the tail of the output when the program ends, while the CLI agents (`CliAgentProvider`) need each line as it comes. Exporting them would add surface with no caller. When the CLI agents move, they need a line stream shaped like `NativeLlmStream`.
+
+### What the owner decides
+
+`HOSTED_STREAM_TRANSPORT` in `providers/llm/.../HostedStreamTransport.kt` is the one switch, and is `Ktor`. Each API also takes it as an argument (`streamTransport`), which is how the tests use the Rust path. Setting it to `Native` moves every hosted model's streamed answers, on Android and the desktop. What changes with it:
+
+- **The cryptography.** People's API keys and prompts would be protected by `rustls-graviola`, which has had no independent audit (section 3a). Today they are protected by the TLS of the JVM or Android.
+- **Certificates.** Rust trusts the bundled Mozilla roots only. A company or home server with a private authority, which works today if the system trusts it, would fail.
+- **Proxies.** Rust uses no system or environment proxy.
+- **Android's cleartext rule** is applied by Android's own HTTP stacks, not by Rust. The app's own `CleartextPolicy` check still runs for compatible endpoints.
+- **Old processors.** `x86_64` without AVX2, ADX, BMI1, AES or PCLMULQDQ, and `arm64` without AES, PMULL or SHA-2, cannot make a secure connection this way. They get a plain failure.
+- **Small ones.** HTTP/1.1 only. The output cap counts characters, not UTF-16 units. An emoji whose two halves arrive in two separate events becomes two replacement characters.
+
+The library already carries this code: linking `aive-runtime` grew the stripped Linux `x86_64` build of `libaive_ffi.so` from 9,905,400 to 15,001,280 bytes, whichever way the switch is set. Moving MCP alone would not need `reqwest`, `rustls` or graviola; if the answer is no, put them behind a Cargo feature to get most of that back.
 
 ## 4. Constraints
 
 - **TLS: rustls only.** No `openssl`, no `native-tls`. CI should fail if `cargo tree` mentions either (checked by the runtime crate's tests when HTTP lands).
 - `aive-runtime` stays `#![forbid(unsafe_code)]`. Process-group kill uses `nix`'s safe `killpg`.
 - No Gradle involvement; `rust/` is a separate workspace.
-- Android: the supervisor is for desktop and Termux. The Android app keeps its own platform process APIs until `aive-ffi` exists.
+- Android: the supervisor is for desktop and Termux. The Android app keeps its own platform process APIs.
 
 ## 5. Open questions
 
-1. Token accounting and billed-token carriage on failed generations (`SpentGenerationFailure`) are noted in 1a but not designed here.
+1. Settled: a failed generation carries its billed tokens (`ChatFailure`, `LlmStreamError`; section 3b).
 2. Should worker exit codes map to a trust drift only, or also to a `StalledExecution` flag? The first slice uses a fixed drift; the amount is a tunable.
 3. The Windows job-object path has been compiled but never run; a Windows test run is needed before relying on it.

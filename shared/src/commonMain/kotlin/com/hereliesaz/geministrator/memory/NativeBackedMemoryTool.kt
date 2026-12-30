@@ -124,7 +124,7 @@ internal class NativeBackedMemoryTool(
                 val embedded = embedder.embed(fresh.map { it.text })
                 if (embedder.space != space || embedded.size != fresh.size) return
                 runCatchingCancellable {
-                    saved.save(space, fresh.mapIndexed { i, node -> StoredVector(node.id.value, node.text.hashCode(), embedded[i]) })
+                    saved.save(space, fresh.mapIndexed { i, node -> StoredVector(node.id.value, memoryTextHash(node.text), embedded[i]) })
                 }
                 if (budget != Int.MAX_VALUE) budget -= fresh.size
             }

@@ -4,7 +4,6 @@
 //! same queries and must return the same ids in the same order with the same scores, for the cases where both still mean the same: the bank is
 //! without the memories Kotlin hid (`hidden`), and cases about one of those, or asked within one project, are left out.
 
-use aive_memory::bank::codec::java_string_hash;
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::*;
 use aive_memory::recall::vectors::TextEmbedder;
@@ -13,6 +12,13 @@ use rusqlite::Connection;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::sync::Arc;
+
+/// Java's `String.hashCode`: the scripted model of the generator is made from it.
+fn java_hash(text: &str) -> i32 {
+    text.encode_utf16().fold(0i32, |hash, unit| {
+        hash.wrapping_mul(31).wrapping_add(i32::from(unit))
+    })
+}
 
 /// The toy embedder `GenerateRecallOracle.Toy` implements: 8 dimensions from word hashes.
 struct Toy;
@@ -30,10 +36,10 @@ impl TextEmbedder for Toy {
             .map(|t| {
                 let mut v = vec![0f32; 8];
                 for w in t.to_lowercase().split(|c: char| !c.is_alphanumeric()) {
-                    if w.encode_utf16().count() < 2 {
+                    if w.chars().count() < 2 {
                         continue;
                     }
-                    let h = java_string_hash(w);
+                    let h = java_hash(w);
                     v[h.rem_euclid(8) as usize] += 1.0;
                     v[(((h as u32) >> 3) as i32).rem_euclid(8) as usize] += 0.5;
                 }

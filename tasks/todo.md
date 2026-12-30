@@ -1,4 +1,14 @@
-# Model and thinking for every Source (2026-12-30, PR 2021; not compiled, not tested)
+# The Rust follow-ups (2026-12-30, PR 2022)
+
+- [x] 1. Run loop: one machine per run, a refresh in the step, availability and failure routing in Rust, `cycleLocked` in phases
+- [x] 2. Rust runtime: local MCP programs run in it; model streams are wired and wait for Az's word on the encryption library
+- [x] 3. World signals: read in Rust in one call; the readers in Kotlin deleted
+- [x] 5. Text leftovers: lengths, id order and stored hashes the Rust way
+- [x] 6. Encryption library: looked at again (stays); a guard for CPUs it cannot run on; a test against another library
+- [x] 4, last and on its own: Kotlin against Rust, and JSON over FFI, measured. Nothing costs enough to convert
+- [ ] See all of it compile and pass on main
+
+# Model and thinking for every Source (2026-12-30, PR 2021; merged, compiles on main)
 
 - [x] One stored choice per Source (`ModelChoices`), checked before it reaches an address or a command line
 - [x] API Sources: model and amount in every request, held for the length of a run; a refused amount is left out and said
@@ -6,7 +16,8 @@
 - [x] Web accounts: an id by the private route (Claude, ChatGPT), names picked in the page
 - [x] OpenCode on GitHub Actions: model on the GitHub connection
 - [x] Rows on the Source page, tests, docs
-- [ ] See it compile and the tests pass on main
+- [x] See it compile on main (2026-12-30; 3 of 4792 `:shared:desktopTest` tests failed)
+- [ ] See those three pass: two strings that said "run", and two memory tests that expected the wrong thing
 - [ ] Try each command-line agent's flags with a signed-in account, and the web pages' menus against the live sites
 
 # Memory layer: bounded size (2026-12-29, PR 2016; not tested)

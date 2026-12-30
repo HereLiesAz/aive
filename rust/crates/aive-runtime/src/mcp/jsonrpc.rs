@@ -3,6 +3,8 @@
 //! is a message with both an id and a `method`, and a string id matches a
 //! number id when it spells the same integer.
 
+use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
+use serde_json::value::RawValue;
 use serde_json::{json, Map, Value};
 
 /// A JSON-RPC error the server returned (`McpRpcException`).
@@ -120,9 +122,115 @@ pub fn error_of(message: &Value) -> Option<RpcError> {
     })
 }
 
+/// What routing one line needs to know, read without building the message: the
+/// line itself goes on to whoever parses it. So a big answer is not held twice,
+/// and nothing in its payload (depth, odd escapes) can make it unreadable here.
+#[derive(Debug, Default)]
+pub(super) struct Envelope {
+    id: Option<Box<RawValue>>,
+    method: Option<Box<RawValue>>,
+}
+
+impl Envelope {
+    /// The envelope of `text`, or `None` when it is not a JSON object.
+    pub(super) fn read(text: &str) -> Option<Self> {
+        serde_json::from_str(text).ok()
+    }
+
+    /// The id as it was written, when it is a primitive (see [`id_of`]).
+    pub(super) fn raw_id(&self) -> Option<&RawValue> {
+        self.id
+            .as_deref()
+            .filter(|id| !id.get().starts_with(['{', '[']))
+    }
+
+    /// The id as a whole number, when it is or spells one.
+    pub(super) fn numeric_id(&self) -> Option<i64> {
+        id_as_i64(&serde_json::from_str(self.raw_id()?.get()).ok()?)
+    }
+
+    /// As [`is_request`].
+    pub(super) fn is_request(&self) -> bool {
+        self.raw_id().is_some() && self.method.is_some()
+    }
+
+    /// True when the method is `name`.
+    pub(super) fn is_method(&self, name: &str) -> bool {
+        self.method
+            .as_deref()
+            .and_then(|m| serde_json::from_str::<String>(m.get()).ok())
+            .is_some_and(|m| m == name)
+    }
+}
+
+impl<'de> Deserialize<'de> for Envelope {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Fields;
+        impl<'de> Visitor<'de> for Fields {
+            type Value = Envelope;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a JSON object")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Envelope, A::Error> {
+                let mut envelope = Envelope::default();
+                while let Some(key) = map.next_key::<String>()? {
+                    match key.as_str() {
+                        "id" => envelope.id = Some(map.next_value()?),
+                        "method" => envelope.method = Some(map.next_value()?),
+                        _ => {
+                            map.next_value::<IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(envelope)
+            }
+        }
+        deserializer.deserialize_map(Fields)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_envelope_reads_what_the_whole_message_would_say() {
+        for text in [
+            r#"{"jsonrpc":"2.0","id":3,"result":{}}"#,
+            r#"{"id":"3","error":{"code":1}}"#,
+            r#"{"id":null,"method":"ping"}"#,
+            r#"{"id":{},"method":"ping"}"#,
+            r#"{"id":"a-b","method":"x"}"#,
+            r#"{"method":"notifications/progress","params":{"id":9}}"#,
+            r#"{"id":1,"id":2}"#,
+        ] {
+            let (e, v) = (Envelope::read(text).unwrap(), parse(text).unwrap());
+            assert_eq!(e.is_request(), is_request(&v), "{text}");
+            assert_eq!(e.raw_id().is_some(), id_of(&v).is_some(), "{text}");
+            assert_eq!(e.numeric_id(), id_of(&v).and_then(id_as_i64), "{text}");
+        }
+        assert!(Envelope::read(r#"{"id":1,"method":"ping"}"#)
+            .unwrap()
+            .is_method("ping"));
+        assert!(!Envelope::read(r#"{"id":1,"method":"pin"}"#)
+            .unwrap()
+            .is_method("ping"));
+        for text in ["not json", "[1,2]", "3", "", r#"{"id":1"#] {
+            assert!(Envelope::read(text).is_none(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_payload_rust_could_not_hold_does_not_hide_the_id() {
+        let deep = format!(
+            r#"{{"id":4,"result":{}{}}}"#,
+            "[".repeat(5_000),
+            "]".repeat(5_000)
+        );
+        assert_eq!(Envelope::read(&deep).unwrap().numeric_id(), Some(4));
+        let half = r#"{"id":5,"result":"\ud83d"}"#;
+        assert_eq!(Envelope::read(half).unwrap().numeric_id(), Some(5));
+    }
 
     /// Mirrors `McpJsonRpcTest.framesRequestsAndNotifications`.
     #[test]

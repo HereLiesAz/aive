@@ -306,21 +306,20 @@ fn the_word_index_matches_the_one_kotlin_wrote() {
 #[test]
 fn vector_blobs_are_the_bytes_kotlin_wrote() {
     let kotlin = fixture();
-    let mut s = kotlin.prepare("SELECT node_id, text_hash, bytes FROM memory_vector WHERE space = 'hash:test:4' ORDER BY node_id").unwrap();
-    let rows: Vec<(String, i64, Vec<u8>)> = s
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+    let mut s = kotlin
+        .prepare(
+            "SELECT node_id, bytes FROM memory_vector WHERE space = 'hash:test:4' ORDER BY node_id",
+        )
+        .unwrap();
+    let rows: Vec<(String, Vec<u8>)> = s
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
         .unwrap()
         .map(|r| r.unwrap())
         .collect();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].0, "ctx-1");
-    assert_eq!(
-        rows[0].1 as i32,
-        java_string_hash("The gradle build takes four minutes because daemon startup repeats.")
-    );
-    assert_eq!(rows[0].2, encode_vector(&[1.0, 0.0, 0.5, -0.25]));
-    assert_eq!(rows[1].1 as i32, java_string_hash("gradle"));
-    assert_eq!(decode_vector(&rows[1].2).unwrap(), vec![0.0, 1.0, 0.0, 0.0]);
+    assert_eq!(rows[0].1, encode_vector(&[1.0, 0.0, 0.5, -0.25]));
+    assert_eq!(decode_vector(&rows[1].1).unwrap(), vec![0.0, 1.0, 0.0, 0.0]);
 
     let store = rust_written_copy();
     store
@@ -328,7 +327,7 @@ fn vector_blobs_are_the_bytes_kotlin_wrote() {
             "hash:test:4",
             &[StoredVector {
                 node_id: "ctx-1".into(),
-                text_hash: rows[0].1 as i32,
+                text_hash: 7,
                 vector: vec![1.0, 0.0, 0.5, -0.25],
             }],
         )
@@ -708,6 +707,19 @@ fn index_file_holds_the_lineage_and_bank_registry() {
     assert_eq!(ro.get_string("anything").unwrap(), None);
 }
 
+/// U+FF5E comes before U+1F600 as a character, and came after it as a UTF-16 unit.
+#[test]
+fn a_supplementary_character_sorts_after_every_character_below_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut index = IndexFile::open(&dir.path().join("memory-index.json"), false).unwrap();
+    for key in ["\u{1F600}", "\u{FF5E}", "a"] {
+        index.put_string(key, "x").unwrap();
+    }
+    let written = index.to_json();
+    let at = |key: &str| written.find(key).unwrap();
+    assert!(at("\"k\":\"a\"") < at("\u{FF5E}") && at("\u{FF5E}") < at("\u{1F600}"));
+}
+
 #[test]
 fn bank_file_stem() {
     assert_eq!(
@@ -717,6 +729,11 @@ fn bank_file_stem() {
     assert_eq!(
         memory_bank_file_stem("session:Task 7 / Ünï").unwrap(),
         format!("w-{}-session-task-7-n", stable_hash("session:Task 7 / Ünï"))
+    );
+    // Over the bytes of the id (Kotlin `StableHashTest` pins the same name).
+    assert_eq!(
+        memory_bank_file_stem("Ünï \u{1F600}").unwrap(),
+        "w-33745479f3c658cb-n"
     );
     assert!(memory_bank_file_stem("   ").is_err());
     let long = "a".repeat(40);

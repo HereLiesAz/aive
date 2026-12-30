@@ -20,7 +20,7 @@ use super::redactor::TaskExecutor;
 use super::replay::{self, catalogue, eligible, ReplayLedgerState};
 use super::sequences::{self, FormedSequence, SlottedSequence};
 use super::store::{ProcedureArtifact, ProcedureMutation, SqlProcedureStore, StoreError};
-use crate::text::{is_blank, take16, trim};
+use crate::text::{is_blank, take_chars, trim};
 use std::collections::{BTreeMap, HashSet};
 
 /// What the macro maker reads of the banks in reach of one workflow.
@@ -819,7 +819,7 @@ pub fn plan_launch(
     Ok(LaunchPlan {
         operations: operations.join(" then "),
         objective: steps[0].objective.clone(),
-        run_name: take16(&steps[0].name, 80).to_string(),
+        run_name: take_chars(&steps[0].name, 80).to_string(),
         steps,
     })
 }

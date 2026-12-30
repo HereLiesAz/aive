@@ -40,7 +40,7 @@ interface MemoryStore {
         return read().nodes.asSequence().filter { it.kind.isClerkMemory }
             .map { it to memoryIndexTerms(it).count { term -> term in wanted } }
             .filter { it.second > 0 }
-            .sortedWith(compareByDescending<Pair<MemoryNode, Int>> { it.second }.thenBy { it.first.id.value })
+            .sortedWith(compareByDescending<Pair<MemoryNode, Int>> { it.second }.thenBy(CHARACTER_ORDER) { it.first.id.value })
             .take(limit).map { it.first.id }.toList()
     }
 
@@ -145,7 +145,7 @@ interface MemoryStore {
     suspend fun recentClerkNodes(limit: Int, offset: Int): List<MemoryNode> {
         if (limit <= 0 || offset < 0) return emptyList()
         return read().nodes.asSequence().filter { it.kind.isClerkMemory }
-            .sortedWith(compareByDescending<MemoryNode> { it.createdAtEpochMillis }.thenBy { it.id.value }).drop(offset).take(limit).toList()
+            .sortedWith(compareByDescending<MemoryNode> { it.createdAtEpochMillis }.thenBy(CHARACTER_ORDER) { it.id.value }).drop(offset).take(limit).toList()
     }
 
     /** Up to [limit] clerk-made memories with no saved vector in [space]: what recall still has to embed. */

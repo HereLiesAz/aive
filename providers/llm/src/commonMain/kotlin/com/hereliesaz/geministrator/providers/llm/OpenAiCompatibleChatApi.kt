@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.providers.llm
 
+import com.hereliesaz.geministrator.NativeStreamFormat
 import com.hereliesaz.geministrator.PromptImages
 import com.hereliesaz.geministrator.PromptImage
 import com.hereliesaz.geministrator.ThinkingAmount
@@ -52,6 +53,8 @@ class OpenAiCompatibleChatApi(
     private val thinkingWire: ThinkingWire = ThinkingWire.Effort,
     /** Called when the service turned [thinking] down and the request went without it. */
     onThinkingRefused: () -> Unit = {},
+    /** What carries a streamed answer; only streams have a choice. */
+    private val streamTransport: HostedStreamTransport = HOSTED_STREAM_TRANSPORT,
 ) : ToolCallingTextGenerationApi {
     private val baseUrl = baseUrl.trimEnd('/')
     private val client = client.config { followRedirects = false }
@@ -207,6 +210,14 @@ class OpenAiCompatibleChatApi(
         }
     }
 
+    /** [send] with [images], and once more without them when the service turns the pictures down. */
+    private suspend fun <T> sendWithPictures(images: List<PromptImage>, send: suspend (List<PromptImage>) -> T): T = try {
+        send(images)
+    } catch (refused: StreamRejected) {
+        if (images.isEmpty() || refused.status !in PICTURE_REFUSALS) throw refused
+        send(emptyList())
+    }
+
     private suspend fun streamOnce(
         apiKey: String,
         prompt: String,
@@ -214,6 +225,23 @@ class OpenAiCompatibleChatApi(
         amount: ThinkingAmount?,
         onChunk: suspend (TextGenerationChunk) -> Unit,
     ): TextGenerationResult {
+        val url = "$baseUrl/chat/completions"
+        val operation = "stream compatible chat response"
+        val request = CompatibleChatRequest(
+            model = model,
+            messages = listOf(CompatibleChatMessage(role = "user", content = prompt)),
+            stream = true,
+            streamOptions = if (usageOption) CompatibleStreamOptions(includeUsage = true) else null,
+        ).with(thinkingWire.fields(amount))
+        if (streamTransport == HostedStreamTransport.Native) {
+            val headers = buildMap {
+                if (apiKey.isNotEmpty()) put(HttpHeaders.Authorization, "Bearer $apiKey")
+                putAll(extraHeaders)
+            }
+            return sendWithPictures(PromptImages.inPrompt(prompt)) { images ->
+                streamNatively(NativeStreamFormat.Chat, url, operation, headers, promptBodyBytes(ImageWire.Chat, prompt, request, images), onChunk)
+            }
+        }
         val onChunk = onChunk.cappedOutput("Compatible chat")
         val text = StringBuilder()
         val reasoning = StringBuilder()
@@ -228,24 +256,14 @@ class OpenAiCompatibleChatApi(
             }
             onChunk(chunk)
         }
-        var images = PromptImages.inPrompt(prompt)
-        suspend fun send() = client.postServerSentEvents(
-            url = "$baseUrl/chat/completions",
-            operation = "stream compatible chat response",
+        suspend fun send(images: List<PromptImage>) = client.postServerSentEvents(
+            url = url,
+            operation = operation,
             configure = {
                 if (apiKey.isNotEmpty()) header(HttpHeaders.Authorization, "Bearer $apiKey")
                 extraHeaders.forEach { (name, value) -> header(name, value) }
                 contentType(ContentType.Application.Json)
-                setPromptBody(
-                    ImageWire.Chat, prompt,
-                    CompatibleChatRequest(
-                        model = model,
-                        messages = listOf(CompatibleChatMessage(role = "user", content = prompt)),
-                        stream = true,
-                        streamOptions = if (usageOption) CompatibleStreamOptions(includeUsage = true) else null,
-                    ).with(thinkingWire.fields(amount)),
-                    images,
-                )
+                setPromptBody(ImageWire.Chat, prompt, request, images)
             },
         ) { _, data ->
             if (data.trim() == "[DONE]") {
@@ -263,13 +281,7 @@ class OpenAiCompatibleChatApi(
                 delta.content?.takeIf(String::isNotEmpty)?.let { deliver(splitter.accept(it)) }
             }
         }
-        try {
-            send()
-        } catch (refused: StreamRejected) {
-            if (images.isEmpty() || refused.status !in PICTURE_REFUSALS) throw refused
-            images = emptyList()
-            send()
-        }
+        sendWithPictures(PromptImages.inPrompt(prompt)) { images -> send(images) }
         deliver(splitter.finish())
         requireStreamTerminated(done || finishReason != null, "Compatible chat")
         requireCompleteFinishReason(finishReason, usage)

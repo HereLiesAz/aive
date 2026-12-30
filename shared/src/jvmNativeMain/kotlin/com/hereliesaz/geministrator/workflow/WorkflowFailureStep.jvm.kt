@@ -6,6 +6,7 @@ import com.hereliesaz.geministrator.domain.RetryReason
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.TaskCondition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
@@ -18,9 +19,12 @@ import uniffi.aive_ffi.FailureFacts
 import uniffi.aive_ffi.FailurePolicyFacts
 import uniffi.aive_ffi.FailureReasonKind
 import uniffi.aive_ffi.FailureWaiterFacts
+import uniffi.aive_ffi.JustFailedFacts
 import uniffi.aive_ffi.TaskRunStatusKind
 import uniffi.aive_ffi.WorkflowRunStatusKind
 import uniffi.aive_ffi.handleTaskFailure
+import uniffi.aive_ffi.routeTaskFailure
+import uniffi.aive_ffi.FailureRoute as NativeFailureRoute
 
 internal actual fun failureStep(
     definition: WorkflowDefinition,
@@ -118,6 +122,32 @@ internal actual fun failureStep(
         },
         cancelled = answer.cancelled.map { TaskDefinitionId(it) },
     )
+}
+
+internal actual fun failureRoute(taskRun: TaskRun, previousStatus: TaskRunStatus?, optional: Boolean): FailureRoute {
+    NativeCore.require()
+    val route = routeTaskFailure(
+        JustFailedFacts(
+            optional = optional,
+            timedOutAttempts = taskRun.timedOutAttempts.toUInt(),
+            code = taskRun.blockingReason?.code.orEmpty(),
+            was = previousStatus?.let(::nativeStatus),
+        ),
+    )
+    return when (route) {
+        NativeFailureRoute.TimedOut -> FailureRoute.TimedOut
+        NativeFailureRoute.NoSecondTry -> FailureRoute.NoSecondTry
+        NativeFailureRoute.OutputRejected -> FailureRoute.OutputRejected
+        is NativeFailureRoute.Policy -> FailureRoute.Policy(
+            when (route.reason) {
+                FailureReasonKind.PROVIDER_FAILURE -> RetryReason.ProviderFailure
+                FailureReasonKind.PLAN_REJECTED -> RetryReason.PlanRejected
+                FailureReasonKind.VERIFICATION_FAILED -> RetryReason.VerificationFailed
+                FailureReasonKind.TESTS_FAILED -> RetryReason.TestsFailed
+                FailureReasonKind.INTEGRATION_CONFLICT -> RetryReason.IntegrationConflict
+            },
+        )
+    }
 }
 
 private fun nativeReason(reason: RetryReason): FailureReasonKind = when (reason) {

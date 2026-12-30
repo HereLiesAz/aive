@@ -13,13 +13,15 @@ pub mod redact;
 pub mod responses;
 pub mod sse;
 
-/// The failure rules live in `aive-rules` (no dependencies) so `aive-ffi` can link them without this crate's HTTP stack.
+/// The failure rules live in `aive-rules`, which has no dependencies.
 pub use aive_rules as errors;
 pub use anthropic::{anthropic_request, AnthropicDecoder};
-pub use chat::{ChatAccumulator, ChatResult, LlmChunk, ThinkTagSplitter, Usage};
+pub use chat::{
+    ChatAccumulator, ChatFailure, ChatResult, FailureNature, LlmChunk, ThinkTagSplitter, Usage,
+};
 pub use client::{
-    build_client, build_client_with_roots, stream_chat, stream_with, ChatRequest, LlmError,
-    StreamLimits,
+    build_client, build_client_with_roots, stream_chat, stream_with, ChatRequest, ClientError,
+    HttpClient, LlmError, StreamLimits,
 };
 pub use decode::StreamDecoder;
 pub use errors::{

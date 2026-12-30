@@ -1,5 +1,5 @@
 //! What the clerks make summaries with, and how alike two texts are. A summary is made of the text it summarizes, a share of every sentence;
-//! nothing writes a claim of its own, and nothing decides which of two texts is right. Lengths are UTF-16 units.
+//! nothing writes a claim of its own, and nothing decides which of two texts is right. Lengths are characters.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;

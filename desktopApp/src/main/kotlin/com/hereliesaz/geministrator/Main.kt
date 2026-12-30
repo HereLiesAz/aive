@@ -888,6 +888,8 @@ fun main() {
         localPlanner.close()
         // Stops local MCP server processes.
         kotlinx.coroutines.runBlocking { mcpHost.close() }
+        // After everything that uses it.
+        runCatching { NativeAsyncRuntime.shutdown() }
         httpClient.close()
     }
 }

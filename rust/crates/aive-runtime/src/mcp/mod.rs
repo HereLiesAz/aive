@@ -1,5 +1,5 @@
-//! MCP over stdio: the Rust port of Kotlin's `McpStdioTransport`, plus the
-//! pieces it stands on (`McpJsonRpc`, `McpCommandLine`, `StdioLineReader`).
+//! MCP over stdio: what Kotlin's `McpStdioTransport` (desktop) runs on, plus
+//! ports of the pieces it stands on (`McpJsonRpc`, `McpCommandLine`).
 //! Design: `docs/RUST-RUNTIME-DESIGN.md` section 3.3.
 
 mod command;

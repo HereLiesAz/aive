@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::sentences::{WB, WS};
-use crate::text::{is_blank, len16, lines};
+use crate::text::{char_count, is_blank, lines};
 
 /// The score and the parts it is the sum of.
 #[derive(Debug, Clone, PartialEq)]
@@ -95,7 +95,7 @@ pub fn looks_strongly_technical(text: &str) -> bool {
 pub fn terms(text: &str) -> Vec<String> {
     TERM.find_iter(&text.to_lowercase())
         .map(|m| m.as_str().to_string())
-        .filter(|t| len16(t) > 2 && !STOPWORDS.contains(&t.as_str()))
+        .filter(|t| char_count(t) > 2 && !STOPWORDS.contains(&t.as_str()))
         .collect()
 }
 
@@ -143,7 +143,7 @@ fn specificity(text: &str) -> f32 {
         return 0.0;
     }
     let count = SPECIFIC.find_iter(text).count();
-    1.0f32.min(count as f32 * 100.0 / len16(text) as f32 / 3.0)
+    1.0f32.min(count as f32 * 100.0 / char_count(text) as f32 / 3.0)
 }
 
 /// `MemorySalienceFeatures.score`. `position` is the section's place in its episode, 0 (first) to 1 (last): later sections carry outcomes.

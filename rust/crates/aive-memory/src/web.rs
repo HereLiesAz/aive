@@ -16,10 +16,9 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::bank::codec::cmp_utf16;
 use crate::bank::model::{MemoryEpisode, MemoryNodeKind, MemoryRelationKind, MemorySnapshot};
 use crate::consolidate::sentences::memory_sentences;
-use crate::text::{is_blank, lines, take16, trim};
+use crate::text::{is_blank, lines, take_chars, trim};
 
 const TITLE_MAX: usize = 60;
 const KEEPER_SESSION_PREFIX: &str = "keeper:";
@@ -277,13 +276,13 @@ pub fn graph(source: &WebSource<'_>, limit: Option<usize>) -> WebGraph {
     let keep: Option<HashSet<String>> = limit.and_then(|k| {
         let mut all = headers(source, &recalls, &keeper_episodes);
         // `distinctBy { it.id }` keeps the first of equal ids in (createdAt, id) order.
-        all.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| cmp_utf16(&a.0, &b.0)));
+        all.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| a.0.cmp(&b.0)));
         let mut seen = HashSet::new();
         all.retain(|(id, _, _)| seen.insert(id.clone()));
         if all.len() <= k {
             return None;
         }
-        all.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| cmp_utf16(&a.0, &b.0)));
+        all.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         Some(all.into_iter().take(k).map(|(id, _, _)| id).collect())
     });
     let wanted = |id: &str| keep.as_ref().is_none_or(|k| k.contains(id));
@@ -390,7 +389,7 @@ pub fn graph(source: &WebSource<'_>, limit: Option<usize>) -> WebGraph {
         };
         let mut episode_ids: Vec<&String> =
             node.source_episode_ids.iter().map(|e| &e.value).collect();
-        episode_ids.sort_by(|a, b| cmp_utf16(a, b));
+        episode_ids.sort();
         nodes.push(Raw {
             id: id.clone(),
             group,
@@ -543,7 +542,7 @@ pub fn graph(source: &WebSource<'_>, limit: Option<usize>) -> WebGraph {
             continue;
         }
         let mut sources = p.source_episode_ids.clone();
-        sources.sort_by(|a, b| cmp_utf16(a, b));
+        sources.sort();
         nodes.push(Raw {
             id: id.clone(),
             group: WebGroup::Procedure,
@@ -570,7 +569,7 @@ pub fn graph(source: &WebSource<'_>, limit: Option<usize>) -> WebGraph {
     nodes.sort_by(|a, b| {
         a.created_at
             .cmp(&b.created_at)
-            .then_with(|| cmp_utf16(&a.id, &b.id))
+            .then_with(|| a.id.cmp(&b.id))
     });
     if limit.is_some() {
         let mut seen: HashSet<String> = HashSet::new();
@@ -661,10 +660,8 @@ fn titles_for(nodes: &[Raw]) -> Vec<String> {
     let mut titles = Vec::with_capacity(nodes.len());
     for node in nodes {
         let base = title_of(node);
-        let id_tail = {
-            let u: Vec<u16> = node.id.encode_utf16().collect();
-            String::from_utf16_lossy(&u[u.len().saturating_sub(6)..])
-        };
+        let tail_at = node.id.char_indices().rev().nth(5).map_or(0, |(at, _)| at);
+        let id_tail = &node.id[tail_at..];
         let candidates = [
             base.clone(),
             format!("{base} ({})", node.kind),
@@ -711,7 +708,10 @@ fn title_of(node: &Raw) -> String {
         }
     }
     let collapsed = WHITESPACE.replace_all(&spaced, " ");
-    let cut = trim(take16(trim(&collapsed).trim_matches(['.', ' ']), TITLE_MAX));
+    let cut = trim(take_chars(
+        trim(&collapsed).trim_matches(['.', ' ']),
+        TITLE_MAX,
+    ));
     if cut.is_empty() { &node.kind } else { cut }.to_string()
 }
 
@@ -932,7 +932,7 @@ pub fn spatial(graph: &WebGraph, limit: usize) -> WebGraph {
             nodes[b]
                 .size
                 .total_cmp(&nodes[a].size)
-                .then_with(|| cmp_utf16(&nodes[a].id, &nodes[b].id))
+                .then_with(|| nodes[a].id.cmp(&nodes[b].id))
         });
         let keep: HashSet<usize> = order.into_iter().take(limit).collect();
         let mut index = 0;
@@ -1102,6 +1102,36 @@ mod tests {
         );
         assert_eq!(title_of(&raw("Fact", "   \n ")), "Fact");
         assert_eq!(title_of(&raw("Fact", "***")), "Fact");
+    }
+
+    #[test]
+    fn a_title_is_told_apart_by_the_last_characters_of_an_id() {
+        let named = |id: &str| Raw {
+            id: id.into(),
+            ..raw("Fact", "Same words")
+        };
+        let titles = titles_for(&[
+            named("a"),
+            named("b"),
+            named("id-é\u{1F600}bcde"),
+            named("z"),
+        ]);
+        assert_eq!(
+            titles,
+            [
+                "Same words",
+                "Same words (Fact)",
+                "Same words (é\u{1F600}bcde)",
+                "Same words (z)"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_title_is_cut_by_characters() {
+        let title = title_of(&raw("Fact", &"\u{1F600}".repeat(TITLE_MAX + 5)));
+        assert!(title.starts_with(&"\u{1F600}".repeat(TITLE_MAX)));
+        assert!(!title.contains(&"\u{1F600}".repeat(TITLE_MAX + 1)));
     }
 
     #[test]

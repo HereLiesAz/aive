@@ -5,7 +5,6 @@
 use super::group_by;
 use super::invalid::Invalid;
 use super::trace::*;
-use crate::bank::codec::cmp_utf16;
 use std::collections::HashSet;
 
 /// The keeper's decision on formation (HABITS_AS_MEMORY.md section 9): a habit is offered at three uses.
@@ -181,7 +180,7 @@ pub const RECENT: usize = 3;
 pub fn habit_order(a: &FormedHabit, b: &FormedHabit) -> std::cmp::Ordering {
     b.uses
         .cmp(&a.uses)
-        .then_with(|| cmp_utf16(&a.operation, &b.operation))
+        .then_with(|| a.operation.cmp(&b.operation))
 }
 
 /// `count` finished executions that are alike in everything a habit counts by; one, unless they were folded.
@@ -206,7 +205,7 @@ impl Use {
 
     fn signature(&self) -> String {
         let mut slots: Vec<&ProcedureTraceSlot> = self.slots.iter().collect();
-        slots.sort_by(|a, b| cmp_utf16(&a.name, &b.name));
+        slots.sort_by(|a, b| a.name.cmp(&b.name));
         let text = slots
             .iter()
             .map(|s| format!("{}={}", s.name, s.value))
@@ -517,11 +516,7 @@ fn habit_of(
             })
         })
         .collect();
-    environments.sort_by(|a, b| {
-        b.uses
-            .cmp(&a.uses)
-            .then_with(|| cmp_utf16(&a.name, &b.name))
-    });
+    environments.sort_by(|a, b| b.uses.cmp(&a.uses).then_with(|| a.name.cmp(&b.name)));
 
     FormedHabit {
         executor_kind: executor_kind.to_string(),
@@ -635,7 +630,7 @@ fn contrasts_of(uses: &[&Use], last_stands: Option<i64>) -> Vec<HabitContrast> {
     out.sort_by(|a, b| {
         (b.completed + b.turned_back)
             .cmp(&(a.completed + a.turned_back))
-            .then_with(|| cmp_utf16(&a.signature, &b.signature))
+            .then_with(|| a.signature.cmp(&b.signature))
     });
     out
 }
@@ -665,7 +660,7 @@ fn slots_of(uses: &[Use]) -> Vec<HabitSlot> {
             HabitSlot { name, kind, values }
         })
         .collect();
-    slots.sort_by(|a, b| cmp_utf16(&a.name, &b.name));
+    slots.sort_by(|a, b| a.name.cmp(&b.name));
     slots
 }
 

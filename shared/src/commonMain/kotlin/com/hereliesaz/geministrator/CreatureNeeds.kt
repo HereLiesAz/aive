@@ -124,7 +124,10 @@ internal fun reportedArtifactDeliveries(run: WorkflowRun, reports: List<Provider
         events.flatMap { it.deliveredArtifactIds.orEmpty() }.toSet()
     }
 
-/** Null means unreported; only exact current producer artifact IDs can match. */
+/**
+ * Null means unreported; only exact current producer artifact IDs can match. The hive's light reads the same rule's "yes" in Rust
+ * (`aive_core::signals`); NativeRunSignalsTest holds the two together.
+ */
 internal fun artifactDelivered(
     run: WorkflowRun, producer: TaskDefinitionId, consumer: TaskDefinitionId,
     deliveries: Map<TaskDefinitionId, Set<String>>,

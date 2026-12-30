@@ -38,7 +38,7 @@ object EventCues {
     fun fillTextOf(event: WorkflowEvent): String {
         val leaves = ArrayList<String>()
         collectSaid(json.encodeToJsonElement(WorkflowEvent.serializer(), event), leaves)
-        return leaves.joinToString("\n").take(MAX_CHARS)
+        return leaves.joinToString("\n").takeCharacters(MAX_CHARS)
     }
 
     private fun collectSaid(element: JsonElement, out: MutableList<String>) {
@@ -83,12 +83,12 @@ object EventCues {
             is AgentEvent.Failed -> put("reason", event.reason)
             is AgentEvent.ArtifactProduced -> {
                 put("label", event.artifact.label)
-                event.artifact.textContent?.let { put("text", it.take(MAX_CHARS)) }
+                event.artifact.textContent?.let { put("text", it.takeCharacters(MAX_CHARS)) }
             }
             is AgentEvent.ActionPerformed -> {
                 put("operation", event.action.operation)
                 put("args", event.action.args)
-                put("result", event.action.resultText.take(MAX_CHARS))
+                put("result", event.action.resultText.takeCharacters(MAX_CHARS))
             }
             is AgentEvent.PlanApproved, is AgentEvent.Completed, is AgentEvent.UsageReported -> Unit
         }

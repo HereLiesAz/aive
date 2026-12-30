@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.memory.procedural
 
 import com.hereliesaz.geministrator.Sha256
+import com.hereliesaz.geministrator.memory.CHARACTER_ORDER
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -87,7 +88,7 @@ object ReplayShape {
 
     /** The criteria with numbers masked, sorted: two tasks with the same checks have the same shape. */
     fun criteriaShape(criteria: List<String>): String =
-        criteria.map { it.lowercase().replace(Regex("[0-9]+"), "#").trim() }.sorted().joinToString("|")
+        criteria.map { it.lowercase().replace(Regex("[0-9]+"), "#").trim() }.sortedWith(CHARACTER_ORDER).joinToString("|")
 
     fun classId(roleId: String, inputs: ReplayInputs): String =
         "replay-" + roleId + "-" +

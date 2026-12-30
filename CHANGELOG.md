@@ -2,6 +2,20 @@
 
 All notable changes to **The Aive** are documented here from the current product line forward. Every merge to `main` ships a `MAJOR.MINOR.PATCH.BUILD` build (the line is `versionName` in `version.properties`; see docs/VERSIONING.md); every build of one minor line is grouped under one GitHub Release (`0.60`). The `0.9.6` heading below is where this log starts, not the current line.
 
+## The rest of the Rust move (2026-12-30)
+
+- The run machine lives as long as its run. A pass of the loop sends it only the tasks that changed, in one call, instead of the whole run in two (ABI 64).
+- The loop (`cycleLocked`) is a list of named phases. Parking and releasing system steps, and which way a failure goes, are decided in Rust; the Kotlin rules they replace are deleted.
+- **Changed:** a step of any kind found half-started goes to you, never back in line, even when its service is missing on this device.
+- What a run's records say to the hive's light (memories in use, deliveries, finished work) is read in Rust, in one call each time the run changes.
+- Memory text is hashed, measured, cut and sorted by character, in Rust and Kotlin alike, not by UTF-16 half. An emoji is never cut in two, and letters of every script can be searched. Bank schema 5: an older bank keeps every memory when opened; its search words and vectors are made again.
+- **Local MCP servers on the desktop run in Rust.** Closing one asks it to end first, then kills it and everything it started.
+- Hosted models' streamed answers can go through Rust too, for all four formats, and still go through Ktor (`HOSTED_STREAM_TRANSPORT`): that is Az's choice, with the consequences in `docs/RUST-RUNTIME-DESIGN.md`, section 3b. The Linux library grew from 9.9 MB to 15.0 MB with it.
+- The Rust runtime's encryption library was looked at again and stays. On a processor it cannot run on, the app now says so instead of crashing, and it is tested against another library.
+- Rust against Kotlin was measured for the first time, and so was the JSON that carries records between them (`docs/NATIVE-LIBRARIES.md`). The JSON stays: replacing it would save 21 ms of a 290 ms read, on a bank of 20,000 memories only.
+- `:shared:benchAiveFfi` no longer runs every test first.
+- `shared` and its tests compile. Its desktop tests passed on this branch but one, which expected an older bank to keep its vectors; it is corrected and not run again. `providers:llm`, the apps and Android are not compiled, and the Rust tests are not run.
+
 ## Choose the model, and how much it thinks (2026-12-30)
 
 - **Added** a **Model and thinking** row wherever a Source is connected (Evolve › Sources): for each API key or free link, each command-line agent, and each signed-in web account. Nothing chosen leaves everything as it was.

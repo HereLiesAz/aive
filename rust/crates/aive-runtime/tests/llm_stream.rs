@@ -119,7 +119,9 @@ fn request(url: &str) -> ChatRequest {
         url: url.into(),
         api_key: Some("k".into()),
         headers: vec![],
-        body: serde_json::json!({"model":"m","messages":[{"role":"user","content":"hi"}],"stream":true}),
+        body: serde_json::json!({"model":"m","messages":[{"role":"user","content":"hi"}],"stream":true})
+            .to_string()
+            .into_bytes(),
     }
 }
 
@@ -464,4 +466,111 @@ async fn an_error_body_that_echoes_a_credential_never_reaches_the_message() {
         assert!(!e.message.contains(secret), "{}", e.message);
     }
     assert!(e.message.contains("Bearer [redacted]"), "{}", e.message);
+}
+
+/// A server that answers once with `response` and hands back the head of the request it got.
+async fn capture(response: &'static str) -> (String, tokio::sync::oneshot::Receiver<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1/x", listener.local_addr().unwrap());
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        let (mut sock, _) = listener.accept().await.unwrap();
+        let mut seen = Vec::new();
+        let mut buf = [0u8; 4096];
+        while !seen.windows(4).any(|w| w == b"\r\n\r\n") {
+            let n = sock.read(&mut buf).await.unwrap();
+            seen.extend_from_slice(&buf[..n]);
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        sock.write_all(response.as_bytes()).await.unwrap();
+        let _ = tx.send(String::from_utf8_lossy(&seen).into_owned());
+    });
+    (url, rx)
+}
+
+#[tokio::test]
+async fn a_redirect_is_a_refusal_and_the_key_goes_nowhere_else() {
+    let elsewhere = serve(vec![sse(&[DONE])]).await;
+    let location = format!("Location: {}\r\n", elsewhere.url);
+    let fake = serve(vec![response("302 Found", &location, "")]).await;
+    let (tx, _rx) = mpsc::channel(4);
+    let e = stream_chat(&client(), &request(&fake.url), &fast(), &tx)
+        .await
+        .unwrap_err();
+    assert_eq!(e.status, Some(302));
+    assert_eq!(elsewhere.requests.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn the_callers_headers_are_sent_and_replace_the_defaults() {
+    let (url, head) = capture("HTTP/1.1 500 Oops\r\nContent-Length: 0\r\n\r\n").await;
+    let mut req = request(&url);
+    req.api_key = None;
+    req.headers = vec![
+        ("Authorization".into(), "Bearer mine".into()),
+        ("Accept".into(), "application/json".into()),
+        ("X-Title".into(), "The Aive".into()),
+    ];
+    let (tx, _rx) = mpsc::channel(4);
+    let _ = stream_chat(&client(), &req, &fast(), &tx).await;
+    let head = head.await.unwrap().to_ascii_lowercase();
+    assert!(head.contains("authorization: bearer mine"), "{head}");
+    assert!(head.contains("x-title: the aive"), "{head}");
+    assert_eq!(head.matches("accept:").count(), 1, "{head}");
+}
+
+#[tokio::test]
+async fn the_requests_own_key_is_masked_whatever_its_shape_and_never_debugged() {
+    // Shaped like nothing the redactor knows, so only the request itself can name it.
+    let key = "plainwords-and-more";
+    let fake = serve(vec![
+        response(
+            "401 Unauthorized",
+            "",
+            "no such caller: plainwords-and-more",
+        ),
+        sse(&["data: {\"error\":{\"message\":\"bad plainwords-and-more\"}}\n\n"]),
+    ])
+    .await;
+    let mut req = request(&fake.url);
+    req.api_key = None;
+    req.headers = vec![("x-api-key".into(), key.into())];
+    let (tx, _rx) = mpsc::channel(4);
+    for _ in 0..2 {
+        let e = stream_chat(&client(), &req, &fast(), &tx)
+            .await
+            .unwrap_err();
+        assert!(!format!("{e:?}").contains(key), "{e:?}");
+        assert!(e.message.contains("[redacted]"), "{}", e.message);
+    }
+    req.api_key = Some(key.into());
+    assert!(!format!("{req:?}").contains(key), "{req:?}");
+}
+
+#[tokio::test]
+async fn a_key_that_cannot_be_a_header_is_refused_without_being_quoted() {
+    let mut req = request("http://127.0.0.1:9/x");
+    req.api_key = Some("secret-with-a\nbreak".into());
+    let (tx, _rx) = mpsc::channel(4);
+    let e = stream_chat(&client(), &req, &fast(), &tx)
+        .await
+        .unwrap_err();
+    assert!(e.message.contains("authorization"), "{}", e.message);
+    assert!(!e.message.contains("secret-with"), "{}", e.message);
+}
+
+#[tokio::test]
+async fn a_stream_past_its_total_time_is_timed_out() {
+    let mut script = sse(&["data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n"]);
+    script.hang = true;
+    let fake = serve(vec![script]).await;
+    let (tx, _rx) = mpsc::channel(4);
+    let limits = StreamLimits {
+        total_timeout: Duration::from_millis(200),
+        ..fast()
+    };
+    let e = stream_chat(&client(), &request(&fake.url), &limits, &tx)
+        .await
+        .unwrap_err();
+    assert_eq!((e.kind, e.transport), (ErrorKind::TimedOut, true), "{e}");
 }

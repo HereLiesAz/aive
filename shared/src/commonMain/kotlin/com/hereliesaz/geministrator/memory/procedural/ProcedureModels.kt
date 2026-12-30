@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.memory.procedural
 
 import com.hereliesaz.geministrator.memory.MemoryEpisodeId
+import com.hereliesaz.geministrator.memory.characterCount
 import kotlinx.serialization.Serializable
 
 /**
@@ -45,11 +46,11 @@ data class ProcedureStep(
 ) {
     init {
         require(id.matches(Regex("[A-Za-z][A-Za-z0-9_-]{0,63}"))) { "Invalid step id" }
-        require(executorKind.isNotBlank() && executorKind.length <= 64)
-        require(operationId.isNotBlank() && operationId.length <= 128)
+        require(executorKind.isNotBlank() && executorKind.characterCount() <= 64)
+        require(operationId.isNotBlank() && operationId.characterCount() <= 128)
         require(parameterBindings.size <= 32)
         require(parameterBindings.all { (key, value) ->
-            key.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,63}")) && value.length <= 256
+            key.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,63}")) && value.characterCount() <= 256
         })
         require(dependsOn.size <= 32)
     }
@@ -63,7 +64,7 @@ data class ProcedureReference(
     val version: Int,
 ) {
     init {
-        require(workflowId.isNotBlank() && workflowId.length <= 256)
+        require(workflowId.isNotBlank() && workflowId.characterCount() <= 256)
         require(name.matches(Regex("[a-z][a-z0-9.-]{0,127}")))
         require(version > 0)
     }
@@ -89,7 +90,7 @@ data class ProcedureDefinition(
     val createdAtEpochMillis: Long,
 ) {
     init {
-        require(summary.isNotBlank() && summary.length <= 240)
+        require(summary.isNotBlank() && summary.characterCount() <= 240)
         require(contentDigest.matches(Regex("sha256:[0-9a-f]{64}"))) { "Procedure digest must be SHA-256" }
         require(sourceEpisodeIds.isNotEmpty() && sourceEpisodeIds.size <= 128)
         require(sourceEpisodeIds.all { it.value.isNotBlank() })
@@ -104,7 +105,7 @@ data class ProcedureDefinition(
             predecessors += step.id
         }
         require(preconditions.size <= 32 && verificationChecks.size <= 32)
-        require((preconditions + verificationChecks).all { it.isNotBlank() && it.length <= 256 })
+        require((preconditions + verificationChecks).all { it.isNotBlank() && it.characterCount() <= 256 })
     }
 }
 
@@ -126,10 +127,10 @@ data class ProcedureEvidence(
     val recordedAtEpochMillis: Long,
 ) {
     init {
-        require(id.isNotBlank() && id.length <= 128)
+        require(id.isNotBlank() && id.characterCount() <= 128)
         require(sourceEpisodeId.value.isNotBlank())
-        require(taskRunId.isNotBlank() && taskRunId.length <= 256)
-        require(receiptId.isNotBlank() && receiptId.length <= 256)
+        require(taskRunId.isNotBlank() && taskRunId.characterCount() <= 256)
+        require(receiptId.isNotBlank() && receiptId.characterCount() <= 256)
     }
 }
 

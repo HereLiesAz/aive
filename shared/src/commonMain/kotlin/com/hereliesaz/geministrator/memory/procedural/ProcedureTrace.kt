@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.memory.procedural
 
+import com.hereliesaz.geministrator.memory.characterCount
+import com.hereliesaz.geministrator.memory.stableHash
 import kotlinx.serialization.Serializable
 
 /**
@@ -48,7 +50,7 @@ data class ProcedureTraceDeliberation(
     val alternativeOperation: String? = null,
 ) {
     init {
-        require(author.isNotBlank() && author.length <= 128) { "Invalid deliberation author" }
+        require(author.isNotBlank() && author.characterCount() <= 128) { "Invalid deliberation author" }
         require(text.isNotBlank()) { "A deliberation says something" }
         if (outcome == ProcedureDeliberationOutcome.Overrides) {
             require(!alternative.isNullOrBlank()) { "An override names its alternative" }
@@ -75,7 +77,7 @@ data class ProcedureTraceFlag(
     val tainted: Boolean = false,
 ) {
     init {
-        require(author.isNotBlank() && author.length <= 128) { "Invalid flag author" }
+        require(author.isNotBlank() && author.characterCount() <= 128) { "Invalid flag author" }
         require(text.isNotBlank()) { "A flag says something" }
     }
 }
@@ -121,7 +123,7 @@ data class ProcedureTraceSlot(
 
         /** A long run with no separator reads as a key, not a name. */
         fun looksLikeKey(value: String): Boolean =
-            value.length >= 20 && value.none { it == '.' || it == '-' || it == '_' || it == '/' }
+            value.characterCount() >= 20 && value.none { it == '.' || it == '-' || it == '_' || it == '/' }
     }
 }
 
@@ -210,9 +212,9 @@ data class ProcedureTrace(
         get() = "$workflowId:$taskRunId:$attempt:${phase.name}:${outcome.name}" +
             when (phase) {
                 ProcedureTracePhase.Verification -> ":${verification.name}"
-                ProcedureTracePhase.Flag -> ":${flag?.source?.name}:${operation.orEmpty()}:${flag?.text.hashCode().toUInt().toString(16)}"
+                ProcedureTracePhase.Flag -> ":${flag?.source?.name}:${operation.orEmpty()}:${stableHash(flag?.text.orEmpty())}"
                 ProcedureTracePhase.Deliberation ->
-                    ":${deliberation?.outcome?.name}:${operation.orEmpty()}:${deliberation?.text.hashCode().toUInt().toString(16)}"
+                    ":${deliberation?.outcome?.name}:${operation.orEmpty()}:${stableHash(deliberation?.text.orEmpty())}"
                 else -> ""
             }
 

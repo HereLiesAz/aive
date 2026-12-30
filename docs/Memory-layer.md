@@ -519,7 +519,7 @@ cite its ancestors' records (it is opened with external references allowed); the
 validates every reference. The lineage DAG, project membership and the bank list live in Settings
 (`MemoryLineage`, `SettingsMemoryBankRegistry`). One row per episode, section, node, edge and queue
 entry; each row holds the record as a binary `postcard` body plus typed columns for
-querying (schema 4, WAL; every text is stored once; a bank in the old Kotlin layout is refused with a re-import message; JSON is the
+querying (schema 5, WAL; every text is stored once; a bank in the old Kotlin layout is refused with a re-import message; JSON is the
 export format only, see [`aive-memory`](../rust/crates/aive-memory/README.md)). A commit is one transaction
 containing only its own rows. Recall, the memory network, the graph of tags, consolidation and the contrast step run in Rust on these files; `MemoryConsolidator` and the queue are
 Kotlin.
