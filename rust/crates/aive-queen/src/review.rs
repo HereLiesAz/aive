@@ -277,6 +277,38 @@ fn by_rules(ask: &ByRules) -> Review {
     review
 }
 
+/// A later swarm continuing others, whose test or CI step failed at `at_epoch_millis`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LaterFailure {
+    parents: Vec<String>,
+    at_epoch_millis: i64,
+}
+
+#[derive(Debug, Deserialize)]
+struct Doubts {
+    later: Vec<LaterFailure>,
+    verdicts: Vec<VerdictLine>,
+}
+
+/// The swarms to mark doubted, each once. A clue, not a finding: it changes no points, and a verdict the keeper
+/// gives after the failure settles it.
+fn doubted(ask: &Doubts) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for failure in &ask.later {
+        for parent in &failure.parents {
+            let settled = ask
+                .verdicts
+                .iter()
+                .any(|v| v.run_id == *parent && v.at_epoch_millis >= failure.at_epoch_millis);
+            if !settled && !found.contains(parent) {
+                found.push(parent.clone());
+            }
+        }
+    }
+    found
+}
+
 /// A review on record, by the ending it is of.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -531,6 +563,9 @@ struct VerdictLine {
 struct Ledger {
     reviews: Vec<Review>,
     verdicts: Vec<VerdictLine>,
+    /// The swarms a later one has given reason to doubt.
+    #[serde(default)]
+    doubted: Vec<String>,
 }
 
 impl Ledger {
@@ -694,7 +729,12 @@ fn for_planning(ledger: &Ledger) -> Vec<String> {
                     if good { "good" } else { "poor" }
                 )
             });
-            format!("{head}{hers}{keeper}")
+            let doubted = if ledger.doubted.contains(&review.run_id) {
+                " A later swarm continuing it failed a check: doubted."
+            } else {
+                ""
+            };
+            format!("{head}{hers}{keeper}{doubted}")
         })
         .collect()
 }
@@ -749,6 +789,7 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
         "owed" => write(&owed(&read(json)?)),
         "due" => write(&due(&read(json)?)),
         "byRules" => write(&by_rules(&read(json)?)),
+        "doubted" => write(&doubted(&read(json)?)),
         "nested" => write(&nested(&read(json)?)),
         "asks" => write(&asks(&read(json)?)),
         "parse" => write(&parse(&read(json)?)),
@@ -809,6 +850,7 @@ mod tests {
         Ledger {
             reviews,
             verdicts: Vec::new(),
+            doubted: Vec::new(),
         }
     }
 
@@ -868,6 +910,25 @@ mod tests {
     }
 
     #[test]
+    fn a_later_failed_check_doubts_the_parent_until_the_keeper_judges_it_again() {
+        let ask = |judged_at| {
+            doubted(&Doubts {
+                later: vec![LaterFailure {
+                    parents: vec!["r1".to_owned()],
+                    at_epoch_millis: 10,
+                }],
+                verdicts: vec![VerdictLine {
+                    run_id: "r1".to_owned(),
+                    approved: true,
+                    at_epoch_millis: judged_at,
+                }],
+            })
+        };
+        assert_eq!(ask(5), ["r1"]);
+        assert!(ask(11).is_empty());
+    }
+
+    #[test]
     fn nothing_is_marked_until_she_has_been_asked() {
         assert!(marks(&ledger(Vec::new())).swarms.is_empty());
     }
@@ -896,6 +957,7 @@ mod tests {
     fn the_keepers_verdict_sits_beside_hers_and_changes_no_mark() {
         let state = Ledger {
             reviews: vec![reviewed(true)],
+            doubted: Vec::new(),
             verdicts: vec![VerdictLine {
                 run_id: "r1".to_owned(),
                 approved: true,

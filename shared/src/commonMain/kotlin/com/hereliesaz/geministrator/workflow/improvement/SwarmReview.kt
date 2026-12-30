@@ -151,12 +151,28 @@ internal fun nestedSwarms(run: WorkflowRun, stored: List<WorkflowRun>, prefix: S
 private data class ReviewVerdictLine(val runId: String, val approved: Boolean, val atEpochMillis: Long)
 
 @Serializable
-private data class ReviewLedger(val reviews: List<SwarmReview>, val verdicts: List<ReviewVerdictLine>)
-
-private fun QueenScoreState.reviewLedger(): ReviewLedger = ReviewLedger(
-    reviews,
-    scores.mapNotNull { line -> line.approved?.let { ReviewVerdictLine(line.runId, it, line.atEpochMillis) } },
+private data class ReviewLedger(
+    val reviews: List<SwarmReview>,
+    val verdicts: List<ReviewVerdictLine>,
+    val doubted: List<String> = emptyList(),
 )
+
+private fun QueenScoreState.verdictLines(): List<ReviewVerdictLine> =
+    scores.mapNotNull { line -> line.approved?.let { ReviewVerdictLine(line.runId, it, line.atEpochMillis) } }
+
+private fun QueenScoreState.reviewLedger(doubted: Set<String> = emptySet()): ReviewLedger =
+    ReviewLedger(reviews, verdictLines(), doubted.toList())
+
+/** A later swarm continuing [parents], whose test or CI step failed at [atEpochMillis]. */
+@Serializable
+internal data class LaterFailure(val parents: List<String>, val atEpochMillis: Long)
+
+@Serializable
+private data class ReviewDoubtsAsk(val later: List<LaterFailure>, val verdicts: List<ReviewVerdictLine>)
+
+/** The swarms [later] gives reason to doubt: marked only, and settled by a verdict the keeper gives afterwards. */
+internal fun swarmsInDoubt(later: List<LaterFailure>, state: QueenScoreState): Set<String> =
+    askQueenRules<ReviewDoubtsAsk, List<String>>("review.doubted", ReviewDoubtsAsk(later, state.verdictLines())).toSet()
 
 @Serializable
 private data class ReviewMark(val roleId: String, val points: Int, val why: String?)
@@ -182,8 +198,8 @@ internal fun QueenScoreState.swarmMarks(): SwarmMarks {
  * Her earlier reviews as her planning packet carries them, oldest news first: what she gave, and after it, apart from it, what
  * the keeper judged. A verdict on an older swarm brings that swarm back to her.
  */
-internal fun reviewsForPlanning(state: QueenScoreState): List<String> =
-    askQueenRules("review.forPlanning", state.reviewLedger())
+internal fun reviewsForPlanning(state: QueenScoreState, doubted: Set<String> = emptySet()): List<String> =
+    askQueenRules("review.forPlanning", state.reviewLedger(doubted))
 
 /**
  * The creatures a swarm owes a review: every role that had a step. Never the queen, and never the Antagonist, which is not a

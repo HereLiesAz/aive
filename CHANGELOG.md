@@ -9,6 +9,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - Private repository: with your GitHub sign-in, produced files, archived hives and sealed backups can go to `aive-keep`, a private repository on your account. Off until switched on ([Private repository](docs/Private-Repository.md)).
 - **Fixed** a proposed change to a swarm is now refused when it drops a step's wait on your approval, releases a held output, changes who checks a step or removes a check. A new run condition or a move to another device is put to you.
 - **Fixed** bugs found while moving the queen to Rust: a verdict is read only from a line that states one; a pass that names no report passes nothing; planning calls are counted once, also when the plan is made again; settled blockers no longer count against the limit of eight; a plan step may not depend on a later one; a training domain written in any script can be adopted; an endless or unreadable trainer limit is ignored.
+- **Added** a swarm is marked doubted, in Past hives and to the queen, when a swarm continuing it fails a test or CI step; your next verdict on it settles that.
 - **Changed** with no model, the queen now reviews an ended swarm by rules, placing each creature by what its steps came to, instead of costing every creature 10.
 - **Fixed** a training round now goes on after the app is closed and opened again, and approving a specialist offered before the restart adopts it.
 - **Changed** the queen's rules now run in Rust; apart from the fixes here, nothing you see changes.

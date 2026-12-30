@@ -2,7 +2,7 @@
 
 The plan of the work in hand. Everything else that is open is in [the roadmap](../docs/roadmap.md), the one list. When a plan is done, its open lines go there and it is deleted from here; the changelog keeps what shipped.
 
-## Stage 0: retroactive scoring (built; the first later signal waits on a ruling)
+## Stage 0: retroactive scoring (built)
 
 Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. Ruled by the owner: scoring is retroactive. The steps below are proposed. `Q` is `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/workflow/improvement`.
 
@@ -17,14 +17,14 @@ Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. R
 - [x] Creature reserves follow the verdict. `Trophic.kt`.
 - [x] Say when a hatchling came from a swarm now judged poor; disable nothing. `WorldPlaces.kt`, `CreatureCard.kt`. A poor swarm's steps count as a barren run for reserves.
 - [x] Leave poor swarms out of the training export. `workflow/refinement/LadderDataset.kt`.
-- [ ] First later signal: a continuing swarm fails a test, so its parent is marked doubted, with no points.
+- [x] First later signal: a continuing swarm fails a test, so its parent is marked doubted, with no points. A verdict given after the failure settles it.
 
 ### Decisions (the first three ruled; the rest proposed)
 - [x] Which swarms can be judged: all ended, stopped and unplanned included.
 - [x] Poor counts as failure, unchecked steps included: yes.
 - [x] A verdict can be withdrawn to none: no.
 - [x] Verdicts change creature reserves: yes (built on the recommendation; say so to change it).
-- [ ] A later signal changes points: no, it only marks.
+- [x] A later signal changes points: no, it only marks (the design's proposed answer; say so to change it).
 
 ## Stage 1: the experiment (built 2026-12-30, not compiled or run)
 - [x] Two problem families with a check at once and a check on use. `queen/ArrangementCultures.kt`.
@@ -77,7 +77,7 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 
 - [x] Installers: drop `includeAllModules` (§9). Everything but the developer tools.
 - [ ] Stage 2, rest: shared working rules cut to the permission rule; the Antagonist keeps its place and loses its script; run steps sent as a situation (design section A).
-- [ ] Stage 0, rest: a first clue marks a score doubted (section B).
+- [x] Stage 0, rest: a first clue marks a score doubted (section B).
 - [x] Stage 3, places: several lines to one place (section C). Defaults: wait for every working line; a line never writes code or needs approval.
 - [x] Stage 4, claims and feeding, in the dish (sections D, E). Default: fallen when nobody who held its answer still does; fed by being quoted.
 - [ ] Stage 5, generator and store (sections 3, G).

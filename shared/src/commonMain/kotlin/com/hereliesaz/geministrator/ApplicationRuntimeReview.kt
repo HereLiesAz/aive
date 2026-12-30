@@ -1,11 +1,21 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.domain.BuiltInRoles
+import com.hereliesaz.geministrator.domain.TaskExecutor
+import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.events.TaskEscalated
+import com.hereliesaz.geministrator.events.TaskFailed
 import com.hereliesaz.geministrator.queen.askWithin
+import com.hereliesaz.geministrator.queen.trainingRunInfo
+import com.hereliesaz.geministrator.workflow.HabitApproval
+import com.hereliesaz.geministrator.workflow.definitionFor
+import com.hereliesaz.geministrator.workflow.improvement.LaterFailure
 import com.hereliesaz.geministrator.workflow.improvement.QueenScoreBatch
 import com.hereliesaz.geministrator.workflow.improvement.SwarmReview
+import com.hereliesaz.geministrator.workflow.improvement.swarmsInDoubt
 import com.hereliesaz.geministrator.workflow.improvement.dueReview
+import com.hereliesaz.geministrator.workflow.improvement.isCheck
 import com.hereliesaz.geministrator.workflow.improvement.nestedSwarms
 import com.hereliesaz.geministrator.workflow.improvement.owingReview
 import com.hereliesaz.geministrator.workflow.improvement.parseSwarmReview
@@ -64,4 +74,39 @@ private suspend fun ApplicationRuntime.askForReview(run: WorkflowRun, owed: Swar
     } finally {
         memory.flushReplies()
     }
+}
+
+/**
+ * The swarms a later one gives reason to doubt: a swarm continuing them failed a test or CI step, the provider not at fault,
+ * and the step still stands failed. Training, habit and dispute-test swarms continue nothing.
+ */
+internal suspend fun ApplicationRuntime.doubtedSwarms(): Set<String> {
+    val store = queenScoreStore ?: return emptySet()
+    val later = loadRunHistory().flatMap { it.second }
+        .filter { it.parentWorkflowRunIds.isNotEmpty() }
+        .mapNotNull { run -> checkFailure(run) }
+    return if (later.isEmpty()) emptySet() else swarmsInDoubt(later, store.state())
+}
+
+/** When [run], as a continuation, first failed a check that still stands failed; null when it has not. */
+private suspend fun ApplicationRuntime.checkFailure(run: WorkflowRun): LaterFailure? {
+    if (run.id.value.startsWith("dispute-test-run-")) return null
+    val definition = run.definitionSnapshot ?: persistence.definitionFor(run) ?: return null
+    if (trainingRunInfo(definition) != null) return null
+    val work = definition.tasks.filter { it.executor !is TaskExecutor.HumanApproval }
+    if (work.all { HabitApproval.operationOf(it.name) != null }) return null
+    val failed = run.taskRuns.values
+        .filter { it.status == TaskRunStatus.Failed || it.status == TaskRunStatus.Escalated }
+        .map { it.taskDefinitionId }
+        .filter { id -> definition.tasks.firstOrNull { it.id == id }?.executor?.isCheck() == true }
+        .toSet()
+    if (failed.isEmpty()) return null
+    val at = persistence.events.forRun(run.id).mapNotNull { event ->
+        when {
+            event is TaskFailed && !event.providerFault && event.taskDefinitionId in failed -> event.occurredAtEpochMillis
+            event is TaskEscalated && !event.providerFault && event.taskDefinitionId in failed -> event.occurredAtEpochMillis
+            else -> null
+        }
+    }.minOrNull() ?: return null
+    return LaterFailure(run.parentWorkflowRunIds.map { it.value }, at)
 }
