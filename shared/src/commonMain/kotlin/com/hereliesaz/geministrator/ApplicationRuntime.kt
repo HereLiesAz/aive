@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.workflow.improvement.runsJudgedPoor
 import com.hereliesaz.geministrator.workflow.improvement.swarmMarks
 import com.hereliesaz.geministrator.workflow.launchStamp
 import com.hereliesaz.geministrator.domain.keeperName
@@ -282,8 +283,8 @@ class ApplicationRuntime private constructor(
     /** Counts verdicts given or changed, so what shows them reads again. */
     private val verdictRevision = MutableStateFlow(0)
 
-    /** The swarms judged poor: by the keeper's latest verdict, or by the queen's review where the keeper gave none. */
-    internal suspend fun poorSwarms(): Set<String> = swarmMarks().poor
+    /** The swarms the keeper's latest verdict calls poor; empty with no record or one that cannot be read. */
+    internal suspend fun poorSwarms(): Set<String> = swarmMarks().keeperPoor
 
     /** What every swarm's verdict and the queen's reviews come to now; empty with no record or one that cannot be read. */
     internal suspend fun swarmMarks(): com.hereliesaz.geministrator.workflow.improvement.SwarmMarks = try {
@@ -3705,7 +3706,9 @@ class ApplicationRuntime private constructor(
         for (run in settledRunsBefore(null)) {
             val reports = usageReports(run)
             echo = echo.advance(run, reports, memoryAuthorsOfRun(run))
-            trophic = trophic.advance(run, reports, run.id.value in marks.poor, marks.pointsOf(run.id.value))
+            trophic = trophic.advance(
+                run, reports, run.id.value in marks.keeperPoor, marks.pointsOf(run.id.value), run.id.value in marks.queenPoor,
+            )
             operational = operational.advance(run, reports)
         }
         return roleReports(roles, echo.withBirths(roles.toList()).balances, trophic.balances, operationalTraits(operational.profiles))
@@ -3728,7 +3731,9 @@ class ApplicationRuntime private constructor(
     private suspend fun trophicBalances(before: WorkflowRun?): Map<RoleDefinitionId, Int> {
         val marks = swarmMarks()
         return settledRunsBefore(before).fold(TrophicHistory()) { history, run ->
-            history.advance(run, usageReports(run), run.id.value in marks.poor, marks.pointsOf(run.id.value))
+            history.advance(
+                run, usageReports(run), run.id.value in marks.keeperPoor, marks.pointsOf(run.id.value), run.id.value in marks.queenPoor,
+            )
         }.balances
     }
 
@@ -4058,7 +4063,7 @@ class ApplicationRuntime private constructor(
             // Refinement-ladder training data: attached here, recording only once capture is switched on.
             val training = com.hereliesaz.geministrator.workflow.refinement.LadderDatasetBridge.attach(persistence.inferenceSettings)
             // Nothing from a swarm judged poor is counted or exported; a record that cannot be read leaves everything in.
-            training.poorRuns = { runCatchingCancellable { queenScoreStore?.state()?.swarmMarks()?.poor }.getOrNull().orEmpty() }
+            training.poorRuns = { runCatchingCancellable { queenScoreStore?.state()?.runsJudgedPoor() }.getOrNull().orEmpty() }
             // What the app picks by where it chooses for itself: a Source, a role, a model, a procedure, a habit. Read at every choice, so a
             // result taken back stops counting; a record that cannot be read leaves each choice to its usual order.
             val choiceRecord: suspend (com.hereliesaz.geministrator.workflow.improvement.ChoicePart) ->

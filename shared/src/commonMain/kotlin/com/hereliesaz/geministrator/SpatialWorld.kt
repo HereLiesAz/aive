@@ -279,7 +279,8 @@ internal fun SpatialWorld(
         val baseline = trophicBaseline
         if (observed != null && baseline?.first == observed.id) {
             TrophicHistory(balances = baseline.second).advance(
-                observed, modelReports, observed.id.value in swarmMarks.poor, swarmMarks.pointsOf(observed.id.value),
+                observed, modelReports, observed.id.value in swarmMarks.keeperPoor, swarmMarks.pointsOf(observed.id.value),
+                observed.id.value in swarmMarks.queenPoor,
             ).balances
         } else emptyMap()
     }

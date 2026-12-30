@@ -62,7 +62,9 @@ Az: "Score the swarm harshly, smaller penalties for well performing creatures. F
 - [x] Marks move reserve (100 a point); card shows them; planning packet carries her last 8 reviews.
 - [x] Tests (`SwarmReviewTest`, `TrophicTest`), docs.
 
-Defaults Az can change: the point scale; 100 reserve a point; her own good/poor stands where Az gave no verdict; "hive finished" read as a swarm ending.
+Defaults Az can change: the point scale; 100 reserve a point; "hive finished" read as a swarm ending.
+
+- [x] Az: "Keeper scoring is added to scores. It does not replace. It does not automatically mix. It SHOULD tell the queen something else that she didn't know before." The verdict changes no mark of hers, is not in her review prompt, keeps its own cost, and reaches her beside her review.
 
 Review: not compiled or run here; main's CI is the first compile.
 

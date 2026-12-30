@@ -10,7 +10,6 @@ import com.hereliesaz.geministrator.workflow.improvement.endedSignature
 import com.hereliesaz.geministrator.workflow.improvement.owedReview
 import com.hereliesaz.geministrator.workflow.improvement.parseSwarmReview
 import com.hereliesaz.geministrator.workflow.improvement.swarmReviewPrompt
-import com.hereliesaz.geministrator.workflow.improvement.verdictOn
 
 /** How long her whole answer may take. */
 private const val SWARM_REVIEW_TIMEOUT_MILLIS = 90_000L
@@ -55,7 +54,7 @@ private suspend fun ApplicationRuntime.reviewEndedSwarm(run: WorkflowRun) {
     val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(listOf(run.id.value), captureWorkflowId = run.id.value)
     try {
         val queen = memory.configuredVoice(models.queen, BuiltInRoles.Orchestrator.id.value, "review:${run.id.value}", rolesInEffect())
-        val prompt = swarmReviewPrompt(run, roles + run.roleSnapshot, owed.creatures, store.state().verdictOn(run.id.value))
+        val prompt = swarmReviewPrompt(run, roles + run.roleSnapshot, owed.creatures)
         repeat(SWARM_REVIEW_ASKS) { ask ->
             val again = if (ask == 0) "" else "\nYour last answer did not give every creature one place. Answer again in the shape above."
             val reply = askWithin(queen, prompt + again, SWARM_REVIEW_TIMEOUT_MILLIS, models.mayCall) ?: return

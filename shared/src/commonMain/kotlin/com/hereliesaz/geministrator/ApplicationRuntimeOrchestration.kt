@@ -287,7 +287,8 @@ private fun OrchestrationPacket.withReviews(reviews: List<String>): Orchestratio
     if (reviews.isEmpty()) this else copy(swarmReviews = reviews, instruction = instruction + REVIEW_INSTRUCTION)
 
 private const val REVIEW_INSTRUCTION =
-    " swarmReviews are your own reviews of earlier swarms, each creature with its mark. Read them before you set up this one."
+    " swarmReviews are your own reviews of earlier swarms, each creature with its mark, and after each the keeper's judgment " +
+        "where one was given, which is separate from yours. Read them before you set up this one."
 
 private const val SCORE_INSTRUCTION =
     " scoreBreakdown says how your earlier plans and choices of worker scored, run by run and line by line."

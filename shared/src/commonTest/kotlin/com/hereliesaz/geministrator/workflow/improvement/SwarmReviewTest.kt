@@ -62,14 +62,26 @@ class SwarmReviewTest {
     fun aPoorSwarmIsHarshAndLessSoForThoseWhoDidWell() {
         val marks = reviewed(poor = true).swarmMarks(listOf(run()))
         assertEquals(mapOf("builder" to -5, "checker" to -10, "planner" to -15), points(marks))
-        assertEquals(setOf("r1"), marks.poor)
+        assertEquals(setOf("r1"), marks.queenPoor)
     }
 
     @Test
     fun aGoodSwarmRanksEveryoneApart() {
         val marks = reviewed(poor = false).swarmMarks(listOf(run()))
         assertEquals(mapOf("builder" to 3, "checker" to 2, "planner" to 1), points(marks))
-        assertTrue(marks.poor.isEmpty())
+        assertTrue(marks.queenPoor.isEmpty())
+    }
+
+    @Test
+    fun theKeepersVerdictSitsBesideHersAndChangesNoMark() {
+        val hers = reviewed(poor = true)
+        val state = hers.copy(scores = verdictScoreBatch(hers, "r1", approved = true, atEpochMillis = 3).scores)
+        val marks = state.swarmMarks(listOf(run()))
+        assertEquals(mapOf("builder" to -5, "checker" to -10, "planner" to -15), points(marks))
+        assertEquals(setOf("r1"), marks.queenPoor)
+        assertTrue(marks.keeperPoor.isEmpty())
+        val line = reviewsForPlanning(state, listOf(run())).single()
+        assertTrue("you judged it poor" in line && "The keeper judged it good." in line, "Shown: $line")
     }
 
     @Test
