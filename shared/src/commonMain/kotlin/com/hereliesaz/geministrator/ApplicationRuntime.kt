@@ -159,6 +159,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import com.hereliesaz.geministrator.persistence.previewBeside
 
 sealed interface ApplicationRuntimeState {
     data object Loading : ApplicationRuntimeState
@@ -3255,13 +3256,32 @@ class ApplicationRuntime private constructor(
         )
     }
 
-    suspend fun importProjectFile(encoded: String): Project {
+    /** Reads and checks a `.ive` file and says what is in it beside what is here; nothing is written. Throws when it is not one this app can read. */
+    suspend fun previewProjectFile(encoded: String): com.hereliesaz.geministrator.persistence.ProjectFilePreview {
+        val incoming = com.hereliesaz.geministrator.persistence.decodeProjectFile(encoded,
+            com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence.defaultJson)
+        val here = com.hereliesaz.geministrator.persistence.PersistenceIds(
+            definitions = persistence.definitions.all().mapTo(hashSetOf()) { it.id.value },
+            runs = incoming.runs.mapNotNullTo(hashSetOf()) { run -> persistence.runs.get(run.id)?.id?.value },
+            roles = persistence.roles.all().mapTo(hashSetOf()) { it.id.value },
+        )
+        return incoming.previewBeside(here, encoded)
+    }
+
+    /**
+     * Brings a `.ive` file in: whole, or the parts in [choice]. A chosen import leaves what is here as it is, the swarm on screen included;
+     * with no project here before it, the imported one is opened.
+     */
+    suspend fun importProjectFile(encoded: String, choice: com.hereliesaz.geministrator.persistence.ProjectFileChoice? = null): Project {
         val settingsPersistence = persistence as? DurableWorkflowPersistence
             ?: error(".ive project import requires durable persistence")
         val incoming = com.hereliesaz.geministrator.persistence.decodeProjectFile(encoded,
-            com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence.defaultJson)
-        providerRegistry.peerMailbox.forgetProject(incoming.projects.single().id.value)
-        return settingsPersistence.importProjectFile(encoded)
+            com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence.defaultJson).projects.single()
+        // Mail between creatures belongs to the project that had this id; one that is still here keeps its own.
+        if (choice == null || persistence.projects.get(incoming.id) == null) providerRegistry.peerMailbox.forgetProject(incoming.id.value)
+        val project = settingsPersistence.importProjectFile(encoded, choice)
+        if (choice != null && state.value is ApplicationRuntimeState.NoProject) loadLatest()
+        return project
     }
 
     suspend fun openProject(projectId: ProjectId) {

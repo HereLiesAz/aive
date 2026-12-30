@@ -115,6 +115,7 @@ import com.hereliesaz.geministrator.resources.app_workflow_launch_failed
 import com.hereliesaz.geministrator.resources.app_launch_stopped_sources
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import com.hereliesaz.geministrator.resources.project_import_done
 
 @Composable
 fun App(
@@ -1529,6 +1530,28 @@ fun App(
                                         } catch (failure: Exception) {
                                             appLog("Setup", "Project export failed: ${failure::class.simpleName}".take(300))
                                             getString(Res.string.app_setup_not_exported)
+                                        }
+                                    },
+                                    readProject = {
+                                        try {
+                                            readProjectFile(files) { content -> withContext(kotlinx.coroutines.Dispatchers.Default) { activeRuntime.previewProjectFile(content) } }
+                                        } catch (failure: CancellationException) {
+                                            throw failure
+                                        } catch (failure: Exception) {
+                                            appLog("Setup", "Opening a project file failed: ${failure::class.simpleName}".take(300))
+                                            ProjectFileRead(message = getString(Res.string.app_setup_not_imported))
+                                        }
+                                    },
+                                    importProject = { file, choice ->
+                                        try {
+                                            // Once writing starts it finishes, as for a setup file.
+                                            withContext(NonCancellable) { activeRuntime.importProjectFile(file.encoded, choice) }
+                                            getString(Res.string.project_import_done, file.projectName)
+                                        } catch (failure: CancellationException) {
+                                            throw failure
+                                        } catch (failure: Exception) {
+                                            appLog("Setup", "Project import failed: ${failure::class.simpleName}".take(300))
+                                            getString(Res.string.app_setup_not_imported)
                                         }
                                     },
                                     export = { passphrase ->

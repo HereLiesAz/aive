@@ -178,10 +178,10 @@ class SqlWorkflowPersistence(
         encodeProjectFile(snapshotUnlocked(), projectId, savedAtEpochMillis, json)
     }
 
-    override suspend fun importProjectFile(encoded: String): Project {
+    override suspend fun importProjectFile(encoded: String, choice: ProjectFileChoice?): Project {
         val decoded = decodeProjectFile(encoded, json)
         locked {
-            val imported = decoded.copy(roles = quarantineImportedRoles(snapshotUnlocked().roles, decoded.roles))
+            val imported = decoded.partsToImport(choice, snapshotUnlocked(), json)
             database.transaction {
                 // Imported runs replace their own events, artifacts and gates so repeated loads are idempotent.
                 imported.runs.forEach { run ->

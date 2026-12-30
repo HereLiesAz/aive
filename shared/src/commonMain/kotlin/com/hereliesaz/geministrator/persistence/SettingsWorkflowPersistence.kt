@@ -195,12 +195,12 @@ class SettingsWorkflowPersistence(
             encodeProjectFile(fullSnapshotUnlocked(), projectId, savedAtEpochMillis, json)
         }
 
-    override suspend fun importProjectFile(encoded: String): Project {
-        val imported = decodeProjectFile(encoded, json)
-        val project = imported.projects.single()
+    override suspend fun importProjectFile(encoded: String, choice: ProjectFileChoice?): Project {
+        val decoded = decodeProjectFile(encoded, json)
 
         settingsWorkflowPersistenceMutex.withLock {
             val current = readUnlocked()
+            val imported = decoded.partsToImport(choice, current, json)
             val importedRunIds = imported.runs.mapTo(linkedSetOf()) { it.id }
             val importedTaskRunIds = imported.runs
                 .flatMap { it.taskRuns.values }
@@ -218,7 +218,7 @@ class SettingsWorkflowPersistence(
                     values.upsert(value) { it.id == value.id }
                 },
                 events = current.events.filterNot { it.workflowRunId in importedRunIds } + imported.events,
-                roles = quarantineImportedRoles(current.roles, imported.roles).fold(current.roles) { values, value ->
+                roles = imported.roles.fold(current.roles) { values, value ->
                     values.upsert(value) { it.id == value.id }
                 },
                 artifacts = current.artifacts.filterNot { it.taskRunId in importedTaskRunIds } + imported.artifacts,
@@ -233,7 +233,7 @@ class SettingsWorkflowPersistence(
                 settings.keys.filter { it.startsWith(prefix) }.forEach(settings::remove)
             }
         }
-        return project
+        return decoded.projects.single()
     }
 
     override suspend fun importJson(encoded: String) {

@@ -233,7 +233,7 @@ internal data class IveProjectDocument(
     val snapshotJson: String,
 )
 
-private fun TaskExecutor.nestedWorkflowDefinitionId(): WorkflowDefinitionId? = when (this) {
+internal fun TaskExecutor.nestedWorkflowDefinitionId(): WorkflowDefinitionId? = when (this) {
     is TaskExecutor.NestedWorkflow -> workflowDefinitionId
     is TaskExecutor.Distributed -> delegate.nestedWorkflowDefinitionId()
     else -> null
