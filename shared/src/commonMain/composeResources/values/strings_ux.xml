@@ -732,11 +732,15 @@
     <string name="share_sent">Sent.</string>
     <string name="share_failed">Not sent. Your notes and counts are kept.</string>
     <string name="device_crashlog_name">Crash log on this computer</string>
-    <string name="device_crashlog_detail">Kept here, never sent. Keys and your home folder are hidden. Copy it only if you choose to share it.</string>
+    <string name="device_crashlog_detail">Kept here. Keys and your home folder are hidden. It leaves this computer only if you copy it or add a crash to the report you share with the maintainer.</string>
     <string name="device_crashlog_show">View</string>
     <string name="device_crashlog_hide">Hide</string>
     <string name="device_crashlog_copy">Copy</string>
     <string name="device_crashlog_clear">Erase</string>
+    <string name="device_crashlog_report">Add the newest crash to the report</string>
+    <string name="device_crashlog_reported">Added to the report below, cut to its first 2,000 characters. Check it there, then press Send now. If Send every day is on, it goes with the next one.</string>
+    <string name="device_crashlog_report_off">Nothing was added. Turn on Share with the maintainer first.</string>
+    <string name="device_crashlog_report_full">Nothing was added. Five notes are already waiting: send or remove them first.</string>
     <string name="device_crashlog_empty">Nothing has been recorded.</string>
     <string name="device_planner_name">On-device planner</string>
     <string name="device_planner_install_detail">Plans without a linked Source. %1$s to fetch.</string>

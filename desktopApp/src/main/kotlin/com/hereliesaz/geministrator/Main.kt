@@ -80,7 +80,7 @@ import kotlinx.coroutines.withContext
 
 fun main() {
     com.hereliesaz.geministrator.telemetry.TraceHeaderVaults.installed = DesktopTraceHeaderVault(DesktopChatBotCredentialStore())
-    // A crash leaves a note on this computer (~/.aive/crash.log): nothing is sent anywhere.
+    // A crash leaves a note on this computer (~/.aive/crash.log); it is sent only if the keeper adds it to a report they share.
     DesktopCrashLog.install()
     // File choosers are Swing; without this they draw in Swing's own Metal theme instead of the
     // operating system's, which clashes with both the app and the desktop.

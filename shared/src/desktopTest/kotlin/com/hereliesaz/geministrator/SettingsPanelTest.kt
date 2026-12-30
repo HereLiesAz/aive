@@ -74,6 +74,37 @@ class SettingsPanelTest {
     }
 
     @Test
+    fun theNewestCrashIsTheLastEntryWholeEvenWithBlankLinesInItsMessage() {
+        val log = "2026-12-29T10:00:00Z thread=main\nfirst\n\n2026-12-30T10:00:00.5Z thread=worker-1\nsecond\n\nstill second\n\tat A.kt\n\n"
+        assertEquals("2026-12-30T10:00:00.5Z thread=worker-1\nsecond\n\nstill second\n\tat A.kt", LocalCrashLogSetting.newestCrash(log))
+        assertEquals(null, LocalCrashLogSetting.newestCrash("\n"))
+        assertEquals(null, LocalCrashLogSetting(read = { null }, clear = {}).newest())
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun aCrashEntersTheReportOnlyWhileSharingIsOnAndIsNeverSentByThat() = runComposeUiTest {
+        var sent = 0
+        val share = com.hereliesaz.geministrator.share.MaintainerShare(
+            appVersion = "0.105.0.1", platform = "desktop", recall = { null }, settings = MapSettings(),
+            client = { sent++; error("nothing is sent by adding a note") },
+        )
+        val crash = "2026-12-30T10:00:00Z thread=main\njava.lang.IllegalStateException: the store broke"
+        val device = DeviceActions(localCrashLog = LocalCrashLogSetting(read = { crash }, clear = {}), share = share)
+        setContent { LoadAzphaltFonts(); HudCard { SectionMenu("Settings", SettingsActions(device = device), SettingsGroup.Settings, onClose = {}, startOn = SettingsSection.Device) } }
+        onNodeWithTag("device-diagnostics").performClick()
+        onNodeWithTag("device-crashlog-show").performClick()
+        onNodeWithTag("device-crashlog-report").performClick()
+        waitForIdle()
+        assertEquals(emptyList(), share.notes)
+        share.setEnabled(true)
+        onNodeWithTag("device-crashlog-report").performClick()
+        waitForIdle()
+        assertTrue("the store broke" in share.notes.single())
+        assertEquals(0, sent)
+    }
+
+    @Test
     fun repositoryServicesAreListedOnlyWhereThePlatformOffersThem() {
         val none = RepositoryActions(emptySet(), emptySet(), { _, _ -> }, {})
         assertEquals(emptyList(), none.services)

@@ -40,18 +40,18 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * Settings > This device: the switch for sharing with the maintainer and, while it is on, the note field, the report itself and, beside
- * Send now, the switch that sends it each day.
+ * Send now, the switch that sends it each day. [refresh] changes when something else on the screen put a note in the report, which is then shown.
  */
 @Composable
-internal fun ShareRows(share: MaintainerShare) {
+internal fun ShareRows(share: MaintainerShare, refresh: Int = 0) {
     var revision by remember { mutableStateOf(0) }
-    var shown by remember { mutableStateOf(false) }
+    var shown by remember(refresh) { mutableStateOf(refresh > 0) }
     var note by remember { mutableStateOf("") }
-    var outcome by remember { mutableStateOf<ShareOutcome?>(null) }
+    var outcome by remember(refresh) { mutableStateOf<ShareOutcome?>(null) }
     val scope = rememberLoggedScope()
-    val on = remember(revision) { share.enabled }
-    val waiting = remember(revision) { share.notes.size }
-    val daily = remember(revision) { share.daily }
+    val on = remember(revision, refresh) { share.enabled }
+    val waiting = remember(revision, refresh) { share.notes.size }
+    val daily = remember(revision, refresh) { share.daily }
     Column(Modifier.fillMaxWidth()) {
         DeviceSwitch(stringResource(Res.string.share_label), on, "device-share", detail = stringResource(Res.string.share_detail)) { next ->
             share.setEnabled(next)
@@ -78,7 +78,7 @@ internal fun ShareRows(share: MaintainerShare) {
             ConfirmAction(stringResource(Res.string.share_clear_notes), stringResource(Res.string.confirm_remove_notes), "device-share-clear") { share.clearNotes(); revision++ }
         }
         if (shown) {
-            val pending by produceState<PendingShare?>(null, revision) { value = share.preview() }
+            val pending by produceState<PendingShare?>(null, revision, refresh) { value = share.preview() }
             val report = pending
             if (report == null) {
                 Text(stringResource(Res.string.share_nothing), style = deviceDim)
