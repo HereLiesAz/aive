@@ -30,6 +30,12 @@ kotlin {
         }.configure {
             instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         }
+        // The device test is an APK, so it needs what androidApp's packaging leaves out: DJL's desktop natives, and the file of one name
+        // that each of the four Endive jars has at its root, which fails the merge.
+        packaging {
+            resources.excludes += "native/lib/**"
+            resources.excludes += "THIRD-PARTY.txt"
+        }
     }
 
     jvm("desktop") {

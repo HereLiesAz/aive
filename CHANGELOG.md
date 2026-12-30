@@ -4,6 +4,12 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Names a memory is filed under (2026-12-30)
+
+- **Fixed** a name with a digit in it, such as "cache0" or "utf8", was cut in two, and memories were filed under half of it.
+- **Fixed** "The migration failed. The team reverted it." was remembered as the team being reverted.
+- **Fixed** a category is now a word the memories in it share, also where one of them says it in an unusual place. "e.g." and "We" are no longer taken for names.
+
 ## Reports reach the maintainer (2026-12-30)
 
 - **Fixed** in the Google Play build, a report about something an agent said opened with no recipient. It is now addressed to the support address; you still read it and send it yourself.
