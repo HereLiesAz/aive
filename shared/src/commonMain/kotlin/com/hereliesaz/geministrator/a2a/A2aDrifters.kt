@@ -1,6 +1,5 @@
 package com.hereliesaz.geministrator.a2a
 
-import com.hereliesaz.geministrator.CreatureRigMapping
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ROLE_COLLECTION_MARKER_ID
@@ -61,9 +60,6 @@ data class A2aDrifter(
 
     /** A seed nobody has read yet: "Let it in" reads its card first. */
     val isUnreadSeed: Boolean get() = seeded && card == null && trouble == null && !looking
-
-    /** The creature it is drawn as: the same one every time for the same card URL. */
-    val creature: String get() = A2aDrifters.creatureFor(cardUrl)
 
     /** Read, and speaking the one binding The Aive speaks: it can be let in. */
     val canBeLetIn: Boolean get() = card != null && trouble == null && !looking
@@ -188,15 +184,6 @@ object A2aDrifters {
         .distinct()
         .take(SKILL_LIMIT)
 
-    /**
-     * The creature a drifter is drawn as: one of the role creatures, chosen by a stable hash of its
-     * card URL, so the same agent always arrives as the same creature on every device.
-     */
-    fun creatureFor(cardUrl: String): String {
-        val pool = CreatureRigMapping.bySlugKind.values.distinct()
-        return pool[stableHash(cardUrl.trim().lowercase()).mod(pool.size)]
-    }
-
     /** The swarm role of the drifter whose provider is [providerId]. */
     fun roleIdFor(providerId: String): RoleDefinitionId =
         RoleDefinitionId(
@@ -250,12 +237,6 @@ object A2aDrifters {
     internal fun hostOf(url: String): String =
         url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
             .substringAfterLast('@').lowercase().ifBlank { url.trim() }
-
-    private fun stableHash(value: String): Int {
-        var hash = 0x811C9DC5.toInt()
-        value.forEach { char -> hash = (hash xor char.code) * 0x01000193 }
-        return hash
-    }
 
     private val cardClient: HttpClient by lazy {
         HttpClient {

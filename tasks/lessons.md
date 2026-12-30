@@ -121,3 +121,12 @@ Rules learned from corrections. Quoted words are the owner's.
 - Before proposing or changing anything in `HereLiesAz/workflows`, read its README, everything in `docs/`, and its `tasks/lessons.md` in full. A switch was proposed for behaviour the docs already describe as deliberate: a sync named by hand also starts missed push workflows.
 - A central run that has not appeared may be held, not lost. Look at the controller's queued runs before calling it missing, and never sync or dispatch while one is held: it would start twice.
 - Catch-up looks only at the newest commit on main. A release pushes a version commit, so its own status is then on an older one and a sync starts that release again. Sync before a release or after it finishes, and check what started.
+
+"I DONT want for the agents used to be playing parts." (2026-12-30)
+
+- Never design or write a prompt that gives an agent a character, a temperament or a quality to aim for (be a skeptic, be bold, hallucinate). Agents engage each other by argument, as themselves. The ecology decides who is put before whom, about what and when; it does not say how well to do it. Ecological names describe what happened and never appear in a prompt. The look is neurological and fungal, not savannah.
+- Do not build a design on one image Az used in passing (predator and prey), or treat a run's outcome as final. Scoring is retroactive: "The difference between real life results and the results of a game is that the game ends."
+- When the code and docs state a rule, check it against what the rule is for before repeating it as the design. The hatchery favoured close relatives and refused strangers; that was reported as a side effect when it was a fault.
+- Do not add guards that stop the ecosystem from failing (discounting clones, refusing a pairing, forbidding a repeat). "We have to LET bad things happen or the ecosystem can't know what went wrong or why it's doing something." Record it and let it run. Permissions, approvals and spend caps are not part of this.
+- A method Az offers is something for the app to be able to *try*, kept if it scores better. Do not turn it into a rule applied every time. (Redundancy, 2026-12-30.)
+- Keep three things apart in the ecosystem: genes (what mutates), echo (a risk about who was talking to whom) and the work (scored on what becomes of it). Echo lowers confidence in a result, not the result's score, and work is never "a mutation".

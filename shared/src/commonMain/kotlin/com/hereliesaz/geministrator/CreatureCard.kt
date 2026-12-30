@@ -42,7 +42,6 @@ import com.hereliesaz.geministrator.resources.card_applies_later
 import com.hereliesaz.geministrator.resources.card_keep
 import com.hereliesaz.geministrator.resources.card_kept
 import com.hereliesaz.geministrator.resources.card_not_kept
-import com.hereliesaz.geministrator.resources.card_body
 import com.hereliesaz.geministrator.resources.card_linked
 import com.hereliesaz.geministrator.resources.card_peer_notes
 import com.hereliesaz.geministrator.resources.card_peer_notes_line
@@ -349,7 +348,6 @@ private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
             }
         }
         Text(stringResource(Res.string.card_applies_later), style = hudCaps(9), modifier = Modifier.padding(top = 6.dp))
-        BodyChooser(edit.roleId)
         if (changed) HudAction(stringResource(Res.string.card_keep), {
             scope.launch { outcome = runCatching { editor.save(edit.roleId, text.trim(), provider) }.getOrDefault(false) }
         }, glyph = HudGlyph.Check, tag = "role-keep")
@@ -358,19 +356,5 @@ private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
             false -> Text(stringResource(Res.string.card_not_kept), style = hudCaps(9))
             null -> Unit
         }
-    }
-}
-
-/** Which creature this role's agents wear: the keeper's choice from the stable, never the role's own. Applies at once; nothing else is touched. */
-@Composable
-private fun BodyChooser(roleId: String) {
-    val stable = LocalStable.current ?: return
-    val role = RoleDefinitionId(roleId)
-    val state = stable.stable()
-    if (state.starter == null) return
-    val worn = state.creatureOf(role)
-    Text(stringResource(Res.string.card_body), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
-    heldCreatures(state, stable.catalog(), role).forEach { creature ->
-        StableCreatureRow(creature, chosen = creature.key == worn, enabled = creature.count != 0, tag = "body-${creature.key}") { stable.assign(roleId, creature.key) }
     }
 }

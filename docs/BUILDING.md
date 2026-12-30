@@ -19,7 +19,7 @@ How to build The Aive, where things live in the repository, and how a release is
 - `site/` — the GitHub Pages site: the intro page, the apps page (`apps/`), `legal_pages.py` (builds `/privacy/` and `/terms/` from `docs/PRIVACY.md` and `docs/TERMS_OF_SERVICE.md`) and `stage.sh`, which stages them all for `deploy-pages`
 - `buildSrc/` — Gradle build logic for generating and verifying brand assets
 - `native/` — Rust native code: `bitcos/` (BITCOS ternary-weight runtime) and `djl-tokenizer/` (16 KB-aligned Android build of DJL's tokenizer JNI library)
-- `tools/` — offline tooling: Azphalt package builder (`azp/`), BitNet benchmark, the orchestration, decision, refinement and app-integration training pipelines, specialist optimization, the memory lexicon builder, creature-genome tools, optics render, host plugin tooling (`hosts/`), the navigation check (`navigation/`), Google Play asset generator
+- `tools/` — offline tooling: Azphalt package builder (`azp/`), BitNet benchmark, the orchestration, decision, refinement and app-integration training pipelines, specialist optimization, the memory lexicon builder, optics render, host plugin tooling (`hosts/`), the navigation check (`navigation/`), Google Play asset generator
 - `scripts/` — the documentation link check, the FFI binding generator and other repository scripts
 - `fastlane/` — the "What's new" text for Google Play
 - `store-assets/` — Google Play listing assets and the data-safety answers

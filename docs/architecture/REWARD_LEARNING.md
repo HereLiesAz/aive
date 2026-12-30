@@ -51,6 +51,14 @@ One person's runs give few outcomes, so learning is slow; shared reports help on
 - The point values are self-improvable: they start from the values first merged, and the app then sets the values that best motivate self-improvement.
 - Against gaming: a change of values is judged by run outcomes (finished, retries, the user's verdict), never by score totals; values are bounded and their signs fixed; every ledger line keeps the points it was given; the scored party (the Queen and her agents) can neither set values nor give verdicts.
 
+## Ruled 2026-12-30: scoring is retroactive
+
+The owner: "even when a hive is scored well for the result it created, if that result is later discovered to fall short of what was needed from it, the app doesn't continue down the road behaving as if it scored well. The difference between real life results and the results of a game is that the game ends."
+
+- The end of a run gives its first score, not its last.
+- A correction has to reach what was built on the score, not only the total.
+- Not built. The one case that works today: a step you run again has its earlier pass taken back. The design, and what stands in the way, is in [`../Procedural-Ecosystem.md`](../Procedural-Ecosystem.md), "Retroactive scoring".
+
 ## The values and how they are tuned (`ScoreValues.kt`)
 
 | Value | Sign | Starts at |

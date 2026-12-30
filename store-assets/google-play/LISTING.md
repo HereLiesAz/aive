@@ -27,7 +27,7 @@ It remembers. The Aive keeps agent memory and a short receipt of each action on 
 What it is built for:
 - Governed workflows: a graph of work staffed by roles, providers or automation, with approval gates and spend caps.
 - Coding work on your repositories (GitHub, GitLab), with changes landing on branches you can review.
-- Creatures you can raise, evolve and acquire; some breeds are one-time purchases.
+- Creatures you can raise and evolve.
 
 No ads and no tracking. No analytics unless you turn on sharing with the maintainer. Open source under the Apache License 2.0: https://github.com/HereLiesAz/aive
 
@@ -55,14 +55,14 @@ Screenshots must show the real world and HUD, not marketing mock-ups (Play's met
 | Sexual content, nudity | None | None in the app. Model output is whatever the keeper's chosen providers return |
 | Profanity or crude humour | None in the app's own content | As above |
 | Controlled substances | None | |
-| Gambling, simulated gambling | None | Breed purchases are fixed-price items, not chance-based |
+| Gambling, simulated gambling | None | |
 | User-to-user communication | No | No accounts, chat rooms or social features |
 | Shares user-provided content or location with others | Content: yes, with the AI providers and repositories the keeper connects. Location: no | See `DATA_SAFETY.md` |
 | Unrestricted web access | No | Only the sign-in pages of services the keeper chose, and HTTPS requests to providers |
-| Digital purchases | Yes | Breeds through Google Play Billing |
+| Digital purchases | No | The app sells nothing |
 | Generative AI | Yes (content comes from third-party models the keeper connects) | See the AI-generated content note in `docs/RELEASE-CHECKLIST.md` |
 
-Expected result: Everyone / PEGI 3-class, subject to the questionnaire's AI and purchase flags. The owner enters the answers; the Console computes the rating.
+Expected result: Everyone / PEGI 3-class, subject to the questionnaire's AI flags. The owner enters the answers; the Console computes the rating.
 
 ## Other App content declarations
 

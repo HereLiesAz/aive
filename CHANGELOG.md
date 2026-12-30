@@ -4,6 +4,13 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The painted creatures are gone (2026-12-30)
+
+- **Removed** the painted 2D creatures, the breeds, the starter choice, the hatching notice, the Body choice on a creature's card, and the breed shop. The app sells nothing, and the Android build no longer carries the Google Play Billing library. The 3D creatures are unchanged.
+- **Changed** which two agents a finished run hatches a child from: the two that did the most work and can combine. It used to be the two most alike, and agents under 60% alike were usually refused. How alike they are no longer decides either.
+- A choice of breed saved by an earlier build is ignored.
+- **Removed** the local training dashboard and the local GPU trainer. The training notebooks cover all nine specialists.
+
 ## Secrets, and habits that do not ask (2026-12-30)
 
 - **Added** Evolve › Tools › **Secrets**. A password, key or token is kept in the platform's credential store under a name. An agent writes `{{secret:NAME}}`; the app puts the value in when it calls the tool, asks you the first time each tool uses it, and blanks it out of what comes back. A local MCP server can be given one in its environment.

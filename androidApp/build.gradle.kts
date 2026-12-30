@@ -335,7 +335,7 @@ android {
     }
 }
 
-// BITCOS is the only Android native runtime. Mascots are pure Compose 2D puppets.
+// BITCOS is the only Android native runtime.
 tasks.matching { task ->
     task.name.startsWith("merge") && task.name.endsWith("JniLibFolders")
 }.configureEach {
@@ -351,7 +351,6 @@ dependencies {
     implementation(projects.providers.llm)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.webkit)
-    implementation(libs.play.billing.ktx)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.javascriptengine)
     implementation(libs.androidx.work.runtime)

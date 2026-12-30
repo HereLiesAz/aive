@@ -7,7 +7,6 @@ Read from `androidApp/src/main/AndroidManifest.xml` (the Play flavor has no mani
 | `INTERNET` | app manifest | Every provider, repository, Store and MCP call | Keep |
 | `ACCESS_NETWORK_STATE` | app manifest | Checking connectivity before a run (also added by WorkManager) | Keep |
 | `com.hereliesaz.aive.permission.REMOTE` (signature, defined by the app) | app manifest | Only apps signed with the owner's key (IDEaz) can bind `AiveRemoteService` | Keep; no user-visible permission |
-| `com.android.vending.BILLING` | Play Billing library | Breed purchases | Keep; required by the feature |
 | `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` | WorkManager (library manifest) | Deep REM scheduling | Expected; harmless without a declared foreground service type. If the Console demands a foreground-service declaration for the merged `FOREGROUND_SERVICE`, add `tools:node="remove"` for it in the app manifest (WorkManager does not need it for the app's use) |
 | `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS` | GitHub flavor only | Remote access service | Not in Play (`REMOTE_ACCESS_AVAILABLE=false`) |
 

@@ -66,7 +66,7 @@ An import merges the project into the local store and leaves other projects alon
 | Memory | one SQLite database for each run's bank: desktop `~/.aive/memory/banks/`, Android `aive-memory-w-*.db`. See [the memory layer](../Memory-layer.md#workflow-banks-and-lineage) |
 | Habit replay ledger | desktop `~/.aive/habit-replay.db`, Android `aive-habit-replay.db` |
 | The keeper's choices and drafts | `DurableUiStateStore` (`aive.ui-state.v1`): prompt history, tutorial progress, which Sources are on, the model and thinking chosen for each, proposals |
-| The world | the camera scheme (`aive.view.pointer-scheme.v1`), the layouts (`SpatialHiveLayoutStore`) and the stable (`StableHost`) |
+| The world | the camera scheme (`aive.view.pointer-scheme.v1`) and the layouts (`SpatialHiveLayoutStore`) |
 | Secrets | the platform's credential store only |
 
 When the running build's major or minor version differs from the one that last wrote the UI store, "where I was" keys are forgotten (`UiStateVersionGate`). Drafts and choices stay.

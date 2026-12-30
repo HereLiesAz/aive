@@ -131,7 +131,7 @@ An agent's Echo is rebuilt from its settled runs and their journals, so reopenin
 | something between | no change |
 | a stranger's (kinship under 85) | −4 × (0.9 − kinship) |
 
-Steps apply in order of report time within a run, and of settlement across runs, clamped to 0 to 100 after each. The run on screen starts from the runs settled before it was created. A missing snapshot or model leaves the value unknown. Memory, returned criticism and septic contagion are in [Echo](Node-Creature-Genome.md#echo-feedback-from-the-self); what a child inherits is in [fertility and Echo inheritance](Node-Creature-Genome.md#kinship-based-functional-fertility-and-echo-inheritance).
+Steps apply in order of report time within a run, and of settlement across runs, clamped to 0 to 100 after each. The run on screen starts from the runs settled before it was created. A missing snapshot or model leaves the value unknown. Memory, returned criticism and septic contagion are in [Echo](Node-Creature-Genome.md#echo-feedback-from-the-self); what a child inherits is in [fertility and Echo inheritance](Node-Creature-Genome.md#which-pair-and-echo-inheritance).
 
 ### Trophic support: delivery, consumption, acceptance
 

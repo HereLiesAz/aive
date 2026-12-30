@@ -3,13 +3,6 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.workflow.improvement.ProposalStatus
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementSource
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementProposal
-import com.hereliesaz.geministrator.resources.hatch_a_breed
-import com.hereliesaz.geministrator.resources.hatch_join
-import com.hereliesaz.geministrator.resources.hatch_line
-import com.hereliesaz.geministrator.resources.hatch_new_kind
-import com.hereliesaz.geministrator.resources.hatch_nothing
-import com.hereliesaz.geministrator.resources.hatch_stranger
-import com.hereliesaz.geministrator.resources.hatch_the_swarm
 import com.hereliesaz.geministrator.resources.adopt_already_decided
 import com.hereliesaz.geministrator.resources.adopt_breaks_loop
 import com.hereliesaz.geministrator.resources.adopt_cannot
@@ -70,8 +63,6 @@ import com.hereliesaz.geministrator.resources.places_still_missing
 import com.hereliesaz.geministrator.resources.places_done
 import com.hereliesaz.geministrator.resources.places_drop
 import com.hereliesaz.geministrator.resources.places_not_added_it_is_already_ther
-import com.hereliesaz.geministrator.resources.places_choose_your_first_creature
-import com.hereliesaz.geministrator.resources.places_every_agent_wears_it_until_y
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -118,7 +109,6 @@ import com.hereliesaz.geministrator.resources.world_evolve_adopt
 import com.hereliesaz.geministrator.resources.world_evolve_use
 import com.hereliesaz.geministrator.resources.world_evolve_dismiss
 import com.hereliesaz.geministrator.resources.world_evolve_revert
-import com.hereliesaz.geministrator.resources.world_evolve_seen
 import com.hereliesaz.geministrator.resources.world_merge_placeholder
 import com.hereliesaz.geministrator.resources.world_orchestrate_placeholder
 import com.hereliesaz.geministrator.resources.world_work_merge
@@ -164,10 +154,6 @@ internal class WorldPlaceActions(
     val orchestrate: (hiveId: String, objective: String) -> Unit = { _, _ -> },
     val editor: HiveEditorActions? = null,
     val children: suspend () -> List<EvolveChild> = { emptyList() },
-    /** What the stable hatched when a run cleared and the keeper has not yet seen, in words; null when nothing waits. Read in composition (the stable is state). */
-    val hatching: () -> HatchingParts? = { null },
-    /** The keeper has seen it. */
-    val dismissHatching: () -> Unit = {},
     /** What the improvement loop, the role history and the habits layer propose (the queen's own suggestions are Asks): waiting, and adopted (so it can be put back). */
     val proposals: suspend () -> List<ProposalRow> = { emptyList() },
     /** Changes whenever [proposals] may answer differently. */
@@ -190,39 +176,6 @@ internal class WorldPlaceActions(
     /** Formatted summary of the Queen's append-only score breakdown for Evolve; null when no scores exist yet. */
     val queenScoreSummary: suspend () -> String? = { null },
 )
-
-/** What a hatching says, as its parts: which generation, who it came of, what hatched (a breed by name, or a new kind), and a stranger if one came. */
-internal data class HatchingParts(val generation: Int, val parents: List<String>, val child: HatchedChild, val stranger: String?)
-
-internal sealed interface HatchedChild {
-    data class Breed(val name: String) : HatchedChild
-    data object NewKind : HatchedChild
-    data object Nothing : HatchedChild
-}
-
-/** [hatching] as parts, the breeds named from [catalog] (a breed it does not know is "a bred creature"). Said by [words]. */
-internal fun hatchingParts(hatching: Hatching, catalog: BreedCatalog, unknownName: String = "a bred creature"): HatchingParts {
-    fun name(key: String): String = catalog[key]?.name ?: unknownName
-    return HatchingParts(
-        generation = hatching.generation,
-        parents = hatching.parents.map(::name),
-        child = hatching.child?.let { if (catalog[it] != null) HatchedChild.Breed(name(it)) else HatchedChild.NewKind } ?: HatchedChild.Nothing,
-        stranger = hatching.stranger?.let(::name),
-    )
-}
-
-/** The parts in the person's language: "Generation 3: Sentinel and Weaver hatched a Weaver." */
-@Composable
-internal fun HatchingParts.words(): String {
-    val who = parents.reduceOrNull { a, b -> stringResource(Res.string.hatch_join, a, b) } ?: stringResource(Res.string.hatch_the_swarm)
-    val what = when (child) {
-        is HatchedChild.Breed -> stringResource(Res.string.hatch_a_breed, child.name)
-        HatchedChild.NewKind -> stringResource(Res.string.hatch_new_kind)
-        HatchedChild.Nothing -> stringResource(Res.string.hatch_nothing)
-    }
-    val guest = stranger?.let { stringResource(Res.string.hatch_stranger, it) }.orEmpty()
-    return stringResource(Res.string.hatch_line, generation, who, what, guest)
-}
 
 /**
  * One proposal as Evolve lists it. [adopted] ones offer to be put back, [shelved] ones (dismissed or put back before) to be adopted
@@ -733,11 +686,10 @@ internal fun evolveChildrenOf(roles: List<RoleDefinition>): List<EvolveChild> {
 }
 
 /**
- * How many things wait on the keeper in Decisions: children to adopt, proposals to decide or put in use, a first creature to choose and a
- * hatching not yet seen. The rail badges Evolve with it.
+ * How many things wait on the keeper in Decisions: children to adopt, and proposals to decide or put in use. The rail badges Evolve with it.
  */
-internal fun decisionsWaiting(children: Int, proposals: List<ProposalRow>, choosingStarter: Boolean, hatched: Boolean): Int =
-    children + proposals.count { suggestionTabOf(it) == SuggestionTab.New || it.candidate } + (if (choosingStarter) 1 else 0) + (if (hatched) 1 else 0)
+internal fun decisionsWaiting(children: Int, proposals: List<ProposalRow>): Int =
+    children + proposals.count { suggestionTabOf(it) == SuggestionTab.New || it.candidate }
 
 /**
  * Evolve: the children the swarms hatched, waiting to be adopted. A child is born of one or two roles when a run clears, and is disabled
@@ -780,12 +732,9 @@ private fun EvolvePanel(
     val couldNotDecide = stringResource(Res.string.places_not_decided)
     val couldNotAdopt = stringResource(Res.string.places_not_adopted)
     val scope = rememberLoggedScope()
-    val hatched = actions.hatching()?.words()
-    val stableActions = LocalStable.current
-    val choosingStarter = stableActions?.let { needsStarter(it.stable(), it.catalog()) } == true
     PlaceCard(modifier, stringResource(Res.string.hud_place_evolve), onClose) {
         // Nothing but the list stands on Evolve's first screen: what waits on the keeper has a screen of its own.
-        val waiting = decisionsWaiting(children.size, proposals, choosingStarter, hatched != null)
+        val waiting = decisionsWaiting(children.size, proposals)
         val summary = if (waiting > 0) stringResource(Res.string.places_waiting, waiting) else stringResource(Res.string.places_nothing_waiting)
         val decisions = stringResource(Res.string.places_decisions) + if (waiting > 0) " $waiting" else ""
         ways(MenuScreen(decisions, null, "evolve-open-decisions") {
@@ -796,17 +745,6 @@ private fun EvolvePanel(
                     Text(words, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 13.sp, lineHeight = 18.sp, color = HudDim), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
                 }
             }
-            // The first creature: one breed the keeper keeps, free and without limit; every agent wears it until given another.
-            val starter = stableActions?.takeIf { choosingStarter }?.let { stable ->
-                MenuScreen(stringResource(Res.string.places_choose_your_first_creature), stringResource(Res.string.places_every_agent_wears_it_until_y), "evolve-open-starter") {
-                    Text(stringResource(Res.string.places_every_agent_wears_it_until_y), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
-                    Column(Modifier.listScroll(300.dp)) {
-                        for (choice in starterChoices(stable.catalog())) StableCreatureRow(choice, chosen = false, enabled = true, tag = "starter-${choice.key}") {
-                            stable.chooseStarter(choice.key); state?.let { it.revision++ }
-                        }
-                    }
-                }
-            }
             // Listed while there is anything in it, and kept while it is on show, so the last answer's message is still read there.
             val queue = MenuScreen(stringResource(Res.string.places_adopt_and_use), summary, "evolve-open-waiting") {
                 // What the last answer came to, and about which thing: said beside its control, and gone with this screen.
@@ -815,7 +753,7 @@ private fun EvolvePanel(
                 var picked by remember { mutableStateOf<SuggestionTab?>(null) }
                 val grouped = proposals.groupBy(::suggestionTabOf)
                 val counts = SuggestionTab.entries.associateWith { grouped[it].orEmpty().size + if (it == SuggestionTab.New) children.size else 0 }
-                val shown = picked ?: if (counts[SuggestionTab.New] == 0 && hatched == null && proposals.any { it.candidate }) SuggestionTab.Adopted else SuggestionTab.New
+                val shown = picked ?: if (counts[SuggestionTab.New] == 0 && proposals.any { it.candidate }) SuggestionTab.Adopted else SuggestionTab.New
                 val rows = grouped[shown].orEmpty()
                 val newborn = if (shown == SuggestionTab.New) children else emptyList()
                 // Words about something that has left this side are said at the top of it.
@@ -825,15 +763,8 @@ private fun EvolvePanel(
                     SideTabRail(SuggestionTab.entries, shown, { stringResource(it.title) + " " + counts[it] }, tag = { "evolve-tab-${it.name.lowercase()}" }) { picked = it }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                    // What the stable hatched when a run cleared: said once, then seen.
-                    if (shown == SuggestionTab.New) hatched?.let { words ->
-                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                            Text(words, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
-                            HudAction(stringResource(Res.string.world_evolve_seen), { actions.dismissHatching(); state?.let { it.revision++ } }, glyph = HudGlyph.Check, tag = "evolve-hatching-seen")
-                        }
-                    }
                     Column {
-                        if (rows.isEmpty() && newborn.isEmpty() && (shown != SuggestionTab.New || hatched == null)) {
+                        if (rows.isEmpty() && newborn.isEmpty()) {
                             Text(stringResource(shown.empty), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
                         }
                         for (child in newborn) SectionItem {
@@ -896,8 +827,8 @@ private fun EvolvePanel(
                     }
                     }
                 }
-            }.takeIf { children.isNotEmpty() || proposals.isNotEmpty() || hatched != null || openScreen.value == "evolve-open-waiting" }
-            SubScreens(listOfNotNull(queue, starter, score), openTag = openScreen)
+            }.takeIf { children.isNotEmpty() || proposals.isNotEmpty() || openScreen.value == "evolve-open-waiting" }
+            SubScreens(listOfNotNull(queue, score), openTag = openScreen)
         })
     }
 }

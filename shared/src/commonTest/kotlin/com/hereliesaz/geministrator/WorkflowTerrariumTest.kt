@@ -226,18 +226,15 @@ class WorkflowTerrariumTest {
         val program=TaskDefinition(id=TaskDefinitionId("test"),name="Test",objective="Run tests",
             roleId=null,executor=TaskExecutor.TestRunner("./gradlew test"))
         val definition=workflow(implement,again,verify,program)
-        val stable=Stable(starter="founder",bred=listOf(BredCreature("mixed","body","arbor","tail",
-            listOf("body","arbor","tail"),2)),assignments=mapOf(BuiltInRoles.ImplementationEngineer.id.value to "mixed"))
         val projection=projectWorkflowTerrarium(definition,runFor(definition),
-            listOf(BuiltInRoles.ImplementationEngineer,BuiltInRoles.QaEngineer),stable=stable)
+            listOf(BuiltInRoles.ImplementationEngineer,BuiltInRoles.QaEngineer))
         val genome=assertNotNull(projection.agentGenomes["implement"])
         assertEquals(genome,projection.agentGenomes["again"])
         assertEquals(SpatialCellSignal.Excitatory,genome.pigment)
         assertEquals(SpatialCellSignal.Inhibitory,projection.agentGenomes["verify"]?.pigment)
         assertTrue("test" !in projection.agentGenomes)
-        // FNV visual seeds for the three literal inherited part keys (computed independently).
-        assertEquals(-1980955423,genome.bodySeed)
-        assertEquals(-1329093359,genome.arborSeed)
-        assertEquals(2022627999,genome.tailSeed)
+        // A founder's body, tendrils and tail all come from its own configuration.
+        assertEquals(listOf(genome.configurationSeed,genome.configurationSeed,genome.configurationSeed),
+            listOf(genome.bodySeed,genome.arborSeed,genome.tailSeed))
     }
 }

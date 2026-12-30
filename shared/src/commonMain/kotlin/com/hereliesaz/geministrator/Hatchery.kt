@@ -17,6 +17,8 @@ import com.hereliesaz.geministrator.domain.effectiveExecutor
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import com.hereliesaz.geministrator.domain.TaskExecutor
+import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
@@ -24,15 +26,14 @@ import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 /**
  * Birth (docs/Node-Creature-Genome.md "Birth"): a run that clears
  * hatches one new config from the agents that did its work. With one contributor it is a clone;
- * with more, it selects the most closely related viable pair of completed contributors. The child is born unadopted (disabled), with
- * its parents and the run recorded; the person adopts it from the lineage. Nothing is invented: the
+ * with more, it takes the two that did the most work and can combine, however alike or unlike they
+ * are. The child is born unadopted (disabled), with its parents and the run recorded; the person adopts it from the lineage. Nothing is invented: the
  * child is made from its parents' configs, with bounded instruction, tool and model-source mutation at birth.
  */
 internal fun hatchFromRun(
     run: WorkflowRun, roles: Collection<RoleDefinition>, echo: Map<RoleDefinitionId, Int> = emptyMap(),
     reports: List<ProviderUsageRecorded> = emptyList(),
     configuredModels: Map<AgentProviderId, String> = emptyMap(),
-    genera: Map<RoleDefinitionId, String> = emptyMap(),
     extraParents: Boolean = true,
 ): RoleDefinition? {
     if (run.status != WorkflowRunStatus.Completed) return null
@@ -50,26 +51,16 @@ internal fun hatchFromRun(
         geneticTokenCap = first.effectiveTokenBudget(),
         hatchedFromRunId = run.id.value,
     ), echo, reports, configuredModels)
-    // Fertility is not inferred from the currently edited roster or provider names.
+    // Kinship is not inferred from the currently edited roster or provider names.
     if (run.roleSnapshot.isEmpty()) return null
     val kinships = hatchKinships(run, contributors, reports)
-    val comparable = kinships.keys.flatten().toSet()
-    val knownGenera = comparable.mapNotNull(genera::get).filter(String::isNotBlank).toSet().size
-    val pairs = contributors.flatMapIndexed { i, a ->
-        contributors.drop(i + 1).mapNotNull { b ->
-            val score = kinships[setOf(a.id, b.id)] ?: return@mapNotNull null
-            val bridge = contributors.any { c -> c.id != a.id && c.id != b.id &&
-                (kinships[setOf(a.id, c.id)] ?: -1) >= 75 &&
-                (kinships[setOf(b.id, c.id)] ?: -1) >= 75 }
-            if (!fertilityAllowsPair(score, bridge, comparable.size, knownGenera)) return@mapNotNull null
+    // In the order of work done: kinship neither qualifies a pair nor rules one out, but it has to be known.
+    val (a, b) = contributors.flatMapIndexed { i, a -> contributors.drop(i + 1).map { b -> a to b } }.firstOrNull { (a, b) ->
+        setOf(a.id, b.id) in kinships &&
             // Empty means no ceiling; an empty intersection would widen two disjoint restrictions.
-            if (a.toolCeiling.isNotEmpty() && b.toolCeiling.isNotEmpty() &&
-                a.toolCeiling.none { it in b.toolCeiling }) return@mapNotNull null
-            if ((a.surfaces + b.surfaces).groupBy { it.alias }.values.any { it.distinct().size > 1 }) return@mapNotNull null
-            Triple(a, b, score)
-        }
-    }
-    val (a, b) = pairs.maxByOrNull { it.third } ?: return null
+            (a.toolCeiling.isEmpty() || b.toolCeiling.isEmpty() || a.toolCeiling.any { it in b.toolCeiling }) &&
+            (a.surfaces + b.surfaces).groupBy { it.alias }.values.none { it.distinct().size > 1 }
+    } ?: return null
     val ceiling = when {
         a.toolCeiling.isEmpty() -> b.toolCeiling
         b.toolCeiling.isEmpty() -> a.toolCeiling
@@ -157,6 +148,22 @@ internal fun medianParentalCap(a: Long?, b: Long?): Long? {
     return lower + (upper - lower) / 2
 }
 
+/**
+ * Whether an agent did this work. Programmatic work (a script, a test run, a deployment, a nested
+ * workflow, an action) is the neuron's: it counts toward the run like any other, but the neuron has
+ * no genes, so it is never a parent (docs/Node-Creature-Genome.md, Birth).
+ */
+internal val TaskRun.byAgent: Boolean
+    get() = executor.let { it == null || it.isAgent }
+
+/** Whether the executor (including a distributed delegate) is agentic rather than programmatic. */
+internal val TaskExecutor.isAgent: Boolean
+    get() = when (this) {
+        is TaskExecutor.RoleAgent -> true
+        is TaskExecutor.Distributed -> delegate.isAgent
+        else -> false
+    }
+
 /** Actual completed agent contributors, ordered by work count then ID; deterministic work is not a parent. */
 internal fun hatchContributors(run: WorkflowRun, roles: Collection<RoleDefinition>): List<RoleDefinition> {
     val rolesById = (run.roleSnapshot.ifEmpty { roles.toList() }).associateBy(RoleDefinition::id)
@@ -197,14 +204,6 @@ internal fun hatchKinships(
         }
     }.toMap()
 }
-
-/** Documented viability thresholds; a bridge has at least 75 kinship to both parents. */
-internal fun fertilityAllowsPair(score: Int, bridge: Boolean, contributors: Int, genera: Int): Boolean =
-    when {
-        score >= 75 -> true
-        score >= 60 -> bridge || contributors >= 4
-        else -> contributors >= 3 && genera >= 3
-    }
 
 /**
  * First functional mutation locus: change how the child approaches work, never what it may do.
