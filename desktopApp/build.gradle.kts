@@ -1,3 +1,4 @@
+import java.lang.module.ModuleFinder
 import aive.build.BrandAssets
 import org.gradle.api.tasks.Exec
 import org.gradle.process.CommandLineArgumentProvider
@@ -131,10 +132,17 @@ compose.desktop {
             packageVersion = nativePackageVersion
             description = "The Aive — agentic workflow orchestration"
             copyright = "© 2026 HereLiesAz"
-            // The whole JDK is bundled: a hand-kept module list missed java.sql (DriverManager) and
-            // the installed app could not start its JVM. Includes jdk.httpserver for the A2A server
-            // (docs/A2A.md).
-            includeAllModules = true
+            // Every module of the JDK but its developer tools, none of which the app runs. A list of what
+            // to leave out: a hand-kept list of what to keep missed java.sql (DriverManager) and the
+            // installed app could not start its JVM. jlink still adds whatever a kept module requires.
+            val developerTools = setOf(
+                "jdk.compiler", "jdk.editpad", "jdk.hotspot.agent", "jdk.javadoc", "jdk.jconsole", "jdk.jdeps",
+                "jdk.jdi", "jdk.jlink", "jdk.jpackage", "jdk.jshell", "jdk.jstatd",
+            )
+            modules(
+                *ModuleFinder.ofSystem().findAll().map { it.descriptor().name() }
+                    .filter { it !in developerTools }.sorted().toTypedArray(),
+            )
 
             linux {
                 iconFile.set(generatedDesktopBrandDir.get().file("aive-icon-color.png").asFile)
