@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow.improvement
 
+import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
@@ -12,6 +13,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -85,6 +87,22 @@ class SwarmReviewTest {
         assertTrue(marks.keeperPoor.isEmpty())
         val line = reviewsForPlanning(state).single()
         assertTrue("you judged it poor" in line && "The keeper judged it good." in line, "Shown: $line")
+    }
+
+    @Test
+    fun theAntagonistIsReadButGivenNoPlace() {
+        val took = TaskDefinitionId("fix")
+        val base = run()
+        val swarm = base.copy(
+            taskRuns = base.taskRuns + (took to TaskRun(
+                id = TaskRunId("r1-fix"), taskDefinitionId = took, status = TaskRunStatus.Completed,
+                assignedRoleId = BuiltInRoles.Antagonist.id, attempt = 1,
+            )),
+        )
+        assertEquals(listOf("builder", "checker", "planner"), reviewCreatures(swarm))
+        val prompt = swarmReviewPrompt(swarm, emptyList(), reviewCreatures(swarm))
+        assertTrue("The Antagonist (not a creature; give it no place)\n  step fix: Completed" in prompt, prompt)
+        assertFalse("Creature ${BuiltInRoles.Antagonist.id.value}" in prompt, prompt)
     }
 
     @Test
