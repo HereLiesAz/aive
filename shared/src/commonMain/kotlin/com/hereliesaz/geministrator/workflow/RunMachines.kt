@@ -41,6 +41,11 @@ internal class RunMachines(private val opener: (RunOpening) -> RunMachineHandle 
         return Lease(opening.run.id, Held(opener(opening), opening.definition, now), now, reopen = null)
     }
 
+    /** Closes the machine of a run that has ended. */
+    fun forget(runId: WorkflowRunId) {
+        take(runId)?.handle?.close()
+    }
+
     private inner class Lease(
         private val runId: WorkflowRunId,
         private val held: Held,

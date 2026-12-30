@@ -112,10 +112,19 @@ Formats: OpenAI-compatible chat, Anthropic Messages, OpenAI/xAI Responses and Ge
 The owner decided to keep `rustls-graviola` as the rustls crypto provider for `aive-runtime`.
 
 - **Why:** pure Rust, so no C compiler and no NDK is needed to build it; `cargo check --target aarch64-linux-android` passes (and the `x86_64-pc-windows-gnu` check passes) with it. No OpenSSL anywhere.
-- **Caveat:** it is young, and its own documentation says it has not been audited. `ring` was tried and rejected because its build script needs the NDK even for `cargo check`; `aws-lc` is C and was not considered.
+- **Caveat:** it is young, and nobody has published an audit of it. `ring` was tried and rejected because its build script needs the NDK even for `cargo check`; `aws-lc` is C and was not considered.
 - **Pinned:** `rustls-graviola = "=0.4.6"` in `rust/crates/aive-runtime/Cargo.toml` and `0.4.6` in `rust/Cargo.lock`. A version bump is a deliberate change, not a `cargo update`.
 - **Containment:** the provider is chosen in exactly one place, `build_client` in `rust/crates/aive-runtime/src/llm/client.rs`. Swapping it touches that function and the dependency line only.
 - **Revisit:** when graviola publishes an audit, or a stable release changes the picture (for example `ring` or another provider no longer needing a C toolchain for `check`). Tracked in `docs/roadmap.md`, Security open items.
+
+**Checked again 2026-12-30: the decision stands.** The next look is due when the pinned version is to change, or before hosted models move to Rust (section 3b).
+
+- **Audit:** none found. The README's own words are "very new, so exercise due caution".
+- **Releases:** 0.4.6 (2026-12-04) is still the latest.
+- **What is proven and what is not:** the big-number, NIST-curve, X25519, SHA-3 and ML-KEM arithmetic is assembler from `s2n-bignum`, which is formally verified. The Rust around it, the AES-GCM and ChaCha20-Poly1305 code and the table look-ups are not. The crate tests itself against Wycheproof and NIST vectors.
+- **The others:** `ring` (0.17.14, March 2025) still builds C. `rustls-rustcrypto` is pure Rust and still a pre-release (0.1.0-pre.0, 2026-11-09).
+- **A limit the first decision missed:** it needs a CPU with AES instructions (aarch64: `aes`, `neon`, `pmull`, `sha2`, which leaves out a Raspberry Pi 4; x86_64: about 2014 and later, with `adx`, `avx2` and `bmi1`) and panics without them. `build_client` refuses in words on such a machine.
+- **Our own check:** `tests/llm_tls.rs` had graviola at both ends, where an error it shares with itself would pass. It also speaks to a server on `ring`, for tests only.
 
 ## 4. Constraints
 

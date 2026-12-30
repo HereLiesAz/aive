@@ -247,7 +247,7 @@ class WorkflowRuntimeCoordinator(
             state = authoritativeState,
             nowEpochMillis = nowEpochMillis,
             artifactIdFactory = artifactIdFactory,
-        )
+        ).also { if (it.run.status.isTerminal()) engine.runMachine.machines.forget(it.run.id) }
     }
 
     /** What one cycle works from: the hive, the state it began with, and its clock. */

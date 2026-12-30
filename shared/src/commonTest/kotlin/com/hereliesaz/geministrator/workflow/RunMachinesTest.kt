@@ -118,6 +118,14 @@ class RunMachinesTest {
     }
 
     @Test
+    fun aFinishedRunsMachineIsClosed() {
+        pass(RunOpening(definition, run()))
+        machines.forget(run().id)
+        machines.forget(run().id)
+        assertTrue(opened.single().closed)
+    }
+
+    @Test
     fun theRunsUsedLongestAgoAreClosed() {
         for (i in 1..9) pass(RunOpening(definition, run().copy(id = WorkflowRunId("run-$i"))))
         assertEquals(listOf(true) + List(8) { false }, opened.map { it.closed })
