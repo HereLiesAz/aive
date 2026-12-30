@@ -33,7 +33,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`Node-Creature-Genome.md`](Node-Creature-Genome.md) (**current**): genomes, birth, the Antagonist, what the keeper has to act with.
 - [`Creature-Art-Spec.md`](Creature-Art-Spec.md) (**current**): the art specification, as built in `rust/crates/aive-core/src/mesh` and drawn by `SpatialHiveMesh.kt`.
 - [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md) (**current**): the swarm as an ecology: trophic state, Echo, reserve, pruning.
-- [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md) (**design**): what The Aive is for, and the blueprint for a hive that learns in generated conditions: scores that stay open because the work goes on, agents that play no parts and engage by argument, an ecology that only arranges them, places reached by several lines, and the changes the code needs. Nothing built.
+- [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md) (**design**): what The Aive is for, and the blueprint for a hive that learns in generated conditions: scores that stay open because the work goes on, agents that play no parts and engage by argument, an ecology that only arranges them, places reached by several lines, and the changes the code needs. The generator, the dish, places, claims and a confidence score are not built.
 - [`Short-Film.md`](Short-Film.md) (**current**): the short-film swarm.
 - [`When-a-Second-Agent-Helps.md`](When-a-Second-Agent-Helps.md) (**design**): when an extra agent, reviewer or gate earns its cost; written from outside research, not measurements of The Aive.
 - [`Collective-Evaluation.md`](Collective-Evaluation.md) (**current**): `aive eval`, the same tasks done by separate models, with one deciding, and together, at equal budgets; how to run it and read the result. Not yet run on live models.
@@ -44,7 +44,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`RUST-ENGINE-RUNLOOP.md`](RUST-ENGINE-RUNLOOP.md) (**current**): the run machine: one Rust state machine per live run decides, and Kotlin carries it out.
 - [`FULL-UI-CLI.md`](FULL-UI-CLI.md) (**current**): how `aive-cli` picks its characters, and its rules for terminals and Termux.
 - [`RUST-RUNTIME-DESIGN.md`](RUST-RUNTIME-DESIGN.md) (**current**): `aive-runtime`: processes, MCP servers and model streams, and which of them the app uses.
-- [`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md) (**design**): how the Queen and the app are to be scored and learn from it; the open question of how far recall reaches.
+- [`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md) (**current**): how the Queen and the app are scored and learn from it, and what is missing.
 - [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md) (**current**): `aive-ffi`, the boundary between Kotlin and Rust: what crosses it, the build, the committed bindings, and why there is no fallback.
 - [`RUST-FLOAT-PARITY.md`](RUST-FLOAT-PARITY.md) (**current**): how far Rust's `sin`/`cos` and `substrateNoise` may sit from the JVM's (measured), and the tolerance rule the Rust-against-Kotlin parity tests follow.
 - [`RUST-HYGIENE-RULES.md`](RUST-HYGIENE-RULES.md) (**current**): the Echo, trophic and retirement rules `aive-core` holds.
@@ -60,8 +60,8 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`architecture/DISTRIBUTED_COMPUTE.md`](architecture/DISTRIBUTED_COMPUTE.md) (**current**): `TaskExecutor.Distributed`, the relay, leases, `MeshCrypto`.
 - [`architecture/SELF_IMPROVEMENT.md`](architecture/SELF_IMPROVEMENT.md) (**current**): improvement proposals, adopted from the Evolve dialog.
 - [`architecture/COLLECTIVE_COGNITION.md`](architecture/COLLECTIVE_COGNITION.md), [`architecture/COMPOUND_INFERENCE.md`](architecture/COMPOUND_INFERENCE.md), [`architecture/GENEALOGY_GOVERNANCE.md`](architecture/GENEALOGY_GOVERNANCE.md) (**design**, partly built; each says which parts run): collective cognition, compound inference, and the genealogy trust layer.
-- [`architecture/AGENT_DIRECTORY.md`](architecture/AGENT_DIRECTORY.md) (**current**): the agent directory (engine built, no surface in the world yet).
-- [`architecture/BITCOS.md`](architecture/BITCOS.md) (**current**, experimental): the ternary-weight runtime. [`architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md`](architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md) (**current**): why BitNet was not adopted. [`Liquid-LFM3.md`](Liquid-LFM3.md) (**current**): the on-device LiteRT-LM models, LFM3 and Qwen3. [`Local-GGUF.md`](Local-GGUF.md) (**current**): running a Store GGUF model on a phone or a computer through llama.cpp.
+- [`architecture/AGENT_DIRECTORY.md`](architecture/AGENT_DIRECTORY.md) (**current**): the agent directory, in Evolve › Remote agents.
+- [`architecture/BITCOS.md`](architecture/BITCOS.md) (**current**, experimental): the ternary-weight runtime. [`Liquid-LFM3.md`](Liquid-LFM3.md) (**current**): the on-device LiteRT-LM models, LFM3 and Qwen3. [`Local-GGUF.md`](Local-GGUF.md) (**current**): running a Store GGUF model on a phone or a computer through llama.cpp.
 
 ## Memory
 
@@ -81,7 +81,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`architecture/ADAPTIVE_RESOURCES.md`](architecture/ADAPTIVE_RESOURCES.md) (**current**): the app turns its heavy options down and back up by what the device needs (battery, heat, memory); the keeper's settings are the most it ever uses.
 - [`architecture/SCHEDULING.md`](architecture/SCHEDULING.md) (**current**): the most urgent small unit of work runs next across every bank; whole-bank upkeep waits for a quiet queue and stops between chunks.
 - [`architecture/PROCEDURAL_MEMORY.md`](architecture/PROCEDURAL_MEMORY.md), [`architecture/HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md) (**current**): habits: how they form, when they replay, and [which steps wait for an approval](architecture/HABITS_AS_MEMORY.md#approval-of-a-proposed-or-replayed-step).
-- [`passive-memory-tag-audit.md`](passive-memory-tag-audit.md) (**current**): every agent turn that reaches a model, and whether it carries memory tags. A test reads it.
+- [`passive-memory-tag-audit.md`](passive-memory-tag-audit.md) (**current**): every agent turn that reaches a model, and whether it carries memory tags. `PassiveMemoryCallSiteScanTest` checks the same call sites in the source.
 - [`Orchestration_layer.md`](Orchestration_layer.md) (**current**): how the app decides what context a step gets, who does it, whether it is finished, and how a plan is made and changed.
 
 ## Integrations and interfaces

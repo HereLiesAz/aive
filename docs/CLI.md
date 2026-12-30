@@ -87,7 +87,7 @@ Two switches let something other than this computer's own terminal start runs in
 
 - **The A2A token** is made on first use and kept in `control/a2a-token` in the headless state directory, readable only by you. Give it to the agents you trust. Delete the file and restart `aive serve` to change it.
 - **The pairing** is kept in the system store, one for each state directory. With no system store the link refuses to start unless `AIVE_ALLOW_PLAINTEXT_SECRETS=1`. `aive remote code` shows the pairing code, at a terminal only. Stop `aive serve` before `aive remote pair-again` (a new pairing; the old code stops working) or `aive remote off` (forget it).
-- **Starting a run** needs a planning provider. One run at a time: a request is refused while another run is unfinished. When a reviewer read the plan, it waits in `aive desk` for your yes. With no desk attached it is declined after `AIVE_DESK_DECLINE_AFTER_SECONDS`, like any other request there. The objective counts as outside content, and the run waits at every approval.
+- **Starting a run** needs a planning provider. One launch at a time; a run already going on does not hold up a new one. When a reviewer read the plan, it waits in `aive desk` for your yes. With no desk attached it is declined after `AIVE_DESK_DECLINE_AFTER_SECONDS`, like any other request there. The objective counts as outside content, and the run waits at every approval.
 - **No repository.** A run asked for from outside has none. Only `aive run --repository` links one, and a relay request that names one is refused.
 - **Nothing outside approves.** Neither the A2A token nor the pairing code can answer the desk or an approval. A paired app can also run a prompt on your linked Sources, on your quota.
 

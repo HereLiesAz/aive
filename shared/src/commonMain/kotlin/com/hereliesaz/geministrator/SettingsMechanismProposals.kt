@@ -27,7 +27,7 @@ import com.hereliesaz.geministrator.resources.memwrite_mechanisms_none
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/* Settings > Memory: mechanisms a new note may express (docs/Bisociation.md). A suggestion, never a link: accepting banks a note saying so. */
+/* The Memory place: mechanisms a new note may express (docs/Bisociation.md). A suggestion, never a link: accepting banks a note saying so. */
 
 @Composable
 internal fun MechanismProposalsPanel(keeper: MemoryKeeperActions) {

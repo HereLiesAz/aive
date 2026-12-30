@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The keeper's switch for the queen's research before planning (Connections › MCP servers). On by default:
+ * The keeper's switch for the queen's research before planning (Evolve › Tools). On by default:
  * research reads only what is already connected, and its one outside question still asks first. Persisted.
  */
 class ResearchSettings(

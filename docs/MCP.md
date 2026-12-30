@@ -268,9 +268,8 @@ POST /v1/chat/completions    {"model":"aive-collective","messages":[...],"user":
 
 ## Not built
 
-- A public, authenticated host for the Streamable HTTP transport: it serves this computer only.
 - Starting a run from a free-form objective with no saved hive. Use A2A, or create a hive and start it.
-- Creating or editing roles, scripts and repository operations; pause and resume.
+- Creating or editing roles, scripts and repository operations.
 - A certificate for the remote listener where the running Java has no `keytool`. Supply your own PKCS #12 file there.
 
 The two-way tie-in, `aive desk` and joining from another computer have been checked by tests only, not against a live host session, a real terminal or a real second computer.

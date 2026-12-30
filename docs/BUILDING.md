@@ -17,7 +17,7 @@ How to build The Aive, where things live in the repository, and how a release is
 - `plugins/` — plugins that connect other agent programs to The Aive ([`../plugins/README.md`](../plugins/README.md))
 - `browser-extension/` — hands your own browser's sign-in for one chat site to the desktop app ([Web sessions](Web-Sessions.md))
 - `site/` — the GitHub Pages site: the intro page, the apps page (`apps/`), `legal_pages.py` (builds `/privacy/` and `/terms/` from `docs/PRIVACY.md` and `docs/TERMS_OF_SERVICE.md`) and `stage.sh`, which stages them all for `deploy-pages`
-- `buildSrc/` — Gradle build logic for generating and verifying brand assets
+- `buildSrc/` — Gradle build logic for brand assets and the native Rust libraries
 - `native/` — Rust native code: `bitcos/` (BITCOS ternary-weight runtime) and `djl-tokenizer/` (16 KB-aligned Android build of DJL's tokenizer JNI library)
 - `tools/` — offline tooling: Azphalt package builder (`azp/`), BitNet benchmark, the orchestration, decision, refinement and app-integration training pipelines, specialist optimization, the memory lexicon builder, optics render, host plugin tooling (`hosts/`), the navigation check (`navigation/`), Google Play asset generator
 - `scripts/` — the documentation link check, the FFI binding generator and other repository scripts
@@ -26,7 +26,8 @@ How to build The Aive, where things live in the repository, and how a release is
 - `docs/` — product documentation, indexed in [`README.md`](README.md), the [roadmap](roadmap.md), the privacy policy and the terms
 - `docs/azphalt-packages/` — source for the Azphalt swarm/role packages packed by `tools/azp`
 - `tasks/` — working notes and lessons
-- `orchestration_layer_epoch8.ipynb` — the Kaggle notebook that trained and exported the `orchestration-layer-epoch8` release (the desktop planner)
+- `orchestration_layer_epoch8.ipynb` — the Kaggle notebook that trained and exported the `orchestration-layer-epoch8` release (the desktop planner, which is switched off)
+- `aive_orchestration_specialists.ipynb`, `aive_refinement_levels.ipynb`: training notebooks written by `tools/orchestration_training` and `tools/refinement_training`
 - `branding/` — locked source brand and icon assets
 
 ## Building and testing

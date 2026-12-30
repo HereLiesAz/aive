@@ -6,7 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The rules behind Settings > Memory > Models and engines: the list, the offered engines, what an install does, and the policy bounds. */
+/** The rules behind the Memory place > Models and engines: the list, the offered engines, what an install does, and the policy bounds. */
 class MemoryModelsLogicTest {
     private val embedder = MemoryMicroAgentRole.AssociationLinker
 

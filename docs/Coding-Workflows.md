@@ -50,7 +50,7 @@ The self-improvement cycle is described in [Self-improvement](architecture/SELF_
 
 ## What they leave out
 
-- **No test or lint runner step.** The desktop `TestRunner` executor needs a local repository and an approval ahead of it, and runs only on desktop; a hive using it would not run on a phone. Verification here is an agent that runs and reports. If you want a command's exit code to decide, your copy needs a `TestRunner` step.
+- **No test or lint runner step.** The desktop `TestRunner` executor needs a local repository and an approval ahead of it, and runs only on desktop; a hive using it would not run on a phone. Verification here is an agent that runs and reports. If you want a command's exit code to decide, add **Run the tests** to your copy in the hive editor.
 - **No repository operations.** The hives do not branch, commit or open pull requests themselves; the implementing agent's provider does. Remote and local operation strings need branch names a template cannot know. If you want the hive to open a pull request, your copy needs an approved `RepositoryOperation` step.
 - **The report goes where the hive's artifacts go.** A scheduled hive's report is its final step's text artifact, which the finished run keeps (the creature card's Steps tab lists a step's artifacts). Sending it elsewhere (a file, an issue, a message) is not built.
-- **Changing one.** Swarm › Orchestrate › **Edit a copy** renames, duplicates, adds and removes steps and changes what waits for what. It does not edit a step's objective; the MCP `aive_update_creature` changes that in a saved copy.
+- **Changing one.** Swarm › Orchestrate › **Edit a copy** renames, duplicates, adds and removes steps, changes what waits for what, and changes a step's objective and acceptance criteria (**What it does**).

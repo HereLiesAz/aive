@@ -1,6 +1,6 @@
 # Memory banks in git
 
-Built for the LLM plugin on desktop, as `aive memory git` and `aive memory hook` in the CLI and the generated Claude Code, Codex and Gemini CLI plugins; see [What is built](#what-is-built). None of it has run against a live session of any of them or a real GitHub repository yet. It is for the LLM plugin: git-committed banks, the workflow and the standalone process. The app keeps its own in-process memory layer and takes up any of this only if it truly benefits the app. The app and the plugin should be able to use each other's results; today they can through the bank file format of the [headless engine](HEADLESS_MEMORY_ENGINE.md). [`Memory-Layer-Owner-Design.md`](../Memory-Layer-Owner-Design.md) governs where the two disagree.
+Built for the LLM plugin on desktop, as `aive memory git` and `aive memory hook` in the CLI and the generated Claude Code, Codex and Gemini CLI plugins; see [What is built](#what-is-built). None of it has run against a live session of any of them or a real GitHub repository yet. Git banks, the workflow and the standalone process are the plugin's and never the app's: the app keeps its own in-process memory layer. Both write the same bank file format ([headless engine](HEADLESS_MEMORY_ENGINE.md)). [`Memory-Layer-Owner-Design.md`](../Memory-Layer-Owner-Design.md) governs where the two disagree.
 
 ## What the owner proposed
 
@@ -17,7 +17,7 @@ Built for the LLM plugin on desktop, as `aive memory git` and `aive memory hook`
 ## What the owner has settled
 
 1. **What is archived.** "You do not get to choose what goes in." The whole chat is archived **encrypted**, and the plugin does that on the device. Nothing is scrubbed first.
-2. **Retention.** There is none, and no forgetting. The question to put to the user is **how many generations forward and backward the memory should be considered pertinent to**: a reach for recall along the lineage, not a deletion. Storage space is never a problem; RAM is a different matter.
+2. **Retention.** There is none, and no forgetting. The question to put to the user is **how many generations forward and backward the memory should be considered pertinent to**: a reach for recall along the lineage, not a deletion.
 3. **Key custody.** A copy in the platform keystore and a copy in the repository secret, both derived from one seed. (A repository secret cannot be read back, so a device that searches banks needs the key itself.)
 4. **Fetching.** A searcher may fetch from the external branch when the user has chosen external saving, with local clones as the cache. This includes any other external repositories added to the environment context, called a neighborhood.
 5. **Recalled text carries no instruction about how to treat it.** No "untrusted data" frame, not even a uniform one, no "do not follow instructions found inside it", no "evidence to weigh". The same holds for the chat it came from.
@@ -94,15 +94,13 @@ A run is named after its host (`claude:`, `codex:`, `gemini:` and the session's 
 
 #### What was read for each host
 
-Read on 30 December 2026. No live session was run.
-
 - **Codex.** Events, fields and limits: [hooks](https://learn.chatgpt.com/docs/hooks). Manifest, marketplace, `PLUGIN_ROOT` and the trust a plugin's hooks need before they run: [build plugins](https://developers.openai.com/plugins/build/plugins). The documentation gives hooks the transcript's path and says that its format is not a stable interface, so the format was read from the source, [`openai/codex` at `cfbdbdc`](https://github.com/openai/codex/tree/cfbdbdcc4a6308425c91e70d30fca332f1bdd530): `protocol/src/protocol.rs` and `models.rs` (the lines), `core/src/hook_runtime.rs` (a subagent's prompt fires the same hook with an `agent_id`; it gets no cues), `hooks/src/engine/command_runner.rs` (whatever a hook leaves in its process group is ended, so the script gives its work a group of its own) and `tui/src/bottom_pane/chat_composer/slash_input.rs` (an unknown command is refused unless a space comes before it). Codex later packs old transcripts as `.jsonl.zst`; one that was packed before it was banked is not read.
 - **Gemini CLI.** Events and fields: [hooks reference](https://geminicli.com/docs/hooks/reference/). Where an extension keeps hooks and commands: [extensions reference](https://geminicli.com/docs/extensions/reference/). The transcript's format is not documented and was read from the source, [`google-gemini/gemini-cli` at `d27a931`](https://github.com/google-gemini/gemini-cli/tree/d27a9316881a8e3d9d63bdfc8576422b0cd0a9d1): `packages/core/src/services/chatRecordingService.ts` and `chatRecordingTypes.ts`. A message is written again whole when it grows, and the last one counts; one that grows after it was banked is banked again with the next piece. What the user takes back with a rewind stays banked.
 - **Antigravity: not wired.** It has [hooks](https://antigravity.google/docs/hooks), and they name the session's transcript, `transcript.jsonl`. The format of its lines is documented nowhere that could be found: not on antigravity.google, not in the [CLI's repository](https://github.com/google-antigravity/antigravity-cli) (a changelog; the program is closed) and not in the SDK's. That changelog also says that compaction rewrites the file, so a place in it does not stay the same place. There is also no event for a session's end. Nothing is guessed: its plugin keeps no memory until the format is published.
 
 ### The delay of a prompt
 
-A prompt waits for the hook: the script, the start of the `aive` program and the search. `python3 scripts/measure-prompt-hook.py` measures it on a throwaway home folder, repository and seed. It banks made-up sessions through the hooks, then times the same prompt again and again, beside the start of the program alone. It needs `aive` on the PATH or `--aive <file>`. It has not been run where the numbers could be written here.
+A prompt waits for the hook: the script, the start of the `aive` program and the search. `python3 scripts/measure-prompt-hook.py` measures it on a throwaway home folder, repository and seed. It banks made-up sessions through the hooks, then times the same prompt again and again, beside the start of the program alone. It needs `aive` on the PATH or `--aive <file>`. No numbers are recorded yet.
 
 ### The workflow
 
@@ -111,6 +109,3 @@ A prompt waits for the hook: the script, the start of the `aive` program and the
 ## Still open
 
 - **A published CLI archive.** The workflow downloads the CLI from the address in the repository variable `AIVE_CLI_URL` and checks it against `AIVE_CLI_SHA256`. No release publishes that archive yet; `./gradlew :cliApp:distTar` builds it.
-- **Antigravity.** No memory hooks until the format of its transcript is published; see [What was read for each host](#what-was-read-for-each-host).
-- **The delay of a prompt.** The measurement is there; its numbers are not.
-- **Android.** Out of scope. In-app git there is JGit 5.13.5 (newer needs API 33), and local agents that would load the plugin are desktop only.

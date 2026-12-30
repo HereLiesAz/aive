@@ -45,7 +45,7 @@ Hits are ordered by weighted reciprocal rank fusion (k = 10) over relevance (wei
 
 ## Divergent partners travel together
 
-Every hit with an unresolved divergence carries its divergent partners (`MemoryRecallHit.conflicts`: memories linked to it by a `Diverges` marker) and, in banks from older releases, the deliberations citing either side (`MemoryRecallHit.deliberations`). Partners come from the bank the hit was read from; they are returned even when they did not match the query. A hit and its partners are one unit: ranking, `maxResults`, the attention dial and prompt rendering keep or drop the whole unit, and rendering adds only whole units to a budget. The markers are not traversal edges, so they neither raise nor lower any score. This is on by default (`MemoryQuery.includeConflicts`, `MemoryTagQuery.includeConflicts` and `expand(includeConflicts)` default to `true`). Prompts show a partner's own words under the hit, never as right or wrong.
+Every hit with an unresolved divergence carries its divergent partners (`MemoryRecallHit.conflicts`: memories linked to it by a `Diverges` marker). Partners come from the bank the hit was read from; they are returned even when they did not match the query. A hit and its partners are one unit: ranking, `maxResults`, the attention dial and prompt rendering keep or drop the whole unit, and rendering adds only whole units to a budget. The markers are not traversal edges, so they neither raise nor lower any score. This is on by default (`MemoryQuery.includeConflicts`, `MemoryTagQuery.includeConflicts` and `expand(includeConflicts)` default to `true`). Prompts show a partner's own words under the hit, never as right or wrong.
 
 ## Summary-tree levels
 
@@ -70,10 +70,10 @@ Spreading out of a node with more than eight links is damped by ln(e + 8) / ln(e
 
 ## Recall triggers in thought
 
-Memory watches an agent's own output and plans (and its reasoning, from providers that emit `AgentEvent.Thinking`) and answers inside the session. Every message memory sends starts with `⟦memory⟧`; those are never banked or re-read as the agent's own. An agent's first prompt says what those lines are; cue clouds and recalls after that are bare (`⟦memory⟧ #a #b`).
+Memory watches an agent's own output and plans (and its reasoning, from providers that emit `AgentEvent.Thinking`) and answers inside the session. Every message memory sends starts with `⟦memory⟧`; what they brought is banked once, as a recollection, and an exact echo of it is not banked again. An agent's first prompt says what those lines are; cue clouds and recalls after that are bare (`⟦memory⟧ #a #b`).
 
 - **Cue clouds.** Each uncommon word of a thought seeds its own Tag-resolution GRIP. A text makes at most 12 of them; with more words than that, neighbouring words share one, so every word is searched. Alongside it, the thought's words (same stopword and common-word filter, but any length from three letters) and adjacent 2–3 word phrases (as-is) are looked up among the tags in the bank's word index on disk; each tag found scores 0.9. A tag reached both ways keeps its best score, and what is delivered is always the tag, never the keyword. Cues that pass the dial (threshold, interval, novelty) are sent as a line of `#tags`. Up to three key phrases (100 characters each) for the top three tags follow it. User prompts draw clouds too: the task prompt's cloud joins its starting context (sharing that moment's interval with the prompt's recall), and a message typed into a running session carries its cloud appended.
-- **Following a cue.** Summary-resolution recall, scoped to the session, fires on:
+- **Following a cue.** Summary-resolution recall fires on:
   - an explicit `#tag` (`#gradle-cache`),
   - "Let me see what I remember about …" (for agents whose thinking is not visible),
   - an echo: a just-offered cue's word used within `echoWindowTokens` (40),
@@ -96,12 +96,6 @@ The hosted text providers (OpenAI, xAI, Claude, Gemini, OpenAI-compatible servic
 - **Kept live and banked.** The same pieces go to a bounded in-memory feed (`SessionActivityFeeds`) and are banked with the session, labelled as the agent's thinking (`MemorySessionObserver`). They are not stored in workflow state and not sent to a duplex peer.
 - **Not streamed:** plan drafts, on-device models (their reasoning, if any, arrives with the answer), and OpenCode on GitHub Actions, which reports only its run summary.
 
-## Where GRIP reads: lineage first, then the project, read-only
+## Where GRIP reads
 
-GRIP reads a workflow's memory, never one global store. Every workflow run has its own bank; a session recalls from its workflow's **lineage bank** first (its own records plus every ancestor's, read through; a merge reads through both ancestries), then, read-only, from the banks of the other workflows of its project (including projects it has incorporated) and of its repository. Relevance ranks; the order of banks settles ties. Recall before a prompt stops there; an explicit search reaches every retained bank.
-
-- Read-only hits are labelled with the workflow they came from (`MemoryRecallHit.provenance.readOnlyFromWorkflow`) and are never written to: nothing touches another workflow's bank.
-- Every hit carries its provenance: the producing workflow and session, the project, and the lineage path from the producing workflow to the reader, derived from the lineage DAG at read time (`MemoryRecallHit.provenance`).
-- A consolidated memory is rendered with its time range and occurrence count.
-
-See [Workflow banks and lineage](../Memory-layer.md#workflow-banks-and-lineage).
+A run's heredity: its lineage, the runs that continue it, then its project and its repository; an explicit search reaches every bank. See [Workflow banks and lineage](../Memory-layer.md#workflow-banks-and-lineage). A hit from a bank outside the lineage is labelled with the workflow it came from (`MemoryRecallHit.provenance.readOnlyFromWorkflow`), and that bank is never written to.

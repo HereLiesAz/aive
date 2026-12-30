@@ -26,7 +26,7 @@ A session banks into its workflow run's bank, and only there; a session outside 
 
 ## The attention dial
 
-The dial (0 to 1, 0.5 by default) sets how readily associated cues enter an agent's context. It belongs to attention, not to the clerks. It never changes, ranks down or removes a memory. The keeper sets the default level in Settings › Memory.
+The dial (0 to 1, 0.5 by default) sets how readily associated cues enter an agent's context. It belongs to attention, not to the clerks. It never changes, ranks down or removes a memory. The keeper sets the default level in the Memory place › Recall and consolidation.
 
 The gate (`MemoryAttentionPolicy`, `MemoryAttention.kt`) varies with the dial:
 
@@ -59,4 +59,4 @@ Every memory put in front of a model is recorded once per delivery (`MemoryDeliv
 
 A delivery keeps a record of its own for at least 35 days. Older records are added up, by month and by the four things above, so the counts stay whole and the device's settings do not grow by a record for every memory ever delivered.
 
-Settings › Memory › Memories delivered shows the counts by size and origin; an opt-in shared report carries the aggregate rows ([Privacy](../PRIVACY.md#sharing-with-the-maintainer)). Limits: what a host tool reads for itself (`recallForHost`) and habit offers are not counted, and a message that waits through a restart is lost with its records.
+**Memories delivered**, in the Memory place › Queue and work, shows the counts by size and origin; an opt-in shared report carries the aggregate rows ([Privacy](../PRIVACY.md#sharing-with-the-maintainer)). Limits: what a host tool reads for itself (`recallForHost`) and habit offers are not counted, and a message that waits through a restart is lost with its records.

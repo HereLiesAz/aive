@@ -1,6 +1,6 @@
 # Native libraries: `aive-ffi` and how Kotlin calls Rust
 
-**Status: current.** Kotlin calls Rust through one library, `aive-ffi`. The app's workflow runs, memory layer, habits and drawn world are decided there. [`../rust/README.md`](../rust/README.md) has the crate map and [`RUST-CENTRIC-BLUEPRINT.md`](RUST-CENTRIC-BLUEPRINT.md) the rules between the crates.
+Kotlin calls Rust through one library, `aive-ffi`. The app's workflow runs, memory layer, habits and drawn world are decided there. [`../rust/README.md`](../rust/README.md) has the crate map and [`RUST-CENTRIC-BLUEPRINT.md`](RUST-CENTRIC-BLUEPRINT.md) the rules between the crates.
 
 ## What crosses
 
@@ -76,7 +76,7 @@ An exported method must not be named `close`: the generated Kotlin object has it
 
 ### The Kotlin side
 
-A call site is a top-level `expect`/`actual`: the `actual` in `shared/src/jvmNativeMain` calls Rust. For some rules a Kotlin version named `...InKotlin` is still in `commonMain`. It is the oracle of a parity test (`NativeCoreParityTest`, `NativeFrameParityTest`, `NativeMeshParityTest`) and the app never falls back to it. The memory layer and the habits have no Kotlin version.
+A call site is a top-level `expect`/`actual`: the `actual` in `shared/src/jvmNativeMain` calls Rust. For some rules a Kotlin version named `...InKotlin` is still in `commonMain`, for the parity tests (`NativeCoreParityTest`, `NativeFrameParityTest`). It is no fallback for a missing library. The memory layer and the habits have no Kotlin version.
 
 ## No fallback
 
@@ -88,7 +88,7 @@ The world is built in composition, so its call is caught where the frame is buil
 
 - `SpatialWorldMesh` is a list of segments in drawing order: Kotlin-built vertices, and native chunks that hold their `MeshChunks` alive. Both renderers upload a native segment straight from its own memory, so Kotlin copies none of its vertices.
 - Never keep an address longer than its `MeshChunks`. A world is not released by hand while a renderer may hold it: the cleaner frees it once it is unreachable, so an old world's native memory lingers until the collector runs. What that costs on a device was not measured.
-- `SpatialWorldMesh.vertices` is the one-array copy for tests and `CreatureBodyView`.
+- `SpatialWorldMesh.vertices` is the one-array copy, for tests.
 - `rust/crates/aive-ffi/tests/mesh_lease.rs` holds the Rust side to 0 bytes allocated for handing over a cinematic agent (5,910,528 bytes of vertices).
 
 The mesh is built later, off the main thread (`rememberSpatialMesh`), so its call cannot be caught at the frame. It does not need to be: a strand to build exists only if the frame had associations, which exist only if `build_render_frame` crossed (and verified the library). A library that loads for one call and then refuses the next batch (`FfiError::BadMeshBatch`) is a mismatch between Kotlin and Rust, and is thrown as `NativeCoreUnavailable` with that reason.
@@ -103,42 +103,22 @@ The mesh is built later, off the main thread (`rememberSpatialMesh`), so its cal
 
 `shared/src/jvmNativeMain/kotlin/uniffi/aive_ffi/aive_ffi.kt` is generated and checked in, so Kotlin compiles without Rust. Change an exported Rust signature and run:
 
-```sh
+~~~sh
 scripts/generate-ffi-bindings.sh          # regenerate
 scripts/generate-ffi-bindings.sh --check  # fail if the committed file is stale (CI runs this)
-```
+~~~
 
 ## Building locally
 
-```sh
+~~~sh
 rustup target add aarch64-linux-android x86_64-linux-android
 cargo install cargo-ndk                   # Android only; ANDROID_NDK_HOME must name an NDK
 ./gradlew :shared:desktopTest             # builds the host library first
 ./gradlew :androidApp:buildAndroidAiveFfiNative
 ./gradlew :shared:benchAiveFfi            # Rust against Kotlin on this JVM (starts no test)
-```
+~~~
 
-### Measured: Rust against Kotlin, and JSON between them
-
-2026-12-30, a cloud Linux machine, JDK 21, medians. A phone was not measured.
-
-| What | Kotlin | Rust, crossing included |
-|---|---|---|
-| World's memory strands, crowded / Lean / Balanced | 65 / 33 / 33 ms | 23 / 21 / 26 ms |
-| Memory selection as its own call, 1,000 / 10,000 / 50,000 memories | 0.5 / 5 / 30 ms | 1.4 / 18 / 116 ms |
-| Echo balances, 10 / 1,000 / 10,000 steps | 0.001 / 0.1 / 3 ms | 0.02 / 0.7 / 7 ms |
-
-Rust wins where the work is large next to what crosses. A small rule over a long list loses to the crossing.
-
-| Call | Whole | Kotlin's JSON share |
-|---|---|---|
-| Read a bank of 20,000 memories whole | 294 ms | 49 ms |
-| 50 memories by id, from that bank | 0.8 ms | 0.06 ms |
-| Save 50 memories to it | 22 ms | 0.04 ms |
-| Read the receipts of 100 habits (706) | 6.7 ms | 2.6 ms |
-| Make the habit offer from them | 8.8 ms | 1.0 ms |
-
-**The records stay JSON.** Typed records would take 21 ms off a 290 ms read of 20,000 memories, and less than a tenth of a millisecond off the everyday calls.
+**The records stay JSON.** Typed records would take 21 ms off a 290 ms read of 20,000 memories, and less than a tenth of a millisecond off the everyday calls. A small rule over a long list costs more to cross than to run.
 
 `-Paive.native=` decides what a missing toolchain does:
 
@@ -152,4 +132,4 @@ A skipped build is not a silent one: the library is absent and the call sites fa
 
 ## Checks in CI
 
-`.github/workflows/rust.yml`: fmt, clippy `-D warnings`, tests and the bindings check (job `rust`); `cargo check --target aarch64-linux-android` including `aive-ffi` (`android-check`); a real `cargo ndk` link of `aive-ffi` for arm64-v8a and x86_64 with a 16 KB alignment check (`android-ffi`). `multiplatform.yml` re-checks the built libraries inside the APK build.
+`rust.yml`, which runs centrally: fmt, clippy `-D warnings`, tests and the bindings check (job `rust`); `cargo check --target aarch64-linux-android` including `aive-ffi` (`android-check`); a real `cargo ndk` link of `aive-ffi` for arm64-v8a and x86_64 with a 16 KB alignment check (`android-ffi`). `multiplatform.yml` re-checks the built libraries inside the APK build.

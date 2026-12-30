@@ -101,7 +101,7 @@ def skills_into(base, rel, cat):
 
 BRIDGE = ("## The bridge\n\n"
           "These files expect the `aive-mcp` launcher on your PATH. Build it with `./gradlew :mcpBridge:installDist`; it is at `mcpBridge/build/install/aive-mcp/bin/aive-mcp`. "
-          "Or edit the `command` to its full path. The Aive must be running with `AIVE_CONTROL_API=on` (or `aive serve`). On the same computer nothing else is needed: the bridge finds the app from `~/.aive/control/control.json`. "
+          "Or edit the `command` to its full path. The Aive must be running with its Control API on: the switch in Settings, This device, Connections, or `AIVE_CONTROL_API=on` (or run `aive serve`). On the same computer nothing else is needed: the bridge finds the app from `~/.aive/control/control.json`. "
           "Optional: `AIVE_CONTROL_URL` and `AIVE_CONTROL_TOKEN_FILE`. Never paste a token into any file here.\n\n")
 
 
@@ -253,7 +253,7 @@ def host_openai(cat, out):
             "/v1/models": {"get": {"operationId": "listModels", "summary": "One model: aive-collective", "responses": {"200": {"description": "Model list"}}}},
             "/v1/chat/completions": {"post": {
                 "operationId": "askCollective", "summary": coll["title"],
-                "description": "Only the last user message is the question (up to 1,500 characters). Requests that name tools or functions are refused with 400. `usage` is omitted.",
+                "description": "Only the last user message is the question (up to 1,500 characters). Requests that name tools or functions are refused with 400. `usage` adds up every model call of the turn, and is left out when one did not report its tokens.",
                 "requestBody": {"required": True, "content": {"application/json": {"schema": {
                     "type": "object", "required": ["model", "messages"], "additionalProperties": False,
                     "properties": {
@@ -281,7 +281,7 @@ def host_index(cat, out):
       "| Antigravity | `plugins/antigravity` | `mcp_config.json`, skills |\n"
       "| Gemini CLI | `plugins/gemini/aive` | extension (manifest, GEMINI.md, MCP, skills, memory hooks, `/remindme`) |\n"
       "| ChatGPT | `plugins/openai` | explanation and an experimental OpenAPI schema; no connector |\n\n"
-      "Skipped because a format could not be verified: Qwen Code, Cursor, Copilot, Goose, Antigravity plugin manifests and workflows.\n\n"
+      "Skipped because a format could not be verified: Qwen Code, Cursor, Copilot, Goose, and workflows for Antigravity.\n\n"
       "## A host on another computer\n\n"
       "Every folder above assumes the host runs on the same computer as The Aive. For a session on another computer, the person switches on *Let a program on another computer join* in The Aive (Evolve, Local agents; off by default, TLS only, a one-time pairing code, an address list), and the bridge on that computer is given these environment variables instead of a control token. They are placeholders here; **nothing secret goes in a file**:\n\n"
       "```\nAIVE_REMOTE_HOST=<address of the computer running The Aive>\nAIVE_REMOTE_PORT=<port shown in The Aive>\nAIVE_REMOTE_PIN_SHA256=<certificate fingerprint shown in The Aive>\nAIVE_REMOTE_PAIRING_CODE=<one-time code shown in The Aive, set just before joining>\n```\n\n"

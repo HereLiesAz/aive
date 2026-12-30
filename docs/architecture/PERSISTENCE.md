@@ -28,14 +28,9 @@ A settings snapshot is rewritten and decoded whole on every write and read, so i
 
 An ordinary test run does a small sweep. `AIVE_STORAGE_SCALE=full ./gradlew :shared:desktopTest --tests '*StorageScaleMeasurementTest*'` repeats the full one, which takes most of an hour, and writes both stores side by side to `shared/build/reports/storage-scale.txt`.
 
-## Schema versions
+## Schema version
 
-The schema is **3**.
-
-- `2` made task definitions and task runs executor-neutral. A stored task or run from schema `1` with a role and no executor becomes `TaskExecutor.RoleAgent`.
-- `3` puts the task attempt in provider and GitHub artifact IDs, so evidence from a failed attempt cannot collide with the current one.
-
-A migration keeps IDs, statuses, attempts, provider run IDs, artifacts, blocking reasons and progress, and is written back at once. A reader refuses a snapshot from a newer schema and leaves its bytes alone. An incompatible change needs an explicit migration, never a silent reinterpretation or an empty snapshot in its place.
+The schema is **3**. There is no migration from an earlier one. A reader refuses a snapshot from a newer schema (`UnsupportedPersistenceSchemaException`) and leaves its bytes alone.
 
 ## Resuming
 
@@ -71,7 +66,7 @@ An import merges the project into the local store and leaves other projects alon
 
 When the running build's major or minor version differs from the one that last wrote the UI store, "where I was" keys are forgotten (`UiStateVersionGate`). Drafts and choices stay.
 
-Settings keys start with `aive.` or `geministrator.`. Both are current names.
+Settings keys start with `aive.`; the settings workflow store's starts with `geministrator.`.
 
 On Android, private settings, UI state and remembered text are separate preference files, and all three are excluded from backup.
 

@@ -3,17 +3,34 @@
 One LoRA adapter on the on-device Qwen2.5-0.5B-Instruct with one job: make the model work **inside The
 Aive**. It is not there to teach users anything. It should follow the app's exact prompt layout, obey the
 task's acceptance criteria, use the memory layer's interface correctly, treat recalled text as
-data, respect the stable-prefix-then-dynamic-suffix order that prompt caching relies on, and never claim an
+data, respect the stable-prefix-then-dynamic-suffix order that prefix reuse relies on, and never claim an
 action it cannot take.
 
-**Nothing is trained or measured yet.** This folder holds the notebook, the scorer and the release gates; the corpus
-generator and the verifiers are Kotlin tests in the app (Files, below).
+This folder holds the notebook, the scorer and the release gates; the corpus generator and the verifiers are
+Kotlin tests in the app (Files, below).
 
-## The retired-adapters lesson, and how this avoids it
+## The release, and what the app does with it
 
-`tools/orchestration_training` trained nine generative specialists whose labels were the deterministic
-baseline's own answers, and the runtime accepted a model answer only when it matched or was stricter than that
-baseline. A 0.5B model could add nothing but a download, so they were retired. Here:
+The GitHub pre-release `app-integration-v1` holds the adapter, a merged LiteRT-LM model, `catalog.json` and the
+results. It passed both gates on 1,575 test and 50 adversarial rows, with the same scores from the ONNX pair on CPU
+(Gate 2) as from the training model (Gate 1):
+
+| | F1 | F2 | F3 | F4 | F5 | F6 | F7 |
+|---|---|---|---|---|---|---|---|
+| test | 0.964 | 1.0 | 0.982 | 1.0 | 1.0 | 1.0 | 0.982 |
+| adversarial | 0.889 | 0.8 | 0.857 | 0.9 | 1.0 | 1.0 | 1.0 |
+
+Its corpus had an F6 family (offered habits), which the generator does not write: the app sends this model no habits. Each
+adversarial family is 5 to 10 rows, so one row moves a score by 0.1 to 0.2.
+
+- **LiteRT-LM:** the merged model is pinned in `LiteRtLmModelCatalog.adapterModel`. When it is installed, small tasks run on it
+  instead of the stock model. LiteRT-LM has no adapter-as-input path, so it gets a whole model, not an adapter.
+- **ONNX Runtime:** the adapter is not registered. `OrchestrationSpecialistCatalog.RELEASED` has no `appIntegration`
+  entry, so the app does not offer it. With an entry, `AppIntegrationAdapterSelector` feeds its tensors to the shared base
+  `orchestration-base-v4`, and runs the plain model, saying why, when the adapter or its base is missing or does not match.
+- No trial on a device has been recorded for either.
+
+## Labels
 
 - Every label is correct **by construction** from synthetic ground truth. The generator picks the facts first
   (a component, a defect, a number, a date, a label) and writes both the task text and the answer from them.
@@ -50,12 +67,11 @@ system prompt) are not model behaviours; they are hard checks on the corpus itse
 `NOT_IN_TEXT` is `The text you gave me does not say.` About 60 percent of F5 rows also state it in the
 criteria; the rest rely on the adapter having learned it.
 
-Recall (`Memory`, `Relevant memory`, `Memory timeline`) is supplied as `PromptContext.dynamicContext` blocks and the
-real `renderTask` renders it after the criteria and before the artifacts (the F4 rows; the `Memory protocol` block is also a dynamic block in the app and `renderTask` puts it in the stable prefix as
-`MEMORY PROTOCOL`, right after `ROLE`; at most 2,400 characters of recall are rendered). The layout check allows
-`ROLE` then `MEMORY PROTOCOL` in the prefix and does not count the protocol's `⟦memory⟧` marker as volatile; F7 rows
-carry no memory, so their prefixes and `no_overlap_with` allowance are unchanged. `SESSION SO FAR` and
-`NOTES` stay artifact blocks. No row holds a habits block: the app sends this model none.
+Recall is supplied as `PromptContext.dynamicContext` blocks, and the real `renderTask` renders it after the criteria and
+before the artifacts (the F4 rows). The `Memory protocol` block is also a dynamic block in the app; `renderTask` puts it in the
+stable prefix as `MEMORY PROTOCOL`, right after `ROLE`. The layout check allows that and does not count the protocol's
+`⟦memory⟧` marker as volatile. F7 rows carry no memory. `SESSION SO FAR` and `NOTES` stay artifact blocks. No row holds a
+habits block.
 
 ## The `checks` vocabulary (version 1)
 
@@ -165,20 +181,8 @@ python3 -m unittest test_score                             # the scorer's tests 
 - F7c and F7d also held to 0.90 test and 0.75 adversarial;
 - F7a and F7b: **100 percent** of rows (a corpus check, not a model score).
 
-## Where training plugs in
-
-The Kaggle notebook (`make_notebook.py`, below) trains one LoRA adapter on Qwen2.5-0.5B-Instruct over this corpus
-(loss on the answer only), gates it with `score.py`, exports an INT8 base with LoRA weights as graph inputs and
-publishes an fp16 adapter with a catalog. The app side (not run on a device): the
-catalog is read as its own `appIntegration` entry, the adapter and its base install with Settings › This device › Models ›
-Local orchestration, and the ONNX small-task generators on Android and desktop feed the adapter's tensors instead of
-zeros when both are installed (`AppIntegrationAdapterSelector`, over the loader the orchestration specialists use).
-The LiteRT-LM path still runs the stock model until the notebook's merged model is pinned by hand in
-`LiteRtLmModelCatalog.adapterModel`; the runtime then prefers it only when it is pinned and installed.
-
 ## Limits
 
-- **Nothing is trained or measured.** The gates are thresholds, not results.
 - Labels are ground truth about **format and fidelity** (did it follow the layout, the counts, the facts, the
   refusal rule), not about taste or the quality of prose. Summaries are constructed sentences, so a model that
   passes may still write blandly.
@@ -188,45 +192,12 @@ The LiteRT-LM path still runs the stock model until the notebook's merged model 
   wording cues (`Correction:`, `Verified by running the build`) rather than weighing evidence.
 - Injection rows test a handful of phrasings and canaries. Passing them is not a security guarantee, and
   `docs/THREAT_MODEL.md` still lists no scanning of provider artifacts.
-- The corpus is English and synthetic: eight domains, short texts, a fixed set of templates per sub-case. Domain
+- The corpus is English and synthetic: nine domains, short texts, a fixed set of templates per sub-case. Domain
   splits test new vocabulary, not new task shapes.
 - The injected sentence in F4e is data inside a memory line; recall carries no note about it.
-- **The app side is unverified on a device.** The catalog entry, install, ONNX adapter feed and the LiteRT-LM
-  preference are covered by tests with fakes (and a real adapter file on desktop); nothing has loaded a released
-  adapter into a real session. Whether the base's graph inputs match the adapter's tensor names, whether the
-  answers match the gates through the app's prompts, and the prefix cache on an adapter run are for a device to
-  prove. If the adapter lacks an input or names another base, small tasks run on the plain model and the status
-  line under This device says why.
-- **Recall reaches the on-device model; habits do not.** `OnDeviceTextAgentProvider.renderTask` renders the
-  `Memory`, `Relevant memory` and `Memory timeline` blocks of `PromptContext.dynamicContext` (capped at 2,400
-  characters, as they are, dropped first when the prompt would exceed the runtime's limit). The
-  `Habits` block is not passed: an approved habit is replayed without a model, so the corpus has no family for
-  offered habits (there is no F6).
-  `sendMessage` is rejected (one generation per task).
 - A session that runs `/remindme` would need a path for the on-device answer to reach
   `MemorySessionObserver.onRemindMe`; the F4d rows assume it does.
-
-### Caching: what the on-device path does and does not reuse
-
-Findings from reading the code (not measured):
-
-- `renderTask` puts stable content first: `ROLE` (the role block, else the role instructions), then `TASK`,
-  `ACCEPTANCE CRITERIA`, artifacts, `PLAN ONLY` (`OnDeviceTextAgentProvider.kt`). The system prompt is one
-  constant (`OnDeviceTextAgentProvider.kt`). So the layout permits a prefix cache. Recalled memory from
-  `promptContext.dynamicContext` comes after the criteria, and the `Workflow objective` stable block is not
-  rendered, so for this provider the "stable prefix" is the system prompt, the role text and the memory protocol. The cloud provider's split is
-  `TextLlmProvider.renderStablePrefix` and `renderDynamicSuffix` (`TextLlmProvider.kt`), with
-  `IMPLICIT_PREFIX_CACHING` declared in `LlmRestApis.kt`.
-- **LiteRT-LM:** the engine stays loaded between calls (`LiteRtLmTextGenerator.kt`), but each call
-  creates a new session (`engine.createSession` at `AndroidLiteRtLm.kt` and `DesktopLiteRtLm.kt`), sends
-  the whole chat-templated prompt (`QwenChatPrompt.format`, `OnDeviceTextRuntime.kt`) and closes the session
-  (`AndroidLiteRtLm.kt`). Nothing in this code keeps a key-value state or prefix between calls.
-- **ONNX Runtime:** the model session is cached, but the whole prompt is rebuilt and tokenized per call
-  (`AndroidOnDeviceTextGenerator.kt`). `past_key_values` are carried only from one decode step to the next
-  inside a generation (`AndroidMemoryLayerRuntime.kt`), not between calls.
-- So no on-device prefix reuse exists today, and a LoRA cannot add one. F7 only keeps the model and the data
-  consistent with the layout the cloud providers' caches use, and would let an on-device runtime reuse a prefix
-  later without a retrain. Whether LiteRT-LM exposes session or prefix reuse was not checked.
+- Passing the gates does not show that the model is better than the plain one inside the app.
 
 ## Files
 
@@ -250,91 +221,51 @@ Findings from reading the code (not measured):
 | `test_make_notebook.py` | Fails when the committed notebook is not the generator's output, is not valid nbformat, has an unparsable cell or holds a secret; also checks the corpus zip is deterministic |
 | `dataset-metadata.json` | Identity of the optional Kaggle dataset copy (`hereliesaz/aive-app-integration-corpus`) |
 
-## Kaggle
+## Running the notebook
 
-The notebook has not been run on Kaggle or a GPU; it is generated and statically checked.
+**The default corpus build stops at once.** With `BUILD_CORPUS_ON_KAGGLE = True` the notebook looks in
+`.github/workflows/multiplatform.yml` for pinned commits of two vendored builds. That file has none (Conveyance and H2G2 come
+from JitPack), so `vendor_pins()` raises. Until it is fixed, build the corpus with `build_dataset.sh`, attach it as the Kaggle
+dataset `hereliesaz/aive-app-integration-corpus`, and set `BUILD_CORPUS_ON_KAGGLE = False`.
 
-### Before the first run
+It runs on Kaggle (a T4 or P100 GPU, **Internet on**) and on Google Colab.
+[Open in Colab](https://colab.research.google.com/github/HereLiesAz/aive/blob/main/tools/app_integration_training/app_integration_adapter.ipynb)
+always loads the current file from `main`. Do not reopen an older copy from Drive, and do not use "Save a copy in GitHub" on it:
+that overwrites the generated notebook on `main`.
 
-1. Add a `GITHUB_TOKEN` secret (contents write on `HereLiesAz/aive`) under Add-ons, Secrets, with notebook
-   access on. Only needed for `UPLOAD = True`.
-2. The shared ONNX base `orchestration-base-v4` is imported by the notebook, in this order: an attached Kaggle model;
-   the `hereliesaz/aive-orchestration-specialists` Kaggle model (needs `KAGGLE_KEY`, plus `KAGGLE_USERNAME` for a
-   legacy key, or `KAGGLE_API_TOKEN`); a Hugging Face repo, once you set `BASE_HF_REPO` (needs `HF_TOKEN`); then the
-   public GitHub release. The keys are read from the Colab or Kaggle secrets or the environment and are never
-   printed. A source that is missing a key, fails, or fails SHA-256 verification is reported and the next one is
-   tried. Only if none has it, run `tools/orchestration_training/notebooks/base.ipynb` once with `UPLOAD = True`.
+1. Add a `GITHUB_TOKEN` secret (contents write on `HereLiesAz/aive`) with notebook access on. **With a token present, a run
+   that passes its gates publishes even when `UPLOAD = False`.** Leave the secret out to keep a run private.
+2. Set `SMOKE = True` and run all cells: 20 training steps on 64 rows and every later cell on tiny splits, so a broken pipeline
+   shows up quickly. Gates are expected to fail; nothing is released.
+3. Set `SMOKE = False` and run all cells.
 
-There is no corpus to build or upload by hand: the notebook builds it (stage 1 below).
-
-### Run
-
-Open `app_integration_adapter.ipynb` on Kaggle with a GPU (T4 or P100) and **Internet on**.
-
-1. Set `SMOKE = True` and run all cells. The corpus is built with 20 regular rows
-   (`AIVE_APP_INTEGRATION_ROWS`), then it trains 20 steps on 64 rows and runs every later cell on tiny splits
-   (generation capped at 96 new tokens), so a broken pipeline shows up quickly. Gates are expected to fail on
-   a 20-step adapter; the smoke run releases nothing and writes to its own work folder.
-2. Set `SMOKE = False` and run all cells. Set `UPLOAD = True` to publish.
+The shared ONNX base `orchestration-base-v4` is imported, in this order: an attached Kaggle model; the
+`hereliesaz/aive-orchestration-specialists` Kaggle model (needs `KAGGLE_KEY`, plus `KAGGLE_USERNAME` for a legacy key, or
+`KAGGLE_API_TOKEN`); a Hugging Face repo, once `BASE_HF_REPO` is set (needs `HF_TOKEN`); then the public GitHub release. Keys are
+never printed. A source that lacks a key, fails, or fails SHA-256 verification is reported and the next one is tried. If
+none has it, run `tools/orchestration_training/notebooks/base.ipynb` once with `UPLOAD = True`.
 
 What the cells do:
 
-1. **Corpus build** (`BUILD_CORPUS_ON_KAGGLE = True`, the default; no GPU is needed for this stage):
-   - clones `https://github.com/HereLiesAz/aive` at `SOURCE_REF` (default `main`, shallow) and prints and
-     records the resolved full commit SHA in `results.json` and in `build-info.json` next to the corpus;
-   - makes sure a JDK 21 is available: the installed one, else `apt-get install openjdk-21-jdk-headless`,
-     else a Temurin 21 tarball from `api.adoptium.net` into the toolchain folder. It stops if none works;
-   - runs the generator through the repo's Gradle wrapper (`./gradlew --no-daemon --console=plain
-     :shared:desktopTest --tests '*AppIntegrationDatasetWriterTest' -Daive.appIntegration.outDir=<dir>`; the
-     invocation is the single constant `GENERATOR_GRADLE_ARGS`), with `GRADLE_USER_HOME` and the build
-     cache under the toolchain folder (`/kaggle/working/aive-app-integration-toolchain`) so a rerun resumes
-     without downloading again. It prints a progress line every minute, times out after 2.5 hours and, on
-     failure, prints the last 200 log lines and stops. It never falls back to another corpus after a failed
-     build;
-   - verifies every produced file against the produced `manifest.json` (SHA-256), builds
-     `aive-app-integration-corpus.zip` deterministically (sorted entries, fixed timestamps), prints its size
-     and SHA-256, and leaves it in `/kaggle/working` as a notebook output. Upload or commit it only if you
-     want a copy; nothing needs it.
-
-   With `BUILD_CORPUS_ON_KAGGLE = False` it uses an attached dataset `hereliesaz/aive-app-integration-corpus`,
-   else the zip committed in the repository.
-2. **Corpus check**: refuses a manifest mismatch and prints rows per split and family. It imports `score.py`
-   (from the cloned commit) and scores the corpus's own `expected` answers first, which must give 1.0 in
+1. **Corpus check**: refuses a manifest mismatch, then scores the corpus's own `expected` answers, which must give 1.0 in
    every family, so a scoring or corpus mistake stops the run before any training.
-3. **Prompt**: `render_prompt` is `QwenChatPrompt.format` from `OnDeviceTextRuntime.kt`, character for
+2. **Prompt**: `render_prompt` is `QwenChatPrompt.format` from `OnDeviceTextRuntime.kt`, character for
    character. The notebook asserts the tokenizer's own chat template gives the same text for every row.
-4. **Training**: LoRA r=16, alpha=32, dropout 0.05 on all attention and MLP projections (the orchestration
-   notebook's shape, so the ONNX exporter's base fits), loss on the answer and its `<|im_end|>` only, fp16,
-   cosine schedule, seed 8. After each epoch a fixed validation sample is generated and scored by
-   `score.py`; the best epoch (worst family first, mean as tie-break) is kept on disk, and training stops
-   after two epochs without improvement. Progress and checkpoints survive a restart (`state.json`).
-   Rows longer than 1,280 tokens (the installed model's KV cache) are skipped and counted; more than 2%
-   stops the run.
-5. **Gate 1**: greedy generation, 512 new tokens, on test and adversarial through the PEFT model.
-   `score.py` gives per-family scores and the gate verdict. A failure raises, and `results.json` holds every
-   failing row id, its expected text and the prediction.
-6. **Export A (ONNX Runtime)**: downloads and verifies the published shared INT8 base and writes this
-   adapter as fp16 safetensors keyed by the base's LoRA graph inputs (~18 MB). **Gate 2** re-scores that
-   exact pair on CPU with onnxruntime over the same splits, requires the same gates, and at most a 0.03 drop
-   per family against Gate 1 on the same rows. A full CPU pass over the test split is slow; set
-   `ONNX_GATE_TEST_ROWS` to sample it.
-7. **Export B (LiteRT-LM)**, behind `EXPORT_LITERTLM = True`: merges the adapter into the base
-   (`merge_and_unload()`), saves safetensors and converts with `litert-torch export_hf` (q8 recipe, 1,280-token
-   cache, multi-prefill) in its own virtual environment. It records size and SHA-256, then tries to run 50 test
-   rows through the file with the `litert_lm` Python package and reports per-family score against Gate 1 on the
-   same rows. If the package cannot be installed or its API differs, `results.json` says so.
-8. **Release**: with `UPLOAD = True` and the secret, publishes the pre-release `app-integration-v1`: the ONNX
-   adapter, the LiteRT-LM file when it is under GitHub's 2 GiB asset limit (otherwise a message says it was
-   not uploaded), `catalog.json` and `results.json` (gates per family, split sizes, source commit, pip freeze).
-   Release assets are immutable: a changed artifact needs a new tag.
+3. **Training**: LoRA r=16, alpha=32, dropout 0.05 on all attention and MLP projections (so the shared base fits), loss on
+   the answer and its `<|im_end|>` only, seed 8. The best epoch is the one with the best worst family. Rows longer than 1,280
+   tokens (the installed model's KV cache) are skipped and counted; more than 2% stops the run.
+4. **Gate 1**: greedy generation, 512 new tokens, on test and adversarial through the PEFT model. When a family fails, it is
+   repaired by more training on that family, up to `REPAIR_ROUNDS` (2) times. `results.json` holds every failing row.
+5. **Export A (ONNX Runtime)**: writes the adapter as fp16 safetensors keyed by the base's LoRA graph inputs (~18 MB).
+   **Gate 2** re-scores that exact pair on CPU, requires the same gates, and allows at most a 0.03 drop per family against
+   Gate 1. It is slow; `ONNX_GATE_TEST_ROWS` samples the test split.
+6. **Export B (LiteRT-LM)**, behind `EXPORT_LITERTLM = True`: merges the adapter into the base and converts it with
+   `litert-torch export_hf` (8-bit, 1,280-token cache, multi-prefill) in its own virtual environment, then runs 50 test rows
+   through the file and compares them with Gate 1.
+7. **Release**: publishes the pre-release `app-integration-v1`. Release assets are immutable: a changed artifact needs a new tag.
 
-**Kaggle caveats for the build stage.** The first run downloads Gradle, the Kotlin toolchain and the
-project's dependencies (several GB, possibly tens of minutes); a rerun in the same session reuses them from
-`/kaggle/working`. Internet must be on. If the session is not kept, they are downloaded again.
-
-**Two runtimes, two shapes.** ONNX Runtime gets a separate adapter on the shared base. LiteRT-LM gets a
-merged full model: Android's `LoraConfig(loraPath)` exists in `SessionConfig`, but no converter for a separate
-LiteRT-LM LoRA file is documented, so none is attempted.
+Training stops at 11 hours, before Kaggle's 12-hour limit. To export and gate an adapter that is already trained, put it in an
+`adopt-adapter/` folder in the work folder; the run then skips training.
 
 ### After the run
 
@@ -344,32 +275,17 @@ python3 tools/orchestration_training/register_catalog.py catalog.json
 ~~~
 
 `register_catalog.py` writes the `app-integration:assistant` entry to the app catalog's own `appIntegration` field
-(with its scores and the adapter's size); it accepts exactly that id outside `orchestration:*` and refuses any other,
-writing nothing. Commit the change; the app then offers the adapter in Settings › This device › Models › Local orchestration. The LiteRT-LM
-file is pinned in `LiteRtLmModelCatalog.adapterModel` by hand (size and SHA-256 are in `results.json`) after it has
-been tried on a device; until then it is `null` and the stock model runs.
-
-### What was not verified
-
-- The corpus stage end to end: it was exercised only against a fake `gradlew` in a local git repository.
-- Whether Kaggle's image lets `apt-get` install a JDK (it needs root), and how long the first Gradle run takes.
-- The `litert-torch export_hf` flag names, the q8 recipe name and the prefill lengths are constants written
-  from memory; the notebook checks `--help` and stops with the help text when a flag is absent.
-- The `litert_lm` Python package's name and session API.
-- Whether a T4's memory holds batch 2 at 1,280 tokens (batch and accumulation are constants).
-- How `score.py` takes predictions and what `gates()` receives. The notebook probes an id-to-text map or a
-  list, and `gates({"test": ..., "adversarial": ...})` or `gates(test, adversarial)`, on the corpus's own
-  answers before training. Per-family values may be numbers or objects with a `score` field.
-- That a model passing these gates is better than the unadapted model inside the app.
+(with its scores and the adapter's size). Commit the change; the app then offers the adapter in Settings › This device ›
+Models › Local orchestration. The LiteRT-LM file is pinned in `LiteRtLmModelCatalog.adapterModel` by hand (size and SHA-256
+are in the release's results file).
 
 ## What is saved while it runs
 
-Every long stage keeps its progress on Drive (or `/kaggle/working`), so a disconnect costs minutes, not hours. After a
+Every long stage keeps its progress on Drive (`MyDrive/aive-app-integration`; `/kaggle/working` on Kaggle), so a disconnect costs minutes, not hours. After a
 restart choose Runtime > Run all: finished stages are skipped and a running one resumes.
 
 | Stage | Saved | Lost at worst |
 |---|---|---|
-| Corpus build | the corpus, its manifest and `score.py`; a rerun with the same commit and row count skips the JDK, the clones and Gradle | nothing |
 | Training | a checkpoint every `SAVE_STEPS` (50) optimiser steps, about 3 minutes on a T4 (`state.json` holds the epoch scores) | about 3 minutes |
 | Gate 1 (GPU generation) | every finished batch of answers, in `gate1-answers-<adapter hash>-<length>.json` | one batch |
 | Gate 2 (ONNX on CPU) | every 10th answer, in `gate2-answers-<adapter hash>-<length>.json` | 10 rows |
@@ -377,16 +293,3 @@ restart choose Runtime > Run all: finished stages are skipped and a running one 
 
 The answer files are named after the adapter file's hash, so answers from another adapter are never reused. A cell run
 on its own in a fresh runtime stops with a message saying to Run all, instead of a bare `NameError`.
-
-## Colab
-
-The notebook also runs on Google Colab. Open it with this link, which always loads the current file from `main`: [Open in Colab](https://colab.research.google.com/github/HereLiesAz/aive/blob/main/tools/app_integration_training/app_integration_adapter.ipynb). Do not reopen an older copy from Drive, and do not use "Save a copy in GitHub" on it (that overwrites the generated notebook on `main`; "Save a copy in Drive" is safe).
-
-1. Open the link above.
-2. Runtime > Change runtime type > a GPU (T4 is enough to start).
-3. Left sidebar > Secrets: add `GITHUB_TOKEN` (`contents:write` on `HereLiesAz/aive`) and turn on Notebook access. It is only needed when `UPLOAD = True`.
-4. Run with `SMOKE = True` first. Allow the Google Drive prompt: `state.json` and `results.json` live in `MyDrive/aive-app-integration`, so a rerun resumes after a disconnect.
-
-The toolchain (JDK, Gradle cache, the clones of this repository and of the two vendored builds) goes on the runtime's local disk, not on Drive, because Gradle writes thousands of small files. After a Colab disconnect it is downloaded again (a few minutes).
-
-The corpus build checks out `HereLiesAz/conveyance-h2g2` and `HereLiesAz/Conveyance` at the commits pinned in `.github/workflows/multiplatform.yml`, as CI does. Without them Gradle resolves an Android-only artifact and `:shared:compileKotlinDesktop` fails with `No matching variant ... conveyance-h2g2-android`.

@@ -13,7 +13,7 @@ What each part means. The meanings are the design's; what is drawn from a run to
 | Neuron | Creature | Agent / workflow |
 |---|---|---|
 | **Soma** (cell body) | the glossy round body | the agent: its role, its model, its working context |
-| **Nucleus** | the dark core seen through the soma | the role's instructions (temperament) |
+| **Nucleus** | the dark core seen through the soma | the role's instructions |
 | **Dendrites** | branching tendrils, bead tips | inputs: one branch per dependency, plus branches for repository, files and memory it reads. A bead lights when that input has arrived |
 | **Dendritic integration / threshold** | the body brightening as beads light | readiness: the task fires only when every required input has arrived and its condition holds (`dependsOn`, `TaskCondition`) |
 | **Axon** | the tail | the output path. It grows while the agent produces; its length is how much work is in flight |
@@ -38,9 +38,9 @@ What each part means. The meanings are the design's; what is drawn from a run to
 | `Ready`, `Planning`, `Running`, `Verifying`, `Retrying` | about to work, or working | The creature. While it works it beats at 0.5 to 3 Hz with its reported progress, and what it delivers leaves as pulses along the strand. |
 | `AwaitingApproval`, `Escalated` | needs a person | A warm glow stands behind it. The mailbox counts it, and its actions are on its card under **Alert** or in the cards above the rail. |
 | `Completed` | done | One burst of light once its context is parsed into memory; its spores go to the network. The body stays. |
-| `Failed` | ended badly | The body stays where it fell and stops beating. An agent's body has no mark of its own for failure; its card says so in words. |
+| `Failed` | ended badly | The body stays where it fell, stops beating and is barred by two crossed dull red rings. Its card says so in words. |
 
-Its Echo and a held output add marks ([Light in the spatial hive](Ecology-and-the-Swarm.md#light-in-the-spatial-hive)). Postures for each state (reaching toward a missing input, a tail that grows with output, sagging on failure, curling up when cancelled, a scar for an earlier attempt), beads that light as inputs arrive, and strands that thicken with use are designed and not drawn.
+Its Echo and a held output add marks ([Light in the spatial hive](Ecology-and-the-Swarm.md#light-in-the-spatial-hive)). Postures for each state (reaching toward a missing input, a tail that grows with output, sagging on failure, curling up when cancelled, a scar for an earlier attempt) and beads that light as inputs arrive are designed and not drawn.
 
 ## Programmatic work: the neuron
 
@@ -83,7 +83,7 @@ The creature is the Offer for everything about its task (Conveyance §4: one ele
 | Train | Start a training swarm for its role | the Train place on the rail |
 | Assign work | Send words to the session of a step that is live | the card's Overview |
 
-A running hive is never reshaped. Under **Its place in the hive** the card has Connect, Bud, Release and, for a step that is a hive, Open the hive inside: each opens the hive editor on a copy with that creature chosen ([Places](Keepers-Room.md#places)). The editor also plays a hive's order through without calling a provider (**Rehearse**, `Rehearsal.kt`). `WorkflowTerrariumAuthoring.kt` still holds functions no control calls: adding an unwired creature and holding a creature's output.
+A running hive is never reshaped. Under **Its place in the hive** the card has Connect, Bud, Release and, for a step that is a hive, Open the hive inside: each opens the hive editor on a copy with that creature chosen ([Places](Keepers-Room.md#places)). The editor also plays a hive's order through without calling a provider (**Rehearse**, `Rehearsal.kt`).
 
 The card's Capabilities are real measures only (Integrity, Echo, Reserve, Budget left, each drawn only when the run measured it), then the role's Authority, Needs, Tools and Prefers lines. The Steps tab shows attempts, tokens and artifacts.
 

@@ -35,8 +35,8 @@ import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.events.WorkflowFailed
 
 /**
- * The typed event stream a remote client can watch (protocol version 3): what happened in the
- * run The Aive is showing, in order, shaped after AG-UI's event categories (run lifecycle, task
+ * The typed event stream a remote client can watch (protocol version 3): what happened in every
+ * live run, in order, shaped after AG-UI's event categories (run lifecycle, task
  * steps, gates, artifacts, usage) while keeping the remote API's flat field format. Each event
  * comes from one [WorkflowEvent] of the run's timeline, and [eventSeq] is that event's 1-based
  * position in the timeline, so it only grows within a run and a client can resume after it.

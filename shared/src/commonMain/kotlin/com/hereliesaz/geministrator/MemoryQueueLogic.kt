@@ -10,7 +10,7 @@ import com.hereliesaz.geministrator.memory.memoryElapsed
 import com.hereliesaz.geministrator.memory.waitingToConsolidate
 
 /*
- * Pure pieces of the consolidation queue section of Settings > Memory (SettingsMemoryQueue.kt): which entries are parked,
+ * Pure pieces of the consolidation queue section of the Memory place (SettingsMemoryQueue.kt): which entries are parked,
  * and the one line that says what consolidation is doing. Nothing here touches the controller.
  */
 

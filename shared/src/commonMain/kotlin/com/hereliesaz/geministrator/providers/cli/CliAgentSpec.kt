@@ -76,7 +76,7 @@ data class CliInstallScript(
  * A spec is data: the command line it builds is pure, and **never asks the CLI to skip its own
  * permission checks** (`CliAgentSpecs.FORBIDDEN_FLAGS`; the tests build every spec in every mode and refuse a
  * command that contains one). The flags are written from the CLIs' documentation and have not been run by the
- * app's authors against every version; the Test button in Keeper's room runs the installed CLI read-only and
+ * app's authors against every version; the Test button in Evolve › Local agents runs the installed CLI read-only and
  * says what it did, and a flag that is wrong for a version is fixed here.
  */
 data class CliAgentSpec(

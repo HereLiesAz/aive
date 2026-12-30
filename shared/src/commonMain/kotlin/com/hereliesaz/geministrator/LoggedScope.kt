@@ -13,7 +13,7 @@ import kotlinx.coroutines.SupervisorJob
  * The coroutine scope the screens launch from, with a handler for what a launch lets escape. A coroutine that throws on this scope is logged
  * (tag "Uncaught") and nothing else stops: it is a supervisor under the composition's scope, so the failure cancels neither the scope's
  * other work nor the composition. Cancellation never reaches the handler, and leaving the composition cancels everything on it. It shows no
- * message by itself: the code that launched the work knows what to say, and this is the net under it (docs/roadmap.md, Robustness).
+ * message by itself: the code that launched the work knows what to say, and this is the net under it.
  */
 @Composable
 internal fun rememberLoggedScope(): CoroutineScope {

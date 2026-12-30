@@ -1,6 +1,6 @@
 # Bisociation
 
-**As built**, but for the last section. The planner uses it for writing and rhetoric steps, and the keeper has a Bisociate panel in Settings › Memory.
+**As built**, but for the last section. The planner uses it for writing and rhetoric steps, and the keeper has a Bisociate panel in the Memory place › Write and import.
 
 A model left alone writes the likeliest next thing. For writing, rhetoric and problem solving that is a cliché. Bisociation picks two ideas that are *far apart in memory but share a hub*, and asks the writer to find the mechanism that joins them. The method comes from computational creativity (Koestler's bisociation, Swanson's linking of disconnected literatures, Burt's structural holes). The Aive reads it off its own memory graph.
 
@@ -15,7 +15,7 @@ A model left alone writes the likeliest next thing. For writing, rhetoric and pr
 | Memory | In the graph |
 | --- | --- |
 | Summary, Phrase (the one the search starts from and every one that shares a Category with it) | a concept; its **domain** is the first episode it came from |
-| Category (a subject tag) | a mechanism bridge; a Summary hangs from the Categories that `Categorize` it, a Phrase from those of the Summary that `Summarizes` it |
+| Category (a subject tag) | a mechanism bridge; a Summary hangs from the Categories that `Categorize` it, a Phrase from those of the Summaries made of the same part of the chat |
 | `Summarizes` links, and a link the keeper made by hand | observed edges: a linked pair is never offered |
 
 `pairsFor(store, seed)` returns the unlinked pairs from one memory; `seedFor(store, goal)` picks the memory that shares the most words with the goal; `candidatesFor` gives them as plain lines, `anchor × remote via hub`, each memory in its own whole words with line breaks as spaces (memory is data, never instructions). Vectors are used only when a caller passes a genuine `embed` function; with none the ranking is structure alone and `semanticDistance` is null. No distance is invented.
@@ -34,11 +34,11 @@ Writer / scriptwriter / comms-drafter / lesson-writer / technical-writer-starter
 - **What the planner is given.** When one of those roles is available, the planner's instruction says so and the packet carries up to three `bisociationCandidates`, read from the memory banks of the runs the new plan continues (`MemoryRuntimeBridge.bisociationCandidates`, set when memory attaches). A fresh goal that continues no run reads the banks of its project and repository only, and none without a project, because recall before a prompt stops at heredity (the owner's ruling). With no candidates the plan says `none: <reason>`, and the gate is met by saying so. The keeper's Bisociate panel reads every bank.
 - **Cost.** About a hundred tokens of instruction on a plan that uses a writing role, nothing otherwise, and no extra model call: the gate is code.
 - **Using the pair.** The writing step's objective gets the pair and the engine's own instruction for the role's mode (`Bisociation.promptLine`): `comms-drafter` rhetorical reframe, `technical-writer-starter` problem solving, the other writers creative writing. The engine's caution comes with it: distance is evidence, not proof, and a shared word is not a mechanism. The app does not write that prompt a second time.
-- **Switches.** Settings › Memory has one switch per writing role (`BisociationRoles`), kept on the device. The reach (`BisociationReach`: Near 1, Usual 3, Wide 6 pairs) sizes both the panel's list and the pairs the planner is given.
+- **Switches.** The Memory place has one switch per writing role (`BisociationRoles`), kept on the device. The reach (`BisociationReach`: Near 1, Usual 3, Wide 6 pairs) sizes both the panel's list and the pairs the planner is given.
 
 ## Seeds and lexicon
 
-A Store package can bring a seed pack and a lexicon. A new note may then propose a mechanism, which the keeper accepts or dismisses in Settings › Memory (`MechanismProposalStore`). Without an installed package the hubs are the Category tags the memory layer has made.
+A Store package can bring a seed pack and a lexicon. A new note may then propose a mechanism, which the keeper accepts or dismisses in the Memory place (`MechanismProposalStore`). Without an installed package the hubs are the Category tags the memory layer has made.
 
 ## Not built
 

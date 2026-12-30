@@ -1,6 +1,6 @@
 [package]
 name = "aive-runtime"
-description = "The Aive Rust workspace: aive-runtime (skeleton)"
+description = "The Aive's effect loop: processes, MCP servers and model streams"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

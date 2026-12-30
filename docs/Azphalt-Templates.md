@@ -6,7 +6,7 @@ Every Azphalt package, built-in swarm and role starts from a template, or is lis
 
 - **A role has a role template.** The merged template catalog makes a role template (kind role, id, version 1, generation 1, no parent, locked identity, capabilities, authorities and way of running) for every role the device has installed: the built-in roles, the Nanny, the node-character roles and every role a package installs. The Nanny improves it over generations by the same mechanism as a step template. Nothing is stored per role at install; the record is the role as installed, and a revision is stored beside it.
 - **A producing step starts from a template.** A step that makes something carries a contract naming its starting template (`write-document`, `check-work`, `text-to-table` or one of the presets below), the typed output that template hands back, and its inputs. The criteria a reviewer checks stay the step's own acceptance criteria.
-- **A starting-point contract changes nothing about how the step runs.** The contract is marked `startingPoint`: the step keeps the run's whole toolbox, is not held for a missing input, and is not failed on its output. The template is a starting point the Nanny can read and improve, and a step made from a template (no screen offers that; the hive editor adds steps from agent roles only) is still enforced as before. Saved swarms and package files with no contract load as they did; a contract written before the flag existed is an enforced one.
+- **A starting-point contract changes nothing about how the step runs.** The contract is marked `startingPoint`: the step keeps the run's whole toolbox, is not held for a missing input, and is not failed on its output. The template is a starting point the Nanny can read and improve, and a step made from a template is still enforced. A contract without the flag is an enforced one.
 - **A step that fits no starting template is a gap.** It is listed in `StepTemplateAssignments.gaps` with what it needs. There are none. A person's approval step makes nothing and needs neither.
 - **A starting point declares no effect.** A step that began at an effectful template (`change-code`, the media templates) carries `effects: None` in its contract, so it is not held for approval and the run's rules for it are unchanged; the approval floor and the single attempt belong to a step made from the template, not to a starting point.
 - **A new package cannot skip this.** `StepTemplateCoverageTest` reads every package under `docs/azphalt-packages` and every built-in swarm and fails when a step has no template and no gap entry, when a gap entry has no step, or when a role has no role template. A package that changes its files needs its version raised and its manifest digests recomputed (`npm run build` checks them); signing is done at release.
@@ -14,7 +14,7 @@ Every Azphalt package, built-in swarm and role starts from a template, or is lis
 ## Where each assignment is
 
 - **Built-in swarms:** `StepTemplateAssignments.byStep` (`template/StepTemplateAssignments.kt`), one line per step.
-- **Packages:** the `contract` on each step in `docs/azphalt-packages/<package>`. There are 63 workflow packages (98 producing steps, all with a contract), 11 role packages and 4 asset packages, which hold no steps. The packages carry 107 role files for 100 role ids.
+- **Packages:** the `contract` on each step in `docs/azphalt-packages/<package>`. There are 63 workflow packages (98 producing steps, all with a contract), 11 role packages and 12 asset packages (on-device models), which hold no steps. The packages carry 107 role files for 100 role ids.
 - **Presets** (`change-code`, `render-image`, `render-video`, `compose-media`, `edit-audio`, `make-slides`, `localize-content`, `fixed-format-result`, `capped-text-result`): `template/StepPresets.kt`, described in [Step templates](Step-Templates.md).
 
 ## Role ids shipped twice
@@ -33,10 +33,10 @@ A person's approval step needs no template. Neither do these:
 
 The check on a result is the one for its shape. `localize-content` cannot see that a string was missed (it checks the table, not the strings), `fixed-format-result` checks that the output is one JSON object and not the fields the brief names, and `capped-text-result` holds the output to the general text cap, not to the film's own style-sheet length. Steps run by an external service (the film's frames and assemble steps, the Firefly steps) are not run by a creature, so their contract is only a starting point for the Nanny to read.
 
-Two weaker fits:
+Two weaker fits in the built-in swarms:
 
-- Steps that read the linked repository (a survey of the code, an audit of dependencies, a collection of CI runs) start from `write-document`. A `read-repository` template that names its tools would fit them better; the read-from-a-connected-tool template needs one named tool and would narrow what they may use.
-- Verification steps that run tests start from `check-work`, whose wording says to judge only. A `run-and-report-checks` template would fit them better.
+- Steps that read the linked repository (a survey of the code, an audit of dependencies, a collection of CI runs) start from `write-document`, not from `read-repository-files`.
+- Verification steps that run tests start from `check-work`, whose wording says to judge only.
 
 ## Starting roles
 

@@ -11,7 +11,7 @@ The Aive finds `entire` on `PATH` (absolute entries only) or where its installer
 With recording on (`recordRuns`, above), each Local Git coding task in a repository where Entire is set up (`entire enable`) becomes a checkpoint, one per DAG node that changed the repository ([Local Git operations](Local-Git-Repository-Operations.md#a-checkpoint-per-task)); a task that changed nothing makes none:
 
 1. While the run works, The Aive writes its transcript to `~/.aive/entire/sessions/<session>.jsonl`: the task, the plan, the diff, the files changed and the tokens used. Transcripts not written for 30 days are deleted when the next run starts.
-2. It commits in its isolated worktree as before, with git hooks still disabled, so no repository code runs on the host.
+2. It commits in its isolated worktree, with git hooks disabled, so no repository code runs on the host.
 3. It then runs `entire session attach <session> --agent aive --force` in that worktree. Entire adds the `Entire-Checkpoint` trailer to the task's commit (the keeper's checkout is untouched), which then joins the run's `aive/run-...` branch (or stays on the task's own `aive/...` branch), and the checkpoint is pushed with that branch.
 4. The run shows an **Entire checkpoint** artifact with what `entire` reported. If attaching fails, the commit stands and the artifact says why.
 

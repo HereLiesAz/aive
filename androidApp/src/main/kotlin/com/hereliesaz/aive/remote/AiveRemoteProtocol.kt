@@ -19,9 +19,9 @@ object AiveRemoteProtocol {
     const val ACTION_BIND = "com.hereliesaz.aive.action.REMOTE"
 
     /**
-     * Signature permission guarding the service; clients declare `uses-permission`. Both flavors
-     * declare this same name, which Android allows only because both are signed with one key;
-     * see docs/Remote-API.md before signing either flavor differently.
+     * Signature permission guarding the service; clients declare `uses-permission`. The Play and
+     * GitHub builds share one application id, and a client can bind only when it is signed with the same key as the
+     * installed build; see docs/Remote-API.md.
      */
     const val PERMISSION = "com.hereliesaz.aive.permission.REMOTE"
 

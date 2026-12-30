@@ -11,7 +11,7 @@ Aive's orchestration is not itself an agent. Tasks, agents, memory, and executor
 
 The bridge is **not** an implicit MCP tool executor. `DuplexManagedSessionBridge` is explicitly attached to one `ManagedSessionHandle`. It forwards inbound `message`/`request` text through that session's existing provider gateway, never through global launch, approval, shell or repository operations. A request response means **accepted for delivery**, not that the provider completed the requested task. Rejections of ordinary messages are not acknowledged, allowing later retry. Duplicate delivery after process death is possible; do not advertise exactly-once behavior. `event`, `response`, and `cancel` frames are metadata, not arbitrary commands.
 
-`DuplexSessionObserver` composes with Aive's memory observer and must be bound to one specific session handle. It forwards that session's user-visible provider events without exporting `Thinking`, usage telemetry, the memory layer's own `⟦memory⟧` messages, or introducing a second memory bank. Peer transport failure does not change the workflow's status. A caller may supply an explicitly paired, task-scoped `DuplexTaskSessionAttachment` to `App` or `ApplicationRuntime.create`; `ProviderBackedManagedSessionGateway` then attaches the peer automatically whenever that selected task starts or reconnects. Its separate inbox worker drains the peer, without taking ownership of task permissions. **There is no default pairing or automatic connection to arbitrary tasks.** Procedure-specific duplex events and durable procedural journals remain *proposed* in [Procedural Memory](PROCEDURAL_MEMORY.md).
+`DuplexSessionObserver` composes with Aive's memory observer and must be bound to one specific session handle. It forwards that session's user-visible provider events without exporting `Thinking`, usage telemetry, the memory layer's own `⟦memory⟧` messages, or introducing a second memory bank. Peer transport failure does not change the workflow's status. A caller may supply an explicitly paired, task-scoped `DuplexTaskSessionAttachment` to `App` or `ApplicationRuntime.create`; `ProviderBackedManagedSessionGateway` then attaches the peer automatically whenever that selected task starts or reconnects. Its separate inbox worker drains the peer, without taking ownership of task permissions. **No app supplies one**: there is no setting, screen or command that makes a pairing, so the link is reachable only from code and from tests.
 
 ## Wire contract (MCPServed Duplex 1)
 
@@ -25,8 +25,8 @@ The bridge is **not** an implicit MCP tool executor. `DuplexManagedSessionBridge
 
 ## Authority
 
-Do not equate reachability, identity or receipt with consent. Aive's provider and workflow gates remain authoritative; the bridge cannot widen them. MCPServed's Android grants, session TTLs, and fail-closed backend selection remain unchanged. Neither application should install a default privileged peer, persist authentication tokens in source, or silently fall back to unrestricted device access.
+Do not equate reachability, identity or receipt with consent. Aive's provider and workflow gates remain authoritative; the bridge cannot widen them. Neither application should install a default privileged peer, persist authentication tokens in source, or silently fall back to unrestricted device access.
 
 ## Verification
 
-`shared/src/commonTest/.../duplex/DuplexAgentBusTest.kt` covers the in-process bus. No live test joins an Aive provider to a running MCPServed endpoint.
+`shared/src/commonTest/.../duplex/` covers the in-process bus, the peer and the session bridge. No live test joins an Aive provider to a running MCPServed endpoint.

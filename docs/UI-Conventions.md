@@ -26,9 +26,9 @@ The chat (`ChatTreeView`, `ChatTree.kt`) is a tree over the same log lines, grou
 
 ### The mailbox is a link into the chat, and the chat can be closed
 
-The envelope (`MailboxButton`, `WorldMailbox.kt`) has no card or list. Its badge counts what waits on the keeper (`WorldMailbox.waiting`: the chat's asks, plus the creatures that wait). A tap (`WorldMailbox.tap`) opens a closed chat filtered to what waits (the label is **Alert**) when anything waits (unfiltered when nothing does); on an open chat it turns the filter on, and a tap while filtered returns to the full chat. While filtered the chat shows (`NeedsYouChip`) a back arrow at the top left (the dialogs' own `HudBackButton`) and the label "Alert N" (not a button); the arrow clears the filter. The filter is `chatFilter(tree) { it.asking }` over the one `ChatTreeView`: the nodes that wait on the keeper (`creatureNeedsYou`, or the Queen asking) keep their lines, the nodes above them stay as the way to them with none, and everything else is hidden. The asks' cards stay in the chat column whatever the filter.
+The envelope (`MailboxButton`, `WorldMailbox.kt`) has no card or list. Its badge counts what waits on the keeper (`WorldMailbox.waiting`: the chat's asks, plus the creatures that wait). A tap (`WorldMailbox.tap`) opens a closed or folded chat, filtered to what waits (the label is **Alert**) when anything waits; on an open chat it turns the filter on only when something waits, and a tap while filtered returns to the full chat. While filtered the chat shows (`NeedsYouChip`) a back arrow at the top left (the dialogs' own `HudBackButton`) and the label "Alert N" (not a button); the arrow clears the filter. The filter is `chatFilter(tree) { it.asking }` over the one `ChatTreeView`: the nodes that wait on the keeper (`creatureNeedsYou`, or the Queen asking) keep their lines, the nodes above them stay as the way to them with none, and everything else is hidden. The asks' cards are drawn whatever the filter: in the chat's column on a phone or tablet, in the right column of a desktop window.
 
-The chat's open state is one value, `WorldMailbox.detent`: a height detent, `ChatDetents.COLLAPSED` (the log folded, the handle stays) or `ChatDetents.HIDDEN` (closed: no log, handle, prompt box or footer is drawn, the world and the HUD use the room, and the timeline rail runs down to a gap above the bars, `timelineBounds`). It closes by dragging the handle down past the lowest detent (`ChatDetents.settle`) or by the close glyph at the end of the handle's row. It reopens by the envelope, when an ask or a waiting creature arrives (`ChatDetents.afterAsk`), and when the Queen is focused (`WorldMailbox.focusQueen`: unfiltered, at the default; the Queen's card and the chat share the room through `DialogManager`). Selecting any other creature, or opening a place, does not reopen it. Settings opened inline needs the column, so it shows a closed chat's column. Nothing is persisted.
+The chat's open state is one value, `WorldMailbox.detent`: a height detent, `ChatDetents.COLLAPSED` (the log folded, the handle stays) or `ChatDetents.HIDDEN` (closed: no log, handle, prompt box or footer is drawn, the world and the HUD use the room, and the timeline rail runs down to a gap above the bars, `timelineBounds`). It closes by dragging the handle down past the lowest detent (`ChatDetents.settle`) or by the close glyph at the end of the handle's row. It reopens by the envelope, when an ask or a waiting creature arrives (`ChatDetents.afterAsk`; not on a desktop window, whose asks have a column of their own), and when the Queen is focused (`WorldMailbox.focusQueen`: unfiltered, at the default; the Queen's card and the chat share the room through `DialogManager`). Selecting any other creature, or opening a place, does not reopen it. On a phone or tablet Settings opens in the chat's column, so it shows a closed chat's column. Nothing is persisted.
 
 ## The Queen's options: one place each
 
@@ -37,7 +37,7 @@ Everything that acts on or for the Queen has one home (`QueenCard.kt`, `WorldPro
 | Action | Lives in |
 |---|---|
 | Rest / Wake, Stop (asks once), Lift the spend stop | the chat's footer while a swarm runs |
-| Go ahead / No thanks on a suggestion | the suggestion's card in the chat |
+| Go ahead / No thanks on a suggestion | the suggestion's card |
 | Let it take over / No | the takeover card |
 | Fix the Sources | the button above the chat while a Source has failed (the spend-stop line in the log keeps its own link: no button covers it) |
 | How much she says (Quiet, Helpful) | the Queen card's row of that name (its other row is About) |
@@ -45,7 +45,7 @@ Everything that acts on or for the Queen has one home (`QueenCard.kt`, `WorldPro
 
 ## One home for memory, and no 'now'
 
-All memory controls, settings and statuses live in the Memory place's section list and nowhere else (see [Navigation-Map.md](Navigation-Map.md#sections-and-pages)); anything else that needs one links to its page with `Ref.MemorySection` or `WorldPlaceState.openMemory`, never a second copy. The word "now" does not appear in interface text (Run it, Later, Back up, Current: a name, not "Now: a name"). A string resource needs no backslash before an apostrophe: the resource reader prints it.
+All memory controls, settings and statuses live in the Memory place's section list and nowhere else (see [Navigation-Map.md](Navigation-Map.md#sections-and-pages)); anything else that needs one links to its page with `Ref.MemorySection` or `WorldPlaceState.openMemory`, never a second copy. The word "now" does not appear in interface text (Run it, Later, Current: a name, not "Now: a name"). A string resource needs no backslash before an apostrophe: the resource reader prints it.
 
 ## Removals ask first
 
@@ -92,7 +92,7 @@ What does not use the kit, and why:
 - `androidApp/.../WebSignInActivity.kt` has two native Android `Button` views in the sign-in window (not Compose); the platform draws them.
 - `androidApp/src/github/.../InstalledGeminiBridgeDisclosure.kt` keeps Material 3 buttons (the file says why), square with a visible edge.
 
-`AffordanceLintTest` holds this: no `RoundedCornerShape`/`CircleShape`, no Material button, switch, checkbox or radio button, and `clickable` only on the scrim.
+`AffordanceLintTest` holds this: no `RoundedCornerShape`/`CircleShape`, no Material button, switch, checkbox or radio button, and `clickable` only in `SectionKit.kt`, where `tappable` is made.
 
 ## Dialog and panel widths
 

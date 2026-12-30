@@ -19,19 +19,13 @@ Implemented here:
 - fp16 scale side-channel storage;
 - scalar fallback valid on every Rust target used by Aive;
 - x86 BMI2 `PDEP` sign placement, selected automatically when available;
-- runtime capability tiers for scalar, AArch64 NEON-capable, BMI2, AVX2+BMI2, and AVX-512+BMI2 hosts;
+- a report of the decode path in use, scalar or BMI2 (the ABI reserves values for NEON, AVX2 and AVX-512, which have no code);
 - caller-owned C ABI for native host integration;
 - `aive-bitcos` pack / inspect / unpack CLI.
 
-Not yet claimed by this crate:
+What is not built, and the fact that no BITCOS model is published, is in [BITCOS](../../docs/architecture/BITCOS.md#not-built).
 
-- the paper's fused AVX-512 FP16 matvec microkernel;
-- the paper's AVX2 VNNI INT8 contraction microkernel;
-- Intel Xe2/XeTLA kernels;
-- a released BitNet/Bonsai/CAT-Q/TriLM/Maple model artifact;
-- tokenizer / transformer execution.
-
-Those remain separate runtime work. Aive will not relabel ordinary Qwen ONNX weights as ternary or BITCOS.
+Aive will not relabel ordinary Qwen ONNX weights as ternary or BITCOS.
 
 ## HBCS v1 container
 

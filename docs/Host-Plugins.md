@@ -24,7 +24,7 @@ These plugins bank each session's chat when it ends and add cues to prompts, thr
 ## What cannot work, and why
 
 - **ChatGPT without a public address of your own.** ChatGPT reaches only remote MCP servers over public HTTPS, and the app hosts none. With your own public host and a token you set, `aive-mcp --http --public-url` answers it ([MCP](MCP.md#a-public-address-for-chatgpt)). No connector file is generated: you add the server's address in ChatGPT. The control API itself stays loopback only. `plugins/openai/aive-collective.openapi.json` describes the two `/v1` routes for an Action, marked experimental and unusable as shipped; the README there lists the risks of exposing the API.
-- **Skipped, format not verified:** Qwen Code, Cursor, Copilot, Goose, Antigravity workflows. Antigravity's plugin manifest is documented now, but no package is generated yet. Nothing is generated for them rather than guessed.
+- **Skipped, format not verified:** Qwen Code, Cursor, Copilot, Goose, Antigravity workflows. No Antigravity plugin package is generated. Nothing is generated for them rather than guessed.
 - **On the headless engine** the two-way tie-in is answered at a terminal with `aive desk` (docs/MCP.md, "A desk for the headless engine"); `aive serve` ticks its own saved schedules.
 
 ## Two-way tie-in

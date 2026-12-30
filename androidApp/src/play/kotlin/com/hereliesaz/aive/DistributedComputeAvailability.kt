@@ -2,7 +2,7 @@ package com.hereliesaz.aive
 
 /**
  * Whether this distribution exposes distributed compute (the Compute screen and relay session).
- * Held back from the Play build for 1.0: the compute relay's shared-token trust model is not production-ready (see docs/THREAT_MODEL.md).
+ * Not in the Google Play 1.0 build (the owner's ruling, 2026-10-12; docs/roadmap.md).
  */
 internal const val DISTRIBUTED_COMPUTE_AVAILABLE: Boolean = false
 

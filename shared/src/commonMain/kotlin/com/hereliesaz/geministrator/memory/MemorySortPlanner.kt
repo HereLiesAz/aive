@@ -11,7 +11,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 /*
- * Free creatures sort memory (docs/roadmap.md, idea). An idle creature weights a memory from its own role's view only. A weight is how
+ * Free creatures sort memory. An idle creature weights a memory from its own role's view only. A weight is how
  * relevant that role finds the memory, never whether it is true: nothing here rules on truth, merges, discards or resolves anything,
  * and a role never sees another role's weight. It spends tokens, so it runs only when the keeper switched it on, and only while the
  * spend gate allows a call. This file is the pure part: who may work on what, what is asked, how the answer is read, and what is kept.

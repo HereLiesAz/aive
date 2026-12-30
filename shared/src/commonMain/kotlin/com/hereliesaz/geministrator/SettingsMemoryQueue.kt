@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Settings > Memory: the consolidation queue (docs/Memory-layer.md). The activity line and the entries parked after
+ * The Memory place: the consolidation queue (docs/Memory-layer.md). The activity line and the entries parked after
  * failing their attempts, each with retry and stop, and retry all. The controller does the work; the pure pieces are MemoryQueueLogic.kt.
  */
 

@@ -1,6 +1,6 @@
 # Rust hygiene, trust and culling rules
 
-**Status: current for `rust/crates/aive-core/src/hygiene.rs`.** This document says which Kotlin rule each Rust function ports, so the two can be compared.
+Which Kotlin rule each function in `rust/crates/aive-core/src/hygiene.rs` ports, so the two can be compared.
 
 The app uses one of them: `EchoHistory.advance` applies a run's Echo steps through `advance_echo` (`applyEchoSteps`, `aive-ffi`'s `advance_echo_balances`), with `applyEchoStepsInKotlin` as the oracle. Everything else in the table is decided in Kotlin, and the Rust ports serve the simulation (`sim.rs`) and the tests.
 

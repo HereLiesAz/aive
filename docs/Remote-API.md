@@ -7,8 +7,8 @@ Other apps can run prompts on The Aive's providers and launch workflows through 
 - Bind with action `com.hereliesaz.aive.action.REMOTE`, setting the target package to `com.hereliesaz.aive` (Play and GitHub builds).
 - The service requires `com.hereliesaz.aive.permission.REMOTE`, which has `signature` protection. Only apps signed with The Aive's release key can bind.
   - Clients only request it with `<uses-permission>`. They must not declare it: a second definition under a different signing key makes installation fail.
-  - On Android 11 and later, clients also need a `<queries>` entry for both packages.
-- Both flavors declare the same permission name. Android lets two installed packages define one custom permission only when they are signed with the same certificate, so the Play and GitHub builds must keep sharing one signing key. The GitHub APK is signed by `multiplatform.yml` and the Play bundle by the central `HereLiesAz/workflows` release run (Play publishing), so the shared key cannot be checked from either side alone; confirm it when either key changes. If either flavor is ever signed with a different key (for example, Play App Signing re-signing the Play build with a Google-held key), installing the second flavor fails with `INSTALL_FAILED_DUPLICATE_PERMISSION`, and a client signed with the other key can no longer bind. Moving to per-flavor permission names would then be required, in IDEaz too.
+  - On Android 11 and later, clients also need a `<queries>` entry for `com.hereliesaz.aive`.
+- The Play and GitHub builds are one application id, so a device holds only one of them. A client signed with another key than the installed build cannot bind, so both builds must be signed with the client's key. The GitHub APK is signed by `multiplatform.yml` and the Play bundle by the central `HereLiesAz/workflows` release run, so neither side alone can check it: confirm it when either key changes. Play App Signing with a key of Google's own would break binding for the Play build.
 
 ## Transport
 
@@ -33,12 +33,12 @@ Field details:
 - **Prompts** run in the background, without opening The Aive.
   - With `providerId` set, the prompt uses that provider. Keyless providers (`kilo`, `llm7`, `ovhcloud`, `blockrun`) need no linked key.
   - Without `providerId`, the prompt uses the same provider planning picks. If no provider is linked, the request fails. The service never falls back to a keyless gateway the user hasn't linked, because those gateways may log prompts.
-- **Workflows** run on the runtime that belongs to The Aive's UI, so launching one only adds it to a queue. The client then opens The Aive (its launch intent), or the foreground service takes the queue while the app is closed ([below](#workflows-while-the-app-is-closed)). The Aive starts each queued request as a new run, planned like a goal the keeper fed. If no planning provider is linked, The Aive runs the starter workflow: one generic Worker for repository-free objectives, with the app's bundled documentation for lessons about The Aive. A linked coding starter retains its implementation and approval gates. Explicit task capability requirements remain binding when the runtime resolves a provider or retries on another provider. Explicit GitHub, GitLab and Local Git read-only file steps with literal paths can use Aive's host snapshots, with Local Git available on desktop and Android. Eligible GitHub and Local Git file-edit steps can use Aive's host snapshot, model proposal, human approval and host commit pipeline; other native repository editing still requires a compatible repository provider. See [Repository services](Repository-Services.md). No repository credentials are granted to inference-only proposals.
+- **Workflows** run on the runtime that belongs to The Aive's UI, so launching one only adds it to a queue. The client then opens The Aive (its launch intent), or the foreground service takes the queue while the app is closed ([below](#workflows-while-the-app-is-closed)). The Aive starts each queued request as a new run, planned like a goal the keeper fed. If no planning provider is linked, The Aive runs the starter workflow: one generic Worker for repository-free objectives, with the app's bundled documentation for lessons about The Aive. A linked coding starter retains its implementation and approval gates. How its repository steps are done: [Repository services](Repository-Services.md).
   - The objective did not come from the keeper's own typing, so the run marks it as external content: a step that can change something waits at a context-taint gate for a person (docs/THREAT_MODEL.md, Context provenance).
   - A request leaves the queue only when its launch has started or failed; each ends in exactly one `LAUNCH_OUTCOME`. If The Aive closes mid-launch, the request stays queued and is launched again.
   - The queue lives in memory only. It is lost if Android kills The Aive's process, holds at most 10 requests (further requests get `ERROR`), and a request still queued an hour after it arrived expires with a failed `LAUNCH_OUTCOME` instead of launching.
 - **Watching** reports every live run, each with its own `runId`, plus the outcomes of queued launches (the 10 most recent are replayed when watching starts). `shown` marks the run The Aive is showing; when watching starts it comes last. Updates continue until the client unbinds, dies, or sends another watch request.
-- The protocol is at version 4. Version 2 added `launchId` and `LAUNCH_OUTCOME`, version 3 run events, which a client gets only when it watches with `events` true, and version 4 the runs that are not on show, with `shown`. A client that follows one run must go by `runId`, or by `shown`.
+- The protocol is at version 4. A client gets run events only when it watches with `events` true. A client that follows one run must go by `runId`, or by `shown`.
 
 ## Run events
 
@@ -198,7 +198,7 @@ Closing the window keeps the app in the system tray while Remote access or the [
 
 Nothing is answered for the keeper. A reviewed plan, a gate or an agent's MCP question that comes up while the window is closed waits as it does on the screen, and a tray notification says so. An MCP question is refused after ten minutes, as always. While a reviewed plan waits, later launches wait behind it, and one that has waited an hour expires.
 
-Closing the window quits the app, as it did before, when:
+Closing the window quits the app when:
 
 - neither is on and no swarm is working (a swarm that is paused, or only waits for you, is not working, and neither is a hive that is still being planned);
 - the system has no tray (`isTraySupported` is false, common on GNOME without a tray extension);
@@ -214,7 +214,7 @@ Closing the window quits the app, as it did before, when:
 - If no lock can be had (a read-only folder, a file system without locks), the app starts without one and says so in its log.
 - `aive serve`, the command line and `aive-mcp` do not use this lock. The headless engine has its own data folder, `engine.lock` and ports, and may run beside the app.
 
-How it works: the window is hidden, not disposed (`Main.kt`, `ClosedWindow.kt`), because `App()` holds the runtime. A hidden window gets no frames, so nothing in it recomposes, but its effects and scopes go on. The loop that takes outside launches was already written for a stopped Android screen, which behaves the same. Effects that start on a recomposition, such as the hatching of a finished swarm's child, wait until the window opens.
+How it works: the window is hidden, not disposed (`Main.kt`, `ClosedWindow.kt`), because `App()` holds the runtime. A hidden window gets no frames, so nothing in it recomposes, but its effects and scopes go on. The loop that takes outside launches goes on too, as it does on a stopped Android screen. Effects that start on a recomposition, such as the hatching of a finished swarm's child, wait until the window opens.
 
 #### On the headless engine
 
@@ -229,7 +229,6 @@ How it works: the window is hidden, not disposed (`Main.kt`, `ClosedWindow.kt`),
 The Play foreground-service declaration applies only if `REMOTE_ACCESS_AVAILABLE` is turned on in the Play build (it is off there). The GitHub build needs no Play step.
 
 - **Google Play Console.** The service uses the `specialUse` foreground service type, which needs a declaration under App content → Foreground service permissions: choose "Other" (special use), paste the subtype text from the manifest property `android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE`, describe the feature as above (opt-in, user-visible notification, encrypted link to the user's own app, loopback server for other agents, swarms they start while the app is closed), and attach a short video of turning Remote access on. Without it a Play release that targets Android 14 or later is rejected.
-- **Cloudflare.** Deploy `relay/` (`cd relay && npx wrangler@4 deploy`) under the account whose workers.dev subdomain matches the default relay URL, or change `RelayProtocol.DEFAULT_RELAY_URL` to match.
 - **Privacy.** `docs/PRIVACY.md` describes Remote access; keep it, the published page and the Play data-safety form in step.
 
 ### Limits

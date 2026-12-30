@@ -14,7 +14,7 @@ The Aive ships in English only. Most of its user-facing UI text lives in string 
 
 ## Key naming
 
-`<area>_<words of the English text>`, lowercase with underscores, for example `hud_place_swarm` or `mcp_consent_allow_run`. The area prefix is where the text is drawn in the world: `hud` (the HUD and its places), `world` (the log, prompts and the Swarm and Train panels), `hive`, `queen`, `mcp` (the consent and input asks), `compute`, `memory`, `repository`, `settings`, `tour`, `app`. Text used by three or more places uses `common_`. A numeric suffix (`_2`) separates different texts that would otherwise share a key.
+`<area>_<words of the English text>`, lowercase with underscores, for example `hud_place_swarm` or `mcp_consent_allow_run`. The area prefix is the part of the app the text belongs to, for example `hud`, `world`, `hive`, `queen`, `mcp`, `places`, `settings`, `habits`, `schedules` or `store`. Text used by three or more places uses `common_`. A numeric suffix (`_2`) separates different texts that would otherwise share a key.
 
 Rules:
 

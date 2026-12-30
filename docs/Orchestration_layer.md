@@ -21,7 +21,7 @@ A planning packet carries no memory passages, because a memory's text would reac
 
 - Memory Query Composer: the objective always gets a query (plus the chronological one, which asks for results in time order, and one second-pass query when the caller passes words from a first pass's results). Symbols, entities and actions take the remaining slots in turn, each list rarest word first when the caller knows how many memories hold each word (a word no memory holds goes last). Action queries carry synonyms (the technical overlay, else WordNet's first verb sense); nouns are not expanded. The session gateway feeds it the request's own entities, actions and code symbols with their memory counts, runs a side-effect-free first pass, and composes once more with that pass's uncommon result words.
 - Context Packer: required groups first; then each priority tier, highest first, filled exactly (0/1 knapsack on tokens; earlier groups win ties; greedy past four million cells). An ungrouped optional item that repeats a higher-ranked one nearly word for word is skipped first (`repeatedEvidenceIds`); conflict groups are never thinned. Prompt order puts the most important group first and the next most important last.
-- Agent Router: hard filters, then preference rank, cost per unit of reliability (`estimatedCost / successRate`), id. Three failures in a row open an agent's circuit (`circuitOpen`); when every capable agent is open, the least-failed one gets one trial (`CIRCUIT_HALF_OPEN`). The registry feeds it each provider's failures in a row and recent success rate. The fallback is the next eligible agent with more context or a capability superset.
+- Agent Router: hard filters, then preference rank, cost per unit of reliability (`estimatedCost / successRate`), likeness of the agent's description to the task, id. Three failures in a row open an agent's circuit (`circuitOpen`); when every capable agent is open, the least-failed one gets one trial (`CIRCUIT_HALF_OPEN`). The registry feeds it each provider's failures in a row and recent success rate. The fallback is the next eligible agent with more context or a capability superset, else simply the next eligible one. It is informational: failover routes again without the providers that failed.
 - Tool Router: when the caller lists `providedInputs`, a tool whose `requiredInputs` are not all provided is skipped; if no supporting tool can run, the answer is `MissingInputs` with what is missing.
 - Handoff Composer: fixed sections, most important first (objective, next action, failures, unresolved, acceptance criteria, completed, artifacts, state, provenance), each item with its source when known. Over `maxChars`, items are dropped from the end of the least important sections (never the objective or next action) and each cut is recorded in `cuts`. `warnings` flags NEXT_ACTION_MISSING, OBJECTIVE_MISSING and OVER_SIZE_LIMIT.
 - Escalation Gate: malformed or ambiguous input, missing tools and missing context keep their hard rules. Points: multi-step 1, codebase-wide 2, architectural 3, contradiction 3, 20+ files touched 1 (50+ 2), two or more retries 1, a local failure rate of half or more 1; 3 or more escalates.
@@ -31,23 +31,15 @@ A planning packet carries no memory passages, because a memory's text would reac
 
 ### Models for these roles
 
-None is released. `OrchestrationSpecialistCatalog.RELEASED` lists no specialist, so every role runs the code above, and Settings › This device › Models › Local orchestration has nothing to install.
-
-- **Specialists.** The runtime can install and use one per role: `GuardedModelBackedOrchestrationUtilities` accepts a model's answer only when it matches the code's answer or is stricter. The models trained so far learned their labels from that same code, so they could add nothing but a download. The pipeline is in `tools/orchestration_training`.
-- **Decision model.** `DecisionInformedOrchestrationUtilities` can take a small classifier's answers to five typed questions about an objective or a criterion (`tools/decision_training`). No such model has been published, so it does nothing today.
-- **Desktop planner.** `DesktopPlannerModel` is a fine-tuned Qwen2.5-1.5B. It is off (`ENABLED = false`) because it wrote a different schema and malformed JSON, and its Settings row is hidden. The planner and plan repair run on a linked Source.
-
-Every value a specialist would otherwise compute (rarity order, the second-pass text, synonyms, repeats, the knapsack selection and prompt order, circuit state, the fitted handoff, the critical path, failure groups, test targets) is precomputed in its model input, and the guard copies the lookups (synonyms, cuts, sources, circuit state, critical path, failure groups) from the baseline.
-
-Changing a utility changes the training labels: rebuild the corpus (`tools/orchestration_training/build_kaggle_dataset.sh`) and retrain any adapter in use.
+None. `OrchestrationSpecialistCatalog.RELEASED` lists no specialist, so every role runs the code above. The generative role models are retired: their labels were that code's own answers, so they added nothing but a download. The decision model (`DecisionInformedOrchestrationUtilities`, `tools/decision_training`) was never published and is abandoned for now. `DesktopPlannerModel` is off (`ENABLED = false`) because it wrote a different schema and malformed JSON: planning and plan repair run on a linked Source.
 
 ## Choosing a provider
 
 `AgentProviderRegistry.select` puts the providers that can do a task in this order:
 
-1. The provider the task requires or its role is pinned to.
+1. The provider the task requires.
 2. A replay of an approved text habit that fits.
-3. The role's preferred provider. Its signed-in web account goes ahead of its key.
+3. The provider the role is pinned to. Its signed-in web account goes ahead of its key.
 4. The on-device provider, where the task fits it.
 5. The rest: providers with a key before keyless ones, benched ones last, turn by turn (Provider spread, below), or in the keeper's own order.
 
@@ -55,7 +47,7 @@ Changing a utility changes the training labels: rebuild the corpus (`tools/orche
 
 ### Small tasks on the device
 
-Small tasks on the device: with **Small tasks on this device** on and a local model installed, the registry also holds `OnDeviceTextAgentProvider` (id `on-device`, cost 0, usage reported like any provider). The engine passes each task's estimated input size (`estimateTaskInputTokens`: role instructions, objective, acceptance criteria and upstream artifact text, four characters a token). The device is a candidate only when that size is known and within its limit (1,500 tokens), the task needs no `AgentCapability` it lacks (it has none, so never `RepositoryRead`/`RepositoryWrite`) and the model is still installed; it then ranks after the role's preferred provider and before every other. Otherwise it is left out, even as the preferred provider, and providers are chosen as before. It never counts towards staffing a role (`canStaff`) or feeding a hive.
+With **Small tasks on this device** on and a local model installed, the registry also holds `OnDeviceTextAgentProvider` (id `on-device`, cost 0, usage reported like any provider). The engine passes each task's estimated input size (`estimateTaskInputTokens`: role instructions, objective, acceptance criteria and upstream artifact text, four characters a token). The device is a candidate only when that size is known and within the limit of the runtime in use (`OnDeviceTextRuntime`), the task needs no `AgentCapability` it lacks (it has none, so never `RepositoryRead`/`RepositoryWrite`) and the model is still installed; it then ranks after the role's preferred provider and before every other. Otherwise it is left out, even as the preferred provider, and providers are chosen as before. It never counts towards staffing a role (`canStaff`) or feeding a hive.
 
 ## Provider failover
 
@@ -75,7 +67,7 @@ A `Retry-After` can stretch a wait to 60 minutes, with up to a quarter added at 
 - **Covered:** the planner and swarm draft (`FailoverOrchestrationAgentRuntime`), a creature's session start (`ProviderBackedManagedSessionGateway.createSession`), the engine's plan drafting, and a creature whose provider dies mid-task (`WorkflowEngine.failOver`: the task restarts on another provider without using a retry, and `TaskRun.failedProviders` remembers who was tried).
 - **A pinned creature never switches silently.** Pinned means a preferred Source on the creature card's Role tab, a task that requires a provider, or an A2A drifter. It reports the failure and says how to switch.
 - **The keeper is told.** A switch is a plain note ("OpenAI is out of credit; continued with Claude.") that comes back with the plan draft (`FailoverNotes`) and in the control host's `failoverNotes`. When every provider failed, the message names each one and what to do.
-- **Nothing else changes.** Approval gates are untouched and only connected providers are candidates. The router's `fallbackAgent` is informational: the next provider is found by routing again without the failed ones.
+- **Nothing else changes.** Approval gates are untouched and only connected providers are candidates.
 
 ### A plan cut off by its output limit
 
@@ -108,11 +100,11 @@ The queen decides how many creatures a goal needs, and the keeper approves or ov
 
 A reviewed plan has three parents (`orchestration/PlanParents.kt`). Arguments from "The Alien Space of Science" (arXiv:2603.01092): a model asked for a plan samples the dense middle of the plans it has seen, and the fix is to ask for combinations nobody would usually make, while keeping them coherent.
 
-- **Three drafts.** The queen drafts the plan as before. Two other planners draft it too, each with a lens of its own (`PlannerLens`): *fewest* (the fewest steps that still meet every acceptance criterion) and *unusual* (the least usual shape that is still sound). Each tries the linked Sources in an order turned one place further than the queen's (`FailoverOrchestrationAgentRuntime.planners`), so a planner answers from another Source than hers when one is linked. With one Source linked, all three share it and only the lenses differ.
+- **Three drafts.** The queen drafts the plan. Two other planners draft it too, each with a lens of its own (`PlannerLens`): *fewest* (the fewest steps that still meet every acceptance criterion) and *unusual* (the least usual shape that is still sound). Each tries the linked Sources in an order turned one place further than the queen's (`FailoverOrchestrationAgentRuntime.planners`), so a planner answers from another Source than hers. With fewer than two linked Sources, or when one of them is tightly rate-limited, there are no other planners and the queen's draft is the plan.
 - **The child.** The queen is shown the three drafts and writes one plan from them, tagging every step with the drafts it comes from (`OrchestrationPlanStep.parents`). A tag that names no draft is dropped.
-- **Code checks the child.** It must pass every rule code can tick (`Requirements.checkPure`) before the reviewer sees it. If it does not, or the merge call fails, the draft kept is the one that passes and is least like the others (shape: each step's role or template and how many steps it waits on; the queen's wins a tie). That is the paper's ranking: coherent first, then the least available.
+- **Code checks the child.** It must pass every rule code can tick (`Requirements.checkPure`) before the reviewer sees it. If it does not, or the merge call fails, the draft kept is the one that passes and is least like the others (shape: each step's role or template and how many steps it waits on; the queen's wins a tie), or, when none passes, the one with the fewest unmet rules. That is the paper's ranking: coherent first, then the least available.
 - **Still reviewed.** The parents raise the plan and approve nothing. The reviewer, the checklist and the keeper's decision are unchanged, and the extra calls come off the same money rule: the raise is skipped, and the queen's draft alone goes to review, when the rule would not allow a second planning call (`reviewGateFor`). `reviewUntilApproved(planningCalls)` counts the calls made.
-- **A planner that fails is no parent.** With no one else to ask (a local planner alone, or no second Source) the queen's draft is the plan.
+- **A planner that fails is no parent.**
 - **The planning record** says how the plan was raised (`PlanningRecord.parentsLine`): the merge, with how many steps came from each parent, or which draft was kept and why.
 - Cost: up to four planning calls for a launch (three drafts and the merge).
 
@@ -154,8 +146,3 @@ Everything else that changes a running swarm goes through the same call, so the 
 - **A specialist's proposed step** (`approveDelegation`): it stays text until the keeper approves it, and still waits at its own approval gate before it runs. It waits for its proposer's step, and so is given that step's output, when it uses that step's work (`ProposalGround`, exact code): its title or objective names the proposer's step, or names a path, an identifier or a figure that was nowhere in what the proposer was given. Otherwise it waits for nothing.
 
 A step that failed is repaired by `repairFailureEscalation`, which asks the planner to mend the plan (`OrchestrationAgentRuntime.repair`) and keeps the steps already completed.
-
-## Not built
-
-- An end-to-end comparison of the layer against one large model doing the whole job, with an adversarial suite (malformed packets, missing tools, false completion claims).
-- A measurement of the largest job a local model can plan well, which would decide whether an on-device planner is worth having.
