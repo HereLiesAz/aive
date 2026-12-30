@@ -49,7 +49,7 @@ aive runs stop <run-id> --yes
 
 When the *daemon itself* has a real terminal, its in-process keeper console supports `status`, `approvals`, `approve <task-id>`, `quit`. Human approval requires an exact second confirmation after showing the task details. No approval decision can be sent via the HTTP control API, MCP, or remote commands, with one opt-in exception: where the daemon was started with `AIVE_ALLOW_REMOTE_APPROVAL=1`, the control API's `POST /approvals/{run}/{creature}/approve` approves a creature that waits for a person (it never rejects; [Remote API](Remote-API.md)). A service without a terminal leaves gates pending; stop it and use `aive resume` in a keeper terminal.
 
-`aive serve` does not host a compute relay, run the A2A server or hold a Remote access link. See [Platform parity](Platform-Parity.md).
+`aive serve` does not host a compute relay. See [Platform parity](Platform-Parity.md).
 
 ## Compute pool
 
@@ -70,6 +70,23 @@ When the *daemon itself* has a real terminal, its in-process keeper console supp
 The engine is its own node: its node ID is kept in `compute.json` in the headless state directory and its signing key in the system store, apart from the desktop app's. With no system store (no `secret-tool`, for example) it refuses to join unless `AIVE_ALLOW_PLAINTEXT_SECRETS=1`, because a key lost at exit would have the relay refuse the next start.
 
 It takes only read-only repository operations (`status`, `fetch`), needs `GITHUB_TOKEN` or `GITLAB_TOKEN`, and runs them only for repositories linked to a project in the headless store. `aive run --repository` links one; an engine whose store has none says so and takes no work.
+
+## Runs asked for from outside
+
+Two switches let something other than this computer's own terminal start runs in `aive serve`. Both are off unless the environment switches them on.
+
+| Variable | Meaning |
+|---|---|
+| `AIVE_A2A_SERVER=on` | Run the [A2A server](A2A.md) for other agents on this computer. It listens on loopback only; there is no switch that opens it to the network. |
+| `AIVE_HEADLESS_A2A_PORT` | Its port (default 41247). |
+| `AIVE_REMOTE_ACCESS=on` | Hold the [relay link](Remote-API.md#relay), so your own paired app can reach this engine. It opens no port here. |
+| `AIVE_REMOTE_RELAY_URL` | Your own relay (`https://`). A change makes a new pairing. |
+
+- **The A2A token** is made on first use and kept in `control/a2a-token` in the headless state directory, readable only by you. Give it to the agents you trust. Delete the file and restart `aive serve` to change it.
+- **The pairing** is kept in the system store, one for each state directory. With no system store the link refuses to start unless `AIVE_ALLOW_PLAINTEXT_SECRETS=1`. `aive remote code` shows the pairing code, at a terminal only. Stop `aive serve` before `aive remote pair-again` (a new pairing; the old code stops working) or `aive remote off` (forget it).
+- **Starting a run** needs a planning provider. One run at a time: a request is refused while another run is unfinished. When a reviewer read the plan, it waits in `aive desk` for your yes. With no desk attached it is declined after `AIVE_DESK_DECLINE_AFTER_SECONDS`, like any other request there. The objective counts as outside content, and the run waits at every approval.
+- **No repository.** A run asked for from outside has none. Only `aive run --repository` links one, and a relay request that names one is refused.
+- **Nothing outside approves.** Neither the A2A token nor the pairing code can answer the desk or an approval. A paired app can also run a prompt on your linked Sources, on your quota.
 
 ## Local-only management of Sources and CLI agents
 
@@ -106,7 +123,7 @@ Secrets and who may have them are read when an engine starts, so restart `aive s
 
 ## State, secrets, and isolation
 
-The headless engine defaults to `~/.aive/headless/` (override with `AIVE_HEADLESS_HOME`). It stores `workflows.db` (SQLite workflow history and events), `engine.lock` (one live engine per state directory) and `control/control-token` plus `control/control.json` (token file and nonsecret discovery). The desktop database `~/.aive/workflows.db` and desktop control port 41242 remain separate. Only `serve` exposes a local HTTP listener; `run` and `resume` work without one. Two engine processes may not run against the same database simultaneously.
+The headless engine defaults to `~/.aive/headless/` (override with `AIVE_HEADLESS_HOME`). It stores `workflows.db` (SQLite workflow history and events), `engine.lock` (one live engine per state directory) `control/control-token` plus `control/control.json` (token file and nonsecret discovery), and `control/a2a-token` once the A2A server has run. The desktop database `~/.aive/workflows.db` and desktop control port 41242 remain separate. Only `serve` exposes local HTTP listeners; `run` and `resume` work without one. Two engine processes may not run against the same database simultaneously.
 
 API credentials come from the environment, as values or as [secrets](#secrets) by name: `OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `XAI_API_KEY`, and the supported hosted-provider keys. `GITHUB_TOKEN` adds the GitHub Actions/OpenCode and repository-operation integrations; `GITLAB_TOKEN` adds GitLab repository operations. Secrets are not stored in the workflow database or passed as command-line flags. Platform-only features (local model installers, desktop file chooser, native rendering) are not launched.
 

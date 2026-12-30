@@ -35,20 +35,20 @@ Notes.
 |---|---|---|---|---|
 | Local control API (HTTP, loopback, token) | no HTTP API: IDEaz (companion app, not part of this repository, not yet released) on the same phone would use the signature-protected bound service | same as Play | yes (port 41242) | yes (`aive serve`, port 41246) |
 | Bound service for a companion app (IDEaz) on the same device | yes | yes | n/a | n/a |
-| Remote relay link (host side, encrypted, off by default) | decision: needs the Play Console foreground-service declaration first (owner step) | yes (foreground service; manifest declares it for this build only) | not built | not built |
-| Pairing (code, Copy, Share, Reset, revoke) | decision | yes | not built | not built |
-| A2A server (other agents start workflows here) | not built | not built | yes (off by default; loopback, opt-in LAN over HTTPS with an allow list) | not built |
+| Remote relay link (host side, encrypted, off by default) | decision: needs the Play Console foreground-service declaration first (owner step) | yes (foreground service; manifest declares it for this build only) | not built | yes (`aive serve` with `AIVE_REMOTE_ACCESS=on`) |
+| Pairing (code, Copy, Share, Reset, revoke) | decision | yes | not built | yes (`aive remote code`, `pair-again`, `off`) |
+| A2A server (other agents start workflows here) | not built | not built | yes (off by default; loopback, opt-in LAN over HTTPS with an allow list) | yes (`aive serve` with `AIVE_A2A_SERVER=on`, loopback only) |
 | A2A client (connect to an agent by its card) | yes | yes | yes | yes |
-| Launch a workflow over the relay | decision | queued until the app is next opened (see below) | not built | not built |
+| Launch a workflow over the relay | decision | queued until the app is next opened (see below) | not built | yes, at once; a reviewed plan waits for `aive desk` |
 
 Notes.
 
 - **Relay Worker.** The default relay `https://aive-relay.hereliesaz.workers.dev` is deployed (`relay/`, by the central Cloudflare Worker Deploy workflow); a keeper can enter their own in the **Relay address** field.
 - **Play remote access** needs the Play Console foreground-service (`specialUse`) declaration with a video; then `REMOTE_ACCESS_AVAILABLE = true` in `androidApp/src/play`, with the manifest entries moved.
-- **Relay host on desktop and CLI.** `RelayHostLink` and `RelayHostRouter` are plain JVM code in the Android module; a source set the hosts share would have to hold them.
-- **A2A server.** The core is shared (`a2a/A2aServer.kt`); only desktop hosts it. Android would need a foreground service.
+- **Relay host.** The host side (`remote/RelayHostLink.kt`, `RelayHostRouter.kt`) is shared JVM code. Android and `aive serve` run it; the desktop app does not.
+- **A2A server.** The core is shared (`a2a/A2aServer.kt`); the desktop app and `aive serve` host it. Android would need a foreground service.
 - **CLI pool worker.** `aive serve` joins a pool ([CLI](CLI.md#compute-pool)), but its worker runs work only for repositories linked to a project in the headless store (`aive run --repository` links one).
-- **Workflows over the relay** run on the runtime tied to the app's UI, so a `launch` is queued in memory and starts when the app is next opened on that device (Remote API, "Limitation"). Prompts run at once.
+- **Workflows over the relay** on Android run on the runtime tied to the app's UI, so a `launch` is queued in memory and starts when the app is next opened on that device (Remote API, "Limitation"). Prompts run at once.
 
 ## Local CLI agents
 

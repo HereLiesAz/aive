@@ -37,6 +37,8 @@ fun main(args: Array<String>) {
             }
             // The keeper's secrets: names, grants and values, at this terminal only (docs/CLI.md, "Secrets").
             "secrets" -> SecretsCommand(interactiveConsole()?.let(::ConsoleSecretsTerminal)).run(args.drop(1), System.out, System.err)
+            // The pairing of the relay host: the code is shown at this terminal only (docs/Remote-API.md).
+            "remote" -> RemoteCommand(atTerminal = interactiveConsole() != null).run(args.drop(1), System.out)
             "agents", "sources" -> {
                 // Local-only management runs in this process, never through the control API; the read-only listings fall through.
                 val terminal = interactiveConsole()?.let { console -> LocalTerminal { prompt -> console.readLine("%s", prompt) } }
@@ -53,6 +55,7 @@ fun main(args: Array<String>) {
                         "  aive run --hive <id>      Run a saved hive in this terminal\n" +
                         "  aive resume              Resume an interrupted run in this terminal\n" +
                         "  aive secrets list|keep|allow|deny|remove  Passwords and keys your agents may use by name\n" +
+                        "  aive remote code|pair-again|off  The pairing of your app with this engine, through the relay\n" +
                         "  aive memory bank|cues|drain  The memory layer on a bank directory (aive memory --help)\n" +
                         "Control commands follow; this is one help listing, printed once.\n")
                 }
@@ -135,8 +138,10 @@ private suspend fun resume(): Int {
 
 private suspend fun serve(): Int = HeadlessEngine.open(poolSettings = HeadlessPoolSettings.fromEnvironment(System.getenv())).use { engine ->
     HeadlessControlServer.start(engine).use { server ->
+        val outside = java.util.concurrent.CopyOnWriteArrayList<AutoCloseable>()
         // Ctrl-C and SIGTERM end the JVM without unwinding these `use` blocks: the same close runs from a shutdown hook.
         val hook = Thread({
+            outside.forEach { runCatching { it.close() } }
             runCatching { server.close() }
             runCatching { engine.close() }
         }, "aive-shutdown")
@@ -148,13 +153,20 @@ private suspend fun serve(): Int = HeadlessEngine.open(poolSettings = HeadlessPo
         engine.reportPool(::println)
         // Telegram and Discord bots, only when the environment switches them on (docs/Chat-Bots.md). They cannot approve.
         HeadlessChatBots.startIfEnabled(engine).use {
-            val terminal = interactiveConsole()
-            if (terminal == null) {
-                // Service/CI/SSH deployments may have no controlling TTY. The server stays alive,
-                // while owner decisions remain inaccessible to every HTTP or agent interface.
-                CountDownLatch(1).await()
-            } else {
-                serveKeeperConsole(engine, terminal)
+            // Other agents on this computer (A2A) and the keeper's paired app (the relay), each only when the environment switches it on.
+            // Both start runs through one door, and a reviewed plan waits there for `aive desk`.
+            val launches = HeadlessLaunches(engine)
+            HeadlessA2aServer.startIfEnabled(engine, launches).also { started -> if (started != null) outside.add(started) }.use {
+                HeadlessRelayHost.startIfEnabled(engine, launches).also { started -> if (started != null) outside.add(started) }.use {
+                    val terminal = interactiveConsole()
+                    if (terminal == null) {
+                        // Service/CI/SSH deployments may have no controlling TTY. The server stays alive,
+                        // while owner decisions remain inaccessible to every HTTP or agent interface.
+                        CountDownLatch(1).await()
+                    } else {
+                        serveKeeperConsole(engine, terminal)
+                    }
+                }
             }
         }
     }

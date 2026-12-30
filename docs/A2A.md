@@ -3,7 +3,7 @@
 The Aive speaks Google's [Agent2Agent protocol](https://a2a-protocol.org) over its JSON-RPC binding, in both directions:
 
 - **Client:** a role can delegate its task to a remote A2A agent. Evolve › **Remote agents** › **Add an agent** lets one in: give its address (and a token if it asks for one); the Agent Card is read first, and only a card that can be spoken to is kept (see below).
-- **Server (desktop only, off until the keeper turns it on, this computer only):** other agents on the same computer that hold its token can start runs in The Aive. **Open to this network** (off by default) lets allowed computers on the local network do the same. The switches are in **Settings** (the last item of the rail) under **This device**, as **Agent server**.
+- **Server (the desktop app and `aive serve`, off until the keeper turns it on, this computer only):** other agents on the same computer that hold its token can start runs in The Aive. **Open to this network** (off by default) lets allowed computers on the local network do the same. The switches are in **Settings** (the last item of the rail) under **This device**, as **Agent server**.
 
 The Aive writes the current specification (1.0): `SendMessage`/`GetTask`/`CancelTask`, ProtoJSON enums such as `TASK_STATE_COMPLETED`, and parts without `kind`. It reads both 1.0 and the widely deployed 0.3 (`message/send`, `tasks/get`, `tasks/cancel`, lowercase states, `kind` members). The codec is `shared/.../a2a/A2aProtocol.kt`.
 
@@ -124,8 +124,12 @@ The record (`params`): `format: "aive-hive-card"`, `version: 1`, `hive.name`, `i
 - **Importing.** The importer reads pasted text, says what it will do in plain words, and makes a NEW swarm (a free `hive-N` id; nothing is overwritten). Creatures whose role is in this swarm keep that role, with the executor taken from this device's role. A pin to a provider that is linked here is kept; a pin to one that is not becomes auto and the summary says "Needs X". It connects nothing and fetches nothing. Creatures whose role is missing are left out with a note; steps of other kinds (scripts, actions, deployments, repository operations, nested workflows) are always left out and counted; human approval steps come back as plain human approvals. Strands to a left-out creature are dropped and counted.
 - **Validation.** At most 256 KB, nesting depth 16, 12 creatures; version must be 1; ids are 1 to 64 of `A-Za-z0-9._:-`; duplicate ids, unknown strands, bad kinds and assignments are refused; names and objectives are cut to one line. The result goes through `WorkflowGraphValidator` like an authored swarm (cycles refused). Errors are plain sentences; nothing throws.
 
+## Server on the headless engine
+
+`aive serve` runs the same server with `AIVE_A2A_SERVER=on` ([CLI](CLI.md#runs-asked-for-from-outside)). It uses port 41247 (`AIVE_HEADLESS_A2A_PORT`), listens on loopback only and has no network switch. Its token is in `control/a2a-token` in the headless state directory. The card describes the linked providers, as on the desktop while loopback only. If the port is held by another program, `aive serve` stops and says so. A reviewed plan waits in `aive desk` before the run starts.
+
 **Android.** There is no A2A server on Android. The client protocol works on every platform.
 
 ## Tests
 
-`shared/src/commonTest/.../a2a/`, `workflow/ContextTaintTest.kt` (an `a2a:` provider's output is external whatever its role), `desktopApp/src/test/.../DesktopA2aServerTest.kt` and `providers/llm/src/commonTest/.../A2aAgentProviderTest.kt` (the client against a mock agent).
+`shared/src/commonTest/.../a2a/`, `workflow/ContextTaintTest.kt` (an `a2a:` provider's output is external whatever its role), `desktopApp/src/test/.../DesktopA2aServerTest.kt`, `cliApp/src/test/.../HeadlessOutsideRunsTest.kt` and `providers/llm/src/commonTest/.../A2aAgentProviderTest.kt` (the client against a mock agent).

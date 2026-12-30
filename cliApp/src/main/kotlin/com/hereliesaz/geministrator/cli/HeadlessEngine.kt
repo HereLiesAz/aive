@@ -18,10 +18,12 @@ import com.hereliesaz.geministrator.providers.llm.GeminiProvider
 import com.hereliesaz.geministrator.providers.llm.HostedLlmProviders
 import com.hereliesaz.geministrator.providers.llm.LlmApiKeyProvider
 import com.hereliesaz.geministrator.providers.llm.OpenAiProvider
+import com.hereliesaz.geministrator.providers.llm.TextGenerationApi
 import com.hereliesaz.geministrator.providers.llm.XaiProvider
 import com.hereliesaz.geministrator.providers.llm.configuredPlanningRuntime
 import com.hereliesaz.geministrator.providers.llm.configuredPlanReviewer
 import com.hereliesaz.geministrator.providers.llm.configuredQueenModel
+import com.hereliesaz.geministrator.providers.llm.memoryTextApi
 import com.hereliesaz.geministrator.launchSavedWorkflow
 import com.hereliesaz.geministrator.workflow.schedule.objectiveProvenance
 import com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime
@@ -68,6 +70,8 @@ class HeadlessEngine private constructor(
     /** The two-way tie-in for provider hosts, answered by `aive desk` (docs/MCP.md, "A desk for the headless engine"). */
     val hostBridge: com.hereliesaz.geministrator.hostbridge.HostBridgeEngine,
     val deskGate: com.hereliesaz.geministrator.hostbridge.KeeperDeskGate,
+    /** Where a plan for a run asked for from outside waits for `aive desk` ([HeadlessLaunches]). */
+    internal val planDesk: PlanDesk,
     /** The engine's own saved schedules (kept apart from the desktop app's); hosts propose into it and [startSchedules] ticks it. */
     val scheduleStore: com.hereliesaz.geministrator.workflow.schedule.WorkflowScheduleStore,
     private val scope: CoroutineScope,
@@ -79,6 +83,8 @@ class HeadlessEngine private constructor(
         java.util.concurrent.atomic.AtomicReference(null),
     /** The compute pool this engine joined; null unless `aive serve` found it switched on (docs/CLI.md, "Compute pool"). */
     val pool: HeadlessPoolMember? = null,
+    /** The linked source a remote prompt runs on, by provider id and model; null when it is not linked here. */
+    internal val textApi: (providerId: String?, model: String?) -> TextGenerationApi? = { _, _ -> null },
 ) : AutoCloseable {
     /** Says on the terminal what the pool connection is doing: joined, lost, refused by the relay, or removed from the pool. */
     fun reportPool(say: (String) -> Unit) {
@@ -237,8 +243,13 @@ class HeadlessEngine private constructor(
                 }
                 runtimeRef.set(runtime)
                 val hostRef = java.util.concurrent.atomic.AtomicReference<RuntimeControlHost?>(null)
+                val planDesk = PlanDesk(
+                    inner = bridge,
+                    deskPresent = { gateRef.get()?.attached() == true },
+                    declineAfterMillis = HeadlessDesk.declineAfterMillis(env),
+                )
                 val gate = com.hereliesaz.geministrator.hostbridge.KeeperDeskGate(
-                    desk = bridge,
+                    desk = planDesk,
                     now = { System.currentTimeMillis() },
                     approvals = { hostRef.get()?.listApprovals() ?: kotlinx.serialization.json.JsonNull },
                     approveCreature = { runId, creatureId -> approveForDesk(runtime, runId, creatureId) },
@@ -273,7 +284,10 @@ class HeadlessEngine private constructor(
                 )
                 hostRef.set(host)
                 pool?.session?.start()
-                return HeadlessEngine(runtime, host, planner, reviewer, bridge, gate, scheduleStore, scope, httpClient, channel, lock, chatPoster, pool)
+                return HeadlessEngine(
+                    runtime, host, planner, reviewer, bridge, gate, planDesk, scheduleStore, scope, httpClient, channel, lock, chatPoster, pool,
+                    textApi = { providerId, model -> memoryTextApi(providerCredentials, providerId, model) },
+                )
             } catch (failure: Throwable) {
                 pool?.close()
                 httpClient.close()

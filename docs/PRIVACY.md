@@ -17,7 +17,7 @@ Android ships in two flavors. The **GitHub release** flavor (APKs published on G
 - The current source does **not** include advertising SDKs.
 - The current source does **not** include third-party analytics, behavioral tracking, Crashlytics, Sentry, Mixpanel, Amplitude, or similar telemetry SDKs.
 - The GitHub release flavor for Android has opt-in crash/ANR reporting: it is **off unless you turn it on** in Settings. It is first-party code that posts to a first-party relay, not a telemetry SDK. See [Crash and ANR reports](#crash-and-anr-reports-github-release-flavor-only).
-- The Android GitHub build has an opt-in **Remote access** feature, **off by default**, that lets your own IDEaz (a companion app, not part of this repository and not yet released) on another device reach The Aive through a relay. The relay sees only encrypted data, a room name and your IP address. The Google Play build does not include it: nothing is created or connected there. See [Remote access](#remote-access-android).
+- The Android GitHub build has an opt-in **Remote access** feature, **off by default**, that lets your own IDEaz (a companion app, not part of this repository and not yet released) on another device reach The Aive through a relay. The relay sees only encrypted data, a room name and your IP address. The Google Play build does not include it: nothing is created or connected there. `aive serve` has the same feature, off unless you set `AIVE_REMOTE_ACCESS=on`. See [Remote access](#remote-access-android).
 - Every build has an opt-in **Trace export** to an OpenTelemetry collector that you name: Settings › Traces. It is **off** until you give an address and turn it on, and nothing is sent before. See [Trace export](#trace-export-opentelemetry).
 - The desktop app and `aive serve` have optional **Telegram and Discord bots**, **off by default**. See [Chat bots](#chat-bots-telegram-and-discord).
 - The Aive does **not** sell personal information.
@@ -190,7 +190,9 @@ Habit learning is always on. There is no switch. The app keeps in the workflow's
 
 ## Remote access (Android)
 
-**Remote access is in the Android GitHub build only.** The Google Play build does not include it (`REMOTE_ACCESS_AVAILABLE = false`): there the switch is replaced by a one-line note, no pairing or relay connection is ever created, and the foreground-service and notification permissions are not declared. Desktop has no relay pairing (it has its own [A2A server](A2A.md)). Everything below describes the GitHub build.
+**Remote access is in the Android GitHub build only.** The Google Play build does not include it (`REMOTE_ACCESS_AVAILABLE = false`): there the switch is replaced by a one-line note, no pairing or relay connection is ever created, and the foreground-service and notification permissions are not declared. The desktop app has no relay pairing (it has its own [A2A server](A2A.md)). Everything below describes the GitHub build.
+
+**The headless engine** (`aive serve`) can hold the same link, only when you start it with `AIVE_REMOTE_ACCESS=on`. The relay sees the same things and the code allows the same things. The pairing is kept in the system's secret store. `aive remote off` deletes the room and forgets the pairing.
 
 Remote access lets IDEaz (a companion app, not part of this repository and not yet released) on another device of yours run prompts on your linked AI providers and start workflows on this device. It is **off by default**: nothing runs, connects or is created until you turn on **Settings › This device › Remote access**.
 
