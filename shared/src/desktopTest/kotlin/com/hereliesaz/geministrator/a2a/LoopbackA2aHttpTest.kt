@@ -81,6 +81,7 @@ class LoopbackA2aHttpTest {
         val port = http.port
         assertFailsWith<BindException> { LoopbackA2aHttp(core, port) }
         http.close()
-        LoopbackA2aHttp(core, port).close()
+        // Again and again, since a port let go of a moment too late is only sometimes still taken.
+        repeat(50) { LoopbackA2aHttp(core, port).close() }
     }
 }

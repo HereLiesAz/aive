@@ -24,6 +24,8 @@ class LoopbackA2aHttp(private val core: A2aServer, port: Int) : AutoCloseable {
     private val server = ServerSocket()
     private val pool = Executors.newFixedThreadPool(4) { task -> Thread(task, "aive-a2a").apply { isDaemon = true } }
 
+    private val acceptor: Thread
+
     /** The port it listens on (differs from the one asked for only when that was 0). */
     val port: Int
 
@@ -38,12 +40,19 @@ class LoopbackA2aHttp(private val core: A2aServer, port: Int) : AutoCloseable {
             throw failure
         }
         this.port = server.localPort
-        thread(name = "aive-a2a-accept", isDaemon = true) { accept() }
+        acceptor = thread(name = "aive-a2a-accept", isDaemon = true) { accept() }
     }
 
+    /** Stops listening. The port is free again when this returns. */
     override fun close() {
         server.close()
         pool.shutdownNow()
+        // The system keeps the port until the thread waiting for a caller has let go of it, which is just after the socket is closed.
+        try {
+            acceptor.join(MAX_CLOSE_MILLIS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
     }
 
     private fun accept() {
@@ -186,6 +195,9 @@ class LoopbackA2aHttp(private val core: A2aServer, port: Int) : AutoCloseable {
     private companion object {
         /** How long one request may take to arrive; the desktop's servers allow as much. */
         const val MAX_REQUEST_MILLIS = 15_000L
+
+        /** Letting go of the port takes a moment, not longer. */
+        const val MAX_CLOSE_MILLIS = 1_000L
         const val MAX_HEAD_BYTES = 32 * 1024
         const val DISCARD_MILLIS = 500
         const val MAX_DISCARD_BYTES = 256 * 1024
