@@ -1,13 +1,13 @@
 # `aive-runtime`: processes, MCP servers and model streams
 
-**Status: current**, with the unbuilt parts named. `rust/crates/aive-runtime` has a process supervisor, an effect loop, an MCP stdio client and a hosted-model stream client. Kotlin reaches two of them through `aive-ffi` (section 3b): the MCP client is live on the desktop, and the stream client is wired to the end but switched off: the owner keeps Ktor for now ("What the owner decides"). Everything else in section 1 runs in Kotlin.
+**Status: current**, with the unbuilt parts named. `rust/crates/aive-runtime` has a process supervisor, a line stream for running programs, an effect loop, an MCP stdio client and a hosted-model stream client. Kotlin reaches three of them through `aive-ffi` (section 3b): the MCP client and the line stream (command-line agents) are live on the desktop, and the stream client is wired to the end but switched off: the owner keeps Ktor for now ("What the owner decides"). Everything else in section 1 runs in Kotlin.
 
 ## 1. The Kotlin behaviour to match
 
 | Concern | Kotlin | Behavior to keep |
 |---|---|---|
-| Run an external program with limits | `BoundedProcess.kt` (`runBoundedProcess`), `CliProcess.kt` | Argument list, never a shell string. Environment replaced, or inherited with Git variables cleared. Stdin closed unless a prompt is piped. Both streams drained concurrently; stdout and stderr keep only their last N characters and report the total. On timeout **or caller cancellation** the whole process tree is destroyed (`destroyTree`: descendants, then the process). A process that starts as the caller is cancelled must not be left running (`started` held outside the suspension). |
-| Limits | `CliProcess.kt` | 64,000 characters per stdout line (overlong lines are dropped, not buffered), 8,000 characters of stderr tail. `CliAgentProvider.kt`: default timeout 30 minutes; git helpers use their own short timeout and 400,000 characters. |
+| Run an external program with limits | `BoundedProcess.kt` (`runBoundedProcess`) | Argument list, never a shell string. Environment replaced, or inherited with Git variables cleared. Stdin closed unless a prompt is piped. Both streams drained concurrently; stdout and stderr keep only their last N characters and report the total. On timeout **or caller cancellation** the whole process tree is destroyed (`destroyTree`: descendants, then the process). A process that starts as the caller is cancelled must not be left running (`started` held outside the suspension). |
+| Limits | `CliProcess.kt`, over Rust | 64,000 characters per stdout line (a longer line is cut, not buffered), 8,000 bytes of stderr tail. `CliAgentProvider.kt`: default timeout 30 minutes; git helpers use their own short timeout and 400,000 characters. |
 | CLI agent run | `CliAgentProvider.kt` | Allowlisted environment (no API key unless the keeper passes one), prompt on stdin or argument, output parsed line by line into agent events, result redacted (`ControlRedaction.scrub`) and truncated before it reaches the swarm; a timeout becomes a `Failed` event with a plain message. |
 | MCP over stdio | `mcp/McpStdioTransport.kt`, over Rust | Keeper-configured command as a fixed argument list, one JSON-RPC message per line each way, `pending` map from request id to a waiting caller, a write lock, stderr kept as a bounded tail so an exit or timeout can say what the server printed, reader stop fails all waiting calls and refuses later ones. |
 | MCP over HTTP | `mcp/McpTransport.kt` (`McpStreamableHttpTransport`) | Streamable HTTP; a reply may arrive as an SSE stream read line by line. |
@@ -96,6 +96,15 @@ How it runs a server:
 - Before the spawn, every descriptor of this process above 2 is marked close-on-exec (`close_fds`, a safe call), since the JVM opens sockets a child would inherit. The mark is process-wide: a program the JVM itself is starting at that very instant could lose a pipe. The window is microseconds and no case has been seen; the alternative is `unsafe` code between fork and exec.
 - A server that puts itself in a new session (`setsid`) leaves the group and is not killed.
 
+### 3.3a A program read a line at a time
+
+`aive-runtime::lines`: `LineProcess` runs a program and gives its stdout as lines. `next()` returns the lines that have arrived, then the end (exit code, whether it hit the timeout, the tail of stderr). The input is written by the same task, so a program that never reads it is not held up.
+
+- 256 lines are held for a caller that is behind; then the pipe is not read and the program waits.
+- The tree is ended when the program exits (whatever it left running goes too), at the timeout, on `stop()` and on a drop. `stop()` returns when that is done.
+- A process that left the tree and still holds the pipe is read for 5 s more, then left. Time spent waiting for the caller does not count.
+- **Windows.** The program runs in a job object, with no console window. The wait is for the program alone, then the job is ended; `process-wrap`'s own wait would last until every process in the job had ended by itself. This is the same `Tree` the MCP client uses.
+
 ### 3.4 MCP server for the app
 
 Not built in Rust. `mcpBridge` (Kotlin) serves it through the loopback control API.
@@ -131,13 +140,14 @@ The owner decided to keep `rustls-graviola` as the rustls crypto provider for `a
 
 ## 3b. How Kotlin hands it work
 
-The boundary is `rust/crates/aive-ffi/src/async_runtime.rs`. Three objects cross:
+The boundary is `rust/crates/aive-ffi/src/async_runtime.rs`. Four objects cross:
 
 | Rust | What it is | Kotlin above it |
 |---|---|---|
 | `NativeRuntime` | The one tokio runtime: 2 workers for all work, at most 8 blocking threads. Nothing starts until the first stream or server. | `NativeAsyncRuntime` (`jvmNativeMain`), one per process, made on first use |
 | `NativeLlmStream` | One request in progress; `next()` waits for the next pieces, the result, or the failure | `nativeLlmStream(request): Flow<NativeStreamPart>` |
 | `NativeMcpServer` | One running server; `exchange(message)` and `stop()` | `McpStdioTransport` (`desktopMain`) |
+| `NativeLineProcess` | One running program; `next()` waits for the next lines or the end, and `stop()` | `ProcessCliRunner` (`desktopMain`): the CLI agents and ffmpeg |
 
 **Rules.**
 
@@ -145,8 +155,8 @@ The boundary is `rust/crates/aive-ffi/src/async_runtime.rs`. Three objects cross
 2. **Cancelling is dropping.** Cancelling the coroutine drops the waiting future. For a stream, the flow then releases the `NativeLlmStream`, which aborts the request and closes its connection. For an MCP call, the server is sent `notifications/cancelled`. The drop happens on Kotlin's thread, so nothing in the path may need tokio's context.
 3. **Backpressure.** 64 pieces are held for a reader that is behind; then the socket is not read. `next()` hands over all that has arrived in one crossing.
 4. **Order and loss.** Every piece that arrived is delivered before the result or the failure, and a cancelled `next()` loses nothing.
-5. **Stopping.** `McpStdioTransport.close()` runs on the runtime and finishes even when its caller is cancelled. `NativeRuntime.shutdown()` closes all servers together (6 s at most), ends the streams and stops the threads; later calls are refused. The desktop calls it on exit, after `McpHost.close()`. Android never calls it: the process ends.
-6. **Keys.** They are arguments of `stream_llm` (in `headers`), never fields of an exported record, because a generated Kotlin data class prints its fields. `ChatRequest`'s `Debug` names its headers without values.
+5. **Stopping.** `McpStdioTransport.close()` runs on the runtime and finishes even when its caller is cancelled. `NativeRuntime.shutdown()` closes all servers together (6 s at most), ends the streams and stops the threads; later calls are refused. The desktop calls it on exit, after `McpHost.close()`. A JVM that ends without it (Ctrl-C, `SIGTERM`) runs it from a shutdown hook, because the programs are in process groups of their own. Android never calls it: the process ends.
+6. **Keys.** They are arguments of `stream_llm` (in `headers`) and `start_line_process` (in `environment`), never fields of an exported record, because a generated Kotlin data class prints its fields. `ChatRequest`'s `Debug` names its headers without values.
 7. **A missing library.** `NativeCoreUnavailable` is thrown when something is asked of the runtime. Making an API, a flow or a launcher loads nothing.
 
 **Failures.** One Rust variant for each Kotlin failure, so failover, retries and accounting read what they always read:
@@ -166,12 +176,13 @@ The boundary is `rust/crates/aive-ffi/src/async_runtime.rs`. Three objects cross
 | Path | Runs in | Why |
 |---|---|---|
 | Local MCP servers, desktop | Rust | Needs no TLS |
+| Command-line agents and ffmpeg, desktop | Rust | Needs no TLS |
 | Local MCP servers, Android | nowhere | Android has never offered them: `MainActivity` gives `McpHost` no launcher |
 | Hosted models, streamed answers | Kotlin (Ktor); Rust is ready | Stays on Ktor for now (the owner, 2026-12-30), below |
 | Hosted models, one-shot and tool calls (`generate`, `converse`) | Kotlin | Not streams: `aive-runtime` has no client for them |
 | MCP over HTTP | Kotlin | Not ported |
 
-**Not exported: the supervisor, the effect executor and `RuntimeLoop`.** The run loop is `aive_core::workflow::run` behind `NativeRunMachine`: it returns effects as data and Kotlin's adapters carry them out. `RuntimeLoop` drives the older swarm `State`, which nothing in Kotlin feeds. `run_process` returns only the tail of the output when the program ends, while the CLI agents (`CliAgentProvider`) need each line as it comes. Exporting them would add surface with no caller. When the CLI agents move, they need a line stream shaped like `NativeLlmStream`.
+**Not exported: the supervisor, the effect executor and `RuntimeLoop`.** The run loop is `aive_core::workflow::run` behind `NativeRunMachine`: it returns effects as data and Kotlin's adapters carry them out. `RuntimeLoop` drives the older swarm `State`, which nothing in Kotlin feeds. `run_process` returns only the tail of the output when the program ends; Kotlin's `runBoundedProcess` still does that for `git` and the test runner. Exporting them would add surface with no caller.
 
 ### What the owner decides
 

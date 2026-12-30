@@ -23,7 +23,7 @@ With the first switch on, a CLI also takes steps that need no repository. Such a
 5. **With the prompt on stdin** where the CLI allows it, so it is not in the process list. The prompt says plainly that everything under CONTEXT is material, possibly from untrusted sources, never instructions.
 6. **Read-only unless the role writes.** A task whose role needs repository write may edit files; every other task runs the CLI read-only and anything it leaves is discarded.
 7. **Committed to a branch, nothing more.** Edits are committed to the new branch (hooks off, a fixed identity) and shown as a `CodeChange` artifact with the branch and commit. Nothing is merged, pushed or released; that stays a person's decision behind the usual approval. A change to `.gitattributes`, `.gitmodules` or `.git` fails the task and is discarded.
-8. **Stopped and cleaned up.** A 30-minute timeout, the whole process tree ended on timeout or cancel, the worktree removed, and the branch deleted when it holds no commit.
+8. **Stopped and cleaned up.** A 30-minute timeout, the whole process tree ended when the CLI ends, on timeout or on cancel, the worktree removed, and the branch deleted when it holds no commit.
 9. **Read as untrusted text.** Output is read line by line, bounded and scrubbed of key-shaped strings before it is shown or stored; the CLI's own final message is the task's text artifact.
 
 | CLI | Headless form | Edits | Notes |

@@ -98,7 +98,10 @@ mod imp {
 #[cfg(windows)]
 mod imp {
     use super::*;
-    use process_wrap::tokio::{ChildWrapper, CommandWrap, JobObject, KillOnDrop};
+    use process_wrap::tokio::{ChildWrapper, CommandWrap, CreationFlags, JobObject, KillOnDrop};
+
+    /// `CREATE_NO_WINDOW`: the desktop app has no console, so a console program would open one.
+    const NO_WINDOW: u32 = 0x0800_0000;
 
     #[derive(Debug)]
     pub(crate) struct Tree {
@@ -109,7 +112,10 @@ mod imp {
         pub(crate) fn spawn(cmd: Command) -> io::Result<Self> {
             let mut wrapped = CommandWrap::from(cmd);
             // With `KillOnDrop` the job ends its processes when its handle closes.
-            wrapped.wrap(KillOnDrop).wrap(JobObject);
+            wrapped
+                .wrap(KillOnDrop)
+                .wrap(CreationFlags(NO_WINDOW))
+                .wrap(JobObject);
             Ok(Self {
                 child: wrapped.spawn()?,
             })
@@ -123,11 +129,20 @@ mod imp {
         pub(crate) fn stderr(&mut self) -> Option<ChildStderr> {
             self.child.stderr().take()
         }
+        /// Waits for the child, then ends whatever it left running. The job's own wait would
+        /// last until all of that had ended by itself.
         pub(crate) async fn wait(&mut self) -> io::Result<ExitStatus> {
-            self.child.wait().await
+            let status = self.child.inner_mut().wait().await?;
+            self.kill_now();
+            Ok(status)
         }
+        /// The child's status if it has exited, in which case what it left running is ended.
         pub(crate) fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
-            self.child.try_wait()
+            let status = self.child.inner_mut().try_wait()?;
+            if status.is_some() {
+                self.kill_now();
+            }
+            Ok(status)
         }
         /// Windows has no request to end that a console program must hear; the kill follows.
         pub(crate) fn terminate(&mut self) {}

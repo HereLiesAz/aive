@@ -362,3 +362,68 @@ mod mcp {
             .is_err());
     }
 }
+
+#[cfg(unix)]
+mod lines {
+    use super::*;
+    use aive_ffi::async_runtime::{LineProcessError, LineProcessStep, NativeLineProcess};
+
+    fn start(runtime: &NativeRuntime, script: &str) -> Arc<NativeLineProcess> {
+        runtime
+            .start_line_process(
+                vec!["sh".into(), "-c".into(), script.into()],
+                "/".into(),
+                HashMap::from([("PATH".to_string(), std::env::var("PATH").unwrap())]),
+                Some(b"asked".to_vec()),
+                20_000,
+            )
+            .unwrap()
+    }
+
+    fn next(process: &NativeLineProcess) -> Result<LineProcessStep, LineProcessError> {
+        wait_for(LONG, process.next()).expect("a step in time")
+    }
+
+    #[test]
+    fn lines_arrive_and_then_the_end() {
+        let runtime = NativeRuntime::new();
+        let process = start(&runtime, "cat; echo; pwd; exit 4");
+        let mut lines = Vec::new();
+        let end = loop {
+            match next(&process).unwrap() {
+                LineProcessStep::Lines { lines: more } => lines.extend(more),
+                end => break end,
+            }
+        };
+        assert_eq!(lines, ["asked", "/"]);
+        assert_eq!(
+            end,
+            LineProcessStep::Ended {
+                exit_code: 4,
+                timed_out: false,
+                stderr_tail: String::new()
+            }
+        );
+        assert_eq!(next(&process), Err(LineProcessError::Stopped));
+    }
+
+    #[test]
+    fn a_stopped_program_and_a_stopped_runtime_say_so() {
+        let runtime = NativeRuntime::new();
+        let process = start(&runtime, "sleep 60");
+        assert!(wait_for(Duration::from_millis(100), process.next()).is_none());
+        wait_for(LONG, process.stop()).unwrap();
+        assert_eq!(next(&process), Err(LineProcessError::Stopped));
+        let process = start(&runtime, "sleep 60");
+        runtime.shutdown();
+        assert_eq!(next(&process), Err(LineProcessError::Stopped));
+    }
+
+    #[test]
+    fn a_program_that_cannot_start_says_why() {
+        let runtime = NativeRuntime::new();
+        let missing = vec!["/no/such/program".to_string()];
+        let refused = runtime.start_line_process(missing, "/".into(), HashMap::new(), None, 1_000);
+        assert!(matches!(refused, Err(LineProcessError::NotStarted { .. })));
+    }
+}
