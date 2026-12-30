@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.providers.cli.KitFile
 import com.hereliesaz.geministrator.providers.cli.KitFileKind
+import com.hereliesaz.geministrator.providers.cli.PluginFile
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -40,6 +41,22 @@ class RoleKitWorktreeTest {
         assertEquals("# mine\n", File(dir, "AGENTS.md").readText())
         assertEquals("theirs", File(dir, whole.relativePath).readText())
         dir.deleteRecursively()
+    }
+
+    @Test
+    fun whatAScriptLeavesInTheKitsOwnFolderGoesWithItAndALinksTargetStays() {
+        val dir = tree(); val outside = tree()
+        File(outside, "mine.txt").writeText("mine")
+        val kit = RoleKitWorktree.install(dir, "x", listOf(KitFile(".claude/skills/aive-x/scripts/go.py", "", KitFileKind.Whole, PluginFile(byteArrayOf(-1), executable = true))))
+        val scripts = File(dir, ".claude/skills/aive-x/scripts")
+        assertTrue(File(scripts, "go.py").readBytes().contentEquals(byteArrayOf(-1)))
+        File(scripts, "__pycache__").mkdirs()
+        File(scripts, "__pycache__/go.pyc").writeText("x")
+        Files.createSymbolicLink(File(scripts, "out").toPath(), outside.toPath())
+        kit.remove()
+        assertEquals(emptyList(), dir.walkTopDown().filter { it != dir }.toList())
+        assertEquals("mine", File(outside, "mine.txt").readText())
+        dir.deleteRecursively(); outside.deleteRecursively()
     }
 
     @Test

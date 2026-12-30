@@ -6,6 +6,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Several swarms, learning and remote hosts (2026-12-30)
 
+- **Added** a plugin from a git repository now brings the scripts and other files its skills, commands, hooks and servers use, on a computer and on a phone. They are listed before you approve anything. If one changes in a later commit, the hook or server that uses the plugin's files is off until you approve it again. Links and paths that lead out of the plugin are refused. Switch hooks and servers on again after updating a plugin.
 - **Changed** no child is refused at birth. A swarm running only on on-device models now has children, and a child that cannot do its parents' work is born and fails at it. Parents whose tool limits share nothing give their child the first parent's limit.
 - **Changed** the Kotlin copies of rules that Rust had taken over are gone, with the tests that compared the two. The frozen Rust fixtures stay.
 - **Added** several swarms can run at the same time. Starting, forking, opening or stopping one no longer touches another, and after a restart every one that was live goes on. A swarm left behind now goes on spending; hourly caps are shared and per-swarm caps still hold.

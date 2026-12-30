@@ -14,7 +14,7 @@
     <string name="rolekit_once_in_use">%1$s is in use by one swarm. No other swarm will use it.</string>
     <string name="rolekit_once_drop">Put it aside</string>
     <string name="plugin_title">Plugins from a git repository</string>
-    <string name="plugin_detail">Look inside a plugin before anything is installed. It is fetched read-only at one commit and nothing in it is executed. Its skills, agents and commands are copied only if they carry nothing that executes. Each hook and server is off until you approve it by itself.</string>
+    <string name="plugin_detail">Look inside a plugin before anything is installed. It is fetched read-only at one commit and nothing in it is executed. Its skills, agents and commands are copied only if they carry nothing that executes by itself, and the scripts and other files they use come with them. Each hook and server is off until you approve it by itself, with the files it uses. Every file is listed before it is copied.</string>
     <string name="plugin_address">Repository address (https)</string>
     <string name="plugin_commit">Full commit id (40 characters)</string>
     <string name="plugin_folder">Folder inside it (blank for the top)</string>
