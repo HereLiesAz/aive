@@ -89,7 +89,6 @@ internal fun parseMemAvailableBytes(meminfo: String): Long? =
         ?.let { Regex("(\\d+)").find(it)?.value?.toLongOrNull() }
         ?.let { it * 1024L }
 
-/** Free memory (Linux MemAvailable, else the JVM's view of free physical memory). No thermal signal exists here. */
 /** Free, inactive, speculative and purgeable pages in a Mac's `vm_stat`, in bytes; null when it does not read as one. */
 internal fun parseVmStatAvailableBytes(vmStat: String): Long? {
     val pageBytes = Regex("page size of (\\d+) bytes").find(vmStat)?.groupValues?.get(1)?.toLongOrNull() ?: return null
@@ -98,6 +97,7 @@ internal fun parseVmStatAvailableBytes(vmStat: String): Long? {
     return (free + (pages("inactive") ?: 0L) + (pages("speculative") ?: 0L) + (pages("purgeable") ?: 0L)) * pageBytes
 }
 
+/** Free memory (Linux MemAvailable, a Mac's `vm_stat`, else the JVM's view of free physical memory). No thermal signal exists here. */
 internal class DesktopOnDeviceResourceProbe : OnDeviceResourceProbe {
     override fun snapshot(): OnDeviceResourceSnapshot {
         val fromProc = runCatching {
