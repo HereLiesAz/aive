@@ -59,7 +59,7 @@ open class OutsideLaunches(
         val failure = try {
             check(wanted()) { "The request was withdrawn" }
             check(!runtime.hasUnfinishedActiveRun()) { BUSY }
-            check(planStore?.hasPending() != true) { PLAN_WAITING }
+            check(planStore?.pending(System.currentTimeMillis()) == null) { PLAN_WAITING }
             if (planner == null && starterWithoutPlanner) startStarter(request) else startPlanned(origin, request, wanted)
             null
         } catch (cancelled: CancellationException) {

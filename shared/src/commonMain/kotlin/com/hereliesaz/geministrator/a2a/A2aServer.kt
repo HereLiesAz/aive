@@ -51,8 +51,8 @@ data class A2aHttpResponse(
  * and a token-protected JSON-RPC endpoint where `SendMessage` launches a workflow (through the
  * same queue as other apps' launches), `GetTask` reports its run and `CancelTask` stops it.
  *
- * Platform-neutral; the desktop serves it over HTTP on loopback, and on the local network only
- * when the keeper opens it there. Every JSON-RPC call needs `Authorization: Bearer <token>`; a
+ * Platform-neutral; the desktop, `aive serve` and Android's GitHub build serve it over HTTP on loopback, and the
+ * desktop on the local network only when the keeper opens it there. Every JSON-RPC call needs `Authorization: Bearer <token>`; a
  * caller from another computer also needs its address on the keeper's allowlist, and until then
  * it is refused and listed in [waitingClients]. `SendMessage` is rate-limited per client. The card
  * is public, as A2A discovery expects. Nothing here approves a gate or touches a provider: a
