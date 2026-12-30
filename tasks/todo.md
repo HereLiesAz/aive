@@ -156,7 +156,7 @@ memory planning the engine also uses) are the queen.
       ruling or the queen settled a dispute.
 - [x] The training driver starts only at launch and `trainingOffered` is held in memory: after a restart a round is no longer
       driven, and approving a pending offer adopts nothing.
-- [ ] The Antagonist's audit prompt section "Its ongoing session" lists every role's session, not only the host's.
+- [x] The Antagonist's audit prompt section "Its ongoing session" lists every role's session, not only the host's.
 
 Review (2026-12-30): slices 0-17 are in `aive-queen` and clippy is clean. Rust tests run only in CI; no Kotlin was compiled
 here. Left in Kotlin by design: model calls, stores, screens, words, store bounds and the one-open-question rule of
