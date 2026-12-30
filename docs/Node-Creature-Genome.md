@@ -68,7 +68,7 @@ The remedy is offspring and strangers, not rest: a role's configuration does not
 
 **Unlike parents are never refused, and likeness does not choose the pair** (the owner, 2026-12-30). Contributors are taken in order of completed tasks, then ID, and the first pair that can combine is used. Taking them by work done is not part of the ruling, which says only that being unlike is no reason to refuse.
 
-**Ruled, not built:** parents with *more* than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations. Today nothing about a birth's risk depends on how alike the parents are. See [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md), "Inbreeding".
+**Ruled, not built:** parents with *more* than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations. The generator applies an amount of mutation, and echo adds to it; that is how the inbred come to carry more. Today the amount is a fixed 2%, Echo adds up to 6% by the parents' own Echo, and how alike the parents are adds nothing. See [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md), "Inbreeding".
 
 Every completed session of a parent must name the same provider and model, or that parent cannot be compared. Two finite tool ceilings with nothing in common, or one surface alias bound two ways, make no child: an empty ceiling means unrestricted, so an empty intersection would widen authority.
 

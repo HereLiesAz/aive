@@ -90,6 +90,7 @@ The owner, 2026-12-30: "Mutation is necessary for both advancement and detriment
 - **It happens to genes, never to work** (the owner). What an agent produces is not a mutation and is not good or bad for having come from one. Three things are kept apart: the **genes** of whoever did the work, the **echo** around it, and the **work** itself, which is scored only on what becomes of it.
 - **One process, both ends.** There is no good mutation and bad mutation to tell apart when it happens. What it was is known only from what becomes of it.
 - **The generator does it, to every hive** (the owner): "We're keeping it in the generator because stagnation, for this app, looks like a bunch of agents doing as well as they normally do." Every hive inherits mutation because every hive comes from the generator. No line can lose it or breed it away.
+- **Echo adds to it** (the owner): "In the end, there's a mutation amount applied by the generator, and echo itself adds to that. That's how inbred creatures carry more mutations than others." So the generator's amount reaches every hive, and inbreeding raises it through echo.
 - **Stagnation raises no alarm.** Nothing fails and no score falls, so nothing in the ledger would ever ask for a change. That is why mutation cannot wait for a failure. *Proposed:* repairing what went wrong and mutating are two separate jobs of the generator, and the second goes on when there is nothing to repair.
 - **It is constant.** Nothing tries to detect stagnation: results that have stopped moving can also mean the work is easy and well done, and the two look the same.
 - **One spare worth trying is the old way** (approved by the owner). Where the generator has changed how a step is arranged, a second line does it as it was arranged before, so both arrangements meet the same real task on the same day and can be compared. It costs about double on that step, and reads clearly only with one change to it. The generator tries it where it may raise the score; it is not automatic.
@@ -467,14 +468,14 @@ The original text stays in the session's record and is banked whole. A fallen cl
 |---|---|
 | Echo comes from a formula. Two roles on one provider and model with different instructions score 50 to 70 kinship, which *lowers* Echo (`K/CreatureNeeds.kt`) | Measure **shared fate**: how often two lines fall to the same answer. With instructions gone, two agents on one model differ only by memory and what they have heard |
 | Unlike parents breed freely, and the pair that did the most work is used (`hatchFromRun` in `K/Hatchery.kt`). How alike they are changes nothing. | Above 60%, the rising risk in the owner's rule, below |
-| The chance of a mutation comes from Echo (2% to 8%), never from how alike the parents are. Its changes are one of three added lines of advice, one tool fewer, or, for a clone, another model | The generator sets the rate. How alike the parents are decides how likely a mutation is to be harmful |
+| The chance of a mutation is a fixed 2%, and Echo adds up to 6% more (`mutationDraw`). It counts the parents' own Echo, not what the child gets from their being alike, and stops rising at Echo 60. The changes are one of three added lines of advice, one tool fewer, or, for a clone, another model | The generator sets the amount, and echo adds to it. Parents above a 60% match give their child more echo, rising with the match, and so more mutations |
 | A creature whose Echo reaches 85 has its output held until the queen checks it, and her prompt says the work may be wrong (`K/workflow/OutputQuarantine.kt`) | Nothing is held. Echo lowers confidence, and marks a place to look first |
 | Culling is off until the keeper switches it on (Evolve › Decisions › Starved roles, `trophic.prune`) | Dormancy, and a spore bank |
 
 **The owner's rule (2026-12-30):** parents with more than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations.
 
 - **Up to 60%:** no added risk. Being unlike is never a reason to refuse.
-- **Above 60%:** the risk starts and rises with the match.
+- **Above 60%:** the risk starts and rises with the match. It works through echo, which adds to the generator's amount.
 - **It is a risk, not a ban.** Close parents may still breed, and the child may be fine.
 - **A clone is not a mutation.** It should be the same agent as its parent (the owner). *Proposed:* one that has mutated is no longer a clone but a variant, which is already what the hatchery calls it.
 - **With a clone, echo is near certain, and that says nothing against its work** (the owner). A decent model will probably be right even when it is the only one telling itself so. A clone's work is used, judged and scored like any other.
