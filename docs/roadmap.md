@@ -121,7 +121,7 @@ None of this blocks 1.0.
 - **Open.** A release pipeline for small specialist models. No specialist is released: exact code does those jobs. Prompts 12 to 18 of [the orchestration layer](Orchestration_layer.md) were never run.
 - **Open.** BITCOS: the last push run of its workflow failed (2026-12-21, "Shared planner tests"). Fix it or retire `native/bitcos`. Its fused kernels and tokenizer are not built, and no model uses it ([BITCOS](architecture/BITCOS.md)).
 - **Open.** The BitNet comparison needs BitNet models trained for the same tasks. None exist.
-- **Owner.** `tools/orchestration_training/dashboard/` and `train_local_gpu.py` only run on one Windows computer (a fixed folder in `server.py`). Delete them, or keep them and make the folder a setting?
+- **Owner.** Delete `tools/orchestration_training/dashboard/`? It follows training from one fixed folder on one Windows computer, named in `server.py`. `train_local_gpu.py` is separate: it has no fixed folder, and trains three of the nine specialists the notebooks already train.
 
 ## 8. Rust
 - **Open.** Kotlin still paces and retries providers itself; the port in `aive-rules/src/pacing.rs` has no caller.
@@ -172,7 +172,6 @@ Each needs one real run. Write the result in the changelog and delete the line.
 Each line gives the question, then what happens until it is answered.
 
 **Memory and habits**
-- How alike must two memories be to link by vector? They need 0.75; the owner's own example pair scores 0.43.
 - Should banks outside every project (imported chats, role lessons, conversations with no run) reach other prompts? They reach only their own lineage.
 - May the unused files of the `memory-layer-epoch8` release be deleted? All 54 files are still published.
 - Habits ([list](architecture/HABITS_AS_MEMORY.md), section 10): is an operation named by its server's id or name; how strength, fading and overrides weigh; how many flags are shown; must a model have been offered a habit; do habits cross projects.
@@ -180,7 +179,7 @@ Each line gives the question, then what happens until it is answered.
 - Should the memory plugin bundle a Java runtime?
 
 **Providers and Rust**
-- Move hosted model streams to Rust? They use Ktor (`HostedStreamTransport.kt`). Moving them puts keys and prompts behind an encryption library with no independent audit. If the answer is no, the recorded suggestion is to build the library without that code and get most of 5.1 MB back.
+- Build the Rust library without its unused model-stream code, and get most of 5.1 MB back? Hosted streams stay on Ktor for now (the owner, 2026-12-30), so the code stays, unused.
 - Choose MCP servers for each role? Every allowed server is offered to the whole swarm.
 - What takes a remote MCP task's result when the run that asked has ended? Nothing does.
 - Should a schedule started by a host have its own flag? It borrows the evidence flag, which also adds the swarm's evidence to each start.
