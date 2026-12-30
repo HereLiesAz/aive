@@ -24,6 +24,7 @@ The embedder's components stay within 1e-5 of the JVM's where only the order dif
 ## Mesh builders: f32 order and vectorisation
 
 - Trigonometry is `f32` (`sinf`, `cosf`, `powf`, `expf`, `atan2f`, `sqrtf` in `mesh.rs`), not the double function rounded to `f32`. The worst differences from the Kotlin goldens are agent 8.5e-6, antagonist 1.66e-5, queen 2.9e-6, lights 3e-7 and substrate 7e-7, all inside the 2e-5 of [`RUST-FLOAT-PARITY.md`](RUST-FLOAT-PARITY.md).
+- The Kotlin builders of the agent and the Antagonist are gone, with the Java scripts that transcribed them. `jvm_agents_fixture.txt`, `jvm_parts_fixture.txt`, `jvm_prims_fixture.txt` and `jvm_antagonist_fixture.txt` are the frozen reference; nothing regenerates them.
 - A tube's per-side `cos`/`sin` are taken once per tube, the radius once per ring, and a sphere's trigonometry once per band and turn.
 - Rayon is not used: a creature is built once and drawn instanced, and the cost left is memory bandwidth.
 

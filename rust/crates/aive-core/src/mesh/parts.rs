@@ -1,5 +1,5 @@
-//! The parts the creatures are made of, each a Kotlin `SpatialMeshBuilder` function of the same name (`SpatialHiveMesh.kt`): the eye, a hair
-//! (`filament`), a veil, the perforated sail and the trumpet. Each does its `f32` arithmetic in Kotlin's order.
+//! The parts the creatures are made of, built by one function each: the eye, a hair
+//! (`filament`), a veil, the perforated sail and the trumpet. Each does its `f32` arithmetic in the order the frozen reference was made in.
 
 use super::{
     add, cosf, cross, ease, kmin, mix, powf, scale, sinf, sqrtf, sub, unit, Builder, Material,
@@ -8,7 +8,7 @@ use super::{
 use crate::kotlin_random::KotlinRandom;
 use std::f32::consts::PI;
 
-/// Kotlin `rgb`.
+/// A colour from its channels.
 pub(crate) const fn rgb(r: f32, g: f32, b: f32) -> P3 {
     [r, g, b]
 }
@@ -21,7 +21,7 @@ fn axis_for(f: P3) -> P3 {
     }
 }
 
-/// An eye: Kotlin `eye(center, d, r, seed, membrane, apertureWidth, apertureHeight, roundAperture, socket)`.
+/// An eye.
 #[derive(Clone, Copy)]
 pub struct EyeSpec<'a> {
     /// Where it sits.
@@ -71,7 +71,7 @@ impl<'a> EyeSpec<'a> {
     }
 }
 
-/// Kotlin `eye`: a convex iris with radially varying pigment, a dark pupil and an irregular wet eyelid.
+/// A convex iris with radially varying pigment, a dark pupil and an irregular wet eyelid.
 pub fn eye(b: &mut Builder, e: &EyeSpec<'_>) {
     let (center, d, r, seed, membrane) = (e.center, e.d, e.r, e.seed, e.membrane);
     let phase = (seed as u32 % 628) as f32 / 100.0;
@@ -216,7 +216,7 @@ pub fn eye(b: &mut Builder, e: &EyeSpec<'_>) {
     b.tube(&Tube::new(&lid, r * 0.11, membrane, 8).profile(&profile));
 }
 
-/// A hair: Kotlin `filament(root, dir, length, curl, wind, rng, width, color, fork, dew, material)`.
+/// A hair.
 #[derive(Clone, Copy, Debug)]
 pub struct Filament {
     /// Where it grows from.
@@ -266,7 +266,7 @@ fn jitter(rng: &mut KotlinRandom) -> P3 {
     [x, y, z]
 }
 
-/// Kotlin `filament`: one hair, hair-thin, curling and drifting the way the creature's wind blows, sometimes forking once.
+/// One hair, hair-thin, curling and drifting the way the creature's wind blows, sometimes forking once.
 pub fn filament(b: &mut Builder, h: &Filament, rng: &mut KotlinRandom) {
     let mut p = h.root;
     let mut d = unit(h.dir);
@@ -307,7 +307,7 @@ pub fn filament(b: &mut Builder, h: &Filament, rng: &mut KotlinRandom) {
     }
 }
 
-/// Kotlin `veil`: a crinkled, translucent wing of membrane flaring from a body's side, rippling as it spreads.
+/// A crinkled, translucent wing of membrane flaring from a body's side, rippling as it spreads.
 #[allow(clippy::too_many_arguments)]
 pub fn veil(
     b: &mut Builder,
@@ -365,7 +365,7 @@ pub fn veil(
     });
 }
 
-/// Kotlin `perforatedSail`: translucent tissue spans the thick cords of the sail, with open gaps between them.
+/// Translucent tissue spans the thick cords of the sail, with open gaps between them.
 pub fn perforated_sail(
     b: &mut Builder,
     root: P3,
@@ -516,7 +516,7 @@ pub fn perforated_sail(
     });
 }
 
-/// Kotlin `trumpet`: an open trumpet with a cupped throat and a rippled lip.
+/// An open trumpet with a cupped throat and a rippled lip.
 pub fn trumpet(
     b: &mut Builder,
     root: P3,
@@ -622,7 +622,7 @@ pub fn trumpet(
     });
 }
 
-/// Kotlin `catchlight` (a local of `agent`): the bright highlight on a glassy eye, at `at` looking along `d`.
+/// The bright highlight on a glassy eye, at `at` looking along `d`.
 pub fn catchlight(b: &mut Builder, at: P3, d: P3, eye_radius: f32) {
     let up = [0.0, 1.0, 0.0];
     let side = {

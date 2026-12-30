@@ -498,7 +498,7 @@ pub fn build_mycelium_between(
     mycelium_instances(&strands, cinematic, keep_every)
 }
 
-/// Builds the Antagonist (`aive_core::mesh::antagonist`, Kotlin `SpatialMeshBuilder.antagonist`) in one call: its position,
+/// Builds the Antagonist (`aive_core::mesh::antagonist`) in one call: its position,
 /// radius, seed and blur scale, and the builder's detail (`keep_every`, 1, 2 or 3). The opaque vertices stay in native memory
 /// and are read a chunk at a time, like the mycelium's.
 #[uniffi::export]
