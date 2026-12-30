@@ -180,6 +180,7 @@ class A2aAgentProvider(
         var lastState: A2aTaskState? = null
         var unchangedPolls = 0
         val seenMessages = HashSet<String>()
+        val asked = HashMap<String, Int>()
         emit(AgentEvent.Progress(runId, "Connected to $displayName task ${runId.value.take(8)}"))
         while (true) {
             if (startedAt.elapsedNow().inWholeMilliseconds > maxObserveMillis) {
@@ -214,7 +215,7 @@ class A2aAgentProvider(
                 delay(backoffMillis(consecutiveFailures, null, baseMillis = pollIntervalMillis, capMillis = 30_000L))
                 continue
             }
-            val events = a2aTaskEvents(runId, task, lastState, seenMessages, displayName)
+            val events = a2aTaskEvents(runId, task, lastState, seenMessages, asked, displayName)
             for (event in events) emit(event)
             unchangedPolls = if (events.isEmpty() && task.status.state == lastState) unchangedPolls + 1 else 0
             lastState = task.status.state
@@ -304,12 +305,16 @@ class A2aAgentProvider(
     }
 }
 
-/** Events for one poll: a state change as progress, and each new agent message once. */
+/**
+ * Events for one poll: a state change as progress, each new agent message once, and, when the task stops for input, what it asks as a
+ * question to the keeper. [asked] counts how often each question was asked, so the same words asked again are a new question.
+ */
 internal fun a2aTaskEvents(
     runId: ProviderRunId,
     task: A2aTask,
     previousState: A2aTaskState?,
     seenMessages: MutableSet<String>,
+    asked: MutableMap<String, Int>,
     displayName: String,
 ): List<AgentEvent> = buildList {
     val state = task.status.state
@@ -329,10 +334,19 @@ internal fun a2aTaskEvents(
             ),
         )
     }
-    val message = task.status.message
-    if (message != null && message.role == A2aRole.Agent && message.text.isNotBlank() && !state.isTerminal) {
-        val key = message.messageId.ifBlank { message.text }
-        if (seenMessages.add(key)) add(AgentEvent.Message(runId, message.text))
+    val message = task.status.message?.takeIf { it.role == A2aRole.Agent && it.text.isNotBlank() }
+    val unseen = message != null && !state.isTerminal && seenMessages.add(message.messageId.ifBlank { message.text })
+    if (state == A2aTaskState.InputRequired) {
+        // Asked when the task stops for input, and again when it asks something else without having moved in between.
+        if (previousState != state || unseen) {
+            val question = message?.text ?: "$displayName is waiting for your reply"
+            val before = asked[question] ?: 0
+            asked[question] = before + 1
+            // A question is known by its text (AgentUi.questionKey), so one asked again differs by a blank line at its end.
+            add(AgentEvent.Message(runId, question + "\n".repeat(before), asksKeeper = true))
+        }
+    } else if (message != null && unseen) {
+        add(AgentEvent.Message(runId, message.text))
     }
 }
 

@@ -102,7 +102,7 @@ Before a child is saved, `hatchCanExecute` checks it against its parents' comple
 
 ## Survival
 
-`Trophic.kt`. A creature is fed when its output is used. A role's trophic reserve (0 to 100) is fed from 50, hungry from 20, starving above 0 and starved at 0; the rates are in [Trophic support](Ecology-and-the-Swarm.md#trophic-support-delivery-consumption-acceptance). A hatched role at 0 can be retired after a run settles: disabled, never deleted. That is off, behind the durable key `trophic.prune`, which has no control.
+`Trophic.kt`. A creature is fed when its output is used. A role's trophic reserve (0 to 100) is fed from 50, hungry from 20, starving above 0 and starved at 0; the rates are in [Trophic support](Ecology-and-the-Swarm.md#trophic-support-delivery-consumption-acceptance). A hatched role at 0 can be retired after a run settles: disabled, never deleted. That is off until the keeper turns it on in Evolve › **Decisions** › **Starved roles** (durable key `trophic.prune`).
 
 ## Competition
 

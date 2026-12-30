@@ -627,6 +627,11 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="schedules_new_token">New token</string>
     <string name="schedules_mail_filter_hint">Only mail matching (optional)</string>
     <string name="schedules_mail_filter_field">Mail filter</string>
+    <string name="schedules_change_start">What starts it</string>
+    <string name="schedules_save_start">Save</string>
+    <string name="schedules_smallest_gap">Smallest gap between starts</string>
+    <string name="schedules_minutes">%1$d min</string>
+    <string name="schedules_most_a_day">Most starts in a day</string>
     <string name="schedules_mail_needs">Needs a connected mail tool that lists messages. Only the sender and subject go to the hive.</string>
     <string name="hive_attach">+ Attach</string>
     <string name="hive_attach_files">Files</string>

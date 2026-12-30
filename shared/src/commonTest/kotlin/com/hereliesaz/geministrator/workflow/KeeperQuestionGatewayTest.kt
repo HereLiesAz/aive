@@ -142,6 +142,26 @@ class KeeperQuestionGatewayTest {
     }
 
     @Test
+    fun plainWordsAreAQuestionOnlyWhenTheProviderSaysTheAgentWaits() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val provider = AskingProvider(messaging = true, says = { runId ->
+            listOf(AgentEvent.Message(runId, "Reading the logs."), AgentEvent.Message(runId, "Which region?", asksKeeper = true), AgentEvent.Message(runId, "Standing by."))
+        })
+        try {
+            val gateway = ProviderBackedManagedSessionGateway(
+                AgentProviderRegistry(listOf(provider), inferenceSettings = InMemorySettings()), scope,
+            )
+            val handle = gateway.createSession(request("remote-task"))
+            withTimeout(2_000L) {
+                while (gateway.keeperQuestion(handle)?.pending == null) delay(10L)
+            }
+            assertEquals("Which region?", gateway.keeperQuestion(handle)?.pending)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun anAgentThatCannotBeRepliedToIsNotToldToAsk() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val provider = AskingProvider(messaging = false)
@@ -158,7 +178,12 @@ class KeeperQuestionGatewayTest {
     }
 }
 
-private class AskingProvider(private val messaging: Boolean) : AgentProvider {
+private class AskingProvider(
+    private val messaging: Boolean,
+    private val says: (ProviderRunId) -> List<AgentEvent> = { runId ->
+        listOf(AgentEvent.Message(runId, QUESTION), AgentEvent.Message(runId, "Waiting for your answer."))
+    },
+) : AgentProvider {
     override val id = AgentProviderId("asking-provider")
     var startedRequest: AgentTaskRequest? = null
     val sent = mutableListOf<String>()
@@ -173,8 +198,7 @@ private class AskingProvider(private val messaging: Boolean) : AgentProvider {
     }
 
     override fun observe(runId: ProviderRunId): Flow<AgentEvent> = flow {
-        emit(AgentEvent.Message(runId, QUESTION))
-        emit(AgentEvent.Message(runId, "Waiting for your answer."))
+        says(runId).forEach { emit(it) }
     }
 
     override suspend fun sendMessage(runId: ProviderRunId, message: String): ProviderActionResult {

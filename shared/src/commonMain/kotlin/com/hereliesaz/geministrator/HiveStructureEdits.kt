@@ -14,6 +14,8 @@ import com.hereliesaz.geministrator.resources.hive_edit_wait_missing
 import com.hereliesaz.geministrator.domain.AcceptanceCriterion
 import com.hereliesaz.geministrator.domain.ApprovalPolicy
 import com.hereliesaz.geministrator.domain.RoleDefinition
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import com.hereliesaz.geministrator.domain.RoleExecutionSource
 import com.hereliesaz.geministrator.domain.TaskCondition
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
@@ -24,6 +26,8 @@ import com.hereliesaz.geministrator.domain.effectiveExecutor
 import com.hereliesaz.geministrator.workflow.WorkflowRevisionGate
 import com.hereliesaz.geministrator.workflow.WorkflowRevisionProposal
 import com.hereliesaz.geministrator.workflow.WorkflowRevisionVerdict
+import com.hereliesaz.geministrator.resources.hive_edit_needs_objective
+import com.hereliesaz.geministrator.resources.hive_edit_role_not_agent
 
 /** The one place an agent step is made from a role, used by the control API's creature builder and by the hive editor. */
 internal object HiveSteps {
@@ -58,7 +62,7 @@ internal sealed interface HiveEdit {
 }
 
 /**
- * Pure edits of a detached hive copy beyond wait relationships: rename, duplicate, remove and add a step. Every result goes through
+ * Pure edits of a detached hive copy beyond wait relationships: rename, recast, duplicate, remove and add a step, and change its job. Every result goes through
  * [WorkflowRevisionGate] against the copy as it stood (the graph validator, and no approval, verification or approval step dropped);
  * a result that only widens what a step may do is allowed, since the keeper is the one editing. Removal never leaves a dangling wait:
  * what waited on the removed step waits on what it waited on, or the removal is refused. Nothing here saves or runs anything.
@@ -72,6 +76,32 @@ internal object HiveStructureEdits {
         val task = base.tasks.firstOrNull { it.id == id } ?: return HiveEdit.Refused(Res.string.hive_edit_step_missing)
         if (task.name == clean) return HiveEdit.Refused(Res.string.hive_edit_same_name)
         return finish(base, base.copy(tasks = base.tasks.map { if (it.id == id) it.copy(name = clean) else it }), roles)
+    }
+
+    /** What a step is to do and what its result must meet; blank criteria are dropped. */
+    fun job(base: WorkflowDefinition, id: TaskDefinitionId, objective: String, criteria: List<String>, roles: Collection<RoleDefinition> = emptyList()): HiveEdit {
+        if (objective.isBlank()) return HiveEdit.Refused(Res.string.hive_edit_needs_objective)
+        return when (val edited = setTerrariumJob(base, id, objective = objective, criteria = criteria)) {
+            is TerrariumDependencyEditResult.Applied -> finish(base, edited.definition, roles)
+            TerrariumDependencyEditResult.NoChange -> HiveEdit.Valid(base)
+            is TerrariumDependencyEditResult.Rejected -> HiveEdit.Refused(Res.string.hive_edit_step_missing)
+        }
+    }
+
+    /** Gives an agent step to another role. Where it runs, what it waits for and its approvals stay. */
+    fun recast(base: WorkflowDefinition, id: TaskDefinitionId, role: RoleDefinition, roles: Collection<RoleDefinition> = emptyList()): HiveEdit {
+        val task = base.tasks.firstOrNull { it.id == id } ?: return HiveEdit.Refused(Res.string.hive_edit_step_missing)
+        val executor = task.effectiveExecutor()
+        if (!executor.isAgent || role.executionSource != RoleExecutionSource.Agent) return HiveEdit.Refused(Res.string.hive_edit_role_not_agent)
+        val next = task.copy(roleId = role.id, executor = executor.withRole(role.id))
+        return finish(base, base.copy(tasks = base.tasks.map { if (it.id == id) next else it }), roles)
+    }
+
+    /** The same agent executor, on the same device, for another role. */
+    private fun TaskExecutor.withRole(role: RoleDefinitionId): TaskExecutor = when (this) {
+        is TaskExecutor.RoleAgent -> TaskExecutor.RoleAgent(role)
+        is TaskExecutor.Distributed -> copy(delegate = delegate.withRole(role))
+        else -> this
     }
 
     fun duplicate(base: WorkflowDefinition, id: TaskDefinitionId, roles: Collection<RoleDefinition> = emptyList()): HiveEdit {

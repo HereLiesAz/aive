@@ -462,7 +462,7 @@ private fun AttachBar(
     }
 }
 
-/** The keeper's verdict on a finished run, as the chat asks for it: whether one can still be given, and giving it. */
+/** The keeper's verdict on a finished run, as the chat and Past hives ask for it: whether one can still be given, and giving it. */
 internal class RunVerdictActions(
     val isOpen: suspend (WorkflowRunId) -> Boolean,
     val give: suspend (WorkflowRunId, Boolean) -> Boolean,
@@ -479,15 +479,22 @@ private fun RunVerdictCard(verdict: RunVerdictActions, runId: WorkflowRunId) {
     if (!asking) return
     val scope = rememberLoggedScope()
     val give = { approved: Boolean ->
-        scope.launch { if (verdict.give(runId, approved)) asking = false }
+        // Asked again rather than assumed: it may have been answered in Past hives meanwhile.
+        scope.launch { verdict.give(runId, approved); asking = verdict.isOpen(runId) }
         Unit
     }
     HudCard {
         HudCaption(stringResource(Res.string.run_verdict_title))
-        Row(horizontalArrangement = Arrangement.spacedBy(ChatMargins.CONTROL_GAP)) {
-            HudAction(stringResource(Res.string.run_verdict_good), { give(true) }, tag = "run-verdict-good")
-            HudAction(stringResource(Res.string.run_verdict_poor), { give(false) }, tag = "run-verdict-poor")
-        }
+        RunVerdictWords("run-verdict", give)
+    }
+}
+
+/** The two words of a verdict. */
+@Composable
+internal fun RunVerdictWords(tag: String, give: (approved: Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(ChatMargins.CONTROL_GAP)) {
+        HudAction(stringResource(Res.string.run_verdict_good), { give(true) }, tag = "$tag-good")
+        HudAction(stringResource(Res.string.run_verdict_poor), { give(false) }, tag = "$tag-poor")
     }
 }
 

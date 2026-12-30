@@ -56,6 +56,8 @@ import org.jetbrains.compose.resources.getString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
+import com.hereliesaz.geministrator.memory.SleepState
+import androidx.compose.runtime.collectAsState
 
 /**
  * The hive as the keeper meets it: the spatial world and nothing around it. It computes what the world is drawn from (the creatures,
@@ -88,6 +90,11 @@ internal fun SpatialHiveScreen(
     val tissue = remember(projection, definition, run, roles, modelReports, cumulativeEcho) {
         projectTissue(definition, run, projection.subjects.associate { it.node.id to it.position }, roles, modelReports, cumulativeEcho)
     }
+    val peerEvents = LocalPeerEvents.current
+    val consultations = remember(run, peerEvents) { projectConsultations(run, peerEvents) }
+    val synapses = LocalSynapseUse.current
+    val sleep = LocalSpatialHiveMemory.current?.sleep?.collectAsState()?.value
+    val asleep = sleep != null && sleep != SleepState.Awake
     val births = remember(definition, run) { projectBirths(definition, run) }
     val roaming = remember(definition, run) { projectRoaming(definition, run) }
     val relationships = remember(projection.relationships, run) {
@@ -103,10 +110,13 @@ internal fun SpatialHiveScreen(
             }
         }
     }
+    val lived = remember(tissue, births, roaming, consultations, synapses, asleep) {
+        tissue.copy(births = births, roaming = roaming, consultations = consultations, synapses = synapses, asleep = asleep)
+    }
     var failed by remember(run.id) { mutableStateOf(false) }
     if (spatialHiveSupported && !failed) {
         SpatialHiveField(
-            projection, relationships, tissue.copy(births = births, roaming = roaming), run, selectedTaskId,
+            projection, relationships, lived, run, selectedTaskId,
             onAgent = { id -> if (definition.tasks.any { it.id.value == id }) onTaskSelected(id) },
             onEmpty = { selectedTaskId?.let(releaseCreature) },
             onFailure = { failed = true }, modifier = modifier.fillMaxSize(),

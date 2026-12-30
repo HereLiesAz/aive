@@ -49,6 +49,8 @@ pub enum Kind {
     Attacked,
     /// `Burrowed`.
     Burrowed,
+    /// `Consultation`: one agent consulted another.
+    Consultation,
     /// Any other name: the plain tissue.
     Other,
 }
@@ -68,6 +70,7 @@ impl Kind {
             "ConditionalAny" => Kind::ConditionalAny,
             "Attacked" => Kind::Attacked,
             "Burrowed" => Kind::Burrowed,
+            "Consultation" => Kind::Consultation,
             _ => Kind::Other,
         })
     }
@@ -85,6 +88,7 @@ impl Kind {
             Kind::ConditionalAny => [0.95, 0.8, 0.25],
             Kind::Attacked => [0.62, 0.1, 0.1],
             Kind::Burrowed => [0.3, 0.03, 0.09],
+            Kind::Consultation => [0.58, 0.4, 0.9],
             Kind::Other => [0.15, 0.5, 0.46],
         }
     }

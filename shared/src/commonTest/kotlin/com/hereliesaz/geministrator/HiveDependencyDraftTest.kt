@@ -148,6 +148,25 @@ class HiveStructureEditsTest {
     }
 
     @Test
+    fun aStepsJobAndRoleAreChangedWithoutTouchingWhatItWaitsForOrWhereItRuns() {
+        val b = TaskDefinitionId("b")
+        val job = (HiveStructureEdits.job(chain, b, "  Check every link  ", listOf("No dead link", " ", "A list of what was checked")) as HiveEdit.Valid).definition.tasks[1]
+        assertEquals("Check every link", job.objective)
+        assertEquals(listOf("No dead link", "A list of what was checked"), job.acceptanceCriteria.map { it.description })
+        assertEquals(chain.tasks[1].dependsOn, job.dependsOn)
+        assertIs<HiveEdit.Refused>(HiveStructureEdits.job(chain, b, " ", emptyList()))
+
+        val reviewer = BuiltInRoles.Antagonist
+        val placed = hive(step("a"), step("b", "a").copy(executor = TaskExecutor.Distributed(TaskExecutor.RoleAgent(worker.id))))
+        val recast = (HiveStructureEdits.recast(placed, b, reviewer, listOf(worker, reviewer)) as HiveEdit.Valid).definition.tasks[1]
+        assertEquals(reviewer.id, recast.roleId)
+        assertEquals(TaskExecutor.Distributed(TaskExecutor.RoleAgent(reviewer.id)), recast.executor)
+        assertEquals(placed.tasks[1].dependsOn, recast.dependsOn)
+        val script = hive(step("a").copy(executor = TaskExecutor.TestRunner("check")))
+        assertIs<HiveEdit.Refused>(HiveStructureEdits.recast(script, TaskDefinitionId("a"), reviewer))
+    }
+
+    @Test
     fun duplicateMakesAFreshIdThatNothingWaitsOn() {
         val twice = (HiveStructureEdits.duplicate(chain, TaskDefinitionId("b")) as HiveEdit.Valid).definition
         val again = (HiveStructureEdits.duplicate(twice, TaskDefinitionId("b")) as HiveEdit.Valid).definition

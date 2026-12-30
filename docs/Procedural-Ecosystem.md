@@ -438,7 +438,7 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 
 | Today | Change |
 |---|---|
-| The verdict on a run can be given once, only while it is on screen and until the next one starts, and never changed (`runVerdictOpen`, `awaitsVerdict`) | Any run, any time, as often as your mind changes. The latest stands and the earlier ones are kept |
+| The verdict on a run can be given once, at the end or later from Past hives, and never changed (`runVerdictOpen`, `awaitsVerdict`) | Any run, any time, as often as your mind changes. The latest stands and the earlier ones are kept |
 | The ledger is append-only and takes corrections (`QueenScoreEntry.correctsId`). They come from the run's own journal, or from you running a step again | Keep it. Let the later signals above write corrections too |
 | Values are tuned on 8 runs, and a move is kept or dropped for good. A corrected verdict on an earlier window changes nothing (`nextEpoch`, `ScoreValues.kt`) | Judge the windows again when a run in them is re-scored |
 | The queen is shown her 8 most recently scored runs (`planningBreakdown`), so a corrected old run would come back into view | Say plainly that it was believed good, and what it was found to lack |
@@ -482,7 +482,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 | Echo comes from a formula. Two roles on one provider and model with different instructions score 50 to 70 kinship, which *lowers* Echo (`K/CreatureNeeds.kt`) | Measure **shared fate**: how often two lines fall to the same answer. With instructions gone, two agents on one model differ only by memory and what they have heard |
 | Unlike parents breed freely, and the pair that did the most work is used (`hatchFromRun` in `K/Hatchery.kt`). How alike they are changes nothing. Until 2026-12-30 it was backwards: the *most* alike pair was chosen, and those under 60% were refused | Above 60%, the rising risk in the owner's rule, below |
 | The chance of a mutation comes from Echo (2% to 8%), never from how alike the parents are. Its changes are one of three added lines of advice, one tool fewer, or, for a clone, another model | The generator sets the rate. How alike the parents are decides how likely a mutation is to be harmful |
-| Culling is implemented but cannot be switched on (`trophic.prune` is read in `K/App.kt` and set nowhere) | Dormancy, and a spore bank |
+| Culling is off until the keeper switches it on (Evolve › Decisions › Starved roles, `trophic.prune`) | Dormancy, and a spore bank |
 
 **The owner's rule (2026-12-30):** parents with more than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations.
 

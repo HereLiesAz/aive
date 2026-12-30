@@ -88,11 +88,27 @@ data class WorkflowSchedule(
     val trigger: ScheduleTrigger = ScheduleTrigger(),
     /** What the triggers remember: event ids taken, today's count, when it last fired. */
     val triggerLedger: TriggerLedger = TriggerLedger(),
+    /** When the keeper last changed what starts it; the next slot is counted from here, so a change never makes a past slot due. */
+    val startChangedAtEpochMillis: Long? = null,
 ) {
     init {
         require(id.isNotBlank() && workflowId.isNotBlank()) { "A schedule needs an id and a hive" }
         require(objective.isNotBlank()) { "A schedule needs an objective" }
         require(utcOffsetMinutes in -14 * 60..14 * 60) { "An offset of $utcOffsetMinutes minutes is out of range" }
+    }
+
+    /**
+     * This schedule started by [cadence] or [trigger] from [at] on. Today's count and the event ids taken are kept, so a change does
+     * not reset the daily cap. Waiting for mail anew, or for other mail, begins with a first look that only notes what is there.
+     */
+    fun startedBy(cadence: ScheduleCadence, trigger: ScheduleTrigger, at: Long): WorkflowSchedule {
+        val otherEvents = trigger.kind != this.trigger.kind || trigger.mailFilter != this.trigger.mailFilter
+        return copy(
+            cadence = cadence,
+            trigger = trigger,
+            triggerLedger = if (otherEvents) triggerLedger.copy(lastMailCheckAtEpochMillis = null) else triggerLedger,
+            startChangedAtEpochMillis = if (cadence != this.cadence || trigger.kind != this.trigger.kind) at else startChangedAtEpochMillis,
+        )
     }
 }
 
@@ -196,11 +212,11 @@ object ScheduleClock {
     /** 1 is Monday through 7: epoch day 0, 1970-01-01, was a Thursday. */
     fun dayOfWeek(epochDay: Long): Int = ((epochDay + 3).mod(7L) + 1).toInt()
 
-    /** When [schedule] is next due: the slot after its last start, or after it was made. */
+    /** When [schedule] is next due: the slot after its last start, after it was made, or after what starts it was changed. */
     fun nextDue(schedule: WorkflowSchedule): Long =
         nextSlot(
             schedule.cadence,
-            schedule.lastStartedAtEpochMillis ?: schedule.createdAtEpochMillis,
+            maxOf(schedule.lastStartedAtEpochMillis ?: schedule.createdAtEpochMillis, schedule.startChangedAtEpochMillis ?: Long.MIN_VALUE),
             schedule.utcOffsetMinutes,
             schedule.daylightSaving,
         )

@@ -195,6 +195,21 @@ import com.hereliesaz.geministrator.telemetry.otlpTracesUrl
 import com.hereliesaz.geministrator.telemetry.parseOtlpHeaders
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import com.hereliesaz.geministrator.persistence.ProjectFileChoice
+import com.hereliesaz.geministrator.persistence.ProjectFilePreview
+import com.hereliesaz.geministrator.resources.project_import
+import com.hereliesaz.geministrator.resources.project_import_about
+import com.hereliesaz.geministrator.resources.project_import_hive_here
+import com.hereliesaz.geministrator.resources.project_import_hive_new
+import com.hereliesaz.geministrator.resources.project_import_runs
+import com.hereliesaz.geministrator.resources.project_import_runs_detail
+import com.hereliesaz.geministrator.resources.project_import_roles
+import com.hereliesaz.geministrator.resources.project_import_roles_detail
+import com.hereliesaz.geministrator.resources.project_import_go
+import com.hereliesaz.geministrator.resources.project_import_leave
+import com.hereliesaz.geministrator.resources.project_import_not_a_file
+import kotlinx.coroutines.CancellationException
+import com.hereliesaz.geministrator.resources.app_setup_nothing_chosen
 
 /** The memory layer's settings and the keeper's controls over what is held (docs/Memory-layer.md). The layer is always on. */
 internal class MemoryActions(
@@ -632,7 +647,27 @@ internal class SetupActions(
     val import: suspend (passphrase: String) -> SetupImportResult,
     /** Offers a place to save the open project as a `.ive` file (no keys in it); the words for what happened. Null where it cannot be. */
     val exportProject: (suspend () -> String)? = null,
+    /** Offers a `.ive` file to read and says what is in it, before anything is brought in. Null where it cannot be. */
+    val readProject: (suspend () -> ProjectFileRead)? = null,
+    /** Brings in the chosen parts of a file that was read; the words for what happened. */
+    val importProject: suspend (ProjectFilePreview, ProjectFileChoice) -> String = { _, _ -> "" },
 )
+
+/** What reading a project file gave: its contents to choose from, or the words for why there are none. */
+internal class ProjectFileRead(val preview: ProjectFilePreview? = null, val message: String? = null)
+
+/** Lets the keeper choose a `.ive` file and reads it with [preview]; nothing is written. */
+internal suspend fun readProjectFile(files: ProjectFileService, preview: suspend (String) -> ProjectFilePreview): ProjectFileRead {
+    val read = files.chooseAndRead() ?: return ProjectFileRead(message = getString(Res.string.app_setup_nothing_chosen))
+    return try {
+        ProjectFileRead(preview(read.content))
+    } catch (failure: CancellationException) {
+        throw failure
+    } catch (failure: Exception) {
+        appLog("Setup", "Reading a project file failed: ${failure::class.simpleName}".take(300))
+        ProjectFileRead(message = getString(Res.string.project_import_not_a_file, read.descriptor.displayName))
+    }
+}
 
 /** Saves [export], the open project's `.ive` file, where the keeper chooses, and says what happened; null means no project is open. */
 internal suspend fun saveProjectExport(files: ProjectFileService, export: IveProjectExport?): String {
@@ -669,6 +704,7 @@ internal fun SetupSection(setup: SetupActions) {
     var held by remember { mutableStateOf<HeldSetupChange?>(null) }
     var hostedAsk by remember { mutableStateOf<PendingHostedMemory?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf<ProjectFilePreview?>(null) }
     val scope = rememberLoggedScope()
     val declinedWords = stringResource(Res.string.setup_memory_hosted_declined)
     val pairingMovedWords = stringResource(Res.string.more_pairing_moved)
@@ -682,6 +718,18 @@ internal fun SetupSection(setup: SetupActions) {
         // The open project alone, as a .ive file: no passphrase, since it carries no keys.
         setup.exportProject?.let { exportProject ->
             if (!busy) HudAction(stringResource(Res.string.more_export_project), { busy = true; scope.launch { said = exportProject(); busy = false } }, tag = "setup-export-project")
+        }
+        setup.readProject?.let { read ->
+            if (!busy && opened == null) HudAction(stringResource(Res.string.project_import), {
+                busy = true
+                scope.launch { val result = read(); opened = result.preview; said = result.message; busy = false }
+            }, tag = "setup-import-project")
+        }
+        opened?.let { file ->
+            ProjectFileParts(file, busy, onCancel = { opened = null }) { choice ->
+                busy = true
+                scope.launch { said = setup.importProject(file, choice); opened = null; busy = false }
+            }
         }
         said?.let { Text(it, style = deviceDim) }
         // The file is open and checked but nothing is written: it would hand memory work to a hosted source, and that is the keeper's call.
@@ -699,6 +747,40 @@ internal fun SetupSection(setup: SetupActions) {
         held?.let { change ->
             Text(stringResource(Res.string.more_import_relay, change.relayUrl), style = deviceDim)
             HudAction(stringResource(Res.string.more_allow_the_move), { change.confirm(); held = null; said = pairingMovedWords }, tag = "setup-confirm-relay")
+        }
+    }
+}
+
+/** The parts of a project file that was read, each with a switch, and the button that brings the chosen ones in. */
+@Composable
+internal fun ProjectFileParts(file: ProjectFilePreview, busy: Boolean, onCancel: () -> Unit, onImport: (ProjectFileChoice) -> Unit) {
+    var hives by remember(file) { mutableStateOf(file.hives.mapTo(mutableSetOf()) { it.id }.toSet()) }
+    var pastRuns by remember(file) { mutableStateOf(true) }
+    var everyRole by remember(file) { mutableStateOf(true) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HudCaption(file.projectName)
+        Text(stringResource(Res.string.project_import_about), style = deviceDim)
+        file.hives.forEach { hive ->
+            DeviceSwitch(
+                hive.name, hive.id in hives, "project-hive-${hive.id}",
+                detail = stringResource(if (hive.here) Res.string.project_import_hive_here else Res.string.project_import_hive_new, hive.pastRuns.toString()),
+            ) { on -> hives = if (on) hives + hive.id else hives - hive.id }
+        }
+        if (file.hives.any { it.pastRuns > 0 }) {
+            DeviceSwitch(stringResource(Res.string.project_import_runs), pastRuns, "project-runs", detail = stringResource(Res.string.project_import_runs_detail)) { pastRuns = it }
+        }
+        if (file.newRoles > 0) {
+            DeviceSwitch(
+                stringResource(Res.string.project_import_roles), everyRole, "project-roles",
+                detail = stringResource(Res.string.project_import_roles_detail, file.newRoles.toString()),
+            ) { everyRole = it }
+        }
+        if (!busy) Row {
+            HudAction(
+                stringResource(Res.string.project_import_go), { onImport(ProjectFileChoice(hives, pastRuns, everyRole)) },
+                enabled = hives.isNotEmpty() || (everyRole && file.newRoles > 0), tag = "project-import-go",
+            )
+            HudAction(stringResource(Res.string.project_import_leave), onCancel, tag = "project-import-leave")
         }
     }
 }

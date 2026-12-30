@@ -7,6 +7,7 @@ import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.workflow.nestedDecision
 import kotlinx.coroutines.flow.MutableSharedFlow
+import com.hereliesaz.geministrator.domain.effectiveExecutor
 
 /** What the hive controls bar asks of the spatial camera: the same three buttons it has always had. */
 internal enum class SpatialCameraCommand { Centre, ZoomIn, ZoomOut }
@@ -67,7 +68,25 @@ internal class SpatialCreatureActions(
     val rerunFrom: ((taskId: String) -> Unit)? = null,
     /** Sends the keeper's words to the live session behind this step ([ApplicationRuntime.messageTask]). Null where there is no way to. */
     val message: ((taskId: String, text: String) -> Unit)? = null,
+    /** Holds this step's output from the steps after it, or releases it ([ApplicationRuntime.setOutputHold]). Null where there is no way to. */
+    val hold: ((taskId: String, hold: Boolean) -> Unit)? = null,
 )
+
+/** A step the run has not started: what it is given is still to be read. */
+private val NOT_STARTED = setOf(TaskRunStatus.Created, TaskRunStatus.Ready, TaskRunStatus.Blocked, TaskRunStatus.Retrying)
+
+/**
+ * Whether the keeper holds [taskId]'s output, or null where holding it would change nothing: the run is over, the step is no agent's,
+ * or no step that builds on it is still to start (a held one can always be released while the run goes on).
+ */
+internal fun keeperHoldOf(run: WorkflowRun, taskId: String): Boolean? {
+    if (run.status.isFinished()) return null
+    val tasks = run.definitionSnapshot?.tasks ?: return null
+    val task = tasks.firstOrNull { it.id.value == taskId } ?: return null
+    if (task.holdOutput) return true
+    val waiting = tasks.any { task.id in it.dependsOn && run.taskRuns[it.id]?.status in NOT_STARTED }
+    return if (waiting && task.effectiveExecutor().isAgent) false else null
+}
 
 /** A step's session can be spoken to while the run is going and the step has a session: it is running, planning, verifying or retrying. */
 internal fun canMessageTask(task: TaskRun?, runFinished: Boolean): Boolean =

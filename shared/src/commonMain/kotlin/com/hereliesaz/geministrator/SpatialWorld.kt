@@ -123,6 +123,8 @@ internal fun SpatialWorld(
     onForkFromTick: ((runId: WorkflowRunId, request: com.hereliesaz.geministrator.workflow.ForkRequest) -> Unit)? = null,
     /** The keeper's words to a working creature's session; null where the runtime cannot take them. */
     onMessageTask: ((taskId: String, text: String) -> Unit)? = null,
+    /** Holds a creature's output from the steps after it, or releases it; null where the runtime cannot. */
+    onHoldOutput: ((taskId: String, hold: Boolean) -> Unit)? = null,
     /** Choosing a repository for a first goal; null where there is nothing to choose from. */
     repositories: RepositoryPicker? = null,
     /** Picking files or a folder to put on a goal; null where there is no picker. */
@@ -140,6 +142,7 @@ internal fun SpatialWorld(
     onLoadEchoHistory: suspend (WorkflowRun) -> Map<RoleDefinitionId, Int>,
     onLoadMemoryAuthors: suspend (WorkflowRun) -> Map<String, Set<RoleDefinitionId>>,
     onLoadTrophicHistory: suspend (WorkflowRun) -> Map<RoleDefinitionId, Int>,
+    onLoadSynapseUse: suspend (WorkflowRun) -> Map<Pair<String, String>, SynapseUse>,
     onLoadOperationalProfiles: suspend (WorkflowRun) -> Map<RoleDefinitionId, RoleProfile>,
     plan: WorldPlanPrompt?,
     notice: String?,
@@ -158,6 +161,8 @@ internal fun SpatialWorld(
     onRetryStore: () -> Unit = {},
     /** Erases the damaged saved hives and opens again, after the keeper has said yes; null where the platform cannot. */
     onStartFresh: (() -> Unit)? = null,
+    /** Saves the damaged data to a file of the keeper's choosing and says what happened; null where the platform cannot. */
+    onSaveDamaged: (suspend () -> String)? = null,
     modifier: Modifier = Modifier,
 ) {
         val liveWorkflow = (runtimeState as? ApplicationRuntimeState.Live)?.presentation
@@ -213,6 +218,18 @@ internal fun SpatialWorld(
             throw cancel
         } catch (_: Exception) {
             // Incomplete history must not masquerade as a full reserve.
+        }
+    }
+    val loadSynapses by rememberUpdatedState(onLoadSynapseUse)
+    val synapseUse by produceState<Map<Pair<String, String>, SynapseUse>>(emptyMap(), journalRun?.id) {
+        value = emptyMap()
+        val observed = journalRun ?: return@produceState
+        try {
+            value = loadSynapses(observed)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // Unread history draws every strand at its plain width.
         }
     }
     val loadProfiles by rememberUpdatedState(onLoadOperationalProfiles)
@@ -441,16 +458,17 @@ internal fun SpatialWorld(
         LocalModelUsageReports provides modelReports,
         LocalSpatialRunEvents provides journalEvents,
         LocalUiEventRecorder provides onRecordUiEvent,
-        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation, onRerunFromTask, onMessageTask, liveWorkflow?.run?.id) {
+        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation, onRerunFromTask, onMessageTask, onHoldOutput, liveWorkflow?.run?.id) {
             val liveRunId = liveWorkflow?.run?.id
             SpatialCreatureActions(
                 approve = onApproveTask, rejectPlan = onRejectPlan, resolveEscalation = onResolveEscalation,
                 rerunFrom = if (onRerunFromTask != null && liveRunId != null) { taskId -> onRerunFromTask(liveRunId, taskId) } else null,
-                message = onMessageTask,
+                message = onMessageTask, hold = onHoldOutput,
             )
         },
         LocalCumulativeEcho provides cumulativeEcho,
         LocalCumulativeTrophic provides cumulativeTrophic,
+        LocalSynapseUse provides synapseUse,
         LocalOperationalTraits provides traitsByRole,
         // The HUD's gear opens Settings, where the platform gives anything to set.
         LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = !settingsOpen; if (settingsOpen) placeState.open = null }) else null),
@@ -512,7 +530,7 @@ internal fun SpatialWorld(
                 PlatformBackHandler(enabled = backSurface != null && !tourShowing) { closeTopmost() }
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
                 // The saved hives are being opened, or could not be: said in the glass, with a way on.
-                StartupNoticeCard(runtimeState, onRetryStore, onStartFresh, Modifier.align(Alignment.Center))
+                StartupNoticeCard(runtimeState, onRetryStore, onStartFresh, onSaveDamaged, Modifier.align(Alignment.Center))
                 // The run's timeline: a rail down the left edge, under the breadcrumbs. On a phone or tablet it stops at the top of the chat and fades behind it
                 // (promptsTop is where the prompts end, from the screen's bottom); on a desktop window the chat is a column of its own, so it runs the full edge.
                 // On a phone or tablet an open panel has the whole width, so the rail stands aside for it.

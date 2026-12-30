@@ -4,6 +4,10 @@ import androidx.compose.ui.graphics.RectangleShape
 import com.hereliesaz.geministrator.resources.card_artifact_many
 import com.hereliesaz.geministrator.resources.card_artifact_one
 import com.hereliesaz.geministrator.resources.card_fact_attempt
+import com.hereliesaz.geministrator.resources.card_hold_output
+import com.hereliesaz.geministrator.resources.card_output_held
+import com.hereliesaz.geministrator.resources.card_output_hold_note
+import com.hereliesaz.geministrator.resources.card_release_output
 import com.hereliesaz.geministrator.resources.card_fact_made
 import com.hereliesaz.geministrator.resources.card_fact_needs
 import com.hereliesaz.geministrator.resources.card_fact_prefers
@@ -252,6 +256,11 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
             if (card.canRerun && c.rerun != null) {
                 Spacer(Modifier.height(12.dp))
                 HudAction(stringResource(Res.string.card_rerun), { c.rerun.invoke() }, glyph = HudGlyph.Play, tag = "card-rerun")
+            }
+            if (card.held != null && c.hold != null) {
+                Spacer(Modifier.height(12.dp))
+                HudAction(stringResource(if (card.held) Res.string.card_release_output else Res.string.card_hold_output), { c.hold.invoke(!card.held) }, tag = "card-hold")
+                Text(stringResource(if (card.held) Res.string.card_output_held else Res.string.card_output_hold_note), style = deviceDim)
             }
             if (card.canMessage && c.message != null) AssignWork(assign, c.message)
         }

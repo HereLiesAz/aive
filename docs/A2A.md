@@ -30,7 +30,7 @@ A seed must need no key, serve its JSON-RPC endpoint on its card's origin, and a
 1. The Aive reads the card and uses the first `JSONRPC` interface. The interface's `protocolVersion` picks 1.0 or 0.3. Other bindings (gRPC, HTTP+JSON) are not spoken.
 2. `SendMessage` sends one user message. It carries the objective, role instructions, acceptance criteria and approved upstream context as a text part, plus `metadata.aiveTaskRunId`. The remote task id becomes the provider run id, so a restart reconnects (`GetTask`) instead of sending the task again.
 3. The Aive polls `GetTask` (every 2 s, for at most 6 h; 5 failed polls in a row end it). Streaming and push notifications are not used.
-4. A message to the agent goes out as `SendMessage` with the task's `taskId` and `contextId`. This is how an `input-required` task gets its input. The runtime supports it; the creature card has no message box today.
+4. A message to the agent goes out as `SendMessage` with the task's `taskId` and `contextId`. This is how an `input-required` task gets its input: the agent's question is a card in the Asks stack with a line to answer in ([Agent UI](Agent-UI.md)), and the keeper's words are the message.
 5. Cancelling the task sends `CancelTask`. A remote "not cancelable" or "not found" counts as already over.
 
 If the agent answers `SendMessage` with a message instead of a task, that message is the whole result. It does not survive a restart.
@@ -38,7 +38,7 @@ If the agent answers `SendMessage` with a message instead of a task, that messag
 | A2A task state | The Aive |
 |---|---|
 | `submitted`, `working` | Progress |
-| `input-required` | Progress "waiting for your reply", and the agent's question as a message |
+| `input-required` | Progress "waiting for your reply", and the agent's question to the keeper (a stand-in line when it sent no words). The creature waits on you |
 | `auth-required` | Progress; The Aive cannot supply other credentials |
 | `completed` | Artifacts, then Completed |
 | `failed`, `rejected`, `canceled` | Failed, with the agent's status message |
@@ -112,7 +112,7 @@ The card can also say which sources the swarm can use, so another agent can see 
 
 A swarm card is a portable record of one swarm: which role each creature has and which source it runs on, plus its strands. It needs no server and works on every platform (`a2a/A2aHiveCard.kt`).
 
-**Sharing:** Swarm › Orchestrate › **Edit a copy** › **Copy as a card** puts it on the clipboard. **Importing has no screen**: `A2aHiveCard.import` is written and tested, and nothing calls it.
+**Sharing:** Swarm › Orchestrate › **Edit a copy** › **Copy as a card** puts it on the clipboard, and on Android **Share the card** hands it to the system's share sheet (`LocalShareText`). **Importing has no screen**: `A2aHiveCard.import` is written and tested, and nothing calls it.
 
 It is an A2A 1.0 Agent Card (`A2aCodec.encodeCard`) whose skills are the creatures (`creature:<id>`, tagged `role:<id>` and `provider:<id>` or `provider:auto`), with the record itself in one `capabilities.extensions` entry, URI `urn:aive:a2a:ext:hive-card:v1`, `required: false`. It describes a swarm and serves nothing, so it lists no interface.
 

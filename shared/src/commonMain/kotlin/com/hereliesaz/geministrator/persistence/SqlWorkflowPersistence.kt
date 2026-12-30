@@ -178,10 +178,10 @@ class SqlWorkflowPersistence(
         encodeProjectFile(snapshotUnlocked(), projectId, savedAtEpochMillis, json)
     }
 
-    override suspend fun importProjectFile(encoded: String): Project {
+    override suspend fun importProjectFile(encoded: String, choice: ProjectFileChoice?): Project {
         val decoded = decodeProjectFile(encoded, json)
         locked {
-            val imported = decoded.copy(roles = quarantineImportedRoles(snapshotUnlocked().roles, decoded.roles))
+            val imported = decoded.partsToImport(choice, snapshotUnlocked(), json)
             database.transaction {
                 // Imported runs replace their own events, artifacts and gates so repeated loads are idempotent.
                 imported.runs.forEach { run ->
@@ -207,6 +207,35 @@ class SqlWorkflowPersistence(
     }
 
     override suspend fun clearWorkflowData() = locked { database.transaction { clearUnlocked() } }
+
+    override suspend fun exportDamaged(): String? = locked {
+        val records = mutableListOf<Pair<String, String>>()
+        val unreadable = mutableListOf<String>()
+        for ((kind, read) in rawTables) {
+            try {
+                read().forEach { records += kind to it }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // Nothing is cleared here, so what can be read is still worth keeping; the file names what could not.
+                unreadable += kind
+            }
+        }
+        damagedDataFile(records, unreadable)
+    }
+
+    private fun table(kind: String, read: suspend () -> List<String>): Pair<String, suspend () -> List<String>> = Pair(kind, read)
+
+    /** Every table's raw payloads, by the kind of record it holds. */
+    private val rawTables: List<Pair<String, suspend () -> List<String>>> = listOf(
+        table("Project") { queries.allProjects().awaitAsList() },
+        table("WorkflowDefinition") { queries.allDefinitions().awaitAsList() },
+        table("WorkflowRun") { queries.allRuns().awaitAsList() },
+        table("WorkflowEvent") { queries.allEvents().awaitAsList() },
+        table("RoleDefinition") { queries.allRoles().awaitAsList() },
+        table("ArtifactRef") { queries.allArtifacts().awaitAsList() },
+        table("ApprovalGate") { queries.allGates().awaitAsList() },
+    )
 
     override suspend fun recoverFromCorruption(): Boolean {
         val hadData = locked {
@@ -237,7 +266,7 @@ class SqlWorkflowPersistence(
      */
     private suspend fun keepRowsAsideUnlocked(): Int {
         val rows = mutableListOf<Pair<String, String>>()
-        suspend fun keep(kind: String, read: suspend () -> List<String>) {
+        for ((kind, read) in rawTables) {
             val payloads = try {
                 read()
             } catch (cancellation: CancellationException) {
@@ -247,13 +276,6 @@ class SqlWorkflowPersistence(
             }
             payloads.forEach { rows += kind to it }
         }
-        keep("Project") { queries.allProjects().awaitAsList() }
-        keep("WorkflowDefinition") { queries.allDefinitions().awaitAsList() }
-        keep("WorkflowRun") { queries.allRuns().awaitAsList() }
-        keep("WorkflowEvent") { queries.allEvents().awaitAsList() }
-        keep("RoleDefinition") { queries.allRoles().awaitAsList() }
-        keep("ArtifactRef") { queries.allArtifacts().awaitAsList() }
-        keep("ApprovalGate") { queries.allGates().awaitAsList() }
         pruneKeptCorruptRowsUnlocked(room = rows.size)
         val seen = mutableMapOf<String, Int>()
         rows.forEach { (kind, payload) ->

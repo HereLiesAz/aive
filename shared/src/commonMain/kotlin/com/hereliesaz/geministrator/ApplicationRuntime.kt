@@ -159,6 +159,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import com.hereliesaz.geministrator.persistence.previewBeside
 
 sealed interface ApplicationRuntimeState {
     data object Loading : ApplicationRuntimeState
@@ -1777,6 +1778,24 @@ class ApplicationRuntime private constructor(
     }
 
     /**
+     * The keeper holds, or releases, the output of one creature of the live run (docs/Ecology-and-the-Swarm.md, "The user holds, the user
+     * releases"). Steps that start while it is held run without it; one that already has it keeps it. Only the run changes, not the
+     * saved hive. Returns false when there is no such step in an unfinished run, or it already stands that way.
+     */
+    suspend fun setOutputHold(taskId: TaskDefinitionId, hold: Boolean): Boolean = runtimeMutex.withLock {
+        val snapshot = current ?: return@withLock false
+        val run = newestRun(snapshot.state.run)
+        if (run.status.isTerminal()) return@withLock false
+        val changed = setTerrariumHold(snapshot.definition, taskId, hold) as? TerrariumDependencyEditResult.Applied ?: return@withLock false
+        // As a live edit does: the run records the hive it follows, so the hold survives a restart.
+        val followed = run.copy(definitionSnapshot = changed.definition)
+        persistence.runs.put(followed)
+        replaceCurrent(snapshot.copy(definition = changed.definition, state = snapshot.state.copy(run = followed)))
+        publishCurrent()
+        true
+    }
+
+    /**
      * Adds the staffed steps [extension] to the run on screen after the keeper approved the plan (docs/Keepers-Room.md), for a swarm
      * that asked for it by having the plan-approval step ([com.hereliesaz.geministrator.orchestration.RunExtension.GATE_STEP_ID]).
      * Only a swarm that is running or waiting on the keeper, not paused, frozen or stopped. The extension meets the validation any plan meets: the pure rules
@@ -3237,13 +3256,32 @@ class ApplicationRuntime private constructor(
         )
     }
 
-    suspend fun importProjectFile(encoded: String): Project {
+    /** Reads and checks a `.ive` file and says what is in it beside what is here; nothing is written. Throws when it is not one this app can read. */
+    suspend fun previewProjectFile(encoded: String): com.hereliesaz.geministrator.persistence.ProjectFilePreview {
+        val incoming = com.hereliesaz.geministrator.persistence.decodeProjectFile(encoded,
+            com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence.defaultJson)
+        val here = com.hereliesaz.geministrator.persistence.PersistenceIds(
+            definitions = persistence.definitions.all().mapTo(hashSetOf()) { it.id.value },
+            runs = incoming.runs.mapNotNullTo(hashSetOf<String>()) { run -> persistence.runs.get(run.id)?.id?.value },
+            roles = persistence.roles.all().mapTo(hashSetOf()) { it.id.value },
+        )
+        return incoming.previewBeside(here, encoded)
+    }
+
+    /**
+     * Brings a `.ive` file in: whole, or the parts in [choice]. A chosen import leaves what is here as it is, the swarm on screen included;
+     * with no project here before it, the imported one is opened.
+     */
+    suspend fun importProjectFile(encoded: String, choice: com.hereliesaz.geministrator.persistence.ProjectFileChoice? = null): Project {
         val settingsPersistence = persistence as? DurableWorkflowPersistence
             ?: error(".ive project import requires durable persistence")
         val incoming = com.hereliesaz.geministrator.persistence.decodeProjectFile(encoded,
-            com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence.defaultJson)
-        providerRegistry.peerMailbox.forgetProject(incoming.projects.single().id.value)
-        return settingsPersistence.importProjectFile(encoded)
+            com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence.defaultJson).projects.single()
+        // Mail between creatures belongs to the project that had this id; one that is still here keeps its own.
+        if (choice == null || persistence.projects.get(incoming.id) == null) providerRegistry.peerMailbox.forgetProject(incoming.id.value)
+        val project = settingsPersistence.importProjectFile(encoded, choice)
+        if (choice != null && state.value is ApplicationRuntimeState.NoProject) loadLatest()
+        return project
     }
 
     suspend fun openProject(projectId: ProjectId) {
@@ -3384,6 +3422,11 @@ class ApplicationRuntime private constructor(
     /** The trophic reserve each role held when [before] began, from settled earlier runs only (see Trophic.kt). */
     internal suspend fun loadTrophicHistory(before: WorkflowRun): Map<RoleDefinitionId, Int> =
         settledRunsBefore(before).fold(TrophicHistory()) { history, run -> history.advance(run, usageReports(run)) }.balances
+
+    /** What crossed each dependency of [before]'s hive over its settled earlier runs (TissueLife.kt), by (producer, consumer) task ids. */
+    internal suspend fun loadSynapseUse(before: WorkflowRun): Map<Pair<String, String>, SynapseUse> =
+        settledRunsBefore(before).filter { it.workflowDefinitionId == before.workflowDefinitionId }
+            .fold(emptyMap<Pair<String, String>, SynapseUse>()) { use, run -> advanceSynapseUse(use, run, usageReports(run)) }
 
     /** What each role had been observed to do when [before] began, from settled earlier runs only (OperationalGenome.kt). */
     internal suspend fun loadOperationalProfiles(before: WorkflowRun): Map<RoleDefinitionId, RoleProfile> =

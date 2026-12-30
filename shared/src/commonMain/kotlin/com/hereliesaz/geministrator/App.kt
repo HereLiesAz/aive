@@ -1,6 +1,9 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.resources.app_creature_no_words
+import com.hereliesaz.geministrator.resources.app_done_output_held
+import com.hereliesaz.geministrator.resources.app_done_output_released
+import com.hereliesaz.geministrator.resources.app_output_hold_failed
 import com.hereliesaz.geministrator.resources.world_train_started
 import com.hereliesaz.geministrator.resources.app_not_ready
 import com.hereliesaz.geministrator.resources.app_reading_objective
@@ -112,6 +115,7 @@ import com.hereliesaz.geministrator.resources.app_workflow_launch_failed
 import com.hereliesaz.geministrator.resources.app_launch_stopped_sources
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import com.hereliesaz.geministrator.resources.project_import_done
 
 @Composable
 fun App(
@@ -401,8 +405,9 @@ fun App(
     }
 
     // Apoptosis (docs/Node-Creature-Genome.md, Survival): a hatched config whose trophic reserve is spent is retired
-    // (disabled, never deleted) once a run settles. Off by default; no control for it yet, so the key is the switch.
-    val pruneStarved = rememberDurableBooleanState("trophic.prune").value
+    // (disabled, never deleted) once a run settles. Off until the keeper turns it on under Evolve, Decisions.
+    val pruneSetting = rememberDurableBooleanState("trophic.prune")
+    val pruneStarved = pruneSetting.value
     LaunchedEffect(liveRun?.run?.id, liveRun?.run?.status, pruneStarved) {
         val presentation = liveRun ?: return@LaunchedEffect
         if (!pruneStarved || presentation.run.status !in setOf(
@@ -1149,6 +1154,10 @@ fun App(
             ),
         )
     } else null
+    // One verdict on a run, asked over a finished swarm and in Swarm, Past hives.
+    val runVerdict = remember(runtime) {
+        runtime?.let { active -> RunVerdictActions(isOpen = { active.runVerdictOpen(it) }, give = { id, good -> active.giveRunVerdict(id, good) }) }
+    }
     GeministratorTheme {
         CompositionLocalProvider(
             LocalRoleEditor provides runtime?.let { active ->
@@ -1192,8 +1201,11 @@ fun App(
                     repositories = pickableRepositorySources(availableRepositorySources, connectedRepositoryServiceIds, onPickLocalRepository != null)
                         .takeIf { it.isNotEmpty() }?.let { RepositoryPicker(it, onSearchRepositories, onPickLocalRepository) },
                     runtimeState = runtimeState,
-                    // The saved hives that could not be opened: open them again, or (damaged data only, after a yes) erase them and start fresh.
+                    // The saved hives that could not be opened: open them again, or (damaged data only) save it to a file, or after a yes erase it and start fresh.
                     onRetryStore = { runtimeGeneration += 1 },
+                    onSaveDamaged = (workflowPersistence as? com.hereliesaz.geministrator.persistence.DurableWorkflowPersistence)?.let { durable ->
+                        projectFileService?.takeIf { it.canSaveJson }?.let { files -> suspend { saveDamagedData(files, durable) } }
+                    },
                     onStartFresh = (workflowPersistence as? com.hereliesaz.geministrator.persistence.DurableWorkflowPersistence)?.let { durable ->
                         {
                             scope.launch {
@@ -1214,16 +1226,14 @@ fun App(
                     },
                     planningStage = planningStage,
                     memoryLayer = memoryLayer,
-                    verdict = remember(runtime) {
-                        runtime?.let { active ->
-                            RunVerdictActions(isOpen = { active.runVerdictOpen(it) }, give = { id, good -> active.giveRunVerdict(id, good) })
-                        }
-                    },
+                    verdict = runVerdict,
                     places = remember(runtime, libraryHost) {
                         runtime?.let { active ->
                             WorldPlaceActions(
                                 runs = { active.loadRunHistory() },
                                 queenScoreSummary = { queenScoreStore.overallBreakdown().takeIf { it.entries.isNotEmpty() }?.formatSummary() },
+                                pruneStarved = pruneSetting,
+                                verdict = runVerdict,
                                 openRun = { id -> scope.launch { active.switchToRun(id) } },
                                 train = { roleId, domain ->
                                     trainAnnounced(scope, { active.startTrainingFromActive(roleId, domain) }) { actionDone = getString(Res.string.world_train_started) }
@@ -1359,6 +1369,18 @@ fun App(
                         }
                     }
                 },
+                onHoldOutput = { taskId, hold ->
+                    scope.launch {
+                        try {
+                            val done = runtime?.setOutputHold(TaskDefinitionId(taskId), hold) ?: false
+                            if (done) actionDone = getString(if (hold) Res.string.app_done_output_held else Res.string.app_done_output_released)
+                        } catch (failure: CancellationException) {
+                            throw failure
+                        } catch (failure: Exception) {
+                            actionFailure = actionFailureOf(getString(Res.string.app_output_hold_failed), failure)
+                        }
+                    }
+                },
                 onForkFromTick = { runId, request ->
                     scope.launch {
                         try {
@@ -1449,6 +1471,7 @@ fun App(
                 onLoadEchoHistory = { run -> runtime?.loadEchoHistory(run) ?: emptyMap() },
                 onLoadMemoryAuthors = { run -> runtime?.memoryAuthorsOfRun(run) ?: emptyMap() },
                 onLoadTrophicHistory = { run -> runtime?.loadTrophicHistory(run) ?: emptyMap() },
+                onLoadSynapseUse = { run -> runtime?.loadSynapseUse(run) ?: emptyMap() },
                 onLoadOperationalProfiles = { run -> runtime?.loadOperationalProfiles(run) ?: emptyMap() },
                     plan = planDecision?.let { pending -> WorldPlanPrompt(pending.decision) { yes -> pending.answer.complete(yes) } },
                     notice = actionFailure?.notice ?: actionDone ?: launchError,
@@ -1507,6 +1530,28 @@ fun App(
                                         } catch (failure: Exception) {
                                             appLog("Setup", "Project export failed: ${failure::class.simpleName}".take(300))
                                             getString(Res.string.app_setup_not_exported)
+                                        }
+                                    },
+                                    readProject = {
+                                        try {
+                                            readProjectFile(files) { content -> withContext(kotlinx.coroutines.Dispatchers.Default) { activeRuntime.previewProjectFile(content) } }
+                                        } catch (failure: CancellationException) {
+                                            throw failure
+                                        } catch (failure: Exception) {
+                                            appLog("Setup", "Opening a project file failed: ${failure::class.simpleName}".take(300))
+                                            ProjectFileRead(message = getString(Res.string.app_setup_not_imported))
+                                        }
+                                    },
+                                    importProject = { file, choice ->
+                                        try {
+                                            // Once writing starts it finishes, as for a setup file.
+                                            withContext(NonCancellable) { activeRuntime.importProjectFile(file.encoded, choice) }
+                                            getString(Res.string.project_import_done, file.projectName)
+                                        } catch (failure: CancellationException) {
+                                            throw failure
+                                        } catch (failure: Exception) {
+                                            appLog("Setup", "Project import failed: ${failure::class.simpleName}".take(300))
+                                            getString(Res.string.app_setup_not_imported)
                                         }
                                     },
                                     export = { passphrase ->

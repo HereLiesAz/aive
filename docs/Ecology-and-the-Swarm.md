@@ -31,22 +31,29 @@ What a life event is read from today:
 | The Antagonist's attack and takeover | The run's record of its case and its grant |
 | Spores and the clerks | Memory nodes made from a finished task's episodes |
 
-An agent's consultation of another is recorded in the run's session activity (metadata only) and has no link of its own in the world.
+These are read by `TissueLife.kt`, and drawn as [marks and strands](#light-in-the-spatial-hive):
 
-Intended, and not built. Each has a real source and must not be drawn from anything else:
-
-| Life event | Would be read from |
+| Life event | Read from |
 |---|---|
-| Capillaries, stroke, fever | Provider latency and availability, an outage, an unstable provider or high sampling temperature |
-| Crowding | More tasks than slots, or more input than the context window holds |
-| Excitotoxicity | Retrying or firing again too fast |
-| Runaway excitation | Many producers driving one agent with no reviewer between them |
-| Synapse strengthening and pruning | Artifacts that crossed a dependency over many runs, or none that did |
-| Necrosis, and a phagocyte that clears it | A terminal failure left in the graph, and a recovery task |
-| Low glucose | The budget running out across the swarm |
-| Wake and sleep of the whole hive | Runs in flight, and the memory layer consolidating |
+| Stroke: a creature cut off from its provider | A provider failure recorded on the task: it waits before asking again, or it was moved to another provider and has not finished |
+| Crowding | A task ready to start while the hive's limit on tasks at once is full |
+| Excitotoxicity | Two or more failed attempts on a task still being tried. A failover or a spend hold is not a failed attempt |
+| Runaway excitation | Four or more agents' work reached one task, and none of them is a reviewer |
+| Synapse strengthening and pruning | The hive's settled earlier runs: in how many the output crossed a dependency, and in how many it was passed over. A run with no delivery report adds nothing |
+| Necrosis, and its clearing | A failed task; and a completed task whose condition was that failure |
+| Low glucose | A role with 20 percent or less of its token budget left; for the whole hive, a run stopped by a spend cap |
+| Wake and sleep of the whole hive | The memory layer's [sleep state](architecture/SLEEP.md): anything but awake is asleep |
+| Consultation | A peer note recorded as sent or acknowledged in this run, with the sender's task. A note to a role that two tasks share is not drawn, because which one heard it is not recorded |
 
-Of the keeper's own acts, the world has approving, rejecting and talking, the spend caps (Evolve › Sources) and connecting a Source. Holding a creature's output and detaching it have no control.
+Intended, and not built. Each must not be drawn from anything else:
+
+| Life event | Would be read from | What is missing |
+|---|---|---|
+| Capillaries | The provider each task was assigned to (`TissueScene.capillaries` holds it) | A form for a vessel in the spatial world |
+| Fever | Provider latency, or an unstable provider | Nothing records either per provider |
+| Crowding of input | More input than the context window holds | The run does not record what was left out of a request |
+
+Of the keeper's own acts, the world has approving, rejecting and talking, the spend caps (Evolve › Sources), connecting a Source, and holding and releasing a creature's output (its card, while the swarm runs). Detaching a creature has no control.
 
 ## The central truth: Echo is real
 
@@ -87,7 +94,7 @@ So the keeper's work is diversity and challenge: several models, providers and i
 `workflow/OutputQuarantine.kt`. Who checks held work depends on who held it.
 
 - **The engine holds, the queen checks.** When a step ends whose role was septic (Echo 85 or more, from the runs settled before this run began), its output is quarantined on the task run. Steps waiting on it wait for her. She releases it, and they run with it, or keeps it held, and they run without it while the creature stays drawn held. She is shown the output as fenced, untrusted data; only her own verdict line releases. It stays held when no model is there for her, when her call fails, when she cannot see all of it (no text, excluded from payloads, or over 24,000 characters), or when the role is her own. While a spend cap leaves no room for her call it stays pending.
-- **The user holds, the user releases** (an assumption, not an owner ruling). That is `TaskDefinition.holdOutput`: the queen never lifts it. No control sets or clears it.
+- **The user holds, the user releases** (an assumption, not an owner ruling). That is `TaskDefinition.holdOutput`: the queen never lifts it. **Hold its output** and **Release its output** on the creature's card set and clear it for the live run (`ApplicationRuntime.setOutputHold`); the saved hive is not changed. Steps that start while it is held run without it; one that has started keeps what it was given.
 - **The Hall Monitor** decides no quarantine, and a quarantined report or review cannot open its pause.
 - A quarantined creature cannot release itself: the hold lives on the task run, which only the engine sets and only the queen's ruling changes.
 - Not covered: memory the creature wrote while working, and readers that are not task inputs (the keeper's screens, run analysis).
@@ -148,7 +155,7 @@ Steps apply in order of report time within a run, and of settlement across runs,
 
 A task with no planned dependents is exempt: its output goes to the keeper. A role is **barren** in a run only when every one of its downstream paths is known and none was accepted. The reserve starts at 50, gains the rates above (shared as in [Competition](Node-Creature-Genome.md#competition)), and loses 10 per barren run (provisional). A role with no downstream evidence is unreported.
 
-**Pruning** disables a role whose reserve is 0 and never deletes it. Only a hatched, enabled agent role is eligible; one that a saved hive names is skipped, and nothing is pruned while a run is live. It is off by default and has no control. A role that starves while its output is plainly used would show the rates are wrong.
+**Pruning** disables a role whose reserve is 0 and never deletes it. Only a hatched, enabled agent role is eligible; one that a saved hive names is skipped, and nothing is pruned while a run is live. It is off by default; the switch is Evolve › **Decisions** › **Starved roles**. A role that starves while its output is plainly used would show the rates are wrong.
 
 ## Light in the spatial hive
 
@@ -163,7 +170,7 @@ A task with no planned dependents is exempt: its output goes to the keeper. A ro
 
 3 Hz is the cap because it is the most a flashing light should do. Reduced motion draws no beat and no pulse.
 
-**Marks.** A held output is ringed in white; a creature whose work failed is barred by two crossed dull red rings; a fevered Echo wears a dashed warm ring; an insane Echo spreads a green glow to whatever is near it; a creature waiting on the keeper has a warm glow behind it. A strand that waits for failure, or for any outcome, is dashed (red, or yellow). Echo's two quiet states draw nothing. None of it judges a creature's work, and the world draws no text.
+**Marks.** A held output is ringed in white; a creature whose work failed is barred by two crossed dull red rings; a fevered Echo wears a dashed warm ring; an insane Echo spreads a green glow to whatever is near it; a creature waiting on the keeper has a warm glow behind it. A strand that waits for failure, or for any outcome, is dashed (red, or yellow). Half a cold blue ring is a creature cut off from its provider; short spikes, one that keeps failing and firing again; two close yellow rings, one driven by four or more unreviewed producers; two grey bars above and below, one with no place to run; five pale arcs, a budget running out (on the queen, a spend cap that stopped the run); one thin grey ring, a failure its recovery step has dealt with. The queen of a sleeping hive lies in a low indigo ring. A strand is up to twice as thick when its hive's earlier runs crossed it, and half as thick when three or more all passed it over; nothing is removed. A thin violet strand joins an agent to the one it consulted, and no pulse travels along it. Echo's two quiet states draw nothing. None of it judges a creature's work, and the world draws no text.
 
 **The clerks.** Memory's tardigrades (`MemoryFlights.kt`) are a pure function of the recorded bursts, the network and the clock. When a task bursts, up to 12 of its spores fly to their places in the web, 4 s each, and a clerk goes to the creature and back in 8 s. The rest walk the strands, 45 s from end to end: about one clerk for every ten spores, one to four, none where there is no network. They depict what the memory layer did and record nothing. Reduced motion keeps them still.
 
