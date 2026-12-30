@@ -140,7 +140,7 @@ the same for every clerk engine, and none of it judges which memory is right.
   cue surfaced for it, or the agent following it. Each hit raises the depth one level, and the dwell
   falls by one for every 300 tokens that pass. Levels: the keyword cloud and a gist; key phrases; more
   summaries; and the detail (what the memory was `ConsolidatedFrom`, or for a summary that was not
-  consolidated, what it `Summarizes`; one step down, own bank only). The novelty window is keyed by
+  consolidated, what it `Summarizes`; one step down, in the banks the memory was recalled through). The novelty window is keyed by
   memory and depth: a repeat at the same depth is held back, going deeper is not.
 - **Gist rendering** (`MemoryGist.kt`). Injected recall shows the time range and lineage, a one-line summary (240 characters; at the
   detail level the text cut to its [size × weight](architecture/RECONSOLIDATION.md#how-much-of-a-recall-is-shown-and-saved-again)), and

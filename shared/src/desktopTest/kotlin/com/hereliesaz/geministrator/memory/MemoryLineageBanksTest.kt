@@ -396,6 +396,46 @@ class MemoryLineageBanksTest {
         assertTrue(w.memory.recallFor("wf", "billing port").map { it.node.id.value }.containsAll(listOf("c1", "c2", one.id.value)))
     }
 
+    @Test
+    fun deepRemMergesWhatOverlapsAcrossALineageIntoTheRunsOwnBankOnly() = runBlocking<Unit> {
+        val w = World()
+        w.memory.registerWorkflow("root", "P")
+        w.write("root", "c1" to "The billing port is 8080.", at = 1L)
+        // Another project's run: heredity decides what is read together, not the project.
+        w.memory.registerWorkflow("next", "Q", parents = listOf("root"))
+        w.write("next", "c2" to "The billing port is 9090.", at = 2L)
+        val view = w.view("next")
+        assertTrue(
+            view.commit(
+                view.revision(),
+                MemoryStoreMutation(
+                    edgesToAdd = listOf(MemoryEdge(MemoryEdgeId("sim"), MemoryNodeId("c1"), MemoryNodeId("c2"), MemoryRelationKind.SimilarTo, 0.95f, 5L)),
+                ),
+            ),
+        )
+        val root = w.banks.store("root").read()
+        assertEquals(1, w.memory.pendingSleepWork().lineagesToConsolidate, "only a run that reads other banks has any to look at")
+
+        w.memory.drain()
+        assertTrue(w.banks.store("next").read().nodes.none { it.id.value.startsWith("consolidated:") }, "not while the app is open")
+
+        w.memory.setAppRunning(false)
+        w.memory.drain()
+        val own = w.banks.store("next").read()
+        val one = own.nodes.single { it.id.value.startsWith("consolidated:") }
+        assertTrue("8080" in one.text && "9090" in one.text, one.text)
+        assertEquals("next", one.metadata[PRODUCED_BY_WORKFLOW])
+        assertEquals(setOf("c1", "c2"), own.edges.filter { it.relation == MemoryRelationKind.ConsolidatedFrom }.map { it.to.value }.toSet())
+        assertTrue(own.nodes.none { it.id.value == "c1" } && own.nodes.any { it.id.value == "c2" }, "nothing is copied and nothing is removed")
+        val after = w.banks.store("root").read()
+        assertEquals(root.nodes to root.edges, after.nodes to after.edges, "an ancestor's bank is not written")
+
+        // With nothing new there is nothing left to do, and the same two are not merged again.
+        w.memory.drain()
+        assertEquals(0, w.memory.pendingSleepWork().lineagesToConsolidate)
+        assertEquals(1, w.banks.store("next").read().nodes.count { it.id.value.startsWith("consolidated:") })
+    }
+
     // ---- the size curve -----------------------------------------------------------------------------
 
     @Test

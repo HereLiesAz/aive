@@ -10,6 +10,7 @@ import uniffi.aive_ffi.ConsolidationPolicy
 import uniffi.aive_ffi.FfiException
 import uniffi.aive_ffi.consolidateClerk
 import uniffi.aive_ffi.consolidateContrast
+import uniffi.aive_ffi.consolidateLineage
 import uniffi.aive_ffi.consolidateMergeContrast
 import uniffi.aive_ffi.consolidateSimilar
 import uniffi.aive_ffi.textBlocks
@@ -87,6 +88,28 @@ internal actual fun consolidateSimilarNatively(
         protectedEpisodeIds.map { it.value },
         projectId,
         native,
+        nowEpochMillis,
+        vectors != null,
+        known.map { it.key },
+        known.map { it.value.asList() },
+    )
+    SimilarConsolidated(made.batch.toKotlin(), made.wanted)
+}
+
+internal actual fun consolidateLineageNatively(
+    bankPaths: List<String>,
+    views: List<List<String>>,
+    protectedEpisodeIds: Set<MemoryEpisodeId>,
+    policy: MemoryConsolidationPolicy,
+    nowEpochMillis: Long,
+    vectors: Map<String, FloatArray>?,
+): SimilarConsolidated? = refusing {
+    val known = vectors.orEmpty().entries.toList()
+    val made = consolidateLineage(
+        bankPaths,
+        views,
+        protectedEpisodeIds.map { it.value },
+        ConsolidationPolicy(policy.minimumSimilarityWeight),
         nowEpochMillis,
         vectors != null,
         known.map { it.key },

@@ -45,7 +45,7 @@ The signatures are in the source files; this is what each is for.
 | `bank_read` | A whole bank in one transaction, for exports. |
 | `recall_lineage`, `recall_lineage_tags`, `expand_lineage_node`, `lineage_term_frequency` | Recall over the banks of a lineage, own bank first, on read-only connections. An index is kept for each lineage and its options, sixteen at most. |
 | `load_word_net`, `load_pos_tagger`, `embed_built_in` | The language resources, handed over once, and the built-in embedder. |
-| `consolidate_clerk`, `consolidate_contrast`, `consolidate_merge_contrast`, `consolidate_similar`, `text_blocks` | The consolidation passes. Each returns what it would add and commits nothing. |
+| `consolidate_clerk`, `consolidate_contrast`, `consolidate_merge_contrast`, `consolidate_similar`, `consolidate_lineage`, `text_blocks` | The consolidation passes. Each returns what it would add and commits nothing. |
 | `lexical_terms_of`, `text_names`, `verb_synonyms` | Lexical rules Kotlin asks for on their own. |
 | `web_graph`, `web_hive`, `web_layout`, `web_note`, `web_search`, `web_titles`, `web_note_files`, `web_bridges`, `pin_hold`, `pin_resolve` | The Memory Web ([`Memory-Web.md`](Memory-Web.md)). |
 

@@ -143,14 +143,26 @@ fn claims(store: &SqlMemoryStore, wanted: &dyn Fn(&Node) -> bool) -> Result<Clai
 
 /// What consolidation looks at: the memories not merged yet, what links them, and the names the graph holds as alternatives.
 pub fn open(store: &SqlMemoryStore) -> Result<Bank> {
-    let merged = store.ends_of_relation(MemoryRelationKind::ConsolidatedFrom)?;
+    Ok(open_all(&[store])?.0)
+}
+
+/// [`open`] over several banks read as one, and the place in `stores` of the first that holds each memory. A memory that any of them has
+/// merged is left out, whichever holds it.
+pub fn open_all(stores: &[&SqlMemoryStore]) -> Result<(Bank, HashMap<String, usize>)> {
+    let mut merged = HashSet::new();
+    for store in stores {
+        merged.extend(store.ends_of_relation(MemoryRelationKind::ConsolidatedFrom)?);
+    }
     let mut bank = Bank::default();
-    store.each_node(&MERGED_AND_VARIANTS, |node| {
-        if !merged.contains(&node.id.value) {
-            bank.nodes.push(node_of(&node));
-        }
-    })?;
-    let held: HashSet<&str> = bank.nodes.iter().map(|n| n.id.as_str()).collect();
+    let mut home: HashMap<String, usize> = HashMap::new();
+    for (at, store) in stores.iter().enumerate() {
+        store.each_node(&MERGED_AND_VARIANTS, |node| {
+            if !merged.contains(&node.id.value) && !home.contains_key(&node.id.value) {
+                home.insert(node.id.value.clone(), at);
+                bank.nodes.push(node_of(&node));
+            }
+        })?;
+    }
     let relations = [
         MemoryRelationKind::SimilarTo,
         MemoryRelationKind::AssociatedWith,
@@ -158,14 +170,24 @@ pub fn open(store: &SqlMemoryStore) -> Result<Bank> {
         MemoryRelationKind::Attests,
         MemoryRelationKind::VariantOf,
     ];
-    store.each_edge(&relations, |edge| {
-        // What a merged memory diverges from went to the memory it is in.
-        if held.contains(edge.from.value.as_str()) || held.contains(edge.to.value.as_str()) {
-            bank.edges.push(edge_of(&edge));
-        }
-    })?;
-    store.each_episode(|episode| bank.episodes.push(episode_of(&episode)))?;
-    Ok(bank)
+    let (mut links, mut episodes) = (HashSet::new(), HashSet::new());
+    for store in stores {
+        store.each_edge(&relations, |edge| {
+            let edge = edge_of(&edge);
+            // What a merged memory diverges from went to the memory it is in.
+            let told = home.contains_key(&edge.from) || home.contains_key(&edge.to);
+            if told && links.insert(edge.id.clone()) {
+                bank.edges.push(edge);
+            }
+        })?;
+        store.each_episode(|episode| {
+            let episode = episode_of(&episode);
+            if episodes.insert(episode.id.clone()) {
+                bank.episodes.push(episode);
+            }
+        })?;
+    }
+    Ok((bank, home))
 }
 
 /// `batch` without the records one of `stores` holds: a slice leaves out what the bank has.

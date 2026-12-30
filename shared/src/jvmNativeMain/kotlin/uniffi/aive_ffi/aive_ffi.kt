@@ -800,6 +800,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_contrast(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_consolidate_lineage(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_merge_contrast(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_similar(
@@ -1334,6 +1336,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_contrast(`path`: RustBuffer.ByValue,`episodeId`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_consolidate_lineage(`paths`: RustBuffer.ByValue,`views`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`policy`: RustBuffer.ByValue,`now`: Long,`byVectors`: Byte,`texts`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_merge_contrast(`paths`: RustBuffer.ByValue,`sides`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_similar(`path`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`projectId`: RustBuffer.ByValue,`policy`: RustBuffer.ByValue,`now`: Long,`byVectors`: Byte,`texts`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1672,6 +1676,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_contrast() and 0xFFFF) != 5649) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_lineage() and 0xFFFF) != 932) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_merge_contrast() and 0xFFFF) != 60262) {
@@ -26897,6 +26904,31 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterString.lower(`path`),
         FfiConverterString.lower(`episodeId`),
         FfiConverterLong.lower(`now`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * **Consolidation across a lineage**: [`consolidate_similar`] between memories of different banks. `paths` are the banks of a workflow's view,
+         * its own first; `views` are the banks each of its ancestors sees. Two memories one of those ancestors sees both of are its to merge, so
+         * they are left. The project does not matter: heredity decided which banks these are. The result is for the workflow's own bank; the members
+         * stay where they are.
+         */
+    @Throws(FfiException::class) fun `consolidateLineage`(`paths`: List<kotlin.String>, `views`: List<List<kotlin.String>>, `protectedEpisodeIds`: List<kotlin.String>, `policy`: ConsolidationPolicy, `now`: kotlin.Long, `byVectors`: kotlin.Boolean, `texts`: List<kotlin.String>, `vectors`: List<List<kotlin.Float>>): SimilarConsolidated {
+            return FfiConverterTypeSimilarConsolidated.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_consolidate_lineage(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterSequenceSequenceString.lower(`views`),
+        FfiConverterSequenceString.lower(`protectedEpisodeIds`),
+        FfiConverterTypeConsolidationPolicy.lower(`policy`),
+        FfiConverterLong.lower(`now`),
+        FfiConverterBoolean.lower(`byVectors`),
+        FfiConverterSequenceString.lower(`texts`),
+        FfiConverterSequenceSequenceFloat.lower(`vectors`),_status)
 }
     )
     }

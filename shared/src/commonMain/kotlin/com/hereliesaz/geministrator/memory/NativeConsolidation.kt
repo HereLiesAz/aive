@@ -37,6 +37,19 @@ internal expect fun consolidateSimilarNatively(
     vectors: Map<String, FloatArray>?,
 ): SimilarConsolidated?
 
+/**
+ * [consolidateSimilarNatively] between memories of different banks (`consolidate_lineage`): [bankPaths] are the banks of a workflow's view, its
+ * own first, and [views] the banks each of its ancestors sees. What one of those ancestors sees both of is left to it.
+ */
+internal expect fun consolidateLineageNatively(
+    bankPaths: List<String>,
+    views: List<List<String>>,
+    protectedEpisodeIds: Set<MemoryEpisodeId>,
+    policy: MemoryConsolidationPolicy,
+    nowEpochMillis: Long,
+    vectors: Map<String, FloatArray>?,
+): SimilarConsolidated?
+
 /** One paragraph-level block of a text, as the text writes it; [heading] is one with nothing under it. */
 internal class MemoryBlock(val heading: Boolean, val text: String)
 

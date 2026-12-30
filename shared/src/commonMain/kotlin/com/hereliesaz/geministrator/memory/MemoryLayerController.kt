@@ -1186,7 +1186,9 @@ class MemoryLayerController(
         val second = secondEmbedder() ?: installedSecondEmbedder()
         var secondLeft = 0
         var noLayout = 0
+        var lineages = 0
         for (workflow in banks.known()) {
+            if (runCatchingCancellable { lineageWaits(workflow) }.getOrDefault(false)) lineages++
             val store = runCatchingCancellable { banks.store(workflow) }.getOrNull() ?: continue
             if (second != null) secondLeft += runCatchingCancellable { store.clerkNodesWithoutVectors(second.space, SECOND_STAGE_COUNT_CAP).size }.getOrDefault(0)
             val vectors = store.vectors ?: continue
@@ -1194,7 +1196,7 @@ class MemoryLayerController(
             val first = runCatchingCancellable { store.firstNodeId() }.getOrNull() ?: continue
             if (runCatchingCancellable { vectors.fetch(MycelialLayoutCache.SPACE, listOf(first.value)) }.getOrNull().isNullOrEmpty()) noLayout++
         }
-        return PendingSleepWork(packets, short.size, long.size, secondLeft, noLayout)
+        return PendingSleepWork(packets, short.size, long.size, secondLeft, noLayout, lineages)
     }
 
     /** Recomputes the state from what the drain just saw. */
@@ -1366,22 +1368,46 @@ class MemoryLayerController(
     }
 
     /**
-     * Deep REM long-term pass: runs upkeep once per non-empty bank when [SleepState.allowsLongTerm] holds,
-     * stopping between banks so any arriving packet still goes first.
+     * Deep REM long-term pass, when [SleepState.allowsLongTerm] holds: once per non-empty bank, what overlaps between the banks of its lineage is
+     * merged into its own, then its upkeep runs. It stops between banks so any arriving packet still goes first. An ancestor's turn comes before
+     * those of the runs that continue it, so they find what it merged.
      */
     private suspend fun runLongTermWhileDeepRem(done: MutableSet<String>): Boolean {
         if (!mutableSleep.value.allowsLongTerm) return false
-        for (workflow in banks.known()) {
-            if (workflow in done || isEmptyBank(workflow)) continue
-            done += workflow
-            runCatchingCancellable { upkeepOf(workflow) }.getOrElse { failure ->
-                journal.record(workflow, "Deep REM upkeep stopped: ${failure.message ?: failure::class.simpleName}".take(500))
-                true
-            }
-            return true
+        val waiting = banks.known().filterTo(linkedSetOf()) { it !in done && !isEmptyBank(it) }
+        val workflow = waiting.firstOrNull { bank -> lineage.ancestorsOf(bank).none { it in waiting } } ?: waiting.firstOrNull() ?: return false
+        done += workflow
+        packetHint = false
+        runCatchingCancellable { consolidateLineageOf(workflow) }.onFailure { failure ->
+            journal.record(workflow, "Consolidation across the lineage stopped: ${failure.message ?: failure::class.simpleName}".take(500))
         }
-        return false
+        runCatchingCancellable { upkeepOf(workflow) }.onFailure { failure ->
+            journal.record(workflow, "Deep REM upkeep stopped: ${failure.message ?: failure::class.simpleName}".take(500))
+        }
+        return true
     }
+
+    /**
+     * Merges what overlaps between the banks [workflow] reads into its own bank, until nothing more does or a packet arrives. Nothing is written
+     * to an ancestor's bank. A lineage that is as it was when this last ended is not read again.
+     */
+    private suspend fun consolidateLineageOf(workflow: String) {
+        if (!lineageWaits(workflow)) return
+        val members = listOf(workflow) + lineage.ancestorsOf(workflow)
+        val views = members.drop(1).map { ancestor -> (listOf(ancestor) + lineage.ancestorsOf(ancestor)).map { members.indexOf(it) } }
+        val layer = layerFor(workflow)
+        while (layer.consolidateLineage(views, nowEpochMillis())) {
+            if (packetHint) return
+        }
+        settingsStore.lineageSleep.record(workflow, lineageRevisions(workflow), banks.known())
+    }
+
+    private suspend fun lineageRevisions(workflow: String): List<Long> =
+        (listOf(workflow) + lineage.ancestorsOf(workflow)).map { banks.store(it).revision() }
+
+    /** Whether [workflow] reads other banks than its own and any of them has changed since deep REM last consolidated across them. */
+    private suspend fun lineageWaits(workflow: String): Boolean =
+        lineage.ancestorsOf(workflow).isNotEmpty() && settingsStore.lineageSleep.of(workflow) != lineageRevisions(workflow)
 
     // ---- queue ----------------------------------------------------------------------------------
 
