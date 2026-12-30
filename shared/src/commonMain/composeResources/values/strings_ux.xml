@@ -1235,6 +1235,15 @@
     <string name="option_signing_in">Waiting for you to sign in…</string>
     <string name="catalog_guest_description">%1$s on its website as a visitor: no key and no account. It answers one question at a time: no tools, no structured output, and the site caps how much a visitor may ask. The site may ask for a check or a sign-in instead.</string>
     <string name="catalog_antigravity_agent_description">Google's Antigravity agent working in a cloud sandbox of its own, on your Gemini API key: connect it here after adding that key. Google offers a free allowance while it is in preview; a key with billing turned on may be charged.</string>
+    <string name="source_account_title">Your %1$s account</string>
+    <string name="source_account_say">Sign in on its own website. Aive keeps only the key the site issues, in this device's secure store. Calls are charged to that account.</string>
+    <string name="source_account_open">Open %1$s</string>
+    <string name="source_account_code">Enter this code there: %1$s</string>
+    <string name="source_account_paste">Paste the code the site gives you</string>
+    <string name="source_account_send">Finish signing in</string>
+    <string name="source_account_approved">I approved it there</string>
+    <string name="source_account_pending">Not approved yet. Approve it on the website, then try again.</string>
+    <string name="source_account_failed">The sign-in did not work. Tap the row to start again.</string>
     <string name="settings_sources_use_browser">Use my browser sign-in</string>
     <string name="settings_sources_pairing_code">Paste into the Aive extension in your browser: %1$s</string>
 </resources>

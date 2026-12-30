@@ -3,7 +3,7 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.providers.cli.CliAgentStatus
 
 /** The ways to hook into a Source that exist today. A way that is not built is not listed (a control with nothing behind it is not drawn). */
-internal enum class SourceRouteKind { ApiKey, Keyless, LocalAgent, WebSession, WebAccountLink, KeylessMember }
+internal enum class SourceRouteKind { ApiKey, AccountSignIn, Keyless, LocalAgent, WebSession, WebAccountLink, KeylessMember }
 
 /**
  * One way to hook into a Source, as its page says it. [agentId] names the local agent behind a [SourceRouteKind.LocalAgent] route, and [targetId]
@@ -76,6 +76,8 @@ internal fun sourceRoutes(
     localAgents: Map<String, String>,
     /** This device can sign in to a chat site and keep the session (docs/Web-Sessions.md). */
     canSignIn: Boolean = false,
+    /** This device can sign in to the Source's own account in a browser for a credential ([SourceAccountSignIn]). */
+    canAccountSignIn: Boolean = false,
 ): List<SourceRoute> = buildList {
     // A command-line agent listed as a Source of its own has one way in: itself, under its own sign-in.
     if (ProviderCatalog.isCliAgent(entry.id)) {
@@ -105,6 +107,8 @@ internal fun sourceRoutes(
             canConnectFree -> add(SourceRoute(SourceRouteKind.KeylessMember, member.displayName, member.description, targetId = target))
         }
     }
+    // Its row words itself ([SourceAccountRow]); it stands before the key because nothing has to be made or copied.
+    if (canAccountSignIn && canSaveKey) add(SourceRoute(SourceRouteKind.AccountSignIn, entry.displayName, ""))
     if (takesKey(entry) && canSaveKey) {
         add(SourceRoute(SourceRouteKind.ApiKey, if (entry.keyOptional) "A key, if you have one" else "An API key", "From ${entry.displayName}'s own site. Each call is billed to that key."))
     }

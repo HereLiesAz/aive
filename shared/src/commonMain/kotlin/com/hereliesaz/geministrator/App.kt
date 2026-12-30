@@ -163,6 +163,8 @@ fun App(
     linkedProviderIds: Set<String> = emptySet(),
     /** Stores a key the keeper typed for a Source; false when it could not be kept. Null where the platform cannot take one. */
     onSaveProviderKey: ((String, String) -> Boolean)? = null,
+    /** Signing in to a Source's own account in a browser; null where the platform offers none. */
+    sourceAccountSignIn: SourceAccountSignIn? = null,
     distributedComputeState: DistributedComputeUiState = DistributedComputeUiState(),
     onSaveDistributedCompute: (DistributedComputeConfiguration, String?) -> Unit = { _, _ -> },
     onDisconnectDistributedCompute: () -> Unit = {},
@@ -1460,7 +1462,7 @@ fun App(
                         sources = SourcesActions(
                             linked = linkedProviderIds, failed = failedSources, failedDetail = failedSourceDetail, failedWait = failedSourceWait, problem = sourcesProblem,
                             saveKey = onSaveProviderKey, connectFree = onConnectFreeProvider, disconnect = onDisconnectProvider,
-                            spend = spendCapStore,
+                            spend = spendCapStore, accountSignIn = sourceAccountSignIn,
                         ),
                         tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
                         queen = QueenActions({ queenLevelStore.level }, { queenLevelStore.set(it) }),

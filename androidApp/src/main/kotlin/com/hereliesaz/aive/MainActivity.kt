@@ -214,12 +214,14 @@ class MainActivity : ComponentActivity() {
         com.hereliesaz.geministrator.ModelListHost.lister = com.hereliesaz.geministrator.providers.llm.HostedModelLists {
             withContext(Dispatchers.IO) { AndroidProviderCredentialStore(applicationContext).readAll() }
         }
-        val openRouterAuthorization = AndroidOpenRouterAccountAuthorization(repositoryHttpClient)
-        val deviceAuthorization = AndroidProviderDeviceAuthorization(
-            client = repositoryHttpClient,
-            clientIds = mapOf(
-                ProviderCatalog.HUGGING_FACE_ID to getString(R.string.aive_huggingface_oauth_client_id),
-                ProviderCatalog.POLLINATIONS_ID to getString(R.string.aive_pollinations_oauth_client_id),
+        val sourceAccountSignIn = AndroidSourceAccountSignIn(
+            openRouter = AndroidOpenRouterAccountAuthorization(repositoryHttpClient),
+            device = AndroidProviderDeviceAuthorization(
+                client = repositoryHttpClient,
+                clientIds = mapOf(
+                    ProviderCatalog.HUGGING_FACE_ID to getString(R.string.aive_huggingface_oauth_client_id),
+                    ProviderCatalog.POLLINATIONS_ID to getString(R.string.aive_pollinations_oauth_client_id),
+                ),
             ),
         )
         val repositoryCredentialStore = AndroidRepositoryCredentialStore(this)
@@ -696,6 +698,7 @@ class MainActivity : ComponentActivity() {
                                 credentials = providerCredentialStore.readAll()
                             }
                         },
+                        sourceAccountSignIn = sourceAccountSignIn,
                         onReconfigureProvider = { id ->
                             configuringGeminiApiKey = false
                             configuringProviderId = id

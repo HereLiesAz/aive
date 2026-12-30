@@ -142,6 +142,8 @@ internal class SourcesActions(
     val failedDetail: Map<String, String> = emptyMap(),
     /** How long each failed Source asked to be left alone, in milliseconds, by id (its own `Retry-After`, not capped). */
     val failedWait: Map<String, Long> = emptyMap(),
+    /** Signing in to a Source's own account in a browser; null where the platform has none. */
+    val accountSignIn: SourceAccountSignIn? = null,
 ) {
     /** There is something to do about the Sources themselves (the caps do not need one). */
     val listed: Boolean get() = saveKey != null || connectFree != null
@@ -496,7 +498,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
     val host = com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current
     val (statuses, reloadNow) = rememberCliStatuses(host)
     val webPlatform = WebSessionAccountsHost.accounts
-    val routes = sourceRoutes(entry, actions.saveKey != null, actions.connectFree != null, statuses.associate { it.spec.id to it.spec.displayName }, canSignIn = webPlatform != null)
+    val routes = sourceRoutes(entry, actions.saveKey != null, actions.connectFree != null, statuses.associate { it.spec.id to it.spec.displayName }, canSignIn = webPlatform != null, canAccountSignIn = actions.accountSignIn?.offers(entry.id) == true)
     var editing by remember(entry.id) { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -525,6 +527,12 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
                         if (linked) OptionState.On else OptionState.Off, "source-connect-${entry.id}",
                         if (linked) null else { { actions.connectFree?.invoke(entry.id) } }, route.say,
                     )
+                    SourceRouteKind.AccountSignIn -> {
+                        val signIn = actions.accountSignIn
+                        val save = actions.saveKey
+                        // A keyless link counts as linked too, so a Source that also answers without an account is never said to be signed in.
+                        if (signIn != null && save != null) SourceAccountRow(entry, signIn, connected = linked && !entry.keyOptional, rejected = linked && failure == ErrorKind.KeyRejected, save = save)
+                    }
                     SourceRouteKind.ApiKey -> {
                         val step = sourceSteps(entry, linked, failure, actions.saveKey != null, actions.connectFree != null)
                         val saved = linked && takesKey(entry)
