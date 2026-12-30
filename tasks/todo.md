@@ -145,3 +145,6 @@ memory planning the engine also uses) are the queen.
 - [ ] The revision gate accepts a proposal that drops a step's dependency on a human approval, turns off `holdOutput`, changes
       a `condition` so an approval or check may never run, swaps the verifier role, criteria, `validatorId` or role-approval
       authority within one policy kind, or adds a `Distributed` placement.
+- [ ] A training domain with no ASCII letter or digit gives an empty slug: that specialist can never be adopted.
+- [ ] A later unreadable `LIMIT` line from the trainer wipes an earlier valid one of its kind.
+- [ ] `LIMIT SPEND: Infinity` is accepted.
