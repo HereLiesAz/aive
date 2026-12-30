@@ -3695,14 +3695,8 @@ class ApplicationRuntime private constructor(
         val configuredModels = providerRegistry.providerIds.mapNotNull { id ->
             providerRegistry.provider(id)?.configuredModelId?.takeIf { it.isNotBlank() }?.let { id to it }
         }.toMap()
-        val child = hatchFromRun(run, roles, echo, reports, configuredModels) ?: return null
-        val birthRoster = (roles + run.roleSnapshot).associateBy(RoleDefinition::id)
-        if (hatchCanExecute(run, child, providerRegistry)) return child.withInheritedAnatomy(birthRoster)
-        // An additional parent must never cost the pair its birth: retry without them.
-        if (child.parents.size <= 2) return null
-        return hatchFromRun(run, roles, echo, reports, configuredModels, extraParents = false)
-            ?.takeIf { hatchCanExecute(run, it, providerRegistry) }
-            ?.withInheritedAnatomy(birthRoster)
+        return hatchFromRun(run, roles, echo, reports, configuredModels)
+            ?.withInheritedAnatomy((roles + run.roleSnapshot).associateBy(RoleDefinition::id))
     }
 
     suspend fun saveRole(role: RoleDefinition) {

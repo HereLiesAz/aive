@@ -134,8 +134,9 @@ internal fun followsReviewer(p: Pollination): Boolean {
 }
 
 /**
- * The child of one pollination, born unadopted (disabled) like every hatch, or null when its parents cannot be
- * joined: a parent missing from [roles], not an agent, disjoint tool ceilings, or one surface alias bound two ways.
+ * The child of one pollination, born unadopted (disabled) like every hatch, or null when there is nothing to make it
+ * from: a parent missing from [roles] or not an agent. Ceilings with nothing in common leave the lead's (or the first parent's that
+ * has one), and where one surface alias is bound two ways the first parent's binding stands, the lead's before the rest.
  * [followsReviewer] decides whose line it follows: one in five follows the reviewer, so the reviewer lineage can itself
  * improve, and the other four follow one of the producers. The child takes its lead's name, authorities and
  * keeper instructions; the other parents add instructions, capabilities and surfaces. It never gains an authority.
@@ -148,22 +149,16 @@ internal fun pollinatedChild(pollination: Pollination, roles: Map<RoleDefinition
     val id = pollination.childId
     val lead = if (producers.isEmpty() || followsReviewer(pollination)) reviewer
         else producers[(("${id.value}:producer-v1").hashCode().toUInt() % producers.size.toUInt()).toInt()]
-    var ceiling: List<String>? = null
-    for (parent in parents) {
-        if (parent.toolCeiling.isEmpty()) continue
-        ceiling = ceiling?.filter { it in parent.toolCeiling } ?: parent.toolCeiling
-        // Empty means no ceiling, and an empty intersection would widen disjoint restrictions.
-        if (ceiling.isEmpty()) return null
-    }
-    val surfaces = parents.flatMap { it.surfaces }
-    if (surfaces.groupBy { it.alias }.values.any { it.distinct().size > 1 }) return null
+    val ordered = listOf(lead) + parents.filter { it.id != lead.id }
+    // Empty means no ceiling, so ceilings with nothing in common leave the first one: an empty one would widen it.
+    val ceilings = ordered.map { it.toolCeiling }.filter { it.isNotEmpty() }
+    val ceiling = ceilings.reduceOrNull { kept, next -> kept.filter { it in next } }?.ifEmpty { ceilings.first() }
     val caps = parents.mapNotNull { it.effectiveTokenBudget() }.sorted()
     val cap = when {
         caps.isEmpty() -> null
         caps.size % 2 == 1 -> caps[caps.size / 2]
         else -> medianParentalCap(caps[caps.size / 2 - 1], caps[caps.size / 2])
     }
-    val ordered = listOf(lead) + parents.filter { it.id != lead.id }
     return lead.copy(
         id = id,
         name = "${lead.name} · pollen ${pollination.index}",
@@ -174,7 +169,7 @@ internal fun pollinatedChild(pollination: Pollination, roles: Map<RoleDefinition
         geneticTokenCap = cap,
         preferredProviderId = lead.preferredProviderId ?: ordered.firstNotNullOfOrNull { it.preferredProviderId },
         capabilitiesRequired = parents.flatMapTo(linkedSetOf()) { it.capabilitiesRequired },
-        surfaces = surfaces.distinctBy { it.alias },
+        surfaces = ordered.flatMap { it.surfaces }.distinctBy { it.alias },
         enabled = false,
         parents = pollination.parents,
         hatchedFromRunId = pollination.sourceRun.value,

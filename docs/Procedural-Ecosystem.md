@@ -483,7 +483,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 - *Proposed:* the ledger records who descends from whom, and which genes they share, so that this can be seen afterwards. Today one added line of advice takes a clone from 100 to 70, under the 95 that marks a near-clone, and the record no longer shows what it was (`configurationKinship`, `NEAR_CLONE_KINSHIP` in `K/CreatureNeeds.kt`).
 - *Proposed:* the match is the share of genes the parents have in common, replacing today's score, which is mostly model and instructions.
 - *Proposed:* the harm is real and in the genes: a tool lost, a shorter reach, less room. Nobody is told to do worse. Whether a mutation *was* harmful is known only from what becomes of the child's results.
-- *Proposed:* a child that cannot do its parents' work still hatches, and fails at it. Today `hatchCanExecute` refuses it, so nothing is learned from the pairing. A child still never gets a permission its parents did not have.
+- **A child that cannot do its parents' work still hatches**, and fails at it (the owner). Nothing refuses a birth, and a child still never gets a permission its parents did not have.
 
 ### G. The generator and the dish
 

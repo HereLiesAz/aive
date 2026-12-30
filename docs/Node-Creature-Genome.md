@@ -62,17 +62,18 @@ The remedy is offspring and strangers, not rest: a role's configuration does not
 `Hatchery.kt`. A run that completes hatches one child (`hatch-<run id>`) from the agents that did its work. Programmatic steps are never parents. Contributors are read from the run's own role snapshot.
 
 - **One contributor** gives a clone, "<name> · clone", with whatever mutation the draws below give it.
-- **Several** give the pair that did the most work and can combine (below), "<a> × <b>". Their instructions are joined, their capabilities and surfaces united, and their tool ceilings intersected.
-- **Each other contributor** may add one functional locus, drawn from the run and the contributor so a retry hatches the same child: instructions, required capabilities, surfaces or preferred source. A contributor whose completed work needs an authority the child lacks is passed over, and only one that changed the child is recorded as a parent. A child has at most 8 parents. If the child with its extra parents cannot do its parents' work, the birth is retried as the pair alone.
+- **Several** give the pair that did the most work, "<a> × <b>". Their instructions are joined, their capabilities and surfaces united, and their tool ceilings intersected. Where the ceilings have nothing in common the child takes the first parent's, because an empty ceiling means unrestricted. Where one surface alias is bound two ways, the first parent's binding stands.
+- **Each other contributor** may add one functional locus, drawn from the run and the contributor so a retry hatches the same child: instructions, required capabilities, surfaces or preferred source. A contributor whose completed work needs an authority the child lacks is passed over, and only one that changed the child is recorded as a parent. A child has at most 8 parents.
 - **A run that fails** hatches nothing.
+- **Nothing refuses a birth** (the owner, 2026-12-30). A child that cannot do its parents' work is still born, and fails at it. No connected Source is asked first.
 
 ### Which pair, and Echo inheritance
 
-**Unlike parents are never refused, and likeness does not choose the pair** (the owner, 2026-12-30). Contributors are taken in order of completed tasks, then ID, and the first pair that can combine is used. Taking them by work done is not part of the ruling, which says only that being unlike is no reason to refuse.
+**Unlike parents are never refused, and likeness does not choose the pair** (the owner, 2026-12-30). Contributors are taken in order of completed tasks, then ID, and the first two are the pair. Taking them by work done is not part of the ruling, which says only that being unlike is no reason to refuse.
 
 **Inbreeding** (the owner, 2026-12-30): parents with *more* than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations. The generator applies an amount of mutation, and echo adds to it; that is how the inbred come to carry more. A pair above 60% gives its child 1.5 Echo for each point of match over 60 (`inbreedingEcho`), so 15 at 70% and 60 for identical parents, on top of what it inherits below. The rate is provisional. The match is configuration kinship, which mostly compares provider, model and instructions; it is to be shared genes once there are any. See [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md), "Inbreeding".
 
-Every completed session of a parent must name the same provider and model, or that parent cannot be compared. Two finite tool ceilings with nothing in common, or one surface alias bound two ways, make no child: an empty ceiling means unrestricted, so an empty intersection would widen authority.
+Every completed session of a parent must name the same provider and model, or that parent cannot be compared. The pair still has its child, with its kinship unreported.
 
 A clone inherits its parent's Echo. Near-clone parents pass on the sum of theirs, capped at 100. Any other pair passes on a quarter of the mean of all the completed contributors. Either kind of pair adds what its likeness gives, and the whole is capped at 100. A missing balance or kinship leaves the child's Echo unreported. The balances are those at the birth run's settlement, and reopening a run cannot apply them twice.
 
@@ -87,20 +88,18 @@ Two more independent draws, at the same rate:
 - **Tool.** Remove one member of a tool ceiling that has at least two. Never the last one, since an empty ceiling is unrestricted.
 - **Source.** A clone can be pinned to another provider its parent completed work on, with a different model that the provider still offers. There is no model override within one provider.
 
-### Birth-time functional compatibility and budget inheritance
+### Budget inheritance
 
 A clone inherits its parent's effective token cap. A pair's child gets the midpoint of the two caps, rounded down; one finite cap is inherited as it is; two unlimited parents give no cap. The keeper's own figure for a role always wins, and clearing it restores the inherited one.
-
-Before a child is saved, `hatchCanExecute` checks it against its parents' completed tasks: required authority, capabilities, provider constraints, repository and tool filtering, with a connected ordinary Source for each. Nothing is dispatched and no quota is reserved. It is a preflight, not proof of any future task, and it fails closed.
 
 ## The reviewer pollinates
 
 `ReviewerPollen.kt`. A reviewer (never the Antagonist) carries the genes of the work it reviews. Its nth attributable review in a workflow is born to the reviewer and every distinct producer it has reviewed so far, across that workflow's settled runs: at most eight parents, the reviewer and the seven most recent producers.
 
 - **A visit** is a single-source review with a stated verdict, whatever the verdict, whose session received the producer's artifact.
-- **One child in five is a reviewer.** In each block of five, a stable hash picks the one that follows the reviewer (name, authorities, keeper instructions); the other four follow a producer. The other parents add instructions, capabilities and surfaces, and tool ceilings intersect.
+- **One child in five is a reviewer.** In each block of five, a stable hash picks the one that follows the reviewer (name, authorities, keeper instructions); the other four follow a producer. The other parents add instructions, capabilities and surfaces, and tool ceilings intersect, on the same terms as a birth.
 - **The child** is named "<lead> · pollen n", is born disabled, takes the median of its parents' caps and never gains an authority its lead lacks. Its Echo inheritance is unreported.
-- **Provisional:** the block of five, the cap of eight, and one child per review. If the roster fills with children nobody adopts, the first lever is one child per run. Fertility, mutation and the birth-time provider check do not apply to these children.
+- **Provisional:** the block of five, the cap of eight, and one child per review. If the roster fills with children nobody adopts, the first lever is one child per run. Fertility and mutation do not apply to these children.
 
 ## Survival
 
