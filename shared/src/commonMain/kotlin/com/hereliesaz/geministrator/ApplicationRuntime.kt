@@ -635,6 +635,7 @@ class ApplicationRuntime private constructor(
             providerRegistry.persuasionStore.clear()
             providerRegistry.delegationProposals.clear()
             providerRegistry.replicationStore.clear()
+            providerRegistry.decisionRules.clearEndings()
             providerRegistry.cognitiveEvents.clear()
             providerRegistry.peerMailbox.clearWakes()
         }

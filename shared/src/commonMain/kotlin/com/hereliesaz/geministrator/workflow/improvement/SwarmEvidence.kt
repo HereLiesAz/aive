@@ -208,6 +208,7 @@ object SwarmEvidence {
                     ImprovementSource.QueenKept -> "the queen (shape changes the user kept for next time)"
                     ImprovementSource.Nanny -> "the Nanny (findings from earlier runs, for this hive or swarm to plan with)"
                     ImprovementSource.Genealogy -> "the provenance check (steps whose several answers shared sources)"
+                    ImprovementSource.Disputes -> "the dispute record (how often disputes ended without agreement)"
                 }
                 val judged = mine.filter { it.status == ProposalStatus.Dismissed }.takeLast(3).joinToString("; ") { agentText(it.summary, 70) }
                 appendLine(

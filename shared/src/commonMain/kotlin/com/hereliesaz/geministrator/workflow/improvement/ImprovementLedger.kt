@@ -22,6 +22,8 @@ enum class ImprovementKind(val label: String) {
     HabitTask("habit-task"),
     /** A revision of a step template or of a role's own definition: a child generation of its lineage (docs/Step-Templates.md). */
     TaskTemplate("task-template"),
+    /** A number in how the swarm decides ([com.hereliesaz.geministrator.queen.DecisionRules]); the target names it, the new text is the value. */
+    DecisionRule("decision-rule"),
     Other("other"),
     ;
 
@@ -53,6 +55,9 @@ enum class ImprovementSource {
 
     /** Several answers to one step that did not come from separate sources (see workflow/GenealogyFollowUp.kt). */
     Genealogy,
+
+    /** Disputes that ended without agreement (see queen/DecisionRules.kt). */
+    Disputes,
 
     /** A shape change the queen suggested mid-run and the keeper kept for next time (see queen/QueenSuggestions.kt). */
     QueenKept,

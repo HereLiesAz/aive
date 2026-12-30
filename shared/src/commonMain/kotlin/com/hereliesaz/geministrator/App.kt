@@ -1078,6 +1078,7 @@ fun App(
     val improvementAdoption = remember(libraryHost, runtime) {
         ImprovementAdoption(
             store = improvementStore, host = libraryHost, templates = com.hereliesaz.geministrator.template.DeviceTemplates.current(),
+            decisionRules = runtime?.providerRegistry?.decisionRules,
             saveRole = { roleId, instructions ->
                 val active = runtime ?: error("Runtime is unavailable")
                 val role = active.persistence.roles.get(com.hereliesaz.geministrator.domain.RoleDefinitionId(roleId)) ?: error("No role $roleId")

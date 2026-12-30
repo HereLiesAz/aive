@@ -134,6 +134,17 @@ Every call passes the price, spend, Source and pacing gates. Conversations are k
 - Two permissions per conversation, both off by default: match new evidence to earlier questions automatically, and, on top of that, let the open app reconsider on its own. The second runs at most once a minute, waits ten minutes before retrying a conversation, and uses only Sources that do not bill by the token.
 - In a running workflow, a read-only step can receive the test receipt for a report it already depends on.
 
+### What was checked again
+
+`queen/ReplicationRecord.kt`. Two things are recorded as a second look, each a mechanical comparison and not a verdict. Failures are never dropped.
+
+- **A dispute's investigation.** Each party may name an option in its first assessment, before it hears the other. When an investigation brings findings, the ruling after them confirms that option, fails it, or is inconclusive.
+- **Tests run again.** The first finished receipt of a test step on a commit is the claim. Later receipts of the same step on the same commit confirm it or fail it. This is worked out from the ledger each time, so a retracted receipt takes back what it said. A step that reads such a receipt is told when the same tests have both passed and failed.
+
+### Changing how the swarm decides
+
+`queen/DecisionRules.kt`. A dispute takes at most two rounds before it goes to the keeper. How each dispute ended is kept. When at least three, and at least half, of the disputes under the rounds in force ended without agreement, one more round (up to four) is proposed in the improvement list. The self-improvement loop may propose the same change. Nothing changes until the keeper adopts it, and Revert puts the old number back.
+
 Dispute handling, [genealogy governance](GENEALOGY_GOVERNANCE.md) and plan review keep their own gates; none of them is an epistemic judge here. The Queen may frame, synthesize, request clarification or facilitate revision. She cannot manufacture facts, override dissent, alter locked permissions or declare an external effect approved.
 
 ## 7. From thought to action

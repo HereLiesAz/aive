@@ -39,6 +39,9 @@ object ImprovementApplier {
             val stale: Boolean = false,
         ) : Plan
 
+        /** Change one number in how the swarm decides ([com.hereliesaz.geministrator.queen.DecisionRules]). */
+        data class DecisionRule(val rule: String, val before: Int, val after: Int) : Plan
+
         /** Nothing the app can do by itself: it is recorded as noted and the keeper does it by hand. */
         data class Manual(val why: String) : Plan
 
@@ -67,6 +70,8 @@ object ImprovementApplier {
         /** The adopted revisions on this device; none when the caller has no template store. */
         templateRevisions: List<com.hereliesaz.geministrator.template.TemplateRevision> = emptyList(),
         nowEpochMillis: Long = 0L,
+        /** The decision rules in force; null when the caller has none at hand. */
+        decisionRules: com.hereliesaz.geministrator.queen.DecisionRules? = null,
     ): Plan = when (proposal.kind) {
         ImprovementKind.TaskTemplate -> planTemplate(proposal, roles, templateRevisions, nowEpochMillis)
         ImprovementKind.RoleInstruction -> {
@@ -99,8 +104,21 @@ object ImprovementApplier {
         }
         // It names no hive: the keeper chooses one, and the step is added there (`ImprovementAdoption.adoptHabit`).
         ImprovementKind.HabitTask -> Plan.Cannot("Choose the hive to add it to.")
+        ImprovementKind.DecisionRule -> planDecisionRule(proposal, decisionRules)
         ImprovementKind.Schedule, ImprovementKind.EvidenceRule, ImprovementKind.Other ->
             Plan.Manual("The app does not apply this kind by itself; it is recorded as noted, and you change it by hand.")
+    }
+
+    private fun planDecisionRule(proposal: ImprovementProposal, rules: com.hereliesaz.geministrator.queen.DecisionRules?): Plan {
+        val range = com.hereliesaz.geministrator.queen.DecisionRules.DISPUTE_ROUNDS_RANGE
+        val next = proposal.newText.trim().toIntOrNull()
+        return when {
+            proposal.target != com.hereliesaz.geministrator.queen.DecisionRules.DISPUTE_ROUNDS -> Plan.Cannot("There is no decision rule '${proposal.target}'.")
+            rules == null -> Plan.Cannot("The decision rules are not available.")
+            next == null || next !in range -> Plan.Cannot("The value must be a number from ${range.first} to ${range.last}.")
+            next == rules.disputeRounds -> Plan.Cannot("It is already $next.")
+            else -> Plan.DecisionRule(proposal.target, rules.disputeRounds, next)
+        }
     }
 
     /**
