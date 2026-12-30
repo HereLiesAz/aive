@@ -6,25 +6,33 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
-/** One skill, agent or command a plugin offers, and whether the app will copy it. [why] is plain words when it will not. */
-data class PluginItem(val kind: String, val name: String, val path: String, val content: String, val why: String?) { val copied: Boolean get() = why == null }
+/** One skill, agent or command a plugin offers, and whether the app will copy it. [why] is plain words when it will not; [clis] are the agents it is copied for. */
+data class PluginItem(val kind: String, val name: String, val path: String, val content: String, val why: String?, val clis: Set<String> = emptySet()) {
+    val copied: Boolean get() = why == null
+}
 
 enum class PluginRunnerKind { Hook, Server }
 
 /**
- * One hook or MCP server a plugin declares: something that would start a program or reach a service by itself. [line] says all of it. It is
- * installed only when the person approves this one; [why] is plain words when it cannot be, whatever they answer. [name] is the hook's event
- * or the server's name, [matcher] the hook's own matcher, [payload] exactly what is written.
+ * One hook or MCP server a plugin declares for one agent ([cli]): something that would start a program or reach a service by itself. [line] says
+ * all of it. It is installed only when the person approves this one; [why] is plain words when it cannot be, whatever they answer. [name] is the
+ * hook's event or the server's name, [matcher] the hook's own matcher, [payload] what is written.
  */
 data class PluginRunner(
-    val id: String, val kind: PluginRunnerKind, val name: String, val matcher: String?, val payload: JsonObject, val line: String, val why: String?,
-) { val approvable: Boolean get() = why == null }
+    val id: String, val cli: String, val kind: PluginRunnerKind, val name: String, val matcher: String?, val payload: JsonObject, val line: String, val why: String?,
+) {
+    val approvable: Boolean get() = why == null
+
+    /** [line] with the agent it is for, as the person is asked about it. */
+    val asked: String get() = "${cliName(cli)}: $line"
+}
+
+private fun cliName(id: String): String = CliAgentSpecs.all.firstOrNull { it.id == id }?.displayName ?: id
 
 /** What was found in a plugin, in a shape the screen can say in plain words before anything is installed. */
 data class PluginInspection(
@@ -43,13 +51,14 @@ data class PluginInspection(
     /** The summary, one line each, in plain words. */
     fun lines(): List<String> = buildList {
         add("$name: $description".trim().trimEnd(':'))
-        add("Written for ${clis.map { id -> CliAgentSpecs.all.firstOrNull { it.id == id }?.displayName ?: id }.joinToString(", ")}")
-        copiedItems.forEach { add("Will copy ${it.kind} \"${it.name}\" (${it.path})") }
+        add("Written for ${clis.joinToString(", ", transform = ::cliName)}")
+        copiedItems.forEach { add("Will copy ${it.kind} \"${it.name}\" (${it.path})" + if (it.clis == clis) "" else ", for ${it.clis.joinToString(", ", transform = ::cliName)} only") }
         items.filterNot { it.copied }.forEach { add("Will NOT copy ${it.kind} \"${it.name}\": ${it.why}") }
         runners.forEach { runner ->
-            val what = if (runner.kind == PluginRunnerKind.Hook) "Hook (it runs a command by itself)" else "Server (it starts a program or reaches a service)"
+            val what = if (runner.kind == PluginRunnerKind.Hook) "Hook for ${cliName(runner.cli)} (it acts by itself)" else "Server for ${cliName(runner.cli)} (it starts a program or reaches a service)"
             add(if (runner.approvable) "$what, installed only if you approve it: ${runner.line}" else "$what, will NOT be installed, because ${runner.why}: ${runner.line}")
         }
+        if (runners.any { it.approvable && it.cli == PluginKit.CODEX && it.kind == PluginRunnerKind.Hook }) add("Codex holds a new hook back until you also trust it in Codex itself, with /hooks.")
         notCopied.forEach { add("Not copied: $it") }
         if (runners.isEmpty()) add("It declares no hooks or servers.")
         add("Its text becomes instructions the agent follows, so read it as you would a program you are about to trust.")
@@ -59,13 +68,14 @@ data class PluginInspection(
 /**
  * Reads a plugin repository's text files and says what they hold. Pure: nothing is fetched, written or run here. The layouts are the ones the
  * vendors document: Claude Code (`.claude-plugin/plugin.json`, `skills/`, `agents/`, `commands/<name>.md`, `hooks/hooks.json`, `.mcp.json`), Gemini
- * CLI extensions (`gemini-extension.json`, `skills/`, `agents/`, `commands/<name>.toml`), Codex plugins (`.codex-plugin/plugin.json`, `skills/`) and
- * GitHub Copilot CLI plugins (`.plugin/`, `.github/plugin/`, `skills/`, `agents/`). A `plugin.json` at the top is the portable form Codex and Copilot share.
+ * CLI extensions (`gemini-extension.json`, `skills/`, `agents/`, `commands/<name>.toml`, `hooks/hooks.json`), Codex plugins
+ * (`.codex-plugin/plugin.json`, `skills/`, `commands/`, `hooks/hooks.json`, `.mcp.json`) and GitHub Copilot CLI plugins (`.plugin/`,
+ * `.github/plugin/`, `skills/`, `agents/`, `commands/`, `hooks.json`, `.mcp.json`). A `plugin.json` at the top is the portable form Codex and
+ * Copilot share, with its servers in `mcp.json` and Copilot's own parts under `com.github.copilot/`.
  *
  * Skills, agents and commands are copied only when they carry nothing that runs: a file whose front matter sets hooks, MCP servers, pre-approved
  * tools, a permission mode or a shell, or whose body runs a command when it loads, is left out and said so. A hook or an MCP server is installed
- * only when the person approves that one ([runnerFiles]), and only for Claude Code, the one CLI with a folder of the app's own that loads them.
- * The plugin's own path overrides are not followed.
+ * only when the person approves that one ([runnerFiles]). The plugin's own path overrides are not followed.
  */
 object PluginKit {
     const val MAX_ITEMS = 40
@@ -74,7 +84,7 @@ object PluginKit {
     private const val MAX_RUNNER_CHARS = 1_000
     private const val CLAUDE = "cli-claude"
     private const val GEMINI = "cli-gemini"
-    private const val CODEX = "cli-codex"
+    internal const val CODEX = "cli-codex"
     private const val COPILOT = "cli-copilot"
 
     /** Where each CLI's plugin manifest is, in the order they are read; the first one present names the plugin. */
@@ -88,21 +98,59 @@ object PluginKit {
     )
     private val deniedFrontMatter = setOf("hooks", "mcpservers", "mcp-servers", "allowed-tools", "allowedtools", "permissionmode", "shell", "context", "agent")
     private val injection = Regex("""(^|\n)\s*```!|!`""")
-    private val pluginVariables = listOf("CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA", "user_config.", "extensionPath", "PLUGIN_ROOT")
+    private val pluginVariables = listOf("PLUGIN_ROOT", "PLUGIN_DATA", "user_config.", "extensionPath", "workspacePath", "\${/}")
+
+    /**
+     * The hook events each vendor documents. An unknown one is not written: it would do nothing at best. Claude Code's are not listed, because its
+     * hooks go in a plugin folder of the app's own, where one it does not know harms nothing.
+     */
+    private val hookEvents: Map<String, Set<String>> = mapOf(
+        CODEX to setOf(
+            "PreToolUse", "PermissionRequest", "PostToolUse", "PreCompact", "PostCompact", "SessionStart", "SessionEnd", "UserPromptSubmit",
+            "SubagentStart", "SubagentStop", "Stop", "Interrupt",
+        ),
+        GEMINI to setOf(
+            "SessionStart", "SessionEnd", "BeforeAgent", "AfterAgent", "BeforeModel", "AfterModel", "BeforeToolSelection", "BeforeTool", "AfterTool",
+            "PreCompress", "Notification",
+        ),
+        COPILOT to setOf(
+            "sessionStart", "SessionStart", "sessionEnd", "SessionEnd", "userPromptSubmitted", "UserPromptSubmit", "userPromptTransformed",
+            "preToolUse", "PreToolUse", "postToolUse", "PostToolUse", "postToolUseFailure", "PostToolUseFailure", "agentStop", "Stop", "subagentStart",
+            "subagentStop", "SubagentStop", "errorOccurred", "ErrorOccurred", "preCompact", "PreCompact", "permissionRequest", "PermissionRequest", "notification",
+        ),
+    )
+    private val codexHookKeys = setOf("type", "command", "commandWindows", "timeout", "statusMessage", "async")
+    private val geminiHookKeys = setOf("type", "command", "name", "timeout", "description")
+    private val geminiServerKeys = setOf("command", "args", "env", "cwd", "url", "httpUrl", "headers", "timeout", "description", "includeTools", "excludeTools")
+
+    /** What a Codex server's settings may hold, by the shape Codex reads: its own names, after [forCodex] renamed a plugin's `headers`. */
+    private val codexTexts = setOf("command", "cwd", "url", "bearer_token_env_var")
+    private val codexLists = setOf("args", "env_vars", "enabled_tools", "disabled_tools")
+    private val codexMaps = setOf("env", "http_headers", "env_http_headers")
+    private val codexNumbers = setOf("startup_timeout_sec", "tool_timeout_sec")
+
+    /** What a command's text may hold that only the CLI's own command reader fills in; Codex leaves out a plugin's command for the same reasons. */
+    private val placeholders = Regex("""\${'$'}ARGUMENTS|\$[0-9]|\{\{[\s\S]*\}\}|(^|\s)@\S""")
     private val json = Json { prettyPrint = true }
 
     private val skillPath = Regex("""skills/([^/]+)/SKILL\.md""")
-    private val agentPath = Regex("""agents/([^/]+?)(?:\.agent)?\.md""")
-    private val commandPath = Regex("""commands/([^/]+)\.md""")
+    private val agentPath = Regex("""(?:com\.github\.copilot/)?agents/([^/]+?)(?:\.agent)?\.md""")
+    private val commandPath = Regex("""(?:com\.github\.copilot/)?commands/([^/]+)\.md""")
     private val commandTomlPath = Regex("""commands/(.+)\.toml""")
 
-    /** [files]: repository path (relative to the plugin folder) -> text, for every text file the fetch kept; [otherPaths]: the other paths present. */
-    fun inspect(files: Map<String, String>, otherPaths: List<String> = emptyList()): PluginInspection {
+    /** A manifest that was found: where, for which agents, and what it says (null when it could not be read). */
+    private class Declared(val path: String, val clis: Set<String>, val manifest: JsonObject?)
+
+    /**
+     * [files]: repository path (relative to the plugin folder) -> text, for every text file the fetch kept; [otherPaths]: the other paths present.
+     * [terminal]: whether the person can open the agents themselves, which Codex needs before it runs a new hook; not so on a phone.
+     */
+    fun inspect(files: Map<String, String>, otherPaths: List<String> = emptyList(), terminal: Boolean = true): PluginInspection {
         val present = manifests.filter { (path, _) -> path in files }
         // With no manifest at all the folder is read in Claude Code's layout, whose manifest is optional.
         val clis = present.flatMap { it.second }.toSet().ifEmpty { setOf(CLAUDE) }
-        val declared = present.map { (path, ids) -> ids to runCatching { Json.parseToJsonElement(files.getValue(path)).jsonObject }.getOrNull() }
-        val first = declared.firstNotNullOfOrNull { it.second }
+        val declared = present.map { (path, ids) -> Declared(path, ids, objectIn(files.getValue(path))) }
+        val first = declared.firstNotNullOfOrNull { it.manifest }
         val name = (first?.get("name") as? JsonPrimitive)?.contentOrNull?.let { safeName(it) } ?: "plugin"
         val description = (first?.get("description") as? JsonPrimitive)?.contentOrNull.orEmpty().let { oneLine(it, 200) }
 
@@ -111,42 +159,89 @@ object PluginKit {
         val taken = mutableSetOf<String>()
         val items = found.take(MAX_ITEMS).map { (kind, slug, path) ->
             val text = files.getValue(path)
-            val probe = PluginItem(kind, slug, path, "", null)
-            val places = clis.mapNotNull { place(it, probe, "x-$slug", project = false) }
+            val probe = PluginItem(kind, slug, path, text, null)
+            val byCli = clis.mapNotNull { cli -> place(cli, probe, "x-$slug", project = false)?.let { cli to it } }.toMap()
+            val places = byCli.values.toSet()
             val why = when {
+                places.isEmpty() && kind == "command" && placeholders.containsMatchIn(text) -> "it takes words or files typed after it, which a skill has no documented place for"
+                places.isEmpty() && kind == "command" && typedOnly(text) -> "it may be used only when you type it, and Codex has no documented way to keep to that"
                 places.isEmpty() -> "none of the agents this plugin is written for has a verified place for it"
                 path.endsWith(".toml") -> tomlRefusal(text)
                 else -> refusal(text)
             } ?: if (places.any { it in taken }) "a skill of the same name takes its place" else null
             if (why == null) taken += places
-            PluginItem(kind, slug, path, ControlRedaction.scrub(text).take(MAX_FILE_CHARS), why)
+            PluginItem(kind, slug, path, ControlRedaction.scrub(text).take(MAX_FILE_CHARS), why, byCli.keys)
         }
 
         val runners = mutableListOf<PluginRunner>()
-        val claude = CLAUDE in clis
-        listOf("hooks/hooks.json", "hooks.json").filter { it in files }.forEach { path ->
-            val root = runCatching { Json.parseToJsonElement(files.getValue(path)).jsonObject["hooks"] as? JsonObject }.getOrNull()
-            if (root == null) runners.unreadable(PluginRunnerKind.Hook, path) else runners.hooks(root, claude && path == "hooks/hooks.json")
+        val readFiles = mutableSetOf<String>()
+        clis.forEach { cli ->
+            val own = declared.filter { cli in it.clis }
+            listOf(PluginRunnerKind.Hook, PluginRunnerKind.Server).forEach { kind ->
+                val said = own.mapNotNull { declaredRunners(cli, kind, it) }
+                val standard = standardFiles(cli, kind, own)
+                val (named, inline) = said.partition { it is JsonPrimitive && it.content.removePrefix("./") in standard }
+                // For Codex, what the manifest says takes the place of the standard file; for the others both count.
+                val paths = if (cli == CODEX && said.isNotEmpty()) named.map { (it as JsonPrimitive).content.removePrefix("./") } else standard
+                paths.filter { it in files }.forEach { path ->
+                    readFiles += path
+                    val root = objectIn(files.getValue(path))
+                    val listed = if (kind == PluginRunnerKind.Hook) root?.get("hooks") as? JsonObject else root?.let { it["mcpServers"] ?: it }
+                    when {
+                        listed == null -> runners.unreadable(cli, kind, path)
+                        kind == PluginRunnerKind.Hook -> runners.hooks(cli, listed, terminal)
+                        else -> runners.servers(cli, listed)
+                    }
+                }
+                inline.forEach { if (kind == PluginRunnerKind.Hook) runners.hooks(cli, it, terminal) else runners.servers(cli, it) }
+            }
         }
-        declared.forEach { (ids, manifest) -> manifest?.get("hooks")?.let { runners.hooks(it, CLAUDE in ids) } }
-        listOf(".mcp.json", "mcp.json", ".github/mcp.json").filter { it in files }.forEach { path ->
-            val root = runCatching { Json.parseToJsonElement(files.getValue(path)).jsonObject.let { it["mcpServers"] ?: it } }.getOrNull()
-            if (root == null) runners.unreadable(PluginRunnerKind.Server, path) else runners.servers(root, claude && path == ".mcp.json")
-        }
-        declared.forEach { (ids, manifest) -> manifest?.get("mcpServers")?.let { runners.servers(it, CLAUDE in ids) } }
 
         val read = found.map { it.third }.toSet()
         val notCopied = buildList {
             if (found.size > MAX_ITEMS) add("${found.size - MAX_ITEMS} more skills, agents and commands (only the first $MAX_ITEMS are read)")
             files.keys.filter { it.startsWith("commands/") && it !in read }.sorted().forEach { add("$it (not a command file The Aive can read)") }
-            declared.forEach { (_, manifest) -> if (manifest?.get("lspServers") != null) add("language servers declared in the manifest (a program; never installed)") }
+            RUNNER_FILES.filter { it in files && it !in readFiles }.forEach { add("$it (hooks or servers, in a place none of the agents this plugin is written for reads)") }
+            if (GEMINI in clis && "GEMINI.md" in files) add("GEMINI.md (an extension's own notes, which Gemini CLI reads only from an extension it installed itself)")
+            declared.forEach { if (it.manifest?.get("lspServers") != null) add("language servers declared in the manifest (a program; never installed)") }
             (files.keys + otherPaths).filter { path ->
                 listOf("bin/", "scripts/", "monitors/", "workflows/", "policies/", "themes/").any(path::startsWith) || path.endsWith(".sh")
             }.distinct().sorted().take(20).forEach { add("$it (never installed or run)") }
-            declared.flatMap { (_, manifest) -> manifest?.keys.orEmpty() }.filter { it in setOf("skills", "agents", "commands", "outputStyles") }.distinct()
+            declared.flatMap { it.manifest?.keys.orEmpty() }.filter { it in setOf("skills", "agents", "commands", "outputStyles") }.distinct()
                 .forEach { add("path overrides in the manifest for \"$it\" are not followed; only the standard folders are read") }
         }
         return PluginInspection(name, description, clis, items, runners.take(MAX_RUNNERS), notCopied)
+    }
+
+    private val RUNNER_FILES = listOf("hooks/hooks.json", "hooks.json", "com.github.copilot/hooks/hooks.json", ".mcp.json", "mcp.json", ".github/mcp.json")
+
+    private fun objectIn(text: String): JsonObject? = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
+
+    /** Where [cli] looks for a plugin's hooks or servers when its manifest names no other place. Gemini CLI has its servers in the manifest alone. */
+    private fun standardFiles(cli: String, kind: PluginRunnerKind, own: List<Declared>): List<String> {
+        val hook = kind == PluginRunnerKind.Hook
+        val portable = own.any { it.path == "plugin.json" && "agent-plugins.org" in (it.manifest?.get("\$schema") as? JsonPrimitive)?.contentOrNull.orEmpty() }
+        return when (cli) {
+            GEMINI -> if (hook) listOf("hooks/hooks.json") else emptyList()
+            CODEX -> if (hook) listOf("hooks/hooks.json") else own.map { if (it.path == "plugin.json") "mcp.json" else ".mcp.json" }
+            COPILOT -> when {
+                portable -> listOf(if (hook) "com.github.copilot/hooks/hooks.json" else "mcp.json")
+                hook -> listOf("hooks.json", "hooks/hooks.json")
+                else -> listOf(".mcp.json", ".github/mcp.json")
+            }
+            else -> listOf(if (hook) "hooks/hooks.json" else ".mcp.json")
+        }
+    }
+
+    /** What a manifest itself says about hooks or servers for [cli]. */
+    private fun declaredRunners(cli: String, kind: PluginRunnerKind, from: Declared): JsonElement? {
+        val manifest = from.manifest ?: return null
+        if (kind == PluginRunnerKind.Server) return manifest["mcpServers"]
+        return when {
+            cli == GEMINI -> null
+            cli == CODEX && from.path == "plugin.json" -> ((manifest["extensions"] as? JsonObject)?.get("com.openai") as? JsonObject)?.get("hooks")
+            else -> manifest["hooks"]
+        }
     }
 
     private fun itemAt(path: String): Pair<String, String>? =
@@ -156,11 +251,15 @@ object PluginKit {
             ?: commandTomlPath.matchEntire(path)?.let { "command" to it.groupValues[1] }
 
     /**
-     * Where [cli] reads [item] from, under the user's home folder or, with [project], under the project; null where no place was verified. A Claude
-     * Code command is written as a skill, which is what Claude Code made of commands: the folder's name is what is typed.
+     * Where [cli] reads [item] from, under the user's home folder or, with [project], under the project; null where no place was verified. A
+     * command is written as a skill, whose folder's name is what is typed: Claude Code made skills of its commands, Codex turns a plugin's commands
+     * into skills when it installs it, and Copilot documents commands as a shorter way to write a skill. One that takes words typed after it has no
+     * place for Codex or Copilot, whose documentation says nothing of filling them in; Codex leaves such a command out too.
      */
     private fun place(cli: String, item: PluginItem, id: String, project: Boolean): String? {
         val toml = item.path.endsWith(".toml")
+        if (item.path.startsWith("com.github.copilot/") && cli != COPILOT) return null
+        val asSkill = item.kind == "skill" || (item.kind == "command" && !toml && !placeholders.containsMatchIn(item.content))
         return when (cli) {
             CLAUDE -> when { toml -> null; item.kind == "agent" -> ".claude/agents/$id.md"; else -> ".claude/skills/$id/SKILL.md" }
             GEMINI -> when {
@@ -169,12 +268,36 @@ object PluginKit {
                 toml -> ".gemini/commands/$id.toml"
                 else -> null
             }
-            CODEX -> if (item.kind == "skill") ".agents/skills/$id/SKILL.md" else null
+            CODEX -> if (asSkill && !(item.kind == "command" && typedOnly(item.content))) ".agents/skills/$id/SKILL.md" else null
             COPILOT -> {
                 val root = if (project) ".github" else ".copilot"
-                when (item.kind) { "skill" -> "$root/skills/$id/SKILL.md"; "agent" -> "$root/agents/$id.agent.md"; else -> null }
+                when { asSkill -> "$root/skills/$id/SKILL.md"; item.kind == "agent" -> "$root/agents/$id.agent.md"; else -> null }
             }
             else -> null
+        }
+    }
+
+    /** The front matter's lines, and the text after it. */
+    private fun parted(text: String): Pair<List<String>, String> {
+        val lines = text.lines()
+        val end = if (lines.first().trim() == "---") lines.drop(1).indexOfFirst { it.trim() == "---" } else -1
+        return if (end < 0) emptyList<String>() to text else lines.subList(1, end + 1) to lines.drop(end + 2).joinToString("\n")
+    }
+
+    private fun setting(front: List<String>, key: String): String? =
+        front.firstOrNull { it.substringBefore(':', "") == key }?.substringAfter(':')?.trim()?.trim('"', '\'')?.takeIf { it.isNotBlank() }
+
+    /** Whether a command says that only the person may start it. */
+    private fun typedOnly(text: String): Boolean = setting(parted(text).first, "disable-model-invocation").equals("true", ignoreCase = true)
+
+    /** A command as the skill Codex and Copilot read: `name` and `description`, which both require, and the command's own text. */
+    private fun commandAsSkill(item: PluginItem, id: String, plugin: String): String {
+        val (front, body) = parted(item.content)
+        val description = setting(front, "description")?.takeUnless { it in setOf(">", "|", ">-", "|-") } ?: "The ${item.name} command of the $plugin plugin."
+        return buildString {
+            append("---\nname: ").append(id).append("\ndescription: ").append(JsonPrimitive(oneLine(description, 400))).append('\n')
+            if (typedOnly(item.content)) append("disable-model-invocation: true\n")
+            append("---\n\n").append(body.trim())
         }
     }
 
@@ -215,47 +338,71 @@ object PluginKit {
         val folder = folderOf(inspection)
         return inspection.copiedItems.mapNotNull { item ->
             val id = "$folder-${item.name}".take(64).trimEnd('-')
+            if (cli !in item.clis) return@mapNotNull null
             // Copilot reads the folder Codex does too: a plugin for both has each skill written once.
-            val reader = if (cli == COPILOT && item.kind == "skill" && CODEX in inspection.clis) CODEX else cli
-            place(reader, item, id, project)?.let { KitFile(it, item.content.trimEnd() + "\n", KitFileKind.Whole) }
+            val reader = if (cli == COPILOT && item.kind != "agent" && CODEX in item.clis) CODEX else cli
+            val content = if (item.kind == "command" && (cli == CODEX || cli == COPILOT)) commandAsSkill(item, id, inspection.name) else item.content
+            place(reader, item, id, project)?.let { KitFile(it, content.trimEnd() + "\n", KitFileKind.Whole) }
         }.distinctBy { it.relativePath }
     }
 
     /**
-     * The files that install the [approved] hooks and servers (by id) for Claude Code: a small plugin of the app's own in
-     * `~/.claude/skills/aive-plug-<plugin>/`, which Claude Code loads as it stands, so none of the person's own settings files is written.
+     * What installs the [approved] hooks and servers (by id) of [cli]. Claude Code loads a small plugin of the app's own as it stands, and Copilot
+     * CLI any hooks file in its hooks folder, so those are files of the app's own. The others are kept in one settings file the person has too, so
+     * they are pieces put into it ([KitPieces]), each server under a name of the app's own.
      */
-    fun runnerFiles(inspection: PluginInspection, approved: Set<String>): List<KitFile> {
-        val chosen = inspection.runners.filter { it.id in approved && it.approvable }
-        if (chosen.isEmpty()) return emptyList()
-        val folder = folderOf(inspection)
-        val root = ".claude/skills/$folder"
-        fun file(path: String, content: JsonObject) = KitFile("$root/$path", json.encodeToString(JsonObject.serializer(), content) + "\n", KitFileKind.Whole)
+    fun runnerFiles(inspection: PluginInspection, cli: String, approved: Set<String>): List<KitFile> {
+        val chosen = inspection.runners.filter { it.cli == cli && it.id in approved && it.approvable }
         val hooks = chosen.filter { it.kind == PluginRunnerKind.Hook }
         val servers = chosen.filter { it.kind == PluginRunnerKind.Server }
-        return buildList {
-            add(file(".claude-plugin/plugin.json", buildJsonObject {
-                put("name", folder)
-                put("description", "The hooks and servers of ${inspection.name} that were approved in The Aive.")
-                put("version", "1.0.0")
-            }))
-            if (hooks.isNotEmpty()) add(file("hooks/hooks.json", buildJsonObject {
-                put("hooks", buildJsonObject {
-                    hooks.groupBy { it.name }.forEach { (event, list) ->
-                        put(event, buildJsonArray {
-                            list.forEach { hook ->
-                                add(buildJsonObject {
-                                    hook.matcher?.let { put("matcher", it) }
-                                    put("hooks", JsonArray(listOf(hook.payload)))
-                                })
-                            }
-                        })
-                    }
-                })
-            }))
-            if (servers.isNotEmpty()) add(file(".mcp.json", buildJsonObject { put("mcpServers", JsonObject(servers.associate { it.name to it.payload })) }))
+        val folder = folderOf(inspection)
+        fun text(content: JsonObject) = json.encodeToString(JsonObject.serializer(), content) + "\n"
+        fun named() = servers.map { "$folder-${serverName(cli, it.name)}" to it.payload }
+        val serverPiece = buildJsonObject { put("mcpServers", JsonObject(named().toMap())) }
+        return when (cli) {
+            CLAUDE -> buildList {
+                if (chosen.isEmpty()) return@buildList
+                val root = ".claude/skills/$folder"
+                add(KitFile("$root/.claude-plugin/plugin.json", text(buildJsonObject {
+                    put("name", folder)
+                    put("description", "The hooks and servers of ${inspection.name} that were approved in The Aive.")
+                    put("version", "1.0.0")
+                }), KitFileKind.Whole))
+                if (hooks.isNotEmpty()) add(KitFile("$root/hooks/hooks.json", text(buildJsonObject { put("hooks", grouped(hooks)) }), KitFileKind.Whole))
+                if (servers.isNotEmpty()) add(KitFile("$root/.mcp.json", text(buildJsonObject { put("mcpServers", JsonObject(servers.associate { it.name to it.payload })) }), KitFileKind.Whole))
+            }
+            COPILOT -> buildList {
+                if (hooks.isNotEmpty()) add(KitFile(".copilot/hooks/$folder.json", text(buildJsonObject {
+                    put("version", 1)
+                    put("hooks", byEvent(hooks) { hook -> JsonObject(hook.matcher?.let { mapOf("matcher" to JsonPrimitive(it)) }.orEmpty() + hook.payload) })
+                }), KitFileKind.Whole))
+                if (servers.isNotEmpty()) add(KitFile(".copilot/mcp-config.json", text(serverPiece), KitFileKind.JsonPiece))
+            }
+            GEMINI -> if (chosen.isEmpty()) emptyList() else listOf(KitFile(".gemini/settings.json", text(buildJsonObject {
+                if (hooks.isNotEmpty()) put("hooks", grouped(hooks))
+                if (servers.isNotEmpty()) serverPiece.forEach { (key, value) -> put(key, value) }
+            }), KitFileKind.JsonPiece))
+            CODEX -> buildList {
+                if (hooks.isNotEmpty()) add(KitFile(".codex/hooks.json", text(buildJsonObject { put("hooks", grouped(hooks)) }), KitFileKind.JsonPiece))
+                if (servers.isNotEmpty()) add(KitFile(".codex/config.toml", named().joinToString("") { (name, payload) -> KitPieces.tomlTable("mcp_servers.$name", payload) }, KitFileKind.TomlPiece))
+            }
+            else -> emptyList()
         }
     }
+
+    private fun byEvent(hooks: List<PluginRunner>, entry: (PluginRunner) -> JsonObject): JsonObject =
+        JsonObject(hooks.groupBy { it.name }.mapValues { (_, list) -> JsonArray(list.map(entry)) })
+
+    /** The form Claude Code, Codex and Gemini CLI share: by event, then a matcher with the hooks it starts. */
+    private fun grouped(hooks: List<PluginRunner>): JsonObject = byEvent(hooks) { hook ->
+        buildJsonObject {
+            hook.matcher?.let { put("matcher", it) }
+            put("hooks", JsonArray(listOf(hook.payload)))
+        }
+    }
+
+    /** What a server is called where it is written: its own name in Claude Code's plugin, else a short one safe in every settings file. */
+    private fun serverName(cli: String, name: String): String = if (cli == CLAUDE) name else RoleKit.slug(name).take(24).trimEnd('-')
 
     /** The slug a plugin's manifest entries are filed under. */
     fun slugOf(inspection: PluginInspection): String = "plug-" + RoleKit.slug(inspection.name).take(30)
@@ -265,55 +412,116 @@ object PluginKit {
     private fun safeName(text: String) = oneLine(text, 60).ifBlank { "plugin" }
     private fun oneLine(text: String, max: Int) = ControlRedaction.scrub(text).replace(Regex("\\s+"), " ").trim().take(max)
 
-    private fun MutableList<PluginRunner>.unreadable(kind: PluginRunnerKind, path: String) =
-        add(PluginRunner("${kind.name.lowercase()}-$size", kind, path, null, JsonObject(emptyMap()), path, "the file could not be read"))
+    private fun MutableList<PluginRunner>.unreadable(cli: String, kind: PluginRunnerKind, path: String, why: String = "the file could not be read") =
+        add(PluginRunner("${kind.name.lowercase()}-$size", cli, kind, path, null, JsonObject(emptyMap()), path, why))
 
-    private fun MutableList<PluginRunner>.hooks(element: JsonElement, approvable: Boolean) {
+    private fun MutableList<PluginRunner>.hooks(cli: String, element: JsonElement, terminal: Boolean) {
         when (element) {
-            is JsonObject -> element.forEach { (event, groups) ->
+            is JsonObject -> ((element["hooks"] as? JsonObject) ?: element).forEach { (event, groups) ->
                 (groups as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty().forEach { group ->
                     val matcher = (group["matcher"] as? JsonPrimitive)?.contentOrNull
-                    (group["hooks"] as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty().forEach { hook ->
+                    if (cli == COPILOT) {
+                        // Copilot's own form has each hook beside its matcher, with no list inside.
+                        declare(cli, PluginRunnerKind.Hook, event, matcher, JsonObject(group - "matcher"), terminal, if ("hooks" in group) "it is written in a form GitHub does not document for Copilot CLI" else null)
+                    } else (group["hooks"] as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty().forEach { hook ->
                         // Anything else said beside the matcher narrows when the hook runs, and it would be lost.
-                        val others = group.keys - setOf("matcher", "hooks")
-                        declare(PluginRunnerKind.Hook, event, matcher, hook, approvable, if (others.isEmpty()) null else "it sets \"${oneLine(others.first(), 40)}\", which The Aive does not carry over")
+                        declare(cli, PluginRunnerKind.Hook, event, matcher, hook, terminal, lost(group.keys - setOf("matcher", "hooks")))
                     }
                 }
             }
-            is JsonArray -> element.forEach { hooks(it, approvable) }
-            is JsonPrimitive -> add(PluginRunner("hook-$size", PluginRunnerKind.Hook, "hooks", null, JsonObject(emptyMap()), "the file ${oneLine(element.content, 100)}", "only the standard place is read"))
+            is JsonArray -> element.forEach { hooks(cli, it, terminal) }
+            is JsonPrimitive -> unreadable(cli, PluginRunnerKind.Hook, "the file ${oneLine(element.content, 100)}", "only the standard place is read")
         }
     }
 
-    private fun MutableList<PluginRunner>.servers(element: JsonElement, approvable: Boolean) {
+    private fun MutableList<PluginRunner>.servers(cli: String, element: JsonElement) {
         when (element) {
-            is JsonObject -> element.forEach { (name, config) -> declare(PluginRunnerKind.Server, name, null, config as? JsonObject ?: JsonObject(emptyMap()), approvable, null) }
-            is JsonArray -> element.forEach { servers(it, approvable) }
-            is JsonPrimitive -> add(PluginRunner("server-$size", PluginRunnerKind.Server, "servers", null, JsonObject(emptyMap()), "the file ${oneLine(element.content, 100)}", "only the standard place is read"))
+            is JsonObject -> element.forEach { (name, config) ->
+                val given = config as? JsonObject ?: JsonObject(emptyMap())
+                declare(cli, PluginRunnerKind.Server, name, null, when (cli) { CODEX -> forCodex(given); COPILOT -> forCopilot(given); else -> given }, true, null)
+            }
+            is JsonArray -> element.forEach { servers(cli, it) }
+            is JsonPrimitive -> unreadable(cli, PluginRunnerKind.Server, "the file ${oneLine(element.content, 100)}", "only the standard place is read")
         }
     }
 
-    private fun MutableList<PluginRunner>.declare(kind: PluginRunnerKind, name: String, matcher: String?, payload: JsonObject, approvable: Boolean, problem: String?) {
-        if (any { it.kind == kind && it.name == name && it.matcher == matcher && it.payload == payload }) return
+    private fun lost(keys: Set<String>): String? = keys.firstOrNull()?.let { "it sets \"${oneLine(it, 40)}\", which The Aive does not carry over" }
+
+    private fun word(payload: JsonObject, key: String): String? = (payload[key] as? JsonPrimitive)?.contentOrNull
+
+    /** A plugin's server in Codex's own settings: the kind of connection is told by `command` or `url`, and headers are `http_headers`. */
+    private fun forCodex(given: JsonObject): JsonObject = JsonObject(
+        given.filterNot { (key, _) -> key == "type" && word(given, "type") in setOf("stdio", "http", "streamable-http") }
+            .mapKeys { (key, _) -> if (key == "headers") "http_headers" else key },
+    )
+
+    /** A plugin's server as Copilot's own settings file needs it: which tools, and for an address the kind of connection, must be said. */
+    private fun forCopilot(given: JsonObject): JsonObject = if (given.isEmpty()) given else buildJsonObject {
+        if ("type" !in given && "url" in given) put("type", "http")
+        given.forEach { (key, value) -> put(key, value) }
+        if ("url" !in given && "args" !in given) put("args", JsonArray(emptyList()))
+        if ("tools" !in given) put("tools", JsonArray(listOf(JsonPrimitive("*"))))
+    }
+
+    /** Why [cli]'s own settings cannot hold this hook or server as it is declared, or null. Claude Code reads a plugin's own form as it stands. */
+    private fun misfit(cli: String, kind: PluginRunnerKind, name: String, payload: JsonObject, terminal: Boolean): String? {
+        val hook = kind == PluginRunnerKind.Hook
+        val folder = word(payload, "cwd")
+        return when {
+            cli == CLAUDE -> null
+            hook && name !in hookEvents.getValue(cli) -> "${cliName(cli)} documents no such event"
+            hook && cli == CODEX && !terminal -> "Codex holds a new hook back until you trust it in Codex itself, which cannot be opened here"
+            hook && cli != COPILOT && word(payload, "type") != "command" -> "it is not a command, the one kind that can be carried over"
+            hook && cli != COPILOT -> lost(payload.keys - if (cli == CODEX) codexHookKeys else geminiHookKeys)
+            folder != null && !folder.startsWith("/") -> "it works in the plugin's own folder, which is not copied"
+            hook -> null
+            cli == GEMINI && "trust" in payload -> "it asks Gemini CLI to use its tools without asking you"
+            cli == GEMINI -> lost(payload.keys - geminiServerKeys)
+            cli == CODEX -> codexMisfit(payload)
+            else -> null
+        }
+    }
+
+    private fun codexMisfit(payload: JsonObject): String? {
+        fun text(value: JsonElement) = value is JsonPrimitive && value.isString
+        val wrong = payload.entries.firstOrNull { (key, value) ->
+            when (key) {
+                in codexTexts -> !text(value)
+                in codexLists -> value !is JsonArray || !value.all(::text)
+                in codexMaps -> value !is JsonObject || !value.values.all(::text)
+                in codexNumbers -> (value as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toDoubleOrNull() == null
+                else -> true
+            }
+        }
+        return when {
+            wrong?.key == "type" -> "Codex documents no connection of the kind \"${oneLine(word(payload, "type").orEmpty(), 40)}\""
+            wrong != null -> lost(setOf(wrong.key))
+            ("command" in payload) == ("url" in payload) -> "it says neither or both of a program and an address"
+            "\${" in payload.toString() -> "it leaves a value to be filled in, which Codex does not document for its settings"
+            else -> null
+        }
+    }
+
+    private fun MutableList<PluginRunner>.declare(cli: String, kind: PluginRunnerKind, name: String, matcher: String?, payload: JsonObject, terminal: Boolean, problem: String?) {
+        if (any { it.cli == cli && it.kind == kind && it.name == name && it.matcher == matcher && it.payload == payload }) return
         val whole = name + matcher.orEmpty() + payload.toString()
         val why = problem ?: when {
-            !approvable -> "only a Claude Code plugin's can be, since only Claude Code loads them from a folder of The Aive's own"
             payload.isEmpty() -> "it says nothing about what it would do"
             pluginVariables.any { it in whole } -> "it needs the plugin's own files or settings, which are not copied"
             whole.length > MAX_RUNNER_CHARS -> "it is too long to show in full"
             whole.any(::hidden) -> "it holds characters that cannot be seen"
             ControlRedaction.scrub(whole) != whole -> "it holds what looks like a key"
-            kind == PluginRunnerKind.Server && any { it.kind == kind && it.name == name } -> "another server has the same name"
-            else -> null
+            kind == PluginRunnerKind.Server && any { it.cli == cli && it.kind == kind && serverName(cli, it.name) == serverName(cli, name) } -> "another server has the same name"
+            else -> misfit(cli, kind, name, payload, terminal)
         }
-        add(PluginRunner("${kind.name.lowercase()}-$size", kind, name, matcher, payload, describe(kind, name, matcher, payload), why))
+        add(PluginRunner("${kind.name.lowercase()}-$size", cli, kind, name, matcher, payload, describe(kind, name, matcher, payload), why))
     }
 
     private fun hidden(c: Char): Boolean = c != '\n' && c != '\t' && (c.category == CharCategory.CONTROL || c.category == CharCategory.FORMAT)
 
     /** Everything [payload] says, on one line: what it runs or reaches first, then every other setting. */
     private fun describe(kind: PluginRunnerKind, name: String, matcher: String?, payload: JsonObject): String {
-        val main = listOf("command", "url", "prompt").firstOrNull { payload[it] is JsonPrimitive }
+        val main = listOf("command", "exec", "bash", "url", "httpUrl", "prompt").firstOrNull { payload[it] is JsonPrimitive }
         val value = main?.let { (payload.getValue(it) as JsonPrimitive).content }
         val arguments = (payload["args"] as? JsonArray)?.takeIf { it.isNotEmpty() }?.joinToString(" ") { (it as? JsonPrimitive)?.content ?: it.toString() }
         val rest = payload.filterKeys { it != main && (it != "args" || arguments == null) }.filterNot { (key, v) -> key == "type" && (v as? JsonPrimitive)?.contentOrNull == "command" }
@@ -326,7 +534,7 @@ object PluginKit {
                 matcher?.takeIf { it.isNotBlank() }?.let { append(" (when: $it)") }
             } else {
                 append(" (")
-                append(when (main) { "command" -> "runs \"$value\"" + arguments?.let { " with $it" }.orEmpty(); "url" -> "connects to $value"; else -> "declared" })
+                append(when (main) { "command" -> "runs \"$value\"" + arguments?.let { " with $it" }.orEmpty(); "url", "httpUrl" -> "connects to $value"; else -> "declared" })
                 append(")")
             }
             if (rest.isNotEmpty()) append("; " + rest.entries.joinToString("; ") { (key, v) -> "$key: $v" })

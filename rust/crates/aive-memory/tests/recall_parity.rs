@@ -1,8 +1,12 @@
 //! Recall parity with the REAL Kotlin `GraphMemoryTool`: `tests/fixtures/recall-oracle/expected.json` holds every hit,
 //! score, conflict and link the Kotlin tool returned over `bank.db` (both written by
 //! `tests/fixtures/generator/GenerateRecallOracle.java`; see tests/fixtures/README.md). The Rust recall runs the
-//! same queries and must return the same ids in the same order with the same scores, for the cases where both still mean the same: the bank is
-//! without the memories Kotlin hid (`hidden`), and cases about one of those, or asked within one project, are left out.
+//! same queries. Expanding a memory must return the same ids in the same order with the same scores; a question must find all Kotlin found, each
+//! scored at least as high (`check_found`). The memories Kotlin hid (`hidden`) are no answers here either, and cases about one of those, or asked
+//! within one project, are left out.
+//!
+//! One thing Kotlin did is not done any more: a tag had weighted `keywords`, so `tag`, whose keywords were `tag:1.00|gradle:0.45`, was found by
+//! "gradle" too. A tag is found by its own word now. What Kotlin found or counted only that way is held to what that way gave (`Side`).
 
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::*;
@@ -59,8 +63,7 @@ fn raw(c: &Connection, table: &str) -> Vec<Value> {
         .collect()
 }
 
-/// The memories Kotlin hid behind a `Supersedes` link. Nothing is hidden now: the oracle's bank is the one without them, which is what
-/// its scores were computed over.
+/// The memories Kotlin hid behind a `Supersedes` link. It returned and counted none of them, but still walked the links they hold.
 fn hidden(c: &Connection) -> HashSet<String> {
     raw(c, "memory_edge")
         .iter()
@@ -90,6 +93,17 @@ fn oracle_file() -> Connection {
 fn oracle_bank() -> Arc<SqlMemoryStore> {
     let kotlin = oracle_file();
     let gone = hidden(&kotlin);
+    // Nothing is hidden now. A memory of a kind that recall walks through and never returns or counts is what a hidden one was.
+    let as_kotlin_saw = |mut node: Value| {
+        if gone.contains(&id_of(&node["id"])) {
+            node["kind"] = "Frame".into();
+        }
+        // The weighted keywords are gone, and Kotlin did not read them as words the memory says.
+        if let Some(metadata) = node["metadata"].as_object_mut() {
+            metadata.remove("keywords");
+        }
+        node
+    };
     let store = Arc::new(SqlMemoryStore::in_memory(false).unwrap());
     let m = MemoryStoreMutation {
         episodes_to_add: raw(&kotlin, "memory_episode")
@@ -102,12 +116,11 @@ fn oracle_bank() -> Arc<SqlMemoryStore> {
             .collect(),
         nodes_to_add: raw(&kotlin, "memory_node")
             .into_iter()
-            .filter(|n| !gone.contains(&id_of(&n["id"])))
-            .map(|n| serde_json::from_value(n).unwrap())
+            .map(|n| serde_json::from_value(as_kotlin_saw(n)).unwrap())
             .collect(),
         edges_to_add: raw(&kotlin, "memory_edge")
             .into_iter()
-            .filter(|e| !gone.contains(&id_of(&e["from"])) && !gone.contains(&id_of(&e["to"])))
+            .filter(|e| e["relation"] != "Supersedes")
             .map(|e| serde_json::from_value(e).unwrap())
             .collect(),
         ..Default::default()
@@ -154,9 +167,78 @@ fn ids(v: &Value) -> Vec<String> {
         .collect()
 }
 
+/// What Kotlin's weighted keywords added to a recall: the tags a word found though it is not the tag's own, and the memories they index.
+struct Side<'r> {
+    recall: &'r GraphRecall,
+    /// The word, the memory it found (the tag or one it indexes), and how strongly.
+    found: Vec<(String, String, f32)>,
+}
+
+impl<'r> Side<'r> {
+    fn of(recall: &'r GraphRecall) -> Self {
+        let kotlin = oracle_file();
+        let edges = raw(&kotlin, "memory_edge");
+        let mut found = Vec::new();
+        for node in raw(&kotlin, "memory_node") {
+            let Some(keywords) = node["metadata"]["keywords"].as_str() else {
+                continue;
+            };
+            let tag = id_of(&node["id"]);
+            for keyword in keywords.split('|') {
+                let (word, weight) = keyword.split_once(':').unwrap();
+                let weight: f32 = weight.parse().unwrap();
+                if weight == 1.0 {
+                    continue;
+                }
+                // What a keyword was worth to Kotlin.
+                let strength = 0.9 * weight.sqrt();
+                let indexed = edges
+                    .iter()
+                    .filter(|e| e["relation"] == "Indexes" && id_of(&e["from"]) == tag)
+                    .map(|e| id_of(&e["to"]));
+                for id in std::iter::once(tag.clone()).chain(indexed) {
+                    found.push((word.to_string(), kept_id(&id), strength));
+                }
+            }
+        }
+        Self { recall, found }
+    }
+
+    /// The most `id` could score by a side keyword the question says: a walk from each memory it found, which is what `expand` does from strength 1.
+    fn score(&self, case: &Value, id: &str) -> f32 {
+        let said = ["text", "tags", "expansion"]
+            .iter()
+            .filter_map(|field| case[*field].as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let words: HashSet<&str> = said.split([' ', ',']).collect();
+        let resolution = resolution(case["resolution"].as_str().unwrap());
+        self.found
+            .iter()
+            .filter(|(word, _, _)| words.contains(word.as_str()))
+            .flat_map(|(_, start, strength)| {
+                let start = MemoryNodeId::new(start.as_str());
+                self.recall
+                    .expand(&start, resolution, EVERY, false)
+                    .unwrap()
+                    .into_iter()
+                    .filter(|h| h.node.id.value == id)
+                    .map(move |h| strength * h.score)
+            })
+            .fold(0.0, f32::max)
+    }
+}
+
 /// Kotlin's recall kept a few candidates before it ranked them; this one ranks them all. So what it returns first is not Kotlin's to say; that it finds all Kotlin found, each at least as relevant, is.
 /// `hits` is a recall with room for every memory of the bank.
-fn check_found(case: &Value, hits: &[MemoryRecallHit], exact: &mut usize, total: &mut usize) {
+/// The one score that may be lower is one Kotlin gave for a side keyword, and by no more than that gave.
+fn check_found(
+    case: &Value,
+    hits: &[MemoryRecallHit],
+    side: &Side<'_>,
+    exact: &mut usize,
+    total: &mut usize,
+) {
     let expected = case["hits"].as_array().unwrap();
     let close = if case["embedder"] == true { 1e-2 } else { 1e-6 };
     let mut same = Vec::with_capacity(expected.len());
@@ -168,7 +250,7 @@ fn check_found(case: &Value, hits: &[MemoryRecallHit], exact: &mut usize, total:
             .unwrap_or_else(|| panic!("{id} is not found in {case}"));
         let want = e["score"].as_f64().unwrap() as f32;
         assert!(
-            hit.score >= want - close,
+            hit.score >= want - close || side.score(case, &id) >= want - close,
             "score of {id}: rust {} kotlin {want}",
             hit.score
         );
@@ -254,6 +336,7 @@ fn rust_recall_finds_all_the_kotlin_tool_found_over_the_same_bank() {
     let store = oracle_bank();
     let plain = recall(&store, false);
     let semantic = recall(&store, true);
+    let side = Side::of(&plain);
     let (mut exact, mut total, mut cases) = (0usize, 0usize, 0usize);
     let gone = hidden(&oracle_file());
     for case in oracle["cases"].as_array().unwrap() {
@@ -288,7 +371,7 @@ fn rust_recall_finds_all_the_kotlin_tool_found_over_the_same_bank() {
                     &plain
                 };
                 let bundle = r.grip(&q).unwrap();
-                check_found(case, &bundle.hits, &mut exact, &mut total);
+                check_found(case, &bundle.hits, &side, &mut exact, &mut total);
             }
             "tags" => {
                 let tags: Vec<&str> = case["tags"].as_str().unwrap().split(',').collect();
@@ -298,6 +381,7 @@ fn rust_recall_finds_all_the_kotlin_tool_found_over_the_same_bank() {
                 check_found(
                     case,
                     &plain.grip_tags(&q).unwrap().hits,
+                    &side,
                     &mut exact,
                     &mut total,
                 );
@@ -317,12 +401,15 @@ fn rust_recall_finds_all_the_kotlin_tool_found_over_the_same_bank() {
                 let (memories, all) = plain
                     .term_frequency(case["term"].as_str().unwrap())
                     .unwrap();
+                // Kotlin's 14 for "gradle" were the tag, the 6 it indexes, and by the side keyword of `tag` that tag and the 6 it indexes. By
+                // word it is 9: the tag, those 6, a phrase and a summary that say it.
+                let counted = match case["term"].as_str().unwrap() {
+                    "gradle" => 9,
+                    _ => case["memories"].as_i64().unwrap(),
+                };
                 assert_eq!(
                     (memories as i64, all as i64),
-                    (
-                        case["memories"].as_i64().unwrap(),
-                        case["total"].as_i64().unwrap()
-                    ),
+                    (counted, case["total"].as_i64().unwrap()),
                     "frequency of {}",
                     case["term"]
                 );

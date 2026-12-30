@@ -6,7 +6,9 @@ import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.CONTEXT_PROVENANCE_METADATA_KEY
 import com.hereliesaz.geministrator.domain.ContextProvenance
+import com.hereliesaz.geministrator.domain.LeftOutKind
 import com.hereliesaz.geministrator.domain.ProviderRunId
+import com.hereliesaz.geministrator.domain.leftOutOf
 import com.hereliesaz.geministrator.domain.isUntrustedContext
 import com.hereliesaz.geministrator.providers.AgentCapabilities
 import com.hereliesaz.geministrator.providers.AgentEvent
@@ -87,7 +89,8 @@ class ExternalSessionAgentProvider(
         val roleId = request.orchestrationContext.roleId?.value
             ?: throw IllegalStateException("This step has no role, so no joined session can be chosen for it")
         val title = (request.orchestrationContext.taskName ?: request.objective.lineSequence().firstOrNull().orEmpty()).trim().take(120)
-        val context = request.contextArtifacts.filter { !it.textContent.isNullOrBlank() }.take(CONTEXT_COUNT_MAX).map {
+        val upstream = request.contextArtifacts.filter { !it.textContent.isNullOrBlank() }
+        val context = upstream.take(CONTEXT_COUNT_MAX).map {
             OfferContext(
                 label = "${it.kind}: ${it.label}".take(160),
                 text = ControlRedaction.scrub(it.textContent.orEmpty()).take(CONTEXT_MAX),
@@ -117,7 +120,8 @@ class ExternalSessionAgentProvider(
                 requiredKinds = request.requiredArtifacts.map { it.name }.sorted(),
             ),
         )
-        return AgentRunHandle(ProviderRunId(offerId))
+        val cut = upstream.withIndex().count { (at, artifact) -> at >= CONTEXT_COUNT_MAX || ControlRedaction.scrub(artifact.textContent.orEmpty()).length > CONTEXT_MAX }
+        return AgentRunHandle(ProviderRunId(offerId), leftOutOf(LeftOutKind.UpstreamWork, cut))
     }
 
     override fun observe(runId: ProviderRunId): Flow<AgentEvent> = flow {

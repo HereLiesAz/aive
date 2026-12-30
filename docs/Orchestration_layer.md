@@ -151,7 +151,7 @@ Everything else that changes a running swarm goes through the same call, so the 
 
 - **Re-plan** (`replanRun`): the queen drafts more steps, the reviewer reads them, and an approved plan is applied by `amendRunFromPlan`. A plan the review did not approve is refused.
 - **An objection** (`reviseRunWithQueen`, `negotiateRunRevision`): the queen proposes steps in answer to it, each reply passes the revision gate, and a rejection goes back to her with the gate's reasons. A proposal that widens a tool, effect, executor or allowance is not applied; its findings go to the keeper.
-- **A specialist's proposed step** (`approveDelegation`): it stays text until the keeper approves it, and still waits at its own approval gate before it runs.
+- **A specialist's proposed step** (`approveDelegation`): it stays text until the keeper approves it, and still waits at its own approval gate before it runs. It waits for its proposer's step, and so is given that step's output, when it uses that step's work (`ProposalGround`, exact code): its title or objective names the proposer's step, or names a path, an identifier or a figure that was nowhere in what the proposer was given. Otherwise it waits for nothing.
 
 A step that failed is repaired by `repairFailureEscalation`, which asks the planner to mend the plan (`OrchestrationAgentRuntime.repair`) and keeps the steps already completed.
 

@@ -1,0 +1,55 @@
+package com.hereliesaz.geministrator.cli
+
+import com.hereliesaz.geministrator.providers.llm.TextGenerationApi
+import com.hereliesaz.geministrator.providers.llm.TextGenerationResult
+import com.hereliesaz.geministrator.queen.CollectiveEvalTasks
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class EvalCommandTest {
+    /** Knows every right answer, or none. */
+    private class Scripted(private val right: Boolean) : TextGenerationApi {
+        val prompts = mutableListOf<String>()
+        override val modelId = "scripted"
+        override suspend fun generate(prompt: String): TextGenerationResult {
+            prompts += prompt
+            val answer = CollectiveEvalTasks.of(6, 1).single { prompt.startsWith(it.task.prompt) }.answer
+            return TextGenerationResult("Worked out.\nANSWER: ${if (right) answer else answer + 1}", inputTokens = 100, outputTokens = 50)
+        }
+    }
+
+    private val good = Scripted(right = true)
+    private val bad = Scripted(right = false)
+    private val output = StringBuilder()
+    private val command = EvalCommand(emptyMap(), api = { if (it == "good") good else if (it == "bad") bad else null }, linked = { emptyList() })
+
+    @Test fun listingTheTasksAsksNoModel() {
+        assertEquals(0, command.run(listOf("--list", "--tasks", "6"), output))
+        assertEquals(6, Regex("Right answer: ").findAll(output).count())
+    }
+
+    @Test fun withoutGoOnlyThePlanAndItsLimitAreSaid() {
+        assertEquals(0, command.run(listOf("--agent", "good", "--agent", "bad", "--tasks", "2", "--budget", "1000"), output))
+        assertTrue(output.contains("6000 tokens in all"), output.toString())
+        assertTrue(good.prompts.isEmpty() && bad.prompts.isEmpty())
+    }
+
+    @Test fun theThreeWaysAreComparedAndModelsAreNotToldTheyAreCompared() {
+        val args = listOf("--go", "--tasks", "6", "--max-output", "200", "--budget", "2000", "--agent", "good", "--agent", "good", "--agent", "bad")
+        assertEquals(0, command.run(args, output))
+        for (way in listOf("isolated", "centralized", "collective")) {
+            assertTrue(Regex("(?m)^$way +100%").containsMatchIn(output), output.toString())
+        }
+        assertTrue(good.prompts.any { "Other answers to the same question" in it && "Worked out." in it }, "others' working is passed on, not only the number")
+        assertFalse((good.prompts + bad.prompts).any { Regex("evaluat|agent|collective|budget|score", RegexOption.IGNORE_CASE).containsMatchIn(it) })
+    }
+
+    @Test fun oneModelOrAnUnknownOptionIsRefused() {
+        assertFailsWith<IllegalArgumentException> { command.run(listOf("--agent", "good"), output) }
+        assertFailsWith<IllegalArgumentException> { command.run(listOf("--nope"), output) }
+        assertFailsWith<IllegalArgumentException> { command.run(listOf("--agent", "good", "--agent", "elsewhere"), output) }
+    }
+}

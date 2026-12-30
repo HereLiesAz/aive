@@ -141,13 +141,13 @@ object Tools {
             required = listOf("id", "providerId"), readOnly = false, idempotent = true,
         ),
         Tool(
-            "aive_start_run", "Start a run of a saved hive with an objective. It works through its steps, and waits at every approval for a person in the app. Refused while another run is unfinished.",
+            "aive_start_run", "Start a run of a saved hive with an objective. It works through its steps, and waits at every approval for a person in the app. It goes on beside any other unfinished run.",
             "POST", "/runs",
             props("hiveId" to str("The hive id."), "objective" to str("What this run should achieve."), "projectName" to str("Optional project name.")),
             required = listOf("hiveId", "objective"), readOnly = false, idempotent = false,
         ),
         Tool(
-            "aive_stop_run", "DESTRUCTIVE: stop the active run, cancelling every unfinished creature and provider session. It cannot be resumed.",
+            "aive_stop_run", "DESTRUCTIVE: stop one live run, cancelling every unfinished creature and provider session. It cannot be resumed.",
             "POST", "/runs/{id}/stop", props("id" to str("The run id.")), required = listOf("id"), readOnly = false, destructive = true, idempotent = true,
         ),
     ) + hostTools()

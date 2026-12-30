@@ -2,7 +2,9 @@ package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
+import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.ProviderRunId
+import com.hereliesaz.geministrator.domain.RoleAuthority
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.persistence.InMemorySettings
 import com.hereliesaz.geministrator.providers.AgentCapabilities
@@ -13,6 +15,7 @@ import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.providers.ProviderActionResult
 import com.hereliesaz.geministrator.providers.SourcePreference
 import com.hereliesaz.geministrator.workflow.improvement.ChoiceOutcomeRecord
+import com.hereliesaz.geministrator.workflow.improvement.ChoicePart
 import com.hereliesaz.geministrator.workflow.improvement.InMemoryQueenScoreStore
 import com.hereliesaz.geministrator.workflow.improvement.QueenScoreBatch
 import com.hereliesaz.geministrator.workflow.improvement.standingOutcomes
@@ -23,7 +26,7 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-private class NamedFake(name: String) : AgentProvider {
+private class NamedFake(name: String, override val choosableModels: List<String> = emptyList()) : AgentProvider {
     override val id = AgentProviderId(name)
     override suspend fun capabilities() = AgentCapabilities(supported = setOf(AgentCapability.RepositoryRead))
     override suspend fun start(request: AgentTaskRequest) = AgentRunHandle(ProviderRunId("$id-run"))
@@ -44,7 +47,7 @@ class LearnedSourceChoiceTest {
     private fun registry(store: InMemoryQueenScoreStore, roll: Double = 0.9) = AgentProviderRegistry(
         listOf(NamedFake("a"), NamedFake("b"), NamedFake("c")), inferenceSettings = InMemorySettings(),
         preference = { SourcePreference() },
-        choiceRecord = { store.state().standingOutcomes() }, exploreRoll = { roll },
+        choiceRecord = { part -> store.state().standingOutcomes(part) }, exploreRoll = { roll },
     )
 
     private suspend fun AgentProviderRegistry.next(times: Int) = List(times) { select(request).id.value }
@@ -61,6 +64,48 @@ class LearnedSourceChoiceTest {
         assertEquals(listOf("b", "b", "b"), registry(store).next(3))
         // Another role has no record of its own yet.
         assertEquals("a", registry(store).select(request.copy(roleId = RoleDefinitionId("tester"))).id.value)
+    }
+
+    @Test
+    fun theModelThatHasDoneBestInTheRoleIsPickedAmongThoseLeftToTheApp() = runBlocking<Unit> {
+        val store = InMemoryQueenScoreStore()
+        val open = NamedFake("a", listOf("m1", "m2"))
+        assertEquals(null, registry(store).chooseModel(open, writer), "nothing recorded: the usual model")
+        store.append {
+            QueenScoreBatch(choices = listOf(
+                outcome("a", "r1", false),
+                outcome("a", "r2", true).copy(choiceKey = workerChoiceKey("writer", "a", "m2")),
+            ))
+        }
+        assertEquals("m2", registry(store).chooseModel(open, writer))
+        assertEquals("m1", registry(store, roll = 0.0).chooseModel(open, writer), "sometimes another")
+        assertEquals(null, registry(store).chooseModel(open, RoleDefinitionId("tester")), "another role has no record of its own")
+        assertEquals(null, registry(store).chooseModel(NamedFake("a"), writer), "the keeper chose the model")
+    }
+
+    @Test
+    fun theRoleThatHasDoneBestTakesAStepThatOnlyAnAuthorityIsAskedOf() = runBlocking<Unit> {
+        val store = InMemoryQueenScoreStore()
+        val usual = BuiltInRoles.QaEngineer
+        val other = usual.copy(id = RoleDefinitionId("second-verifier"))
+        val asked = setOf(RoleAuthority.Verify)
+        assertEquals(emptyMap(), registry(store).chosenRoles(listOf(usual, other), asked))
+        store.append {
+            QueenScoreBatch(choices = listOf(
+                outcome("a", "r1", false).copy(choiceKey = workerChoiceKey(usual.id.value, "a", "m1")),
+                outcome("b", "r2", true).copy(choiceKey = workerChoiceKey(other.id.value, "b", "m1")),
+            ))
+        }
+        val chosen = registry(store).chosenRoles(listOf(usual, other), asked)
+        assertEquals(mapOf(RoleAuthority.Verify to other.id), chosen)
+        assertEquals(other.id, listOf(usual, other).preferredRole(RoleAuthority.Verify, usual.id, "checking", chosen).id)
+        // What showed it was right is taken back: neither is known to do better, and the untried result no longer counts for it.
+        store.append {
+            QueenScoreBatch(choices = listOf(
+                outcome("b", "r2", false, withdraws = true, at = 2L).copy(choiceKey = workerChoiceKey(other.id.value, "b", "m1")),
+            ))
+        }
+        assertEquals(0, store.state().standingOutcomes(ChoicePart.Role).count(workerChoiceKey(other.id.value, null)))
     }
 
     @Test

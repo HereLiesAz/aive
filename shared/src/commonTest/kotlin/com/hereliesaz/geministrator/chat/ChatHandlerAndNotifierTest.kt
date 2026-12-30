@@ -58,6 +58,13 @@ class ChatHandlerAndNotifierTest {
     }
 
     @Test
+    fun stopNamingARunAsksAboutThatRunOnly(): Unit = runBlocking {
+        val h = handler(RecordingHost(), TestClock())
+        assertTrue("run-1" in h.handle(ChatCommand.StopRun("run-1")))
+        assertTrue("not live" in h.handle(ChatCommand.StopRun("run-0")))
+    }
+
+    @Test
     fun stopWithNothingLive(): Unit = runBlocking {
         val host = RecordingHost(liveRunId = null)
         assertEquals("No run is live.", handler(host, TestClock()).handle(ChatCommand.Stop))
@@ -70,9 +77,9 @@ class ChatHandlerAndNotifierTest {
         val ok = h.handle(ChatCommand.Run("Docs", "write the docs"))
         assertTrue("Started run run-new" in ok && "plan approval" in ok, ok)
         assertEquals("hive-a", host.lastStart?.get("hiveId")?.toString()?.trim('"'))
-        host.startRefusal = "A run is already unfinished; a new launch would replace it"
+        host.startRefusal = "This swarm has no queen, so it cannot start."
         val refused = h.handle(ChatCommand.Run("hive-a", "again"))
-        assertTrue(refused.startsWith("Refused: A run is already unfinished"), refused)
+        assertTrue(refused.startsWith("Refused: This swarm has no queen"), refused)
         val unknown = h.handle(ChatCommand.Run("nope", "x"))
         assertTrue("No hive" in unknown, unknown)
     }

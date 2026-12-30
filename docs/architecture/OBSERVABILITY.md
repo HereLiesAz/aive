@@ -19,7 +19,7 @@ invoke_workflow {workflow}            INTERNAL   one per run
 ~~~
 
 - An attempt ends at the task's `TaskCompleted` (status OK), `RetryScheduled`, `TaskEscalated`, `TaskFailed` or `TaskCancelled` (status ERROR, with `error.type` `retry_scheduled`, `escalated`, `task_failed` or `cancelled`), or at the next `TaskStarted`. One still open closes when the run does.
-- A chat span ends when the usage was recorded and starts `latencyMillis` earlier when the provider reported it. Its parent is the task's open attempt, else its latest attempt, else the workflow span.
+- A chat span ends when the usage was recorded and starts `latencyMillis` earlier when that is recorded: the provider's own measurement, or the app's where the provider gives none. Its parent is the task's open attempt, else its latest attempt, else the workflow span.
 - Approvals, verification failures, human decisions and artifacts become span events (`aive.approval_required`, `aive.approval_decision`, `aive.verification_failed`, `aive.human_decision_required`, `aive.artifact`) on the open attempt, or on the workflow span.
 - Ids are deterministic: the trace id is a 128-bit hash of the run id, and each span id a 64-bit hash of run, task, attempt and position. The same journal always gives the same trace.
 

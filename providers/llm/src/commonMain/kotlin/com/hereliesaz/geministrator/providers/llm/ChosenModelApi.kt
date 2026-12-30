@@ -31,6 +31,19 @@ class ChosenModelApi internal constructor(
         return build(now).also { built = Built(now, it) }
     }
 
+    /**
+     * With nothing chosen by the keeper: the usual model, then those of this Source that are listed at no higher a price. A dearer one
+     * is never the app's to choose, nor one whose price is unknown.
+     */
+    override val choosableModels: List<String>
+        get() {
+            val usual = modelId?.takeIf { choice().isDefault } ?: return emptyList()
+            return listOf(usual) + com.hereliesaz.geministrator.providers.ModelPriceTable.Default.noDearerThan(sourceId, usual)
+        }
+
+    override fun pinned(model: String?): ToolCallingTextGenerationApi =
+        if (model == null || model == modelId || model !in choosableModels) pinned() else build(ModelChoice(model))
+
     override val modelId: String? get() = pinned().modelId
     override val billsPerToken: Boolean get() = pinned().billsPerToken
     override val promptCaching: PromptCacheCapabilities get() = pinned().promptCaching

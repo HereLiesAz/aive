@@ -5,7 +5,10 @@ import com.hereliesaz.geministrator.OPENCODE_ACTIONS_ID
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ArtifactKind
+import com.hereliesaz.geministrator.domain.LeftOutKind
 import com.hereliesaz.geministrator.domain.ProviderRunId
+import com.hereliesaz.geministrator.domain.cutFromEnd
+import com.hereliesaz.geministrator.providers.leftOutKind
 import com.hereliesaz.geministrator.domain.RepositoryRef
 import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.providers.AgentCapabilities
@@ -128,7 +131,7 @@ class OpenCodeActionsAgentProvider(
                 approvedWithWorkflowChange = allowsWorkflowChange(request.approvedEnginePlan()),
             )
         }
-        return AgentRunHandle(runId)
+        return AgentRunHandle(runId, leftOut(request))
     }
 
     override suspend fun reconnect(
@@ -217,7 +220,7 @@ class OpenCodeActionsAgentProvider(
             OpenCodeTask(
                 checkName = runName,
                 model = model,
-                prompt = renderPrompt(request),
+                prompt = renderPrompt(request).take(MAX_PROMPT_CHARS),
                 branch = "aive/opencode-${request.taskRunId.value}-${runId.value.substringAfterLast(':')}"
                     .replace(Regex("[^A-Za-z0-9._/-]"), "-"),
                 commitMessage = request.objective.lineSequence().first().take(72).ifBlank { "OpenCode changes" },
@@ -385,8 +388,14 @@ class OpenCodeActionsAgentProvider(
         request.promptContext.dynamicContext.forEach { block ->
             append(block.label.uppercase()).append('\n').append(block.content.trim()).append("\n\n")
         }
-        append("Work directly in this repository checkout. Do not commit or push; the runner does.")
-    }.trim().take(MAX_PROMPT_CHARS)
+        append(CLOSING_LINE)
+    }.trim()
+
+    /** What of the task's context is lost when the prompt is cut at [MAX_PROMPT_CHARS]. */
+    private fun leftOut(request: AgentTaskRequest): Map<LeftOutKind, Int> =
+        request.promptContext.dynamicContext
+            .cutFromEnd(renderPrompt(request).length - MAX_PROMPT_CHARS - CLOSING_LINE.length) { it.label.length + it.content.trim().length + 3 }
+            .groupingBy { it.leftOutKind() }.eachCount()
 
     @Serializable
     private data class OpenCodeTask(
@@ -421,6 +430,7 @@ class OpenCodeActionsAgentProvider(
 
         // workflow_dispatch inputs are capped at 65,535 characters in total.
         private const val MAX_PROMPT_CHARS = 50_000
+        private const val CLOSING_LINE = "Work directly in this repository checkout. Do not commit or push; the runner does."
 
         /** Workflow run-name and check-run name; unique per provider run. */
         internal fun runName(runId: ProviderRunId): String = "aive-${runId.value}".take(100)

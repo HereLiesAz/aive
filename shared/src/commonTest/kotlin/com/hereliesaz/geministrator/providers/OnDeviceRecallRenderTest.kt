@@ -92,6 +92,8 @@ class OnDeviceRecallRenderTest {
         assertTrue((1..20).all { "[$it] a fact" in text }, text)
         assertTrue("MEMORY TIMELINE\nlater fact" in text && "NOTES\nartifact text" in text, text)
         assertTrue(parts.recallChars in 1 until parts.recallOffered)
+        assertTrue(OnDeviceTextAgentProvider.recallCut(r, 600) in 1..21)
+        assertEquals(0, OnDeviceTextAgentProvider.recallCut(r, null))
     }
 
     @Test
@@ -103,7 +105,7 @@ class OnDeviceRecallRenderTest {
         suspend fun progress(memory: String): List<String> {
             val provider = OnDeviceTextAgentProvider(generator, maxInputTokensOverride = 200)
             val handle = provider.start(request(listOf(PromptContextBlock("Relevant memory", memory))))
-            return provider.observe(handle.runId).toList().filterIsInstance<AgentEvent.Progress>().map { it.message }
+            return provider.observe(handle.providerRunId).toList().filterIsInstance<AgentEvent.Progress>().map { it.message }
         }
         assertEquals(1, progress("The cache size is 40 MB.").size)
         assertTrue("of the 4000 characters" in progress("m".repeat(4_000)).last())

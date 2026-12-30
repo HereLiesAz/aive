@@ -7,8 +7,8 @@ package com.hereliesaz.geministrator.queen
  * numbers mean: the metrics only count verified outcomes, and a mode that could not afford a step simply does not take it.
  */
 
-/** One agent's reply and what it cost, in the run's single budget unit. */
-data class EvalReply(val answer: String, val cost: Double)
+/** One agent's reply and what it cost, in the run's single budget unit. [shown] is what others are given of it: its working as well as its answer. */
+data class EvalReply(val answer: String, val cost: Double, val shown: String = answer)
 
 /** An agent under test. [estimate] is what one call is expected to cost, used to decide before calling whether the budget allows it. */
 interface EvalAgent {
@@ -32,10 +32,12 @@ data class TrialOverhead(val taskId: String, val mode: EvalMode, val rounds: Int
 
 object CollectiveEvalHarness {
     /**
-     * Runs every task in every mode with at most [budget] each. Isolated: each agent answers alone, once, the majority answer stands.
-     * Centralized: the same independent answers, then the first agent decides after seeing them all (if the budget allows).
-     * Collective: independent answers, then each agent sees the others' answers and answers again (each only if the budget allows);
-     * the majority of the last round stands and every distinct last-round position is kept as dissent.
+     * Runs every task in every mode with at most [budget] each, and what the collective spent is what the other two may spend, so that
+     * none does better or worse for having spent more. In every mode each agent first answers alone, once.
+     * Collective: each agent then sees the others' answers and answers again (each only if the budget allows); the majority of the last
+     * round stands and every distinct last-round position is kept as dissent.
+     * Isolated: the agents go on answering alone, in turn, while the budget lasts; the majority of all answers stands.
+     * Centralized: they go on in the same way until one more answer can be paid for; the first agent then decides after seeing them all.
      */
     suspend fun run(
         tasks: List<EvalTask>, agents: List<EvalAgent>, verifier: EvalVerifier, budget: Double,
@@ -43,44 +45,60 @@ object CollectiveEvalHarness {
         require(agents.size >= 2) { "A comparison needs at least two agents" }
         val trials = ArrayList<Trial>()
         val overhead = ArrayList<TrialOverhead>()
-        for (task in tasks) for (mode in EvalMode.entries) {
-            var spent = 0.0
-            var rounds = 0
-            var shown = 0
-            suspend fun ask(agent: EvalAgent, others: List<String>): String? {
-                if (spent + agent.estimate > budget) return null
-                val reply = agent.answer(task, others)
-                spent += reply.cost
-                return reply.answer
-            }
-            // Round one is the same in every mode: separate, independent answers.
-            val first = agents.mapNotNull { agent -> ask(agent, emptyList())?.let { agent to it } }
-            if (first.isNotEmpty()) rounds = 1
-            var last = first
-            when (mode) {
-                EvalMode.Isolated -> Unit
-                EvalMode.Centralized -> {
-                    val decider = agents.first()
-                    val said = first.map { it.second }
-                    val decided = ask(decider, said)
-                    if (decided != null) { rounds = 2; shown += said.size; last = listOf(decider to decided) }
+        for (task in tasks) {
+            var allowed = budget
+            // The collective first: its spending is the others' budget.
+            for (mode in listOf(EvalMode.Collective, EvalMode.Isolated, EvalMode.Centralized)) {
+                var spent = 0.0
+                var rounds = 0
+                var shown = 0
+                suspend fun ask(agent: EvalAgent, others: List<String>): EvalReply? {
+                    if (spent + agent.estimate > allowed) return null
+                    return agent.answer(task, others).also { spent += it.cost }
                 }
-                EvalMode.Collective -> {
-                    val round = agents.mapNotNull { agent ->
-                        val said = first.filter { it.first != agent }.map { it.second }
-                        ask(agent, said)?.also { shown += said.size }?.let { agent to it }
+                // Round one is the same in every mode: separate, independent answers.
+                val first = agents.mapNotNull { agent -> ask(agent, emptyList())?.let { agent to it } }
+                if (first.isNotEmpty()) rounds = 1
+                var last = first
+                /** More separate answers, agent by agent, while one more and [kept] can be paid for. A free answer ends it: it would never run out. */
+                suspend fun more(kept: Double) {
+                    if (first.size < agents.size) return
+                    var turn = 0
+                    while (spent + agents[turn % agents.size].estimate + kept <= allowed) {
+                        val agent = agents[turn++ % agents.size]
+                        val before = spent
+                        val reply = ask(agent, emptyList()) ?: return
+                        last = last + (agent to reply)
+                        if (spent <= before) return
                     }
-                    if (round.isNotEmpty()) { rounds = 2; last = round }
                 }
+                when (mode) {
+                    EvalMode.Isolated -> more(kept = 0.0)
+                    EvalMode.Centralized -> {
+                        val decider = agents.first()
+                        more(kept = decider.estimate)
+                        val said = last.map { it.second.shown }
+                        val decided = ask(decider, said)
+                        if (decided != null) { rounds = 2; shown += said.size; last = listOf(decider to decided) }
+                    }
+                    EvalMode.Collective -> {
+                        val round = agents.mapNotNull { agent ->
+                            val said = first.filter { it.first != agent }.map { it.second.shown }
+                            ask(agent, said)?.also { shown += said.size }?.let { agent to it }
+                        }
+                        if (round.isNotEmpty()) { rounds = 2; last = round }
+                    }
+                }
+                val chosen = majority(last.map { it.second.answer })
+                val verdict = if (chosen == null) Verified.Unverified else verifier.verify(task, chosen)
+                trials += Trial(
+                    taskId = task.id, mode = mode, budgetSpent = spent, verified = verdict,
+                    initialAnswers = first.map { (agent, reply) -> AgentAnswer(agent.id, reply.answer, verifier.correct(task, reply.answer)) },
+                    finalPositions = if (mode == EvalMode.Collective) last.map { it.second.answer.trim().lowercase() }.toSet() else setOfNotNull(chosen?.trim()?.lowercase()),
+                )
+                overhead += TrialOverhead(task.id, mode, rounds, shown)
+                if (mode == EvalMode.Collective) allowed = spent
             }
-            val chosen = majority(last.map { it.second })
-            val verdict = if (chosen == null) Verified.Unverified else verifier.verify(task, chosen)
-            trials += Trial(
-                taskId = task.id, mode = mode, budgetSpent = spent, verified = verdict,
-                initialAnswers = first.map { (agent, answer) -> AgentAnswer(agent.id, answer, verifier.correct(task, answer)) },
-                finalPositions = if (mode == EvalMode.Collective) last.map { it.second.trim().lowercase() }.toSet() else setOfNotNull(chosen?.trim()?.lowercase()),
-            )
-            overhead += TrialOverhead(task.id, mode, rounds, shown)
         }
         return trials to overhead
     }

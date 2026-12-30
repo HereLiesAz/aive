@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Builds the refinement-level training corpus from an exported ladder dataset.
+"""Builds the training corpora, refinement levels and accepted-or-rejected steps, from the examples the app saves.
 
 Input: one or more JSONL files of `aive.ladder.record.v1` records, as the app saves them (Settings > This device >
-Diagnostics and sharing > Save examples). The app keeps only its newest 200, so several saves are joined by record id.
+Diagnostics and sharing > Save examples). The app keeps only its newest 200 of each kind, so several saves are joined by record id.
 Output, per ladder level N: `refinement-level-N.jsonl` and `refinement-level-N.config.json`, in the
 same row shape as tools/orchestration_training (`id`, `input`, `expected`, `split`, `tags`), plus
 `rejected.jsonl` (levels a gate turned back, never trained on) and an immutable `manifest.json`.
@@ -11,6 +11,10 @@ A row is a level's answer that parsed as the level schema, validated against the
 was approved by its gate. Its input carries the level above's approved answer (`coarser`), so a level
 model learns to build on the structure it is given, as it will at inference: on a coarser model's
 prediction, not on a gold one, because the data are real runs.
+
+The other agents' steps that a test, a CI step or a reviewer accepted or turned back go to `steps.jsonl`, one row per answer:
+`prompt`, `completion` (both as chat messages) and `label` (true: accepted), the unpaired preference shape train_steps.py
+trains on, with `split`, `tags` and `id`.
 
 The labels are gate verdicts from a reviewing agent, not an exact checker. The manifest says so, and
 the anti-shortcut baselines below exist because the retired orchestration specialists were trained
@@ -36,6 +40,20 @@ SYSTEM_PROMPT = (
     "level 1). Answer with one aive.ladder.level.v1 JSON object that refines every decision of the "
     "coarser level and nothing else."
 )
+STEP_SYSTEM_PROMPT = (
+    "You do one step of a larger piece of work. The message gives the step and, where there is any, the work it builds on. "
+    "Answer with the step's result and nothing else."
+)
+# The app cuts a text to this many characters: an answer that long was probably cut, and would teach a model to stop short.
+APP_TEXT_LIMIT = 6000
+STEP_GATES = {
+    "metric": "ranks_accepted_above_rejected",
+    "min_rows": 200,
+    "min_each_label": 40,
+    "min_test_each_label": 10,
+    "min_test_score": 0.6,
+    "max_shortcut_rate": 0.7,
+}
 GATES = {
     "metric": "json_exact",
     "min_rows": 200,
@@ -74,11 +92,13 @@ def read_records(path: Path) -> list[dict]:
 
 
 def merge_records(paths: list[Path]) -> list[dict]:
-    """Every record of every file once: saves overlap, and an id names one observation."""
+    """Every record of every file once: saves overlap, and an id names one observation. A step judged again keeps its id, so the later wins."""
     merged: dict[str, dict] = {}
     for path in paths:
         for record in read_records(path):
-            merged.setdefault(record["id"], record)
+            held = merged.get(record["id"])
+            if held is None or record.get("capturedAtEpochMillis", 0) > held.get("capturedAtEpochMillis", 0):
+                merged[record["id"]] = record
     return list(merged.values())
 
 
@@ -163,6 +183,87 @@ def dedupe(rows: list[dict]) -> list[dict]:
     return kept
 
 
+def step_message(record: dict) -> str:
+    parts = [record.get("objective") or ""]
+    if record.get("given"):
+        parts.append("Work this builds on:\n" + record["given"])
+    return "\n\n".join(parts)
+
+
+def build_steps(records: list[dict]) -> list[dict]:
+    """One row per different answer to a step. The same answer carried into a later run is one row, with its latest verdict."""
+    latest: dict[tuple[str, str], dict] = {}
+    for record in records:
+        answer = record.get("artifact")
+        if record.get("kind") != "step" or not record.get("objective") or not answer:
+            continue
+        if record.get("gateVerdict") not in ("approve", "revise", "reject") or len(answer) >= APP_TEXT_LIMIT:
+            continue
+        key = (step_message(record), answer)
+        held = latest.get(key)
+        if held is None or record.get("capturedAtEpochMillis", 0) >= held.get("capturedAtEpochMillis", 0):
+            latest[key] = record
+    rows = []
+    for (message, answer), record in latest.items():
+        rows.append(
+            {
+                "id": record["id"],
+                "prompt": [{"role": "system", "content": STEP_SYSTEM_PROMPT}, {"role": "user", "content": message}],
+                "completion": [{"role": "assistant", "content": answer}],
+                "label": record["gateVerdict"] == "approve",
+                # By what was asked, so every answer to one step is on the same side, whichever run it came from.
+                "split": split_of(record["objective"]),
+                "tags": [f"role:{record.get('role') or 'unknown'}", f"label:{record.get('labelSource') or 'unknown'}"],
+            }
+        )
+    return sorted(rows, key=lambda row: row["id"])
+
+
+def ranking(scored: list[tuple[float, bool]]) -> float:
+    """How often an accepted answer scores above a rejected one, a tie counting half (the area under the ROC curve). 0.5 is chance."""
+    accepted = [score for score, label in scored if label]
+    rejected = [score for score, label in scored if not label]
+    if not accepted or not rejected:
+        return 0.5
+    wins = sum(1.0 if a > r else 0.5 if a == r else 0.0 for a in accepted for r in rejected)
+    return wins / (len(accepted) * len(rejected))
+
+
+def length_shortcut(rows: list[dict]) -> float:
+    """What telling accepted from rejected by length alone scores, whichever way round it works."""
+    rate = ranking([(float(len(row["completion"][0]["content"])), row["label"]) for row in rows])
+    return max(rate, 1.0 - rate)
+
+
+def write_steps(out: Path, rows: list[dict]) -> dict:
+    out.mkdir(parents=True, exist_ok=True)
+    body = "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows)
+    (out / "steps.jsonl").write_text(body, encoding="utf-8")
+    config = {"specialist_id": "steps", "foundation_model_id": FOUNDATION_MODEL, "gates": STEP_GATES}
+    config_text = json.dumps(config, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+    (out / "steps.config.json").write_text(config_text, encoding="utf-8")
+    test = [row for row in rows if row["split"] == "test"]
+    accepted = sum(row["label"] for row in rows)
+    accepted_in_test = sum(row["label"] for row in test)
+    shortcut = length_shortcut(test)
+    return {
+        "rows": len(rows),
+        "accepted": accepted,
+        "rejected": len(rows) - accepted,
+        "splits": {name: sum(1 for row in rows if row["split"] == name) for name in SPLITS},
+        "test_accepted": accepted_in_test,
+        "test_rejected": len(test) - accepted_in_test,
+        "label_sources": dict(sorted(Counter(row["tags"][1].split(":", 1)[1] for row in rows).items())),
+        "corpus_sha256": sha256(body.encode()),
+        "config_sha256": sha256(config_text.encode()),
+        "shortcut_rates": {"length": shortcut},
+        "ready": len(rows) >= STEP_GATES["min_rows"]
+        and min(accepted, len(rows) - accepted) >= STEP_GATES["min_each_label"]
+        and min(accepted_in_test, len(test) - accepted_in_test) >= STEP_GATES["min_test_each_label"]
+        and shortcut <= STEP_GATES["max_shortcut_rate"],
+    }
+
+
 def shortcut_rates(rows: list[dict]) -> dict:
     """Exact-match rate of answers a model could give without reading the task."""
     test = [r for r in rows if r["split"] == "test"] or rows
@@ -178,7 +279,9 @@ def shortcut_rates(rows: list[dict]) -> dict:
     }
 
 
-def write(out: Path, rows: dict[int, list[dict]], rejected: list[dict], sources: list[Path], ladders: set[str]) -> dict:
+def write(
+    out: Path, rows: dict[int, list[dict]], rejected: list[dict], sources: list[Path], ladders: set[str], steps: list[dict] = (),
+) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     manifest = {
         "schema": MANIFEST_SCHEMA,
@@ -190,6 +293,7 @@ def write(out: Path, rows: dict[int, list[dict]], rejected: list[dict], sources:
         "adversarial_split": "none: adversarial rows cannot be generated from runs and must be hand-written",
         "levels": {},
         "rejected_rows": len(rejected),
+        "steps": write_steps(out, steps) if steps else None,
     }
     rejected_path = out / "rejected.jsonl"
     rejected_text = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in rejected)
@@ -238,10 +342,15 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     records = merge_records(args.input)
     rows, rejected, ladders = build(records)
-    if not rows:
-        print("no approved, valid level rows in the input; nothing written", file=sys.stderr)
+    steps = build_steps(records)
+    if not rows and not steps:
+        print("no approved, valid level rows and no judged steps in the input; nothing written", file=sys.stderr)
         return 1
-    manifest = write(args.out, rows, rejected, args.input, ladders)
+    manifest = write(args.out, rows, rejected, args.input, ladders, steps)
+    if manifest["steps"]:
+        info = manifest["steps"]
+        state = "ready" if info["ready"] else "NOT ready (see README, Gates)"
+        print(f"steps: {info['accepted']} accepted, {info['rejected']} rejected {info['splits']} {state}")
     for level, info in manifest["levels"].items():
         state = "ready" if info["ready"] else "NOT ready (see README, Gates)"
         print(f"level {level}: {info['rows']} rows {info['splits']} {state}")

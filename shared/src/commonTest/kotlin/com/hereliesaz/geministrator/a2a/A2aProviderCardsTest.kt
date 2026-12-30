@@ -44,7 +44,6 @@ class A2aProviderCardsTest {
         val providers: List<A2aProviderInfo>,
     ) : A2aWorkflowHost {
         override suspend fun run(runId: String): Pair<WorkflowRun, WorkflowDefinition?>? = null
-        override suspend fun busy() = false
         override suspend fun cancel(runId: String) = false
         override suspend fun roles() = roles
         override suspend fun providers() = providers

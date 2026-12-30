@@ -36,6 +36,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md) (**design**): what The Aive is for, and the blueprint for a hive that learns in generated conditions: scores that stay open because the work goes on, agents that play no parts and engage by argument, an ecology that only arranges them, places reached by several lines, and the changes the code needs. Nothing built.
 - [`Short-Film.md`](Short-Film.md) (**current**): the short-film swarm.
 - [`When-a-Second-Agent-Helps.md`](When-a-Second-Agent-Helps.md) (**design**): when an extra agent, reviewer or gate earns its cost; written from outside research, not measurements of The Aive.
+- [`Collective-Evaluation.md`](Collective-Evaluation.md) (**current**): `aive eval`, the same tasks done by separate models, with one deciding, and together, at equal budgets; how to run it and read the result. Not yet run on live models.
 
 ## Architecture
 
@@ -86,7 +87,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 ## Integrations and interfaces
 
 - [`architecture/MCP_HOST.md`](architecture/MCP_HOST.md) (**current**): the MCP host, consent, and [secrets](architecture/MCP_HOST.md#secrets) (Evolve › Tools). [`MCP.md`](MCP.md) (**current**): the standalone MCP bridge and control API. [`architecture/DUPLEX_MCP.md`](architecture/DUPLEX_MCP.md) (**current**): the opt-in duplex MCP peer.
-- [`A2A.md`](A2A.md) (**current**): Agent2Agent support and the A2A server of the desktop app (Settings, This device) and `aive serve`.
+- [`A2A.md`](A2A.md) (**current**): Agent2Agent support and the A2A server of the desktop app and the Android GitHub build (Settings, This device) and of `aive serve`.
 - [`Host-Plugins.md`](Host-Plugins.md) (**current**): skills, plugins and MCP config generated for Claude Code, Codex, Antigravity and Gemini CLI from one catalog, and why ChatGPT cannot use them yet.
 - [`CLI.md`](CLI.md) (**current**): the independent headless engine. [`Local-CLI-Agents.md`](Local-CLI-Agents.md) (**current**): local CLI agents as providers. [`Web-Sessions.md`](Web-Sessions.md) (**current**): Claude, ChatGPT and Gemini through the keeper's own signed-in account.
 - [`Remote-API.md`](Remote-API.md) (**current**): the Android remote API, and the relay (Android and `aive serve`). [`Connector.md`](Connector.md) (**current**): the Claude connector (`connector/`).

@@ -10,7 +10,11 @@ sealed interface ChatCommand {
     data object Hives : ChatCommand
     data object Runs : ChatCommand
     data class Run(val hive: String, val objective: String) : ChatCommand
+    /** Stop the newest live run. */
     data object Stop : ChatCommand
+
+    /** Stop the live run [runId]. */
+    data class StopRun(val runId: String) : ChatCommand
     data object StopConfirm : ChatCommand
 
     /** `/pair`: asks for a one-time code to be shown in the app. */
@@ -49,6 +53,7 @@ object ChatCommandParser {
             "stop" -> when {
                 args.isEmpty() -> ChatCommand.Stop
                 args.size == 1 && args[0].lowercase() == "confirm" -> ChatCommand.StopConfirm
+                args.size == 1 && hiveToken.matches(args[0]) -> ChatCommand.StopRun(args[0])
                 else -> ChatCommand.Unknown("use /stop, then /stop confirm")
             }
             "pair" -> when {

@@ -140,6 +140,19 @@ class ModelChoiceRequestsTest {
     }
 
     @Test
+    fun theAppMayPickOnlyAModelThatCostsNoMoreAndOnlyWhenNoneWasChosen() {
+        var choice = ModelChoice.AsItComes
+        val api = ChosenModelApi(ProviderCatalog.XAI_ID, { choice }) { XaiResponsesApi(key, it.model ?: "grok-4.6") }
+        assertEquals(listOf("grok-4.6", "grok-4.3"), api.choosableModels)
+        assertEquals("grok-4.3", api.pinned("grok-4.3").modelId)
+        assertEquals("grok-4.6", api.pinned("a-model-nobody-listed").modelId)
+        assertEquals("grok-4.3", MeteredTextGenerationApi(api, ProviderCatalog.XAI_ID, sink = SpendSink { _, _ -> }).pinned("grok-4.3").modelId)
+        choice = ModelChoice("grok-4.6")
+        assertEquals(emptyList(), api.choosableModels)
+        assertEquals("grok-4.6", api.pinned("grok-4.3").modelId)
+    }
+
+    @Test
     fun aMeteredApiStaysMeteredWhenItIsPinned() {
         val api = ChosenModelApi(ProviderCatalog.OPENAI_ID, { ModelChoice("m-1") }) { OpenAiResponsesApi(key, it.model ?: "usual") }
         val pinned = MeteredTextGenerationApi(api, ProviderCatalog.OPENAI_ID, sink = SpendSink { _, _ -> }).pinned()

@@ -246,9 +246,9 @@ class RuntimeControlHost(
             fail(ControlErrorCode.PolicyDenied, "Remote approval is off on this computer. The owner turns it on; until then approvals are decided in the app.")
         }
         val r = rt()
-        if (r.currentRunId() != runId) fail(ControlErrorCode.NotFound, "That run is not the one the app has open.")
+        if (WorkflowRunId(runId) !in r.liveRunIds()) fail(ControlErrorCode.NotFound, "That run is not live.")
         try {
-            r.approveTask(com.hereliesaz.geministrator.domain.TaskDefinitionId(creatureId))
+            r.approveTask(com.hereliesaz.geministrator.domain.TaskDefinitionId(creatureId), WorkflowRunId(runId))
         } catch (failure: kotlinx.coroutines.CancellationException) {
             throw failure
         } catch (failure: IllegalArgumentException) {
@@ -542,7 +542,7 @@ class RuntimeControlHost(
         val objective = spec.str("objective")?.trim().orEmpty()
         if (objective.isEmpty() || objective.length > 20_000) fail(ControlErrorCode.InvalidArgument, "objective is required (at most 20000 characters)")
         if (!com.hereliesaz.geministrator.hasQueen(definition)) fail(ControlErrorCode.InvalidArgument, "This swarm has no queen, so it cannot start. Add her in the app first.")
-        if (r.hasUnfinishedActiveRun()) fail(ControlErrorCode.Conflict, "A run is already unfinished; a new launch would replace it")
+        val before = allRuns(r).mapTo(mutableSetOf()) { it.id }
         try {
             WorkflowCompositionService(r.persistence).validated(definition)
             r.launchSavedWorkflow(
@@ -551,17 +551,16 @@ class RuntimeControlHost(
                 objective = objective,
                 // Another agent wrote it, not the keeper: every step that can change something waits at a context-taint gate.
                 objectiveProvenance = ContextProvenance.ExternalContent,
-                // The check above gives the early answer; this one holds even against a launch made since.
-                onlyWhenIdle = true,
+                // It goes on beside the others; what the keeper has on show stays there.
+                show = false,
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
-        } catch (e: com.hereliesaz.geministrator.ActiveRunUnfinishedException) {
-            fail(ControlErrorCode.Conflict, "A run is already unfinished; a new launch would replace it")
         } catch (e: IllegalArgumentException) {
             fail(ControlErrorCode.InvalidArgument, clip(e.message ?: "The hive cannot be run"))
         }
-        val run = allRuns(r).maxByOrNull { it.updatedAtEpochMillis } ?: fail(ControlErrorCode.Internal, "The run did not start")
+        val run = allRuns(r).filter { it.id !in before && it.workflowDefinitionId == definition.id }
+            .maxByOrNull { it.createdAtEpochMillis } ?: fail(ControlErrorCode.Internal, "The run did not start")
         return runSummary(run)
     }
 
@@ -569,7 +568,7 @@ class RuntimeControlHost(
         val r = rt()
         val run = r.persistence.runs.get(WorkflowRunId(runId)) ?: fail(ControlErrorCode.NotFound, "No run $runId")
         if (run.status.isTerminal()) fail(ControlErrorCode.Conflict, "The run has already ended")
-        if (!r.cancelActiveRun(run.id)) fail(ControlErrorCode.Conflict, "Only the active run can be stopped")
+        if (!r.cancelActiveRun(run.id)) fail(ControlErrorCode.Conflict, "That run is not live")
         return buildJsonObject { put("stopped", run.id.value) }
     }
 

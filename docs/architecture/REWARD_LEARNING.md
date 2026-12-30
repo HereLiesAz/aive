@@ -98,14 +98,28 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 - **The keeper's verdict:** once a run the Queen planned has finished or failed, the chat shows **Good result** / **Poor result** over the feed until one is tapped, and Swarm › **Past hives** asks the same of any earlier one that has none. One verdict a run, a line of its own (`ApplicationRuntime.giveRunVerdict`, reached only from those two controls; no tool or protocol calls it). It asks for nothing: no badge.
 - **The breakdown** goes into her planning packet (`scoreBreakdown`), one entry per run with its total and lines, the last 8 runs. The Evolve panel shows the overall total.
 - **The app's side:** each success a test or CI confirmed, and each failure, is kept as a choice record (role, provider, model, retries, cost). A step the keeper left to the app goes mostly to the Source that has done best in that role, and about one time in seven to another, one not tried yet if there is one (`ChoiceOutcomeLedger.selectCandidate`, called by `AgentProviderRegistry.select`). A retry counts as a failed attempt. What a Source is expected to do is worked out from the whole record at every choice (`standingOutcomes`): a success taken back by a retry or by the keeper running the step again, or whose run the keeper's latest verdict calls poor, stops counting at once. A pin and the keeper's own order of Sources come first. The command-line engine keeps no record, so it takes Sources by turn.
-- The memory layer does not read the ledger.
+- **The same record picks more than the Source.** One rule (`ChoiceOutcomeLedger.choose`) and one record, read by the part being chosen (`ChoicePart`); no model is called for it, and with nothing recorded the usual one stands:
+
+| Chosen | Between | Where |
+|---|---|---|
+| Role | The active roles with the authority a step needs, for steps the app itself adds: writing tests, picking an environment, checking | `AgentProviderRegistry.chosenRoles` |
+| Model | Where you left a Source's model as it comes: its usual model, and those of the same Source whose listed prices are no higher | `AgentProviderRegistry.chooseModel`, `AgentProvider.choosableModels` |
+| Procedure | The formed sequences that match the objective and whose steps may all be repeated | `HabitStepReplay.plan` |
+| Habit | The formed habits that share the most words with the objective | `HabitStepReplay.plan` |
+
+  A habit's step is done by the engine, so its own end is its result; a procedure succeeds when its last step does and fails when any does. Either is taken back when a step of it is run again. A text habit that can answer a step outright still always does: the other choice there is a model call.
+- The memory layer does not judge by the ledger: it is read only to pick which procedure or habit is proposed; none is hidden or ranked down.
 - Per-delivery memory records (origin, size, uptake, session outcome): `memory/MemoryDeliveryLedger.kt`, shown in the Memory place.
 - Opt-in sharing of those counts, proposal counts and typed notes: Settings > This device, [`../PRIVACY.md`](../PRIVACY.md).
 - The router's cost-per-success ranking.
+- **Training on accepted and rejected work, up to the training itself.** With **Keep training examples** on (off by default), each agent's step that a test, a CI step or a reviewer accepted or turned back is kept with that verdict, and a later verdict replaces an earlier one (`workflow/refinement/LadderDataset.kt`, [`../PRIVACY.md`](../PRIVACY.md#training-examples-off-by-default)). `tools/refinement_training` builds the corpus, trains a small model on it, judges it on held-out steps and writes a Store package for one that passed. Nothing has been trained.
 
 ## Gaps
 
-- The app picks only the Source by its record: not the role, the model, a procedure or a habit.
+- No model has been trained on accepted and rejected work: that needs some hundreds of kept examples, at least 40 of them turned back.
+- A step you run again, and your verdict on a run, do not mark a kept training example as turned back; only tests and reviewers do.
+- The role that reviews a plan is not picked by the record: a review comes before any step, so nothing recorded is about it. A role the Queen or you named for a step is never swapped.
+- A step the app restarts half way (the app was closed) goes on with the Source's usual model; the record names the model that finished it.
 - A verdict can be given only on the run on screen, and only until the next one starts.
 - A process that can drive the app's own screen or edit its stored settings could give a verdict or change values; nothing defends against that.
 - A refused plea, habit replays and revocations are not scored.

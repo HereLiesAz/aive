@@ -179,8 +179,41 @@ internal fun workerChoiceKey(roleId: String?, providerId: String?, model: String
 
 private const val MODEL_PART = "model:"
 
-/** The same choice without the model: a Source's model is the keeper's setting, so the app picks between Sources only. */
-private fun withoutModel(choiceKey: String): String = choiceKey.substringBefore("|$MODEL_PART")
+private const val ROLE_PART = "role:"
+private const val HABIT_PART = "habit:"
+private const val PROCEDURE_PART = "procedure:"
+
+/** How a formed habit is named in the record: by the one operation it does again. */
+internal fun habitChoiceKey(operation: String): String = HABIT_PART + operation
+
+/** How a procedure (several formed habits in order) is named in the record. */
+internal fun procedureChoiceKey(operations: List<String>): String = PROCEDURE_PART + operations.joinToString(">")
+
+/** Whether two records of one step's outcome say it of the same thing: who did it, the habit it was, or the procedure it ended. */
+internal fun sameKindOfChoice(one: String, other: String): Boolean =
+    listOf(HABIT_PART, PROCEDURE_PART).all { one.startsWith(it) == other.startsWith(it) }
+
+/** What the app is picking between, and so which part of a recorded choice it is picked by. One record serves them all. */
+enum class ChoicePart {
+    /** The role and the Source, whatever its model: a Source answers for all of its models. */
+    Source,
+
+    /** The role, whichever Source and model did its work. */
+    Role,
+
+    /** The choice as recorded: a model of a Source in a role, a habit, a procedure. */
+    Whole;
+
+    /** [choiceKey] as this part reads it, or null when it says nothing about it. */
+    internal fun of(choiceKey: String): String? {
+        val worker = !choiceKey.startsWith(HABIT_PART) && !choiceKey.startsWith(PROCEDURE_PART)
+        return when (this) {
+            Source -> choiceKey.substringBefore("|$MODEL_PART").takeIf { worker }
+            Role -> choiceKey.substringBefore('|').takeIf { it.startsWith(ROLE_PART) }
+            Whole -> choiceKey
+        }
+    }
+}
 
 /**
  * One task-choice outcome record for the app's side of reward learning
@@ -200,18 +233,23 @@ data class ChoiceOutcomeRecord(
 )
 
 /**
- * The outcomes in [this] as they are believed now, to pick a Source by. Worked out from the whole record at every reading, never
+ * The outcomes in [this] as they are believed now, to pick by [part]. Worked out from the whole record at every reading, never
  * kept: a success that was withdrawn later, or whose run the keeper's latest verdict calls a poor result, stops counting at once,
  * and counts again if the keeper changes their mind.
  */
-internal fun QueenScoreState.standingOutcomes(): ChoiceOutcomeLedger {
+internal fun QueenScoreState.standingOutcomes(part: ChoicePart = ChoicePart.Source): ChoiceOutcomeLedger {
     val verdicts = scores.filter { it.approved != null }.associate { it.runId to it.approved }
     val standing = mutableListOf<ChoiceOutcomeRecord>()
     for (record in choices) {
         if (record.withdraws) {
-            standing.removeAll { it.succeeded && it.runId == record.runId && it.taskId == record.taskId }
+            // A procedure is taken back alone when an earlier step of it is done again; a step takes back all that was said of it.
+            val procedureOnly = record.choiceKey.startsWith(PROCEDURE_PART)
+            standing.removeAll {
+                it.succeeded && it.runId == record.runId && it.taskId == record.taskId &&
+                    (!procedureOnly || it.choiceKey.startsWith(PROCEDURE_PART))
+            }
         } else {
-            standing += record.copy(choiceKey = withoutModel(record.choiceKey))
+            part.of(record.choiceKey)?.let { standing += record.copy(choiceKey = it) }
         }
     }
     return ChoiceOutcomeLedger(standing.filterNot { it.succeeded && verdicts[it.runId] == false })
@@ -283,6 +321,13 @@ class ChoiceOutcomeLedger(initial: List<ChoiceOutcomeRecord> = emptyList()) {
         val alternatives = ranked.drop(1)
         return alternatives.firstOrNull { successRate(it) == null } ?: alternatives.first()
     }
+
+    /**
+     * The one rule by which the app picks by its own record: [selectCandidate] among [candidates], or null, which leaves the choice to
+     * the caller's own order, when there is nothing to choose between or nothing recorded for any of them.
+     */
+    fun choose(candidates: List<String>, exploreRoll: Double): String? =
+        if (candidates.size < 2 || candidates.none { count(it) > 0 }) null else selectCandidate(candidates, exploreRoll)
 
     companion object {
         const val DEFAULT_EPSILON: Double = 0.15

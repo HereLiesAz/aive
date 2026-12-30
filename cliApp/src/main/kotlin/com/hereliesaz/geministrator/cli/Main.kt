@@ -33,6 +33,8 @@ fun main(args: Array<String>) {
             // The memory layer on a directory of bank files: this process only, no control API (docs/architecture/HEADLESS_MEMORY_ENGINE.md).
             "memory" -> MemoryCommand.run(args.drop(1), System.`in`, System.out, System.err)
             "desk" -> runDesk(args.drop(1))
+            // The same tasks done separately, with one model deciding, and together (docs/Collective-Evaluation.md). No engine is opened.
+            "eval" -> EvalCommand(HeadlessCredentials.providers(System.getenv())).run(args.drop(1), System.out)
             "resume" -> {
                 require(args.size == 1) { "Usage: aive resume" }
                 runBlocking { resume() }
@@ -60,6 +62,7 @@ fun main(args: Array<String>) {
                         "  aive remote code|pair-again|off  The pairing of your app with this engine, through the relay\n" +
                         "  aive memory bank|cues|drain  The memory layer on a bank directory (aive memory --help)\n" +
                         "  aive memory git ...  The same banks as encrypted commits of a project (aive memory git --help)\n" +
+                        "  aive eval                Compare models working separately and together, at equal budgets (aive eval --help)\n" +
                         "Control commands follow; this is one help listing, printed once.\n")
                 }
                 val transport = if (help) {

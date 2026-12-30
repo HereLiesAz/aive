@@ -89,6 +89,7 @@ class AzphaltMcpInstallTest {
             ),
             installer = AzphaltWorkflowPackageInstaller(InMemoryWorkflowPersistence(), installs, pins),
             installStore = installs,
+            trust = SettingsAzphaltTrustStore(MapSettings()),
             mcpHost = host,
         )
 

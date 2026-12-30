@@ -32,6 +32,8 @@ object SkeletonOfThoughtExpander {
     fun expand(
         definition: WorkflowDefinition,
         roles: Collection<RoleDefinition>,
+        /** The role chosen by the app's record for a step only an authority is asked of ([AgentProviderRegistry.chosenRoles]). */
+        chosen: Map<RoleAuthority, RoleDefinitionId> = emptyMap(),
     ): WorkflowDefinition {
         val activeRoles = roles.filter(RoleDefinition::enabled)
         val rolesById = activeRoles.associateBy(RoleDefinition::id)
@@ -75,7 +77,7 @@ object SkeletonOfThoughtExpander {
                 expansionRoles.forEachIndexed { index, role ->
                     requireReasoningOnly(role, "expansion ${index + 1}")
                 }
-                val verifierRole = task.skeletonVerifierRole(activeRoles, rolesById)
+                val verifierRole = task.skeletonVerifierRole(activeRoles, rolesById, chosen)
 
                 val skeletonId = TaskDefinitionId("${task.id.value}--sot-skeleton").also { id ->
                     require(reservedIds.add(id)) {
@@ -248,6 +250,7 @@ internal fun requireReasoningOnly(role: RoleDefinition, stage: String, strategy:
 internal fun TaskDefinition.skeletonVerifierRole(
     activeRoles: Collection<RoleDefinition>,
     rolesById: Map<RoleDefinitionId, RoleDefinition>,
+    chosen: Map<RoleAuthority, RoleDefinitionId>,
     strategy: String = "Skeleton-of-Thought",
 ): RoleDefinition {
     val explicitVerifier = (verificationPolicy as? VerificationPolicy.Required)?.verifierRoleId
@@ -261,8 +264,5 @@ internal fun TaskDefinition.skeletonVerifierRole(
         return role
     }
 
-    val eligible = activeRoles.filter { RoleAuthority.Verify in it.authorities }
-    return eligible.firstOrNull { it.id == BuiltInRoles.QaEngineer.id }
-        ?: eligible.firstOrNull()
-        ?: error("$strategy requires an enabled role with Verify authority")
+    return activeRoles.preferredRole(RoleAuthority.Verify, BuiltInRoles.QaEngineer.id, "verification of $strategy", chosen)
 }

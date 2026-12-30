@@ -2029,8 +2029,10 @@ class MemoryLayerController(
     suspend fun habitStepTasks(workflowId: String, objective: String): List<com.hereliesaz.geministrator.domain.TaskDefinition> {
         if (MemoryRuntimeBridge.replayLedger == null) return emptyList()
         val refs = eligibleRefs(workflowId)
+        val record = MemoryRuntimeBridge.choiceRecord?.invoke()
         return com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.plan(
             formedHabits(workflowId), formedSequences(workflowId), objective, { it.ref in refs },
+            choose = { record?.choose(it, kotlin.random.Random.nextDouble()) },
         )
     }
 
@@ -2926,8 +2928,9 @@ class MemoryLayerController(
         // Cue-first: the Attention Deficit Dial decides whether deeper resolutions may surface.
         // Attention selects from the collective ranking; provenance is descriptive only.
         // A role's own weights may reorder only the hits that tie on score, after attention has chosen them: the set is never changed.
+        var noRoom = 0
         val hits = MemorySortPlanner.tieBreakByRelevance(
-            agentAttention.select(ranked, room = { it.fittingRecallRoom() }).sortedByDescending { it.score },
+            agentAttention.select(ranked, room = { offered -> offered.fittingRecallRoom().also { noRoom = offered.size - it.size } }).sortedByDescending { it.score },
             request.orchestrationContext.roleId?.value?.let { role -> settingsStore.roleRelevance.forRole(role).associate { it.memoryId to it.weight } }.orEmpty(),
         )
         // Recalls the agent asked for that its provider could not take mid-session arrive now.
@@ -2947,6 +2950,7 @@ class MemoryLayerController(
         // What each block carries, by the block's text, for the delivery records.
         val carriedByBlock = mutableListOf<Pair<String, List<SuppliedMemory>>>()
         val memoriesByHit = hits.associate { it.node.id to supplied(it, deliveryLevelOfLine(it.node.kind)) }
+        var cutToFit = if (hits.isEmpty()) 0 else noRoom
         val blocks = buildList {
             fun put(block: PromptContextBlock, nodes: Set<String> = emptySet()) {
                 add(block)
@@ -2970,6 +2974,7 @@ class MemoryLayerController(
             if (pending.isNotEmpty()) {
                 val texts = pending.map { it.text.removePrefix(MEMORY_MESSAGE_MARKER).trim() }
                 val content = texts.joinInShares(MAX_RECALL_CHARS)
+                cutToFit += texts.count { it !in content }
                 // A held recall that the length cut left out entirely was not delivered.
                 var start = 0
                 carriedByBlock += content to pending.zip(texts).flatMap { (held, text) ->
@@ -3006,6 +3011,7 @@ class MemoryLayerController(
             blocks = blocks,
             blockAddresses = blockAddresses,
             memoryAddresses = hits.mapTo(linkedSetOf()) { "memory-node:${it.node.id.value}" },
+            leftOut = cutToFit,
             // No total: each block is bounded where it is made, and a total the size of one full block would push another out.
         )
     }

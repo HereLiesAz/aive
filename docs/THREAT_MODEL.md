@@ -18,7 +18,7 @@ This document identifies the trust boundaries, threat actors, attack surfaces, a
 |---|---|---|
 | Device ↔ Provider (hosted LLMs, keyless gateways, OpenCode) | Task objectives, role instructions, context artifacts, acceptance criteria, repository snapshots (workspace agents) | Outbound, responses inbound |
 | Device ↔ Remote A2A agent | Task objective, role instructions, approved context, optional bearer token; task status and artifacts back | Outbound, responses inbound |
-| Local agent ↔ A2A server (desktop and `aive serve`, off until the keeper turns it on) | Objectives that launch workflows; run status and final artifacts | Inbound on loopback |
+| Local agent ↔ A2A server (desktop, Android GitHub build and `aive serve`, off until the keeper turns it on) | Objectives that launch workflows; run status and final artifacts | Inbound on loopback |
 | Other computer on the local network ↔ A2A server (desktop, "Open to this network", off by default) | Bearer token and objectives over HTTPS with a self-signed certificate the caller pins; run status and final artifacts back; the public Agent Card | Inbound on every IPv4 interface |
 | Device ↔ GitHub API | Workflow dispatch and inputs, run status, check runs, artifact downloads, workflow-file installs, repository operations | Both |
 | Device ↔ GitLab API | Repository tree/file reads, workspace-agent commits, repository operations | Both |
@@ -643,7 +643,7 @@ A host session on another computer can join through a separate TLS listener (doc
 
 ### Remote access and relay (Android)
 
-Status: remote access over the relay is in the Android GitHub build (off by default; its manifest declares the foreground service and notification permission). The Google Play build does not include it (`REMOTE_ACCESS_AVAILABLE = false`; its manifest declares neither). IDEaz (a companion app, not part of this repository and not yet released) on the same device can use the bound service in both builds. `aive serve` can hold the same link, off unless `AIVE_REMOTE_ACCESS=on`.
+Status: remote access over the relay is in the Android GitHub build (off by default; its manifest declares the foreground service and notification permission). The Google Play build does not include it (`REMOTE_ACCESS_AVAILABLE = false`; its manifest declares neither). IDEaz (a companion app, not part of this repository and not yet released) on the same device can use the bound service in both builds. The desktop app can hold the same link (off by default, while it is open), and so can `aive serve`, off unless `AIVE_REMOTE_ACCESS=on`.
 
 The Aive can be driven from IDEaz on another device through a relay Worker (`relay/`), or by IDEaz on the same device through the bound service (IDEaz is a companion app, not part of this repository and not yet released). Protocol: `docs/Remote-API.md`.
 
@@ -663,7 +663,8 @@ The Aive can be driven from IDEaz on another device through a relay Worker (`rel
 - The relay stores only SHA-256 hashes of the host and client tokens; a client token never authenticates as host; a room expires after 30 days without its host; at most 8 clients per room.
 - The relay meters room creation per client address, closes any socket that exceeds a frame-rate token bucket, and caps a frame at 1 MB.
 - Pair again, or turning Remote access off, deletes the room and makes the old code useless. The copied pairing code is cleared from the clipboard after 60 seconds. The pairing credentials are excluded from backups.
-- Pairing and relay use are opt-in; the host runs as a foreground service with a visible notification.
+- Pairing and relay use are opt-in; on Android the host runs as a foreground service with a visible notification.
+- A launch that arrives while the Android app is closed is planned and started by that service. It answers nothing for the keeper: a reviewed plan is kept until the app is opened, gates wait, and MCP tools that would ask are refused.
 - On `aive serve`: the pairing is in the system store and the host refuses to start when it cannot be kept there (or in the plaintext file the owner opted into). The code is shown only by `aive remote code` at a terminal, never on the daemon's output. The pairing changes only while the engine's lock is free. A launch that names a repository is refused, a reviewed plan waits in `aive desk`, and nothing over the relay reaches the desk or an approval.
 - Run events are read-only: no remote message approves or rejects a gate. Previews are capped (4 KB), artifact URIs are not sent, and tasks that hold their output send no preview.
 

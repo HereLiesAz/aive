@@ -87,8 +87,9 @@ internal fun SpatialHiveScreen(
     }
     val modelReports = LocalModelUsageReports.current
     val cumulativeEcho = LocalCumulativeEcho.current
-    val tissue = remember(projection, definition, run, roles, modelReports, cumulativeEcho) {
-        projectTissue(definition, run, projection.subjects.associate { it.node.id to it.position }, roles, modelReports, cumulativeEcho)
+    val usualPace = LocalUsualPace.current
+    val tissue = remember(projection, definition, run, roles, modelReports, cumulativeEcho, usualPace) {
+        projectTissue(definition, run, projection.subjects.associate { it.node.id to it.position }, roles, modelReports, cumulativeEcho, usualPace)
     }
     val peerEvents = LocalPeerEvents.current
     val consultations = remember(run, peerEvents) { projectConsultations(run, peerEvents) }

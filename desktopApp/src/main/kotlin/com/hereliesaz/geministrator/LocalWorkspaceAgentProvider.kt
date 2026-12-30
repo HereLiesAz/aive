@@ -4,7 +4,10 @@ import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.CHECKPOINT_COMMIT_METADATA_KEY
+import com.hereliesaz.geministrator.domain.LeftOutKind
 import com.hereliesaz.geministrator.domain.ProviderRunId
+import com.hereliesaz.geministrator.domain.leftOutBeyond
+import com.hereliesaz.geministrator.domain.leftOutOf
 import com.hereliesaz.geministrator.domain.RepositoryRef
 import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.providers.AgentCapabilities
@@ -59,6 +62,9 @@ internal class LocalWorkspaceAgentProvider(
     /** Entire: checkpoints read as context, and each run recorded as one (docs/Entire.md). */
     private val entire: EntireRecorder? = null,
 ) : AgentProvider {
+    override val configuredModelId: String? get() = api.modelId
+    override val choosableModels: List<String> get() = api.choosableModels
+
     private enum class Phase { AwaitingApproval, Ready, Cancelled }
     private enum class TaskMode { Specification, Mutate }
 
@@ -91,6 +97,8 @@ internal class LocalWorkspaceAgentProvider(
         val artifacts: List<ProviderArtifact>,
         val generationUsage: TextGenerationResult? = null,
         val failureReason: String? = null,
+        /** Files chosen for the task that were cut, or not shown at all because the snapshot was full. */
+        val filesCut: Int = 0,
     )
 
     /** The run's branch moved from [previous] (null: it did not exist) to [head], to undo if the task fails. */
@@ -152,7 +160,7 @@ internal class LocalWorkspaceAgentProvider(
         val runId = ProviderRunId(
             "${id.value}/${request.taskRunId.value}/${UUID.randomUUID()}",
         )
-        val pinned = api.pinned()
+        val pinned = api.pinned(request.model)
         val session = Session(
             request = request,
             phase = MutableStateFlow(if (request.requirePlanApproval) Phase.AwaitingApproval else Phase.Ready),
@@ -162,7 +170,7 @@ internal class LocalWorkspaceAgentProvider(
         sessionsMutex.withLock {
             sessions[runId] = session
         }
-        return AgentRunHandle(runId)
+        return AgentRunHandle(runId, request.contextArtifacts.leftOutBeyond(MAX_CONTEXT_ARTIFACT_CHARS))
     }
 
     override suspend fun reconnect(
@@ -270,6 +278,7 @@ internal class LocalWorkspaceAgentProvider(
                             runId,
                             inputTokens = generated.inputTokens,
                             outputTokens = generated.outputTokens,
+                            model = session.api.modelId,
                         ),
                     )
                 }
@@ -359,8 +368,8 @@ internal class LocalWorkspaceAgentProvider(
                 session.planUsage?.outputTokens,
                 outcome.generationUsage?.outputTokens,
             ).sumOrNull()
-            if (inputTokens != null || outputTokens != null) {
-                emit(AgentEvent.UsageReported(runId, inputTokens = inputTokens, outputTokens = outputTokens))
+            if (inputTokens != null || outputTokens != null || outcome.filesCut > 0) {
+                emit(AgentEvent.UsageReported(runId, inputTokens = inputTokens, outputTokens = outputTokens, model = session.api.modelId, leftOut = leftOutOf(LeftOutKind.Files, outcome.filesCut)))
             }
 
             if (outcome.failureReason != null) {
@@ -494,7 +503,7 @@ internal class LocalWorkspaceAgentProvider(
             ).requireSuccess("create isolated Git worktree")
 
             val selectedFiles = selectFiles(plan, trackedFiles, request)
-            val snapshot = buildSnapshot(workspace, selectedFiles)
+            val (snapshot, filesCut) = buildSnapshot(workspace, selectedFiles)
             require(snapshot.isNotBlank()) { "No readable tracked source files were selected for the workspace task" }
             val recording = entire?.recordingCli()
             val sessionId = "aive-${safeSegment(request.taskRunId.value)}-${UUID.randomUUID().toString().take(8)}"
@@ -533,6 +542,7 @@ internal class LocalWorkspaceAgentProvider(
                         ),
                     ),
                     generationUsage = generated,
+                    filesCut = filesCut,
                 )
             }
 
@@ -626,6 +636,7 @@ internal class LocalWorkspaceAgentProvider(
             WorkspaceOutcome(
                 artifacts = artifacts,
                 generationUsage = generated,
+                filesCut = filesCut,
             )
         } finally {
             // Cleanup must outlive cancellation: a cancelled coroutine cannot otherwise even start the
@@ -813,24 +824,31 @@ internal class LocalWorkspaceAgentProvider(
             .take(MAX_SELECTED_FILES)
     }
 
-    private suspend fun buildSnapshot(root: File, paths: List<String>): String = withContext(Dispatchers.IO) {
+    /** The text of [paths] as far as it fits, and how many of them were cut or found no room. */
+    private suspend fun buildSnapshot(root: File, paths: List<String>): Pair<String, Int> = withContext(Dispatchers.IO) {
         val canonicalRoot = root.canonicalFile
         var remaining = MAX_SNAPSHOT_CHARS
-        buildString {
-            for (path in paths) {
-                if (remaining <= 0) break
+        var cut = 0
+        val shown = buildString {
+            for ((at, path) in paths.withIndex()) {
+                if (remaining <= 0) {
+                    cut += paths.size - at
+                    break
+                }
                 val file = File(canonicalRoot, path).canonicalFile
                 if (!file.path.startsWith(canonicalRoot.path + File.separator) || !file.isFile) continue
                 val bytes = runCatching { Files.readAllBytes(file.toPath()) }.getOrNull() ?: continue
                 if (bytes.any { it == 0.toByte() }) continue
                 val text = runCatching { bytes.decodeToString() }.getOrNull() ?: continue
                 val content = text.take(minOf(MAX_FILE_CHARS, remaining))
+                if (content.length < text.length) cut++
                 appendLine("===== FILE: $path =====")
                 appendLine(content)
                 appendLine("===== END FILE =====")
                 remaining -= content.length
             }
         }
+        shown to cut
     }
 
     private suspend fun trackedFiles(root: File): List<String> {

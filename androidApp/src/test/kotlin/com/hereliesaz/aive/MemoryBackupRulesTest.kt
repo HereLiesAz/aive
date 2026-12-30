@@ -23,6 +23,7 @@ class MemoryBackupRulesTest {
         "aive.distributed-compute.credentials.xml",
         "aive.remote-relay.credentials.xml",
         "aive.relay-owner.credentials.xml",
+        "aive.a2a-server.credentials.xml",
         "aive.mcp.credentials.xml",
         "aive.remote-relay.settings.xml",
     )

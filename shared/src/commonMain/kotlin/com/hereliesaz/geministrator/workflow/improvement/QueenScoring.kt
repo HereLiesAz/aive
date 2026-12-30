@@ -145,13 +145,23 @@ internal fun suggestionScoreBatch(
 }
 
 /** A test or CI step: what it reports is not the worker's own word. */
-private fun TaskExecutor.isCheck(): Boolean = when (this) {
+internal fun TaskExecutor.isCheck(): Boolean = when (this) {
     is TaskExecutor.TestRunner, is TaskExecutor.GitHubAction -> true
     is TaskExecutor.Distributed -> delegate.isCheck()
     else -> false
 }
 
-private fun WorkflowDefinition.isAfter(task: TaskDefinition, earlier: TaskDefinitionId): Boolean {
+private val HABIT_PLACE = Regex("Habit step (\\d+) of (\\d+): .*")
+
+/** Which step of how many a habit step is by its name ("Habit step 2 of 3: op"), or null. */
+private fun habitPlace(name: String): Pair<Int, Int>? = HABIT_PLACE.matchEntire(name)?.let { match ->
+    val place = match.groupValues[1].toIntOrNull() ?: return null
+    val size = match.groupValues[2].toIntOrNull() ?: return null
+    (place to size).takeIf { place in 1..size && size <= 100 }
+}
+
+/** Whether [task] waits, directly or through others, for [earlier]. */
+internal fun WorkflowDefinition.isAfter(task: TaskDefinition, earlier: TaskDefinitionId): Boolean {
     val byId = tasks.associateBy { it.id }
     val seen = mutableSetOf<TaskDefinitionId>()
     val left = ArrayDeque(task.dependsOn.toList())
@@ -189,6 +199,22 @@ internal fun runScores(
         (run.taskRuns[id]?.executor ?: tasks[id]?.executor)?.isCheck() == true
 
     fun role(taskId: TaskDefinitionId): String? = (run.taskRuns[taskId]?.assignedRoleId ?: tasks[taskId]?.roleId)?.value
+
+    /** The habit a step does again, by its operation; null for any other step. An agent's own step is never one, whatever it is called. */
+    fun habitOf(id: TaskDefinitionId): String? =
+        tasks[id]?.takeIf { it.roleId == null }?.let { com.hereliesaz.geministrator.workflow.HabitApproval.operationOf(it.name) }
+
+    /** The operations, in order, of the procedure the step is part of, and whether it is the last of them; null when it is part of none. */
+    fun procedureOf(id: TaskDefinitionId): Pair<List<String>, Boolean>? {
+        val task = tasks[id]?.takeIf { it.roleId == null } ?: return null
+        val (place, size) = habitPlace(task.name) ?: return null
+        val steps = definition.tasks.filter { other ->
+            other.id == id || (other.roleId == null && habitPlace(other.name)?.second == size &&
+                (definition.isAfter(task, other.id) || definition.isAfter(other, id)))
+        }.associateBy { habitPlace(it.name)?.first }
+        val operations = (1..size).map { at -> steps[at]?.id?.let(::habitOf) ?: return null }
+        return operations to (place == size)
+    }
 
     /** The app's side of a choice: the role, provider and model that did the step before [index] of the journal. */
     fun worker(taskId: TaskDefinitionId, index: Int, roleId: String? = role(taskId)): String {
@@ -246,9 +272,21 @@ internal fun runScores(
         )
     }
 
+    /** A habit's step is done by the engine, not by an agent's word, so its own end is its outcome; a procedure's is that of its steps. */
+    fun habitChoice(taskId: TaskDefinitionId, succeeded: Boolean, at: Long) {
+        val operation = habitOf(taskId) ?: return
+        val procedure = procedureOf(taskId)?.takeIf { (_, last) -> last || !succeeded }?.first
+        listOfNotNull(habitChoiceKey(operation), procedure?.let(::procedureChoiceKey)).forEach { key ->
+            choices += ChoiceOutcomeRecord(
+                choiceKey = key, runId = runId, taskId = taskId.value, succeeded = succeeded,
+                retries = retries[taskId] ?: 0, atEpochMillis = at,
+            )
+        }
+    }
+
     fun revoke(taskId: TaskDefinitionId, at: Long, index: Int) {
         val pass = standing.remove(taskId) ?: return
-        if (pass.confirmed) {
+        if (pass.confirmed || habitOf(taskId) != null) {
             choices += ChoiceOutcomeRecord(
                 choiceKey = worker(taskId, index), runId = runId, taskId = taskId.value,
                 succeeded = false, atEpochMillis = at, withdraws = true,
@@ -279,6 +317,7 @@ internal fun runScores(
                     points, at, index,
                 )
                 standing[id] = Pass(number, points, checked)
+                habitChoice(id, true, at)
                 if (checked) {
                     choice(id, true, at, index)
                     // A passing test or CI step confirms the finished work it was run after.
@@ -343,7 +382,10 @@ internal fun runScores(
                     if (fault) 0 else values[ScoreValue.StepFailed],
                     event.occurredAtEpochMillis, index,
                 )
-                if (!fault) choice(id, false, event.occurredAtEpochMillis, index)
+                if (!fault) {
+                    choice(id, false, event.occurredAtEpochMillis, index)
+                    habitChoice(id, false, event.occurredAtEpochMillis)
+                }
             }
             // The keeper ran a step of an earlier run again: what was given for it there is taken back there.
             is TaskRerunRequested -> {
@@ -352,9 +394,15 @@ internal fun runScores(
                 val given = state.scores.filter {
                     it.runId == from && it.choiceRef == task && it.area == ScoreArea.WorkerChoice
                 }
-                state.choices.lastOrNull { it.runId == from && it.taskId == task && it.succeeded }?.let { success ->
+                val procedure = procedureOf(event.taskDefinitionId)?.first?.let(::procedureChoiceKey)
+                val taken = state.choices.filter { it.runId == from && it.succeeded }
+                listOfNotNull(
+                    taken.lastOrNull { it.taskId == task && it.choiceKey != procedure },
+                    // The procedure it is a step of did not come out right either, whichever step ended it.
+                    taken.lastOrNull { it.choiceKey == procedure },
+                ).forEach { success ->
                     choices += ChoiceOutcomeRecord(
-                        choiceKey = success.choiceKey, runId = from, taskId = task,
+                        choiceKey = success.choiceKey, runId = from, taskId = success.taskId,
                         succeeded = false, atEpochMillis = event.occurredAtEpochMillis, withdraws = true,
                     )
                 }

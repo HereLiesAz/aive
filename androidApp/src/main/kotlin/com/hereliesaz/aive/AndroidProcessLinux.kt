@@ -1,10 +1,13 @@
 package com.hereliesaz.aive
 
 import android.content.Context
+import com.hereliesaz.geministrator.FilePluginSourceHost
 import com.hereliesaz.geministrator.FileRoleKitGlobalHost
 import com.hereliesaz.geministrator.OneRunHomeKits
+import com.hereliesaz.geministrator.PluginFetch
 import com.hereliesaz.geministrator.RoleKitGlobal
 import com.hereliesaz.geministrator.azphalt.AzphaltTextAssetStore
+import com.hereliesaz.geministrator.providers.cli.PluginSourceHost
 import com.hereliesaz.geministrator.providers.cli.RoleKitGlobalHost
 import com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost
 import io.ktor.client.HttpClient
@@ -65,6 +68,11 @@ internal class AndroidProcessLinux private constructor(context: Context) {
     /** The role kits a person can turn on for the agents in the runtime; null where there is no runtime. */
     fun roleKits(textAssets: AzphaltTextAssetStore): RoleKitGlobalHost? = kits?.let { engine ->
         FileRoleKitGlobalHost(engine, textAssets, enabled = settings::enabled, inRuntime = true, ready = { runtime?.isPrepared() == true })
+    }
+
+    /** Plugins from a git repository, for the agents in the runtime, fetched with the runtime's own git; null where there is no runtime. */
+    val plugins: PluginSourceHost? = runtime?.let { linux ->
+        kits?.let { engine -> FilePluginSourceHost(engine, PluginFetch { AndroidPluginRepository(linux, it) }, inRuntime = true) }
     }
 
     init {

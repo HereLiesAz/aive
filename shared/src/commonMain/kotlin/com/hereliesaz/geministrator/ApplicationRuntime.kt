@@ -150,14 +150,17 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import com.hereliesaz.geministrator.persistence.previewBeside
@@ -177,9 +180,6 @@ sealed class ApplicationRuntimeFailure(message: String, cause: Throwable? = null
     class Corrupted(message: String, cause: Throwable? = null) : ApplicationRuntimeFailure(message, cause)
 }
 
-/** A launch that may not replace a run was refused: one is still unfinished. */
-class ActiveRunUnfinishedException : IllegalStateException("A run is already unfinished; a new launch would replace it")
-
 class WorkflowRuntimePublisher {
     private val mutableState = MutableStateFlow<ApplicationRuntimeState>(ApplicationRuntimeState.Loading)
     val state: StateFlow<ApplicationRuntimeState> = mutableState.asStateFlow()
@@ -194,7 +194,9 @@ class ApplicationRuntime private constructor(
     val providerRegistry: AgentProviderRegistry,
     val sessionGateway: ManagedSessionGateway,
     val engine: WorkflowEngine,
-    val coordinator: WorkflowRuntimeCoordinator,
+    /** Makes the coordinator of one live run: a coordinator remembers the run it cycles, so no two runs share one. */
+    private val newCoordinator: () -> WorkflowRuntimeCoordinator,
+    private val linkedFolders: com.hereliesaz.geministrator.workflow.LinkedFolderTurns,
     val publisher: WorkflowRuntimePublisher,
     private val runtimeScope: CoroutineScope,
     private val roles: List<RoleDefinition>,
@@ -225,9 +227,10 @@ class ApplicationRuntime private constructor(
             run.status, run.takeover?.approvedBy, run.knownCostUsd(),
             run.taskRuns.values.map { Triple(it.taskDefinitionId.value, it.status, it.attempt) },
         ).hashCode()
-        if (scoredSignatures[run.id.value] == signature) return
-        scoredSignatures[run.id.value] = signature
-        runtimeScope.launch { if (!scoreRun(definition, run)) scoredSignatures.remove(run.id.value) }
+        if (withPlatformLock(scoredSignatures) { scoredSignatures.put(run.id.value, signature) } == signature) return
+        runtimeScope.launch {
+            if (!scoreRun(definition, run)) withPlatformLock(scoredSignatures) { scoredSignatures.remove(run.id.value) }
+        }
     }
 
     /** Appends what [run] has earned by now; false when it could not be read or written (the run is never affected). */
@@ -324,15 +327,8 @@ class ApplicationRuntime private constructor(
         val state: HallMonitorPauseReviewState?,
     )
 
-    /** The freeze review the queen last read; refreshed by the cycle while frozen, so publishing stays pure. */
-    private var queenReview: QueenReview? = null
-
     /** Her rows in the ledger, as the cycle last read them, so publishing stays pure and never waits on the store. */
     private var queenProposals: List<com.hereliesaz.geministrator.workflow.improvement.ImprovementProposal> = emptyList()
-    private var queenProposalsReadAt: Long = 0L
-
-    /** The run whose terminal transition already got an unthrottled suggestion pass (a finished run is not cycled again). */
-    private var queenTerminalReadForRun: String? = null
 
     /** What the queen consulted before planning each run launched here (memory only; the Story keeps the line). */
     private val researchRecords = RunBook<com.hereliesaz.geministrator.research.ResearchRecord>()
@@ -784,7 +780,7 @@ class ApplicationRuntime private constructor(
                 ?: return null else null
         suspend fun admitted(): Boolean {
             if (!authorized()) return false
-            val run = runtimeMutex.withLock { current?.state?.run } ?: return false
+            val run = liveRun(WorkflowRunId(mail.run))?.current?.state?.run ?: return false
             if (run.id.value != mail.run || run.projectId.value != mail.project ||
                 run.status != WorkflowRunStatus.Running || run.globalPause != null || run.keeperPause != null ||
                 run.spendPause != null || run.objectiveProvenance.isUntrusted() ||
@@ -810,31 +806,32 @@ class ApplicationRuntime private constructor(
                 val reservation = com.hereliesaz.geministrator.domain.AutonomousAdvisoryCharge(
                     mail.id, role.id, use.sourceId, modelId, input, output.toLong(),
                     price.costUsd(input, output.toLong()), nowEpochMillis())
-                val reserved = runtimeMutex.withLock {
-                    if (!authorized()) return@withLock false
-                    val snapshot = current ?: return@withLock false
+                val reserved = holding(WorkflowRunId(mail.run)) { live ->
+                    if (!authorized()) return@holding false
+                    if (live == null) return@holding false
+                    val snapshot = live.current
                     val run = newestRun(snapshot.state.run)
                     if (run.id.value != mail.run || run.projectId.value != mail.project ||
                         run.status != WorkflowRunStatus.Running || run.globalPause != null || run.keeperPause != null ||
-                        run.spendPause != null || run.objectiveProvenance.isUntrusted()) return@withLock false
+                        run.spendPause != null || run.objectiveProvenance.isUntrusted()) return@holding false
                     val fresh = activeRoles(resolveRoleCollection(persistence.roles.all())).singleOrNull { it.id == role.id }
-                    if (fresh != role) return@withLock false
-                    val budget = fresh.effectiveTokenBudget() ?: return@withLock false
+                    if (fresh != role) return@holding false
+                    val budget = fresh.effectiveTokenBudget() ?: return@holding false
                     val runBudget = run.roleSnapshot.singleOrNull { it.id == role.id }?.effectiveTokenBudget()
                     val caps = queenCaps()
                     val hourly = com.hereliesaz.geministrator.workflow.hourlySpend(persistence, nowEpochMillis(),
                         run.id, com.hereliesaz.geministrator.workflow.AmbientSpendLedger.Shared)
                     val next = run.reserveAutonomousAdvisory(reservation, minOf(budget, runBudget ?: budget), caps, hourly)
-                        ?: return@withLock false
+                        ?: return@holding false
                     persistence.runs.put(next)
-                    replaceCurrent(snapshot.copy(state = snapshot.state.copy(run = next)))
+                    live.commit(snapshot.copy(state = snapshot.state.copy(run = next)))
                     true
                 }
                 if (!reserved || !authorized()) return ""
                 // The reservation itself is now counted, so recheck lifecycle and budget without
                 // applying a second preflight price estimate to the already reserved call.
-                val stillAdmitted = runtimeMutex.withLock {
-                    val run = current?.state?.run ?: return@withLock false
+                val stillAdmitted = holding(WorkflowRunId(mail.run)) { live ->
+                    val run = live?.current?.state?.run ?: return@holding false
                     val fresh = activeRoles(resolveRoleCollection(persistence.roles.all())).singleOrNull { it.id == role.id }
                     run.id.value == mail.run && run.projectId.value == mail.project &&
                         run.status == WorkflowRunStatus.Running && run.globalPause == null &&
@@ -854,15 +851,13 @@ class ApplicationRuntime private constructor(
                 val actualCost = price.costUsd(usedInput, usedOutput,
                     result.cachedInputTokens?.takeIf { it in 0L..usedInput } ?: 0L)
                 val settled = withContext(NonCancellable) {
-                    runtimeMutex.withLock {
-                        val snapshot = current
-                        val live = snapshot?.state?.run?.takeIf { it.id.value == mail.run }
-                        val run = if (live != null) newestRun(live)
-                            else persistence.runs.get(WorkflowRunId(mail.run)) ?: return@withLock false
+                    holding(WorkflowRunId(mail.run)) { live ->
+                        val run = if (live != null) newestRun(live.current.state.run)
+                            else persistence.runs.get(WorkflowRunId(mail.run)) ?: return@holding false
                         val next = run.settleAutonomousAdvisory(mail.id, usedInput, usedOutput, actualCost, nowEpochMillis())
-                            ?: return@withLock false
+                            ?: return@holding false
                         persistence.runs.put(next)
-                        if (snapshot != null && live != null) replaceCurrent(snapshot.copy(state = snapshot.state.copy(run = next)))
+                        live?.let { it.commit(it.current.copy(state = it.current.state.copy(run = next))) }
                         next.autonomousAdvisoryCharges.single { it.requestId == mail.id }.boundViolated.not()
                     }
                 }
@@ -1086,110 +1081,248 @@ class ApplicationRuntime private constructor(
         val deleted: Boolean = false,
     )
 
-    private var current: Current? = null
-    private var currentGeneration: Long = 0L
-    private var cycleJob: Job? = null
+    /**
+     * One run that is going on: its own state, coordinator, cycle and lock, so several progress side by side and stopping one
+     * leaves the others. What they share (the Sources' pacing, the hourly spend, the ledgers) lives in the runtime.
+     */
+    private inner class LiveRun(val coordinator: WorkflowRuntimeCoordinator, first: Current) {
+        val id: WorkflowRunId = first.state.run.id
+
+        /** Held over a whole cycle and over every decision on this run, so neither commits over the other. */
+        val lock = Mutex()
+
+        /** Written under [lock] and [runtimeMutex]. */
+        @Volatile
+        var current: Current = first
+        var cycleJob: Job? = null
+
+        /** The freeze review the queen last read; refreshed by the cycle while frozen, so publishing stays pure. */
+        var queenReview: QueenReview? = null
+        var queenProposalsReadAt: Long = 0L
+
+        /** Whether the end of this run already got its unthrottled suggestion pass (a finished run is not cycled again). */
+        var queenTerminalRead: Boolean = false
+
+        val unfinished: Boolean get() = !current.state.run.status.isTerminal()
+
+        /** A decision on this run; on the run on show it also returns the screen from an earlier run to it. */
+        fun commit(next: Current) {
+            current = next
+            if (this === shown) viewingRun = null
+        }
+    }
+
+    private val liveRuns = MutableStateFlow<List<LiveRun>>(emptyList())
+
+    /** The live run on show: what anything that names no run acts on. Changed under [runtimeMutex]. */
+    @Volatile
+    private var shown: LiveRun? = null
+    private val current: Current? get() = shown?.current
+
+    /** The coordinator of the run on show, or a fresh one when there is none. */
+    val coordinator: WorkflowRuntimeCoordinator get() = shown?.coordinator ?: newCoordinator()
+
+    /** Runs that ended while another was on show, for the trace export. */
+    private val endedUnseen = MutableSharedFlow<WorkflowRun>(extraBufferCapacity = 32)
+
+    /**
+     * Serializes what changes which runs are live or which one is on show. Taken before a run's own lock, which is taken before
+     * [runtimeMutex]; none is taken twice.
+     */
+    private val launchMutex = Mutex()
+
+    /** Guards what the runs share and what is published. Never held over a run's cycle. */
     private val runtimeMutex = Mutex()
 
     /** Serializes the keeper's accepts and dismissals of the queen's suggestions (apart from [runtimeMutex], which their side effects take). */
     private val queenDecisionMutex = Mutex()
-    /** Non-null while the UI is viewing a historical run; cycling continues on [current]. */
+    /** Non-null while the UI is viewing a run that is not live; the live runs go on. */
     private var viewingRun: ViewingRun? = null
     val state: StateFlow<ApplicationRuntimeState> = publisher.state
 
-    suspend fun loadLatest() {
-        runtimeMutex.withLock { loadLatestLocked() }
-    }
+    private fun liveRun(id: WorkflowRunId): LiveRun? = liveRuns.value.firstOrNull { it.id == id }
 
-    /**
-     * Stores a new run with [launch] and makes it the active one, only while no run is unfinished. The check, the
-     * store and the switch share the runtime lock, so no other launch can come between them and be replaced.
-     */
-    internal suspend fun launchWhenIdle(launch: suspend () -> Unit) {
-        runtimeMutex.withLock {
-            if (current?.state?.run?.status?.isTerminal() == false) throw ActiveRunUnfinishedException()
-            launch()
-            loadLatestLocked()
+    /** The runs that are live now: going on, or ended and still on show. */
+    fun liveRunIds(): Set<WorkflowRunId> = liveRuns.value.mapTo(linkedSetOf()) { it.id }
+
+    /** Runs [block] with the live run [runId] (the one on show when null; null when there is none) while no cycle of it commits. */
+    private suspend fun <T> holding(runId: WorkflowRunId? = null, block: suspend (LiveRun?) -> T): T {
+        fun pick() = if (runId == null) shown else liveRun(runId)
+        while (true) {
+            val run = pick()
+            if (run == null) {
+                runtimeMutex.withLock { if (pick() == null) return block(null) }
+            } else {
+                run.lock.withLock { runtimeMutex.withLock { if (pick() === run) return block(run) } }
+            }
         }
     }
 
-    private suspend fun loadLatestLocked() {
+    /** Reads the run on show again from the store; at the start, brings back every run that was live. */
+    suspend fun loadLatest() = load()
+
+    /**
+     * Makes the stored run [runId] live beside the others. It is put on show when [show], and also when nothing unfinished is on
+     * show; otherwise it goes on in the background.
+     */
+    internal suspend fun startStored(runId: WorkflowRunId, show: Boolean = true) {
+        if (show || current?.state?.run?.status?.isTerminal() != false) {
+            load(show = runId)
+        } else {
+            launchMutex.withLock {
+                val run = persistence.runs.get(runId) ?: error("Run ${runId.value} not found")
+                val project = persistence.projects.get(run.projectId) ?: error("Project ${run.projectId.value} not found")
+                adopt(project, run, show = false)
+            }
+        }
+    }
+
+    /**
+     * Puts a run on show: [show], else the one already on show, else (at the start) one that was live, else the newest. [reread] also
+     * reads the other live runs again, for a store whose contents were replaced.
+     */
+    private suspend fun load(show: WorkflowRunId? = null, reread: Boolean = false) = launchMutex.withLock {
         publisher.publish(ApplicationRuntimeState.Loading)
         try {
             val projects = persistence.projects.all()
-            if (projects.isEmpty()) {
-                retireOutgoing(continuing = null)
-                replaceCurrent(null)
-                publisher.publish(ApplicationRuntimeState.NoProject(roles))
-                return
-            }
-
             // A run whose hive was deleted is history only: it is never resumed, so startup skips it.
             val knownHives = persistence.definitions.all().mapTo(mutableSetOf()) { it.id }
-            val latestProjectRun = projects
+            val stored = projects
                 .flatMap { project ->
                     persistence.runs.byProject(project.id)
                         // A nested child belongs to its parent's run; it is never the run on screen.
                         .filter { it.workflowDefinitionId in knownHives && WorkflowRunNestedWorkflowClient.nestingDepth(it.id) == 0 }
                         .map { run -> project to run }
                 }
-                .maxByOrNull { (_, run) -> run.updatedAtEpochMillis }
+                .associateBy { (_, run) -> run.id }
+            liveRuns.value.filter { it.id !in stored }.forEach { retire(it) }
 
-            if (latestProjectRun == null) {
-                retireOutgoing(continuing = null)
-                replaceCurrent(null)
-                publisher.publish(
-                    ApplicationRuntimeState.NoRun(
-                        project = projects.maxByOrNull(Project::updatedAtEpochMillis) ?: projects.first(),
-                        roles = roles,
-                    ),
+            val wereLive = if (restored) emptyList() else liveBook.load()
+            // At the start one that is still going comes before one that had ended on show.
+            val opening = wereLive.mapNotNull { stored[it] }.let { live -> live.firstOrNull { !it.second.status.isTerminal() } ?: live.firstOrNull() }
+            val target = listOfNotNull(show, shown?.id).firstNotNullOfOrNull { stored[it] } ?: opening
+                ?: stored.values.maxByOrNull { (_, run) -> run.updatedAtEpochMillis }
+            if (target == null) {
+                restored = true
+                showNothing(
+                    if (projects.isEmpty()) {
+                        ApplicationRuntimeState.NoProject(roles)
+                    } else {
+                        ApplicationRuntimeState.NoRun(
+                            project = projects.maxByOrNull(Project::updatedAtEpochMillis) ?: projects.first(),
+                            roles = roles,
+                        )
+                    },
                 )
-                return
+                return@withLock
             }
-
-            val (project, run) = latestProjectRun
-            val storedDefinition = persistence.definitions.get(run.workflowDefinitionId)
-                ?: error("Workflow definition ${run.workflowDefinitionId.value} was not found")
-            val repairedDefinition = repairKnownNodeCreatureRigCycle(storedDefinition)
-            if (repairedDefinition !== storedDefinition) {
-                persistence.definitions.put(repairedDefinition)
+            if (!restored) linkedFolders.keepOnly((wereLive + target.second.id + liveRunIds()).toSet())
+            val others = if (reread) wereLive + liveRunIds() else wereLive
+            for (id in others.distinct()) {
+                val (project, run) = stored[id]?.takeIf { it.second.id != target.second.id } ?: continue
+                try {
+                    adopt(project, run, show = false)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (failure: Exception) {
+                    appLog("Runtime", "Run ${id.value} could not go on: ${failure.message ?: failure::class.simpleName}")
+                }
             }
-            // The run follows the hive it started with, not a later save under the same id.
-            val definition = run.definitionSnapshot?.let(::repairKnownNodeCreatureRigCycle) ?: repairedDefinition
-            checkProviderAnswers(run)
-            val runtimeState = try {
-                coordinator.resume(run.id)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (failure: Throwable) {
-                throw classifyResumeFailure(failure)
-            }
-
-            retireOutgoing(continuing = run.id)
-            replaceCurrent(Current(project, definition, runtimeState))
-            publishCurrent()
-            startCycling()
+            restored = true
+            adopt(target.first, target.second, show = true)
         } catch (cancellation: CancellationException) {
             // A cancelled caller is not a failed load: what was showing keeps showing.
             restorePublishedState()
             throw cancellation
         } catch (failure: Throwable) {
-            retireOutgoing(continuing = null)
-            replaceCurrent(null)
-            publishFailure(failure)
+            showFailure(failure)
         }
+    }
+
+    /**
+     * Resumes [run] from the store into its place among the live runs (the one it has, or a new one), and puts it on show when
+     * [show]. The caller holds [launchMutex].
+     */
+    private suspend fun adopt(project: Project, run: WorkflowRun, show: Boolean) {
+        val storedDefinition = persistence.definitions.get(run.workflowDefinitionId)
+            ?: error("Workflow definition ${run.workflowDefinitionId.value} was not found")
+        val repairedDefinition = repairKnownNodeCreatureRigCycle(storedDefinition)
+        if (repairedDefinition !== storedDefinition) {
+            persistence.definitions.put(repairedDefinition)
+        }
+        // The run follows the hive it started with, not a later save under the same id.
+        val definition = run.definitionSnapshot?.let(::repairKnownNodeCreatureRigCycle) ?: repairedDefinition
+        checkProviderAnswers(run)
+        val live = liveRun(run.id) ?: LiveRun(newCoordinator(), Current(project, definition, WorkflowRuntimeState(run)))
+        live.lock.withLock {
+            val runtimeState = try {
+                live.coordinator.resume(run.id)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Throwable) {
+                throw classifyResumeFailure(failure)
+            }
+            runtimeMutex.withLock {
+                live.current = Current(project, definition, runtimeState)
+                begin(live, show)
+            }
+        }
+    }
+
+    /** Adds [live] to the live runs if it is not there, shows it when [show], and starts its cycle. The caller holds [runtimeMutex]. */
+    private fun begin(live: LiveRun, show: Boolean) {
+        if (live !in liveRuns.value) liveRuns.value += live
+        if (show) {
+            shown = live
+            viewingRun = null
+        }
+        saveLiveBook()
+        publish(live)
+        startCycling(live)
+    }
+
+    /** Starts a run that has just been stored, on show. The caller holds [launchMutex]. */
+    private suspend fun beginNew(project: Project, definition: WorkflowDefinition, state: WorkflowRuntimeState) {
+        runtimeMutex.withLock { begin(LiveRun(newCoordinator(), Current(project, definition, state)), show = true) }
+    }
+
+    /** No run is on show any more; the live runs go on. */
+    private suspend fun showNothing(state: ApplicationRuntimeState) = runtimeMutex.withLock {
+        shown = null
+        viewingRun = null
+        saveLiveBook()
+        publisher.publish(state)
+    }
+
+    private suspend fun showFailure(failure: Throwable) = runtimeMutex.withLock {
+        shown = null
+        viewingRun = null
+        publishFailure(failure)
+    }
+
+    /** Whether the runs that were live when the app last closed have been brought back. */
+    @Volatile
+    private var restored = false
+    private val liveBook by lazy { LiveRunBook(persistence.inferenceSettings) }
+
+    /**
+     * Keeps which runs are live, the one on show first, so all of them go on after a restart; not before the last ones were brought
+     * back, which would lose them. The caller holds [runtimeMutex].
+     */
+    private fun saveLiveBook() {
+        if (restored) liveBook.save((listOfNotNull(shown?.id) + liveRuns.value.map { it.id }).distinct())
     }
 
     suspend fun refresh() = loadLatest()
 
     /**
-     * Runs [block] with the active run under the runtime lock, so a decision is built from the
+     * Runs [block] with the run on show under its lock, so a decision is built from the
      * current run (not a published snapshot or a historical view) and no cycle commits meanwhile.
      */
     internal suspend fun <T> withActiveRun(block: suspend (WorkflowRun) -> T): T =
-        runtimeMutex.withLock {
-            val snapshot = requireNotNull(current) { "No active workflow is loaded" }
-            block(newestRun(snapshot.state.run))
+        holding { live ->
+            requireNotNull(live) { "No active workflow is loaded" }
+            block(newestRun(live.current.state.run))
         }
 
     suspend fun loadRunHistory(): List<Pair<Project, List<WorkflowRun>>> {
@@ -1202,8 +1335,13 @@ class ApplicationRuntime private constructor(
         }
     }
 
-    suspend fun switchToRun(runId: WorkflowRunId) {
-        runtimeMutex.withLock {
+    /** Puts [runId] on show: a live run becomes the one the app acts on, any other is opened to look at. The other live runs go on. */
+    suspend fun switchToRun(runId: WorkflowRunId) = launchMutex.withLock {
+        runtimeMutex.withLock showing@{
+            liveRun(runId)?.let { live ->
+                begin(live, show = true)
+                return@showing
+            }
             try {
                 val run = persistence.runs.get(runId)
                     ?: error("Run ${runId.value} not found")
@@ -1221,7 +1359,7 @@ class ApplicationRuntime private constructor(
         }
     }
 
-    /** Clear any historical-run view and return to displaying the active run. */
+    /** Clear any historical-run view and return to displaying the run on show. */
     suspend fun clearRunView() {
         runtimeMutex.withLock {
             viewingRun = null
@@ -1229,27 +1367,29 @@ class ApplicationRuntime private constructor(
         }
     }
 
-    /** What the swarm is doing: whether a run is unfinished, and whether it waits on the keeper (the memory layer's sleep state). */
-    suspend fun swarmActivity(): Pair<Boolean, Boolean> = runtimeMutex.withLock {
-        val status = current?.state?.run?.status
-        (status?.isTerminal() == false) to (status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.AwaitingHuman)
+    /** Whether a live run of the hive [hiveId] has not finished; one waiting on a person counts. */
+    fun isHiveRunning(hiveId: String): Boolean = liveRuns.value.any { it.unfinished && it.current.definition.id.value == hiveId }
+
+    /** The live runs that have not finished, as they stand. */
+    fun unfinishedRuns(): List<WorkflowRun> = liveRuns.value.filter { it.unfinished }.map { it.current.state.run }
+
+    /** What the swarms are doing: whether a run is unfinished, and whether every such run waits on the keeper (the memory layer's sleep state). */
+    fun swarmActivity(): Pair<Boolean, Boolean> {
+        val going = liveRuns.value.filter { it.unfinished }
+        return going.isNotEmpty() to
+            (going.isNotEmpty() && going.all { it.current.state.run.status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.AwaitingHuman })
     }
 
-    /** True while the active run has not finished: a new launch would take its place. */
-    suspend fun hasUnfinishedActiveRun(): Boolean =
-        runtimeMutex.withLock { current?.state?.run?.status?.isTerminal() == false }
-
     /**
-     * Cancels [runId] when it is the active, unfinished run (every unfinished task and provider
-     * session, as a replaced run is cancelled). False when it is not the active run or has ended.
-     * For hosts outside the UI, such as the desktop A2A server (docs/A2A.md).
+     * Cancels [runId] when it is live and unfinished (every unfinished task and provider session); the other live runs go on. False
+     * when it is not live or has ended. For hosts outside the UI, such as the desktop A2A server (docs/A2A.md).
      */
-    suspend fun cancelActiveRun(runId: WorkflowRunId): Boolean = runtimeMutex.withLock {
-        val active = current ?: return@withLock false
-        if (active.state.run.id != runId || active.state.run.status.isTerminal()) return@withLock false
-        val cancelled = coordinator.cancel(active.project, active.definition, active.state, nowEpochMillis())
-        replaceCurrent(active.copy(state = cancelled))
-        publishCurrent()
+    suspend fun cancelActiveRun(runId: WorkflowRunId): Boolean = holding(runId) { live ->
+        if (live == null || !live.unfinished) return@holding false
+        val active = live.current
+        val cancelled = live.coordinator.cancel(active.project, active.definition, active.state, nowEpochMillis())
+        live.commit(active.copy(state = cancelled))
+        publish(live)
         true
     }
 
@@ -1263,7 +1403,7 @@ class ApplicationRuntime private constructor(
         /** Where [objective] came from; a remote agent's request is not the keeper's own typing. */
         objectiveProvenance: ContextProvenance = ContextProvenance.KeeperWritten,
     ) {
-        runtimeMutex.withLock {
+        launchMutex.withLock {
             val parents = requireKnownParentRuns(continuesWorkflowRunIds)
             val cleanProjectName = projectName.trim()
             val cleanObjective = objective.trim()
@@ -1308,20 +1448,7 @@ class ApplicationRuntime private constructor(
                 objectiveProvenance = objectiveProvenance,
             )
 
-            // The run being replaced would otherwise be orphaned Running with its provider
-            // sessions still live: cancel it, best effort, before switching.
-            current?.takeUnless { it.state.run.status.isTerminal() }?.let { previous ->
-                try {
-                    coordinator.cancel(previous.project, previous.definition, previous.state, now)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Exception) {
-                    // The new run still starts; the old one stays as persisted.
-                }
-            }
-            replaceCurrent(Current(project, prepared, runtimeState))
-            publishCurrent()
-            startCycling()
+            beginNew(project, prepared, runtimeState)
         }
     }
 
@@ -1329,39 +1456,39 @@ class ApplicationRuntime private constructor(
      * Runs a finished run again from one of its tasks ([TaskRerunPlanner]): a new run in the same
      * project continues [sourceRunId]; the task (or, when [TaskRerunRequest.replacementOutput] is
      * given, only what follows it) and everything downstream start fresh, every other finished task
-     * keeps its result, and the source run stays as it was. The new run becomes the active one.
+     * keeps its result, and the source run stays as it was. The new run is put on show.
      */
     suspend fun rerunFromTask(sourceRunId: WorkflowRunId, request: TaskRerunRequest) {
-        runtimeMutex.withLock {
+        launchMutex.withLock {
             // Rewinding a run that is still live: it is cancelled (what had finished keeps its result and
             // carries over; what was running starts again in the new run), then forked. The request is
             // checked against what the run will be once cancelled first, so a refused request leaves the
             // live run running.
-            var cancelledLive = false
-            val live = current?.takeIf { it.state.run.id == sourceRunId && !it.state.run.status.isTerminal() }
             val stored = persistence.runs.get(sourceRunId)
                 ?: error("Run ${sourceRunId.value} was not found")
             val storedProject = persistence.projects.get(stored.projectId)
                 ?: error("Project ${stored.projectId.value} was not found")
             // A live run is followed by the definition it runs with, not by the saved copy, which a save may have changed.
-            val definition = live?.definition
-                ?: persistence.definitions.get(stored.workflowDefinitionId)
-                ?: error("Workflow definition ${stored.workflowDefinitionId.value} was not found")
-            if (live != null) {
-                val newest = newestOf(live.state.run, stored)
+            val definition = holding(sourceRunId) { live ->
+                if (live == null || !live.unfinished) return@holding null
+                val going = live.current
                 val previewAt = nowEpochMillis()
                 TaskRerunPlanner.fork(
-                    definition = definition,
-                    source = cancelledRunView(newest, previewAt),
+                    definition = going.definition,
+                    source = cancelledRunView(newestRun(going.state.run), previewAt),
                     request = request,
                     workflowRunId = WorkflowRunId("run-$previewAt"),
                     nowEpochMillis = previewAt,
                     taskRunIdFactory = { id -> TaskRunId("run-$previewAt-${id.value}") },
                     editedDefinitionId = WorkflowDefinitionId("workflow-$previewAt"),
                 )
-                coordinator.cancel(live.project, live.definition, live.state, nowEpochMillis())
-                cancelledLive = true
+                val cancelled = live.coordinator.cancel(going.project, going.definition, going.state, nowEpochMillis())
+                live.commit(going.copy(state = cancelled))
+                publish(live)
+                going.definition
             }
+                ?: persistence.definitions.get(stored.workflowDefinitionId)
+                ?: error("Workflow definition ${stored.workflowDefinitionId.value} was not found")
             val source = persistence.runs.get(sourceRunId)
                 ?: error("Run ${sourceRunId.value} was not found")
             val now = nowEpochMillis()
@@ -1375,24 +1502,23 @@ class ApplicationRuntime private constructor(
                 taskRunIdFactory = { id -> TaskRunId("run-$stamp-${id.value}") },
                 editedDefinitionId = WorkflowDefinitionId("workflow-$stamp"),
             )
-            installBranch(storedProject, definition, fork.definition, fork.run, fork.event, now, cancelledLive)
+            installBranch(storedProject, definition, fork.definition, fork.run, fork.event, now)
         }
     }
 
     /**
      * Runs a run again from one tick of its journal with changed constraints ([TimelineFork]): a new run in the same project
      * continues [sourceRunId]; what had completed by [ForkRequest.parentTick] keeps its result, the rest starts fresh under the
-     * new budgets, allowance and objective. The source run and its journal stay as they were; as with a rerun, the branch becomes
-     * the active run and a live run it replaces is cancelled.
+     * new budgets, allowance and objective. The source run and its journal stay as they were, and a live source goes on beside the
+     * branch, which is put on show.
      */
     suspend fun forkFromTick(sourceRunId: WorkflowRunId, request: ForkRequest) {
-        runtimeMutex.withLock {
-            val live = current?.takeIf { it.state.run.id == sourceRunId && !it.state.run.status.isTerminal() }
+        launchMutex.withLock {
             val source = persistence.runs.get(sourceRunId)
                 ?: error("Run ${sourceRunId.value} was not found")
             val storedProject = persistence.projects.get(source.projectId)
                 ?: error("Project ${source.projectId.value} was not found")
-            val definition = live?.definition
+            val definition = liveRun(sourceRunId)?.takeIf { it.unfinished }?.current?.definition
                 ?: persistence.definitions.get(source.workflowDefinitionId)
                 ?: error("Workflow definition ${source.workflowDefinitionId.value} was not found")
             val events = persistence.events.forRun(sourceRunId)
@@ -1408,12 +1534,11 @@ class ApplicationRuntime private constructor(
                 taskRunIdFactory = { id -> TaskRunId("run-$stamp-${id.value}") },
                 forkedDefinitionId = WorkflowDefinitionId("workflow-$stamp"),
             )
-            // Refused requests threw above and left the live run running; a live source is now replaced like any other active run.
-            installBranch(storedProject, definition, fork.definition, fork.run, fork.event, now, cancelledLive = false)
+            installBranch(storedProject, definition, fork.definition, fork.run, fork.event, now)
         }
     }
 
-    /** Stores a rerun or fork, opens its journal with [event], and makes it the active run. The caller holds [runtimeMutex]. */
+    /** Stores a rerun or fork, opens its journal with [event], and puts it on show. The caller holds [launchMutex]. */
     private suspend fun installBranch(
         storedProject: Project,
         definition: WorkflowDefinition,
@@ -1421,7 +1546,6 @@ class ApplicationRuntime private constructor(
         branchRun: WorkflowRun,
         event: WorkflowEvent,
         now: Long,
-        cancelledLive: Boolean,
     ) {
         val project = storedProject.copy(updatedAtEpochMillis = now)
         persistence.projects.put(project)
@@ -1440,33 +1564,23 @@ class ApplicationRuntime private constructor(
         )
         eventSink.append(event)
 
-        // As with a launch, one run is active at a time: a live one being replaced is cancelled,
-        // best effort, rather than left Running with its sessions still open.
-        current?.takeUnless { cancelledLive || it.state.run.status.isTerminal() }?.let { previous ->
-            try {
-                coordinator.cancel(previous.project, previous.definition, previous.state, now)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                // The rerun still starts; the old run stays as persisted.
-            }
-        }
         val runProject = project.copy(repository = branchRun.repositorySnapshot ?: project.repository)
-        replaceCurrent(Current(runProject, branchDefinition, WorkflowRuntimeState(branchRun)))
-        publishCurrent()
-        startCycling()
+        beginNew(runProject, branchDefinition, WorkflowRuntimeState(branchRun))
     }
 
-    suspend fun approveTask(taskDefinitionId: TaskDefinitionId) {
-        runtimeMutex.withLock { approveTaskLocked(taskDefinitionId, byDelegation = false) }
+    /** Approves the step [taskDefinitionId] waiting in the live run [runId], or in the one on show when no run is named. */
+    suspend fun approveTask(taskDefinitionId: TaskDefinitionId, runId: WorkflowRunId? = null) {
+        holding(runId) { live ->
+            approveTaskLocked(requireNotNull(live) { "No active workflow is loaded" }, taskDefinitionId, byDelegation = false)
+        }
     }
 
     /**
      * Approves [taskDefinitionId]'s gate. [byDelegation] is true only when [approveDelegatedGatesLocked]
      * approves a plan gate the keeper delegated; everything else is the keeper's own decision.
      */
-    private suspend fun approveTaskLocked(taskDefinitionId: TaskDefinitionId, byDelegation: Boolean) {
-        val snapshot = requireNotNull(current) { "No active workflow is loaded" }
+    private suspend fun approveTaskLocked(live: LiveRun, taskDefinitionId: TaskDefinitionId, byDelegation: Boolean) {
+        val snapshot = live.current
         val taskRun = requireNotNull(snapshot.state.run.taskRuns[taskDefinitionId]) {
             "Task ${taskDefinitionId.value} has no runtime state"
         }
@@ -1490,12 +1604,12 @@ class ApplicationRuntime private constructor(
             require(decided) { "Nested workflow run $childRunId has nothing waiting for approval" }
             return
         }
-        val nextState = approveIn(snapshot, coordinator, taskDefinitionId, byDelegation)
-        replaceCurrent(snapshot.copy(state = nextState))
-        publishCurrent()
+        val nextState = approveIn(snapshot, live.coordinator, taskDefinitionId, byDelegation)
+        live.commit(snapshot.copy(state = nextState))
+        publish(live)
     }
 
-    /** The approval itself, in [snapshot]'s run (the active one, or a nested child) through that run's [coordinator]. */
+    /** The approval itself, in [snapshot]'s run (a live one, or a nested child) through that run's [coordinator]. */
     private suspend fun approveIn(
         snapshot: Current,
         coordinator: WorkflowRuntimeCoordinator,
@@ -1721,12 +1835,12 @@ class ApplicationRuntime private constructor(
      * approved by delegation. Eligibility is checked again for each, so a role that has since gained
      * a writing authority, or now runs on a provider that writes, asks again.
      */
-    private suspend fun approveDelegatedGatesLocked() {
+    private suspend fun approveDelegatedGatesLocked(live: LiveRun) {
         val store = delegations ?: return
         if (store.state.value.delegations.isEmpty()) return
-        val waiting = current?.state?.run?.taskRuns?.keys?.toList() ?: return
+        val waiting = live.current.state.run.taskRuns.keys.toList()
         for (taskDefinitionId in waiting) {
-            val snapshot = current ?: return
+            val snapshot = live.current
             if (snapshot.state.run.status.isTerminal()) return
             val taskRun = snapshot.state.run.taskRuns[taskDefinitionId] ?: continue
             if (taskRun.status != TaskRunStatus.AwaitingApproval || taskRun.assignedProviderId == null) continue
@@ -1734,7 +1848,7 @@ class ApplicationRuntime private constructor(
             val delegation = planGateDelegation(snapshot.definition, snapshot.state.run, taskDefinitionId) ?: continue
             if (!store.isDelegated(delegation.key)) continue
             try {
-                approveTaskLocked(taskDefinitionId, byDelegation = true)
+                approveTaskLocked(live, taskDefinitionId, byDelegation = true)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
@@ -1748,35 +1862,37 @@ class ApplicationRuntime private constructor(
      * sessions start again as a new attempt. A cap still reached stops the run again at its next check.
      */
     suspend fun liftSpendStop() {
-        runtimeMutex.withLock {
-            val snapshot = requireNotNull(current) { "No active workflow is loaded" }
+        holding { live ->
+            requireNotNull(live) { "No active workflow is loaded" }
+            val snapshot = live.current
             val run = newestRun(snapshot.state.run)
-            if (run.spendPause == null || run.status.isTerminal()) return@withLock
+            if (run.spendPause == null || run.status.isTerminal()) return@holding
             val lifted = liftSpendPause(run, decisionTime(nowEpochMillis(), run))
             persistence.runs.put(lifted)
-            replaceCurrent(snapshot.copy(state = WorkflowRuntimeState(lifted, emptyMap())))
-            publishCurrent()
+            live.commit(snapshot.copy(state = WorkflowRuntimeState(lifted, emptyMap())))
+            publish(live)
         }
     }
 
     /**
-     * The keeper's pause of the active run, or its resume (docs/Keepers-Room.md, Pause, change, resume).
+     * The keeper's pause of the live run [runId] (the one on show when null), or its resume (docs/Keepers-Room.md, Pause, change, resume).
      * Paused, nothing new starts; what is running finishes, and nothing is cancelled or parked, so
      * resuming starts nothing over. A run that has finished is left alone.
      */
-    suspend fun setKeeperPause(paused: Boolean) {
-        runtimeMutex.withLock {
-            val snapshot = requireNotNull(current) { "No active workflow is loaded" }
+    suspend fun setKeeperPause(paused: Boolean, runId: WorkflowRunId? = null) {
+        holding(runId) { live ->
+            requireNotNull(live) { "No active workflow is loaded" }
+            val snapshot = live.current
             val run = newestRun(snapshot.state.run)
-            if (run.status.isTerminal() || (run.keeperPause != null) == paused) return@withLock
+            if (run.status.isTerminal() || (run.keeperPause != null) == paused) return@holding
             val now = decisionTime(nowEpochMillis(), run)
             val updated = run.copy(
                 keeperPause = if (paused) WorkflowKeeperPause(pausedAtEpochMillis = now) else null,
                 updatedAtEpochMillis = now,
             )
             persistence.runs.put(updated)
-            replaceCurrent(snapshot.copy(state = WorkflowRuntimeState(updated, snapshot.state.handles)))
-            publishCurrent()
+            live.commit(snapshot.copy(state = WorkflowRuntimeState(updated, snapshot.state.handles)))
+            publish(live)
         }
     }
 
@@ -1790,23 +1906,24 @@ class ApplicationRuntime private constructor(
      * library: the runtime never writes its own copy over a saved one ([WorkflowRuntimeCoordinator.persist]).
      * Nothing is cancelled and nothing restarts. Returns how many creatures took an edit.
      */
-    suspend fun applyLiveDefinitionEdit(edited: WorkflowDefinition): Int = runtimeMutex.withLock {
-        val snapshot = current ?: return@withLock 0
+    suspend fun applyLiveDefinitionEdit(edited: WorkflowDefinition, runId: WorkflowRunId? = null): Int = holding(runId) { live ->
+        if (live == null) return@holding 0
+        val snapshot = live.current
         val run = newestRun(snapshot.state.run)
-        if (snapshot.definition.id != edited.id || run.status.isTerminal()) return@withLock 0
+        if (snapshot.definition.id != edited.id || run.status.isTerminal()) return@holding 0
         when (val merge = LiveDefinitionEdit.merge(snapshot.definition, edited, run)) {
-            LiveEditMerge.Nothing -> return@withLock 0
+            LiveEditMerge.Nothing -> return@holding 0
             is LiveEditMerge.Rejected -> {
                 appLog("Live edit", merge.reason)
-                return@withLock 0
+                return@holding 0
             }
             is LiveEditMerge.Merged -> {
                 // The run records the hive it follows, so an edit it took survives a restart and a later
                 // save of the library copy never changes what this run resumes against.
                 val followed = run.copy(definitionSnapshot = merge.definition)
                 persistence.runs.put(followed)
-                replaceCurrent(snapshot.copy(definition = merge.definition, state = snapshot.state.copy(run = followed)))
-                publishCurrent()
+                live.commit(snapshot.copy(definition = merge.definition, state = snapshot.state.copy(run = followed)))
+                publish(live)
                 merge.taken
             }
         }
@@ -1817,16 +1934,17 @@ class ApplicationRuntime private constructor(
      * releases"). Steps that start while it is held run without it; one that already has it keeps it. Only the run changes, not the
      * saved hive. Returns false when there is no such step in an unfinished run, or it already stands that way.
      */
-    suspend fun setOutputHold(taskId: TaskDefinitionId, hold: Boolean): Boolean = runtimeMutex.withLock {
-        val snapshot = current ?: return@withLock false
+    suspend fun setOutputHold(taskId: TaskDefinitionId, hold: Boolean): Boolean = holding { live ->
+        if (live == null) return@holding false
+        val snapshot = live.current
         val run = newestRun(snapshot.state.run)
-        if (run.status.isTerminal()) return@withLock false
-        val changed = setTerrariumHold(snapshot.definition, taskId, hold) as? TerrariumDependencyEditResult.Applied ?: return@withLock false
+        if (run.status.isTerminal()) return@holding false
+        val changed = setTerrariumHold(snapshot.definition, taskId, hold) as? TerrariumDependencyEditResult.Applied ?: return@holding false
         // As a live edit does: the run records the hive it follows, so the hold survives a restart.
         val followed = run.copy(definitionSnapshot = changed.definition)
         persistence.runs.put(followed)
-        replaceCurrent(snapshot.copy(definition = changed.definition, state = snapshot.state.copy(run = followed)))
-        publishCurrent()
+        live.commit(snapshot.copy(definition = changed.definition, state = snapshot.state.copy(run = followed)))
+        publish(live)
         true
     }
 
@@ -1839,16 +1957,17 @@ class ApplicationRuntime private constructor(
      * needs an approval before it), and the graph validator. A step already in the run is never changed. Returns null when the steps were
      * added, or why they were not (nothing is applied then). Never reachable from a remote interface: only the app calls it.
      */
-    suspend fun extendRun(extension: List<com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep>): String? = runtimeMutex.withLock {
-        val snapshot = current ?: return@withLock getString(Res.string.rt_no_workflow)
+    suspend fun extendRun(extension: List<com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep>): String? = holding { live ->
+        if (live == null) return@holding getString(Res.string.rt_no_workflow)
+        val snapshot = live.current
         val run = newestRun(snapshot.state.run)
-        if (run.status != WorkflowRunStatus.Running && run.status != WorkflowRunStatus.AwaitingHuman) return@withLock getString(Res.string.rt_only_running_more_steps)
-        if (run.globalPause != null || run.spendPause != null || run.keeperPause != null) return@withLock getString(Res.string.rt_paused_or_stopped)
+        if (run.status != WorkflowRunStatus.Running && run.status != WorkflowRunStatus.AwaitingHuman) return@holding getString(Res.string.rt_only_running_more_steps)
+        if (run.globalPause != null || run.spendPause != null || run.keeperPause != null) return@holding getString(Res.string.rt_paused_or_stopped)
         val definition = snapshot.definition
         val currentSteps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(definition)
-            ?: return@withLock "A step of this swarm has no role, so it cannot be extended."
+            ?: return@holding "A step of this swarm has no role, so it cannot be extended."
         val gateApproved = run.taskRuns[TaskDefinitionId(com.hereliesaz.geministrator.orchestration.RunExtension.GATE_STEP_ID)]?.status == TaskRunStatus.Completed
-        com.hereliesaz.geministrator.orchestration.RunExtension.refusal(currentSteps, extension, gateApproved)?.let { return@withLock it }
+        com.hereliesaz.geministrator.orchestration.RunExtension.refusal(currentSteps, extension, gateApproved)?.let { return@holding it }
         val rolesNow = run.roleSnapshot.filter(RoleDefinition::enabled).ifEmpty { com.hereliesaz.geministrator.template.LaunchRoles.resolve(activeRoles(resolveRoleCollection(persistence.roles.all()))) }
         val inputs = com.hereliesaz.geministrator.orchestration.RequirementInputs(
             objective = run.objective,
@@ -1856,7 +1975,7 @@ class ApplicationRuntime private constructor(
             roles = rolesNow,
             availableRoleIds = rolesNow.map { it.id.value }.toSet(),
         )
-        com.hereliesaz.geministrator.orchestration.RunExtension.introducedProblem(inputs, currentSteps, extension)?.let { return@withLock it }
+        com.hereliesaz.geministrator.orchestration.RunExtension.introducedProblem(inputs, currentSteps, extension)?.let { return@holding it }
         val packet = com.hereliesaz.geministrator.orchestration.OrchestrationPacket(
             objective = run.objective,
             currentState = "extend-run",
@@ -1876,11 +1995,11 @@ class ApplicationRuntime private constructor(
             )
         } catch (failure: IllegalArgumentException) {
             com.hereliesaz.geministrator.log.AppLog.record("Runtime", "Steps not accepted: ${failure.message}")
-            return@withLock failure.message?.takeIf { isPlainReason(it) } ?: getString(Res.string.rt_steps_not_accepted)
+            return@holding failure.message?.takeIf { isPlainReason(it) } ?: getString(Res.string.rt_steps_not_accepted)
         }
         val appended = com.hereliesaz.geministrator.orchestration.RunExtension.append(definition, built, extension.map { it.id }.toSet())
         val ready = when (appended) {
-            is com.hereliesaz.geministrator.orchestration.RunExtension.Appended.Refused -> return@withLock appended.reason
+            is com.hereliesaz.geministrator.orchestration.RunExtension.Appended.Refused -> return@holding appended.reason
             is com.hereliesaz.geministrator.orchestration.RunExtension.Appended.Ready -> appended
         }
         val now = decisionTime(nowEpochMillis(), run)
@@ -1903,8 +2022,8 @@ class ApplicationRuntime private constructor(
             nowEpochMillis = now,
         )
         persistence.runs.put(followed)
-        replaceCurrent(snapshot.copy(definition = ready.definition, state = snapshot.state.copy(run = followed)))
-        publishCurrent()
+        live.commit(snapshot.copy(definition = ready.definition, state = snapshot.state.copy(run = followed)))
+        publish(live)
         null
     }
 
@@ -1913,8 +2032,8 @@ class ApplicationRuntime private constructor(
      * added steps, and changes to steps that have not started, never a running or settled one. Returns null when it was applied, or
      * why it was not (nothing changes then). Only the app calls it; no remote interface reaches it.
      */
-    suspend fun amendRun(tasks: List<com.hereliesaz.geministrator.domain.TaskDefinition>): String? = runtimeMutex.withLock {
-        amendRunLocked(tasks)
+    suspend fun amendRun(tasks: List<com.hereliesaz.geministrator.domain.TaskDefinition>): String? = holding { live ->
+        if (live == null) getString(Res.string.rt_no_workflow) else amendRunLocked(live, tasks)
     }
 
     /** What the revision gate said needs the keeper's eye in amendments made to a run (advisory; kept for the app's lifetime, newest last). */
@@ -1944,12 +2063,12 @@ class ApplicationRuntime private constructor(
         fallbackPlanner: com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime?,
         fallbackReviewer: com.hereliesaz.geministrator.orchestration.PlanReviewer?,
     ): String? {
-        val live = current?.state?.run?.let { newestRun(it) }
-        if (live == null || live.id != runId) return getString(Res.string.rt_not_the_running_swarm)
+        val live = liveRun(runId)?.current?.state?.run?.let { newestRun(it) }
+        if (live == null) return getString(Res.string.rt_not_the_running_swarm)
         val kept = planningContexts.lookup(runId.value) { live.status == WorkflowRunStatus.Running }
         val planner = kept?.first ?: fallbackPlanner ?: return getString(Res.string.rt_no_planner)
         val reviewer = kept?.second ?: fallbackReviewer ?: return getString(Res.string.rt_no_reviewer)
-        return replanRunWith(planner, reviewer)
+        return replanRunWith(runId, planner, reviewer)
     }
 
     /**
@@ -1959,10 +2078,11 @@ class ApplicationRuntime private constructor(
      * Only the app calls it; no remote interface reaches it.
      */
     private suspend fun replanRunWith(
+        runId: WorkflowRunId,
         planner: com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime,
         reviewer: com.hereliesaz.geministrator.orchestration.PlanReviewer,
     ): String? {
-        val snapshot = current ?: return getString(Res.string.rt_no_workflow)
+        val snapshot = liveRun(runId)?.current ?: return getString(Res.string.rt_no_workflow)
         val run = newestRun(snapshot.state.run)
         if (run.status != WorkflowRunStatus.Running) return getString(Res.string.rt_only_running_replan)
         val rolesNow = run.roleSnapshot.filter(RoleDefinition::enabled).ifEmpty { com.hereliesaz.geministrator.template.LaunchRoles.resolve(activeRoles(resolveRoleCollection(persistence.roles.all()))) }
@@ -1995,11 +2115,11 @@ class ApplicationRuntime private constructor(
         } finally {
             memory.flushReplies()
         }
-        return amendRunFromPlan(outcome.plan, outcome)
+        return amendRunFromPlan(outcome.plan, outcome, runId)
     }
 
     /**
-     * Applies the steps an approved plan adds to the run on screen, through [amendRun]'s rules (so the revision gate and
+     * Applies the steps an approved plan adds to the live run [runId] (the one on show when null), through [amendRun]'s rules (so the revision gate and
      * [com.hereliesaz.geministrator.workflow.RunAmend] both apply). [review] is the plan's review: a plan whose review did not
      * approve it is refused here, so the reviewer always comes first. Steps already in the run are never rebuilt or changed.
      * Returns null when applied, or why not. Only the app calls it.
@@ -2007,24 +2127,26 @@ class ApplicationRuntime private constructor(
     suspend fun amendRunFromPlan(
         plan: com.hereliesaz.geministrator.orchestration.OrchestrationPlan,
         review: com.hereliesaz.geministrator.orchestration.PlanReviewOutcome,
-    ): String? = runtimeMutex.withLock {
-        if (!review.approved) return@withLock getString(Res.string.rt_plan_not_approved)
-        val snapshot = current ?: return@withLock getString(Res.string.rt_no_workflow)
+        runId: WorkflowRunId? = null,
+    ): String? = holding(runId) { live ->
+        if (!review.approved) return@holding getString(Res.string.rt_plan_not_approved)
+        if (live == null) return@holding getString(Res.string.rt_no_workflow)
+        val snapshot = live.current
         val run = newestRun(snapshot.state.run)
-        if (run.status != WorkflowRunStatus.Running && run.status != WorkflowRunStatus.AwaitingHuman) return@withLock getString(Res.string.rt_only_running_more_steps)
+        if (run.status != WorkflowRunStatus.Running && run.status != WorkflowRunStatus.AwaitingHuman) return@holding getString(Res.string.rt_only_running_more_steps)
         val definition = snapshot.definition
         val currentSteps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(definition)
-            ?: return@withLock "A step of this swarm has no role, so it cannot be changed."
+            ?: return@holding "A step of this swarm has no role, so it cannot be changed."
         val known = currentSteps.map { it.id }.toSet()
         val extension = plan.steps.filter { it.id !in known }
-        if (extension.isEmpty()) return@withLock getString(Res.string.rt_plan_adds_nothing)
+        if (extension.isEmpty()) return@holding getString(Res.string.rt_plan_adds_nothing)
         val tasks = try {
             extendedTasksFor(definition, run, currentSteps, extension, "Add the steps of the approved plan to the run.")
         } catch (failure: IllegalArgumentException) {
             com.hereliesaz.geministrator.log.AppLog.record("Runtime", "Steps not accepted: ${failure.message}")
-            return@withLock failure.message?.takeIf { isPlainReason(it) } ?: getString(Res.string.rt_steps_not_accepted)
+            return@holding failure.message?.takeIf { isPlainReason(it) } ?: getString(Res.string.rt_steps_not_accepted)
         }
-        amendRunLocked(tasks)
+        amendRunLocked(live, tasks)
     }
 
     /**
@@ -2085,7 +2207,7 @@ class ApplicationRuntime private constructor(
      * when applied, or why not. Only the app calls it.
      */
     suspend fun reviseRunWithQueen(objection: String, model: com.hereliesaz.geministrator.queen.QueenModel): String? {
-        val seen = runtimeMutex.withLock { current?.let { it.definition to newestRun(it.state.run) } }
+        val seen = current?.let { it.definition to newestRun(it.state.run) }
             ?: return getString(Res.string.rt_no_workflow)
         val (_, run) = seen
         val rolesNow = run.roleSnapshot.filter(RoleDefinition::enabled)
@@ -2095,7 +2217,7 @@ class ApplicationRuntime private constructor(
         // Her question carries the same bounded, role-scoped passive cues as every other model call she makes (docs/passive-memory-tag-audit.md).
         val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(listOf(run.id.value), captureWorkflowId = run.id.value)
         val queen = memory.configuredVoice(model, BuiltInRoles.Orchestrator.id.value, "revision:${run.id.value}", rolesInEffect())
-        return try { negotiateRunRevision { base, baseHash, feedback ->
+        return try { negotiateRunRevision(runId = run.id) { base, baseHash, feedback ->
             val steps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(base) ?: return@negotiateRunRevision null
             if (!queenCallAllowed() || advisoryGateFor(model.uses) != com.hereliesaz.geministrator.queen.CallDecision.Allow) return@negotiateRunRevision null
             val reply = queen.answer(
@@ -2125,39 +2247,36 @@ class ApplicationRuntime private constructor(
      */
     suspend fun negotiateRunRevision(
         maxRounds: Int = com.hereliesaz.geministrator.workflow.WorkflowNegotiation.DEFAULT_MAX_ROUNDS,
+        /** The live run to revise; null takes the one on show now, and keeps to it if another is put on show meanwhile. */
+        runId: WorkflowRunId? = null,
         proposer: suspend (
             base: com.hereliesaz.geministrator.domain.WorkflowDefinition, baseHash: String,
             feedback: com.hereliesaz.geministrator.workflow.WorkflowNegotiationFeedback?,
         ) -> com.hereliesaz.geministrator.workflow.WorkflowRevisionProposal?,
     ): String? {
-        val (base, roles) = runtimeMutex.withLock {
-            val snapshot = current ?: return getString(Res.string.rt_no_workflow)
-            val run = newestRun(snapshot.state.run)
-            snapshot.definition to run.roleSnapshot.filter(RoleDefinition::enabled)
-        }
+        val target = (if (runId == null) shown else liveRun(runId)) ?: return getString(Res.string.rt_no_workflow)
+        val base = target.current.definition
+        val roles = newestRun(target.current.state.run).roleSnapshot.filter(RoleDefinition::enabled)
         val outcome = com.hereliesaz.geministrator.workflow.WorkflowNegotiation.negotiate(base, roles, maxRounds, proposer)
         return when (outcome) {
             is com.hereliesaz.geministrator.workflow.WorkflowNegotiationOutcome.Failed ->
                 getString(Res.string.rt_no_acceptable_revision, outcome.rounds, outcome.reasons.joinToString(" "))
             is com.hereliesaz.geministrator.workflow.WorkflowNegotiationOutcome.NeedsKeeper -> runtimeMutex.withLock {
-                val run = current?.let { newestRun(it.state.run) }
-                if (run != null) {
-                    revisionAdvisories[run.id.value] = (revisionAdvisories[run.id.value].orEmpty() + outcome.findings.map { it.message }).takeLast(32)
-                }
+                revisionAdvisories[target.id.value] = (revisionAdvisories[target.id.value].orEmpty() + outcome.findings.map { it.message }).takeLast(32)
                 getString(Res.string.rt_revision_waits, outcome.findings.joinToString(" ") { it.message })
             }
-            is com.hereliesaz.geministrator.workflow.WorkflowNegotiationOutcome.Accepted -> runtimeMutex.withLock {
-                val snapshot = current ?: return@withLock getString(Res.string.rt_no_workflow)
-                if (com.hereliesaz.geministrator.workflow.WorkflowRevisionGate.hashOf(snapshot.definition) != outcome.proposal.baseDefinitionHash) {
-                    return@withLock getString(Res.string.rt_changed_during_negotiation)
+            is com.hereliesaz.geministrator.workflow.WorkflowNegotiationOutcome.Accepted -> holding(target.id) { live ->
+                if (live == null) return@holding getString(Res.string.rt_no_workflow)
+                if (com.hereliesaz.geministrator.workflow.WorkflowRevisionGate.hashOf(live.current.definition) != outcome.proposal.baseDefinitionHash) {
+                    return@holding getString(Res.string.rt_changed_during_negotiation)
                 }
-                amendRunLocked(outcome.proposal.proposed.tasks)
+                amendRunLocked(live, outcome.proposal.proposed.tasks)
             }
         }
     }
 
-    private suspend fun amendRunLocked(tasks: List<com.hereliesaz.geministrator.domain.TaskDefinition>): String? {
-        val snapshot = current ?: return getString(Res.string.rt_no_workflow)
+    private suspend fun amendRunLocked(live: LiveRun, tasks: List<com.hereliesaz.geministrator.domain.TaskDefinition>): String? {
+        val snapshot = live.current
         val run = newestRun(snapshot.state.run)
         if (run.globalPause != null || run.spendPause != null || run.keeperPause != null) return getString(Res.string.rt_paused_or_stopped)
         val rolesNow = run.roleSnapshot.filter(RoleDefinition::enabled)
@@ -2182,8 +2301,8 @@ class ApplicationRuntime private constructor(
         }
         persistence.runs.put(amended.run)
         amended.events.forEach { persistence.events.append(it) }
-        replaceCurrent(snapshot.copy(definition = amended.definition, state = snapshot.state.copy(run = amended.run)))
-        publishCurrent()
+        live.commit(snapshot.copy(definition = amended.definition, state = snapshot.state.copy(run = amended.run)))
+        publish(live)
         return null
     }
 
@@ -2191,26 +2310,28 @@ class ApplicationRuntime private constructor(
     internal val delegationProposals get() = providerRegistry.delegationProposals.pending
 
     /**
-     * The keeper approves a specialist's proposed step: it becomes an ordinary step of the swarm on screen (waiting for the keeper's own
+     * The keeper approves a specialist's proposed step: it becomes an ordinary step of its swarm (waiting for the keeper's own
      * go-ahead at its approval gate before it runs) through [amendRunFromPlan], so the revision gate, the requirements checks and
      * `RunAmend` all apply. The proposal is kept, with the reason, when it cannot be added. Returns null when added, or why not.
      */
     internal suspend fun approveDelegation(id: String): String? {
         val proposal = providerRegistry.delegationProposals.get(id) ?: return "That proposal is gone."
-        val (definition, run) = runtimeMutex.withLock { current?.let { it.definition to newestRun(it.state.run) } } ?: return "No active workflow is loaded."
-        if (run.id.value != proposal.run) return "That proposal was for a swarm that is not the one on screen."
+        val runId = WorkflowRunId(proposal.run)
+        val definition = liveRun(runId)?.current?.definition ?: return "That proposal was for a swarm that is not running."
         val steps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(definition) ?: return "A step of this swarm has no role, so it cannot be changed."
         val taken = steps.map { it.id }.toSet()
         val stem = proposal.title.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifEmpty { "proposed-step" }
         val stepId = generateSequence(1) { it + 1 }.map { if (it == 1) stem else "$stem-$it" }.first { it !in taken }
         val plan = com.hereliesaz.geministrator.orchestration.OrchestrationPlan(steps + com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep(
             id = stepId, name = proposal.title, objective = proposal.objective, roleId = proposal.recipientRole, requiresHumanApproval = true,
+            // Found by exact code when it was proposed; the step then gets what its proposer's step makes.
+            dependsOn = listOfNotNull(proposal.dependsOnStep?.takeIf { it in taken }),
         ))
         val approved = com.hereliesaz.geministrator.orchestration.PlanReviewOutcome(
             plan, listOf(com.hereliesaz.geministrator.orchestration.PlanReviewRound(plan,
                 com.hereliesaz.geministrator.orchestration.PlanVerdict.Approve("The keeper approved a proposal from ${proposal.senderRole}.", answeredBy = "keeper"))),
         )
-        val problem = amendRunFromPlan(plan, approved)
+        val problem = amendRunFromPlan(plan, approved, runId)
         if (problem == null) providerRegistry.delegationProposals.remove(id) else providerRegistry.delegationProposals.markProblem(id, problem)
         return problem
     }
@@ -2225,35 +2346,34 @@ class ApplicationRuntime private constructor(
      * Returns null when done, or why not: an effectful template, a swarm that fails validation, or a blocker that already has a step
      * leaves everything as it was and the blocker open.
      */
-    suspend fun assignBlockerStep(runId: WorkflowRunId, blockerId: String): String? = runtimeMutex.withLock {
-        val snapshot = current ?: return@withLock getString(Res.string.rt_no_workflow)
-        if (snapshot.state.run.id != runId) return@withLock getString(Res.string.rt_not_the_running_swarm)
+    suspend fun assignBlockerStep(runId: WorkflowRunId, blockerId: String): String? = holding(runId) { live ->
+        if (live == null) return@holding getString(Res.string.rt_not_the_running_swarm)
+        val snapshot = live.current
         loadBlockerBook()
         val blocker = blockerBook[runId.value].orEmpty().firstOrNull { it.id == blockerId }
-            ?: return@withLock getString(Res.string.rt_no_such_blocker)
-        if (!blocker.unmet) return@withLock getString(Res.string.rt_blocker_settled)
+            ?: return@holding getString(Res.string.rt_no_such_blocker)
+        if (!blocker.unmet) return@holding getString(Res.string.rt_blocker_settled)
         val assignment = com.hereliesaz.geministrator.queen.Blockers.assignStep(snapshot.definition, blocker, byKeeper = false)
         val assigned = when (assignment) {
-            is com.hereliesaz.geministrator.queen.BlockerAssignment.Rejected -> return@withLock assignment.reason
+            is com.hereliesaz.geministrator.queen.BlockerAssignment.Rejected -> return@holding assignment.reason
             is com.hereliesaz.geministrator.queen.BlockerAssignment.Assigned -> assignment
         }
-        amendRunLocked(assigned.definition.tasks)?.let { return@withLock it }
+        amendRunLocked(live, assigned.definition.tasks)?.let { return@holding it }
         storeBlockers(runId.value, blockerBook[runId.value].orEmpty().map { if (it.id == blockerId) assigned.blocker else it })
-        publishCurrent()
+        publish(live)
         null
     }
 
     /** The blockers of [runId] as the run stands: what the keeper sees in Work and may settle. Empty for a run that has none. */
     suspend fun blockersOf(runId: WorkflowRunId): List<com.hereliesaz.geministrator.queen.Blocker> = runtimeMutex.withLock {
         loadBlockerBook()
-        val snapshot = current
-        if (snapshot != null && snapshot.state.run.id == runId) refreshBlockers(snapshot.definition, snapshot.state.run) else blockerBook[runId.value].orEmpty()
+        val snapshot = liveRun(runId)?.current
+        if (snapshot != null) refreshBlockers(snapshot.definition, snapshot.state.run) else blockerBook[runId.value].orEmpty()
     }
 
     /** The keeper names something this hive still needs. False when there is no such live run, the sentence is blank or already there, or the list is full. */
     suspend fun addKeeperBlocker(runId: WorkflowRunId, sentence: String): Boolean = runtimeMutex.withLock {
-        val snapshot = current ?: return@withLock false
-        if (snapshot.state.run.id != runId) return@withLock false
+        if (liveRun(runId) == null) return@withLock false
         loadBlockerBook()
         val before = blockerBook[runId.value].orEmpty()
         val after = com.hereliesaz.geministrator.queen.Blockers.add(before, "", sentence, null, null, byKeeper = true)
@@ -2283,11 +2403,11 @@ class ApplicationRuntime private constructor(
 
     /**
      * Acts on the executor habits agents chose with a `/habit <ref>` line that the observer accepted
-     * (docs/architecture/PROCEDURAL_MEMORY.md, section 11): each adds its step to the run on screen behind its own
+     * (docs/architecture/PROCEDURAL_MEMORY.md, section 11): each adds its step to the live run that chose it behind its own
      * human-approval task, after the task that chose it, through [com.hereliesaz.geministrator.workflow.HabitLiveFiring].
      * Called after a cycle, outside the cycle's lock, because it takes the lock itself. It never fails a cycle.
      */
-    private suspend fun fireHabitChoices() {
+    private suspend fun fireHabitChoices(coordinator: WorkflowRuntimeCoordinator) {
         val choices = try {
             coordinator.takeHabitChoices()
         } catch (cancellation: CancellationException) {
@@ -2297,25 +2417,31 @@ class ApplicationRuntime private constructor(
         }
         for (choice in choices) {
             try {
-                runtimeMutex.withLock {
-                    val snapshot = current ?: return@withLock
+                holding(choice.runId) { live ->
+                    val ownRunStarts = choice.roleId.startsWith("event:")
+                    if (live == null) {
+                        if (ownRunStarts) com.hereliesaz.geministrator.workflow.EventHabitCues.Shared.launchInstead(choice, nowEpochMillis())
+                        else appLog("Habit", "Habit ${choice.ref} was ignored: the run that chose it is no longer going on.")
+                        return@holding
+                    }
+                    val snapshot = live.current
                     val run = newestRun(snapshot.state.run)
                     // An event's choice can arrive while its task still runs: keep it until the task is complete (or the run ends).
-                    if (choice.roleId.startsWith("event:") && choice.runId == run.id && !run.status.isTerminal() &&
+                    if (ownRunStarts && !run.status.isTerminal() &&
                         run.taskRuns[choice.taskId]?.status != com.hereliesaz.geministrator.domain.TaskRunStatus.Completed
                     ) {
                         com.hereliesaz.geministrator.workflow.EventHabitCues.Shared.requeue(choice)
-                        return@withLock
+                        return@holding
                     }
                     // An event's choice whose run has finished has nothing to be added to: the habit starts a run of its own instead.
-                    if (choice.roleId.startsWith("event:") && choice.runId == run.id && run.status.isTerminal()) {
+                    if (ownRunStarts && run.status.isTerminal()) {
                         com.hereliesaz.geministrator.workflow.EventHabitCues.Shared.launchInstead(choice, nowEpochMillis())
-                        return@withLock
+                        return@holding
                     }
                     habitFiring.fire(choice, snapshot.definition, run, decisionTime(nowEpochMillis(), run)) { definition, followed ->
                         persistence.runs.put(followed)
-                        replaceCurrent(snapshot.copy(definition = definition, state = snapshot.state.copy(run = followed)))
-                        publishCurrent()
+                        live.commit(snapshot.copy(definition = definition, state = snapshot.state.copy(run = followed)))
+                        publish(live)
                     }
                 }
             } catch (cancellation: CancellationException) {
@@ -2333,8 +2459,8 @@ class ApplicationRuntime private constructor(
     /**
      * Acts on the action habits an event recalled that had no run to be added to (an event that names no task, or the event of a
      * run that has finished): each starts a run of its own, one habit's step ([com.hereliesaz.geministrator.workflow.HabitLaunching]),
-     * which continues the run the event belonged to. Only when no run is unfinished, because a launch takes the screen's place; until
-     * then it waits, and it is dropped after [com.hereliesaz.geministrator.workflow.HabitLaunching.MAX_WAIT_MILLIS]. Called after a
+     * which continues the run the event belonged to. Only when no run is unfinished, because the run it starts makes events of its own,
+     * which could call the same habit up again and again beside it; until then it waits, and it is dropped after [com.hereliesaz.geministrator.workflow.HabitLaunching.MAX_WAIT_MILLIS]. Called after a
      * cycle, outside the cycle's lock. It never fails a cycle.
      */
     private suspend fun fireHabitLaunches() {
@@ -2347,7 +2473,7 @@ class ApplicationRuntime private constructor(
         }
         for (launch in launches) {
             try {
-                runtimeMutex.withLock { launchHabitLocked(launch) }
+                launchMutex.withLock { launchHabitLocked(launch) }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (failure: Exception) {
@@ -2358,7 +2484,7 @@ class ApplicationRuntime private constructor(
 
     private suspend fun launchHabitLocked(launch: com.hereliesaz.geministrator.workflow.HabitLaunch) {
         val now = nowEpochMillis()
-        if (current?.state?.run?.status?.isTerminal() == false) {
+        if (liveRuns.value.any { it.unfinished }) {
             if (now - launch.atEpochMillis <= com.hereliesaz.geministrator.workflow.HabitLaunching.MAX_WAIT_MILLIS) {
                 com.hereliesaz.geministrator.workflow.EventHabitCues.Shared.requeueLaunch(launch)
             } else {
@@ -2398,72 +2524,58 @@ class ApplicationRuntime private constructor(
             // The objective is the habit's own recalled text, not the keeper's typing and not outside content.
             objectiveProvenance = ContextProvenance.MemoryRecall,
         )
-        replaceCurrent(Current(project, prepared, runtimeState))
-        publishCurrent()
-        startCycling()
+        beginNew(project, prepared, runtimeState)
         appLog("Habit", "Habit ${launch.ref} started a run of its own (${launch.source}); it continues ${source.id.value}.")
     }
 
     /**
-     * Rewinds the active run to [taskDefinitionId] in place: that creature and what follows it start
+     * Rewinds the live run [runId] (the one on show when null) to [taskDefinitionId] in place: that creature and what follows it start
      * again while the rest of the swarm keeps running ([WorkflowRuntimeCoordinator.rewind]).
      */
-    suspend fun rewindToTask(taskDefinitionId: TaskDefinitionId) {
-        runtimeMutex.withLock {
-            val snapshot = requireNotNull(current) { "No active workflow is loaded" }
-            val next = coordinator.rewind(
+    suspend fun rewindToTask(taskDefinitionId: TaskDefinitionId, runId: WorkflowRunId? = null) {
+        holding(runId) { live ->
+            requireNotNull(live) { "No active workflow is loaded" }
+            val snapshot = live.current
+            val next = live.coordinator.rewind(
                 project = snapshot.project,
                 definition = snapshot.definition,
                 state = snapshot.state,
                 taskId = taskDefinitionId,
                 nowEpochMillis = nowEpochMillis(),
             )
-            replaceCurrent(snapshot.copy(state = next))
-            publishCurrent()
+            live.commit(snapshot.copy(state = next))
+            publish(live)
             appLog("Rewind", "Rewound ${taskDefinitionId.value} and what follows it; the rest keeps running.")
         }
     }
 
     fun close() {
-        cycleJob?.cancel()
-        cycleJob = null
-        replaceCurrent(null)
         runtimeScope.cancel()
-    }
-
-    private fun replaceCurrent(next: Current?) {
-        currentGeneration += 1L
-        current = next
+        shown = null
         viewingRun = null
+        liveRuns.value = emptyList()
     }
 
     /** What the screen showed before a load that was cancelled half way published Loading. */
-    private fun restorePublishedState() {
-        if (current != null) publishCurrent()
+    private suspend fun restorePublishedState() = withContext(NonCancellable) {
+        runtimeMutex.withLock { publishCurrent() }
     }
 
     /** [live], or the saved copy when someone else wrote it since ([newestOf]). */
     private suspend fun newestRun(live: WorkflowRun): WorkflowRun = newestOf(live, persistence.runs.get(live.id))
 
     /**
-     * The run being left by a switch must not keep spending where nothing watches it: only [current]
-     * is cycled and held to the keeper's spend caps, so a live run that the next one does not continue
-     * is cancelled (every unfinished task, its provider sessions and the remote work behind its system
-     * steps), as a new launch cancels the run it replaces. Best effort: the switch still happens.
+     * A live run whose hive or whose own record is gone from the store is not cycled any more, so it must not keep spending: it is
+     * cancelled (every unfinished task, its provider sessions and the remote work behind its system steps). Best effort. The caller
+     * holds [launchMutex].
      */
-    private suspend fun retireOutgoing(continuing: WorkflowRunId?) {
-        val outgoing = current ?: return
-        if (outgoing.state.run.id == continuing) return
-        if (outgoing.state.run.status.isTerminal() && outgoing.state.handles.isEmpty() &&
-            !outgoing.state.run.hasUnsettledFailure()
-        ) return
-        // A run frozen for Nanny review is left as it is, not cancelled: trying one of its solutions opens
-        // another run, and the keeper comes back to resume this one. Only sessions the freeze has not yet
-        // stopped are asked again here.
+    private suspend fun retire(retiring: LiveRun) = retiring.lock.withLock {
+        val outgoing = retiring.current
+        // A run frozen for Nanny review is left as it is; only sessions the freeze has not yet stopped are asked again here.
         val frozen = (persistence.runs.get(outgoing.state.run.id) ?: outgoing.state.run).globalPause != null
         try {
             if (!frozen && persistence.runs.get(outgoing.state.run.id) != null) {
-                coordinator.cancel(outgoing.project, outgoing.definition, outgoing.state, nowEpochMillis())
+                retiring.coordinator.cancel(outgoing.project, outgoing.definition, outgoing.state, nowEpochMillis())
             } else {
                 // The stored runs were replaced (an import, a recovery): nothing to write back, but its sessions still bill.
                 outgoing.state.handles.values.forEach { handle ->
@@ -2479,8 +2591,19 @@ class ApplicationRuntime private constructor(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
-            // The run being left stays as persisted; the switch goes on.
+            // It stays as persisted; the load goes on.
         }
+        runtimeMutex.withLock { letGo(retiring) }
+    }
+
+    /** Takes [run] off the live runs and ends its cycle. The caller holds [runtimeMutex]. */
+    private fun letGo(run: LiveRun) {
+        run.cycleJob?.cancel()
+        run.cycleJob = null
+        liveRuns.value -= run
+        linkedFolders.release(run.id)
+        if (run === shown) shown = null
+        saveLiveBook()
     }
 
     /**
@@ -2513,24 +2636,24 @@ class ApplicationRuntime private constructor(
      * verdict and the practice runs live in persistence) at most every two seconds. Everything else she
      * says is computed from the run when it is published. Never awaits a model; a failure is swallowed.
      */
-    private suspend fun queenTickLocked(run: WorkflowRun) {
+    private suspend fun queenTickLocked(live: LiveRun, run: WorkflowRun) {
         val pause = run.globalPause
         if (pause == null) {
-            queenReview = null
+            live.queenReview = null
             return
         }
         val now = nowEpochMillis()
-        val cached = queenReview
+        val cached = live.queenReview
         if (cached != null && cached.runId == run.id.value && cached.reportId == pause.reportArtifactId.value &&
             now - cached.loadedAtEpochMillis < QUEEN_REVIEW_REFRESH_MILLIS
         ) return
         try {
             val loaded = loadHallMonitorPauseReviewState(run)
-            queenReview = QueenReview(run.id.value, pause.reportArtifactId.value, now, loaded)
+            live.queenReview = QueenReview(run.id.value, pause.reportArtifactId.value, now, loaded)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
-            queenReview = QueenReview(run.id.value, pause.reportArtifactId.value, now, null)
+            live.queenReview = QueenReview(run.id.value, pause.reportArtifactId.value, now, null)
         }
     }
 
@@ -2539,26 +2662,27 @@ class ApplicationRuntime private constructor(
      * longer stand, and makes at most one new one when the pacing rules allow. Deterministic: no model is asked, and a
      * failure is swallowed so the cycle goes on.
      */
-    private suspend fun queenSuggestLocked(definition: WorkflowDefinition, run: WorkflowRun) {
+    private suspend fun queenSuggestLocked(live: LiveRun, definition: WorkflowDefinition, run: WorkflowRun) {
         val ledger = queenLedger ?: return
         val now = nowEpochMillis()
         carryNannyFindings(ledger, definition, run, now)
         noteProgress(ledger, definition, run, now)
         // A run that has just ended is cycled no more, so its first terminal pass skips the refresh window:
         // the end-of-run training offer would otherwise never be evaluated when the end came within it.
-        val terminalPass = run.status.isTerminal() && queenTerminalReadForRun != run.id.value
-        if (!terminalPass && now - queenProposalsReadAt < QUEEN_SUGGEST_REFRESH_MILLIS) return
-        if (terminalPass) queenTerminalReadForRun = run.id.value
-        queenProposalsReadAt = now
+        val terminalPass = run.status.isTerminal() && !live.queenTerminalRead
+        if (!terminalPass && now - live.queenProposalsReadAt < QUEEN_SUGGEST_REFRESH_MILLIS) return
+        if (terminalPass) live.queenTerminalRead = true
+        live.queenProposalsReadAt = now
         try {
             val signals = queenSignals(definition, run, roles, queenStalled[run.id.value], queenCaps())
             val candidates = queenCandidates(definition, run, signals, queenCaps(), roles, trainingUsage()) +
                 com.hereliesaz.geministrator.queen.wordingCandidates(definition, run, queenWordings[run.id.value].orEmpty())
             launchWordingCheckpoint(definition, run, signals)
             val rows = ledger.state().proposals.filter { it.source == ImprovementSource.Queen }
-            // Rows left over from another run are settled; a row for this run is settled once it no longer stands.
+            // Rows left over from a run that is no longer live are settled; a row for this run is settled once it no longer stands.
+            val going = liveRunIds()
             for (row in rows.filter { it.status == ProposalStatus.Proposed }) {
-                if (row.cycleRunId != run.id.value || queenIsMoot(row, definition, run, candidates)) {
+                if (WorkflowRunId(row.cycleRunId) !in going || row.cycleRunId == run.id.value && queenIsMoot(row, definition, run, candidates)) {
                     ledger.decide(row.id) { it.copy(status = ProposalStatus.Superseded, decidedAtEpochMillis = now) }
                 }
             }
@@ -2846,16 +2970,17 @@ class ApplicationRuntime private constructor(
             runtimeScope.launch(callContext) {
                 try {
                     val ruling = ruleOnQuarantine(runId, definition, task, taskRun) ?: return@launch
-                    runtimeMutex.withLock {
-                        val snapshot = current?.takeIf { it.state.run.id.value == runId } ?: return@withLock
+                    holding(run.id) { live ->
+                        if (live == null) return@holding
+                        val snapshot = live.current
                         val latest = newestRun(snapshot.state.run)
                         val ruled = latest.ruleQuarantine(
                             definition, taskId, taskRun.attempt, ruling.release, ruling.note,
                             decisionTime(nowEpochMillis(), latest),
-                        ) ?: return@withLock
+                        ) ?: return@holding
                         persistence.runs.put(ruled)
-                        replaceCurrent(snapshot.copy(state = snapshot.state.copy(run = ruled)))
-                        publishCurrent()
+                        live.commit(snapshot.copy(state = snapshot.state.copy(run = ruled)))
+                        publish(live)
                         appLog("Quarantine", "${taskId.value}: ${if (ruling.release) "released" else "kept held"}. ${ruling.note}")
                     }
                 } catch (cancellation: CancellationException) {
@@ -2941,7 +3066,7 @@ class ApplicationRuntime private constructor(
     ): Int {
         if (!enabled) return 0
         val roles = activeRoles(resolveRoleCollection(persistence.roles.all())).filter { it.enabled && it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
-        val busy = current?.let { snapshot -> newestRun(snapshot.state.run).taskRuns.filterValues { it.status == TaskRunStatus.Running }.keys.mapNotNull { id -> snapshot.definition.tasks.firstOrNull { it.id == id }?.roleId?.value }.toSet() }.orEmpty()
+        val busy = liveRuns.value.map { it.current }.flatMap { snapshot -> newestRun(snapshot.state.run).taskRuns.filterValues { it.status == TaskRunStatus.Running }.keys.mapNotNull { id -> snapshot.definition.tasks.firstOrNull { it.id == id }?.roleId?.value } }.toSet()
         val free = roles.filter { it.id.value !in busy }.map { com.hereliesaz.geministrator.memory.FreeCreature(it.id.value, it.name, it.description) }
         val done = store.all()
         val freeIds = free.map { it.roleId }.toSet()
@@ -2992,13 +3117,11 @@ class ApplicationRuntime private constructor(
         } ?: return@withLock QueenAccept.NothingChanged
         if (proposal.status != ProposalStatus.Proposed) return@withLock QueenAccept.NothingChanged
         val action = QueenAction.parse(proposal.action) ?: return@withLock QueenAccept.NothingChanged
-        val seen = runtimeMutex.withLock {
-            current?.let { snapshot -> snapshot.definition to newestRun(snapshot.state.run) }
-        } ?: return@withLock QueenAccept.NothingChanged
+        val runId = WorkflowRunId(proposal.cycleRunId)
+        val seen = liveRun(runId)?.current?.let { snapshot -> snapshot.definition to newestRun(snapshot.state.run) }
+            ?: return@withLock QueenAccept.NothingChanged
         val (definition, run) = seen
-        if (run.id.value != proposal.cycleRunId ||
-            queenAcceptRefused(proposal, definition, run, roles, queenCandidates(definition, run, queenSignals(definition, run, roles, queenStalled[run.id.value], queenCaps()), queenCaps(), roles, trainingUsage()))
-        ) return@withLock QueenAccept.NothingChanged
+        if (queenAcceptRefused(proposal, definition, run, roles, queenCandidates(definition, run, queenSignals(definition, run, roles, queenStalled[run.id.value], queenCaps()), queenCaps(), roles, trainingUsage()))) return@withLock QueenAccept.NothingChanged
         // Claim the row first (a compare-and-set), so only one tap runs the side effect; give it back if that does not take.
         val now = nowEpochMillis()
         val claimed = ledger.decide(proposalId) {
@@ -3015,14 +3138,14 @@ class ApplicationRuntime private constructor(
                     val edited = definition.copy(
                         tasks = definition.tasks.map { if (it.id.value == proposal.target) it.copy(objective = proposal.newText) else it },
                     )
-                    applyLiveDefinitionEdit(edited) > 0
+                    applyLiveDefinitionEdit(edited, runId) > 0
                 }
                 QueenAction.RedoFromStep -> {
-                    rewindToTask(TaskDefinitionId(proposal.target))
+                    rewindToTask(TaskDefinitionId(proposal.target), runId)
                     true
                 }
                 QueenAction.Rest -> {
-                    setKeeperPause(true)
+                    setKeeperPause(true, runId)
                     true
                 }
                 // The Nanny's finding about a template: put in the Improvement list now, where the keeper adopts it. Nothing running changes.
@@ -3093,7 +3216,7 @@ class ApplicationRuntime private constructor(
 
     private fun queenNotesFor(definition: WorkflowDefinition, run: WorkflowRun): List<com.hereliesaz.geministrator.queen.QueenNote> =
         try {
-            val review = queenReview?.takeIf { it.runId == run.id.value }?.state
+            val review = liveRun(run.id)?.queenReview?.state
             val plea = takeoverPleas[run.id.value]?.let { host ->
                 com.hereliesaz.geministrator.queen.QueenNote(
                     id = com.hereliesaz.geministrator.queen.queenNoteId(run.id.value, "antagonist", "takeover"),
@@ -3125,59 +3248,44 @@ class ApplicationRuntime private constructor(
             emptyList()
         }
 
-    private fun startCycling() {
-        if (cycleJob?.isActive == true) return
-        cycleJob = runtimeScope.launch {
+    /** Cycles [run] until it is let go: once it has ended, nothing of it is left to settle and it is not on show. The caller holds [runtimeMutex]. */
+    private fun startCycling(run: LiveRun) {
+        if (run.cycleJob?.isActive == true) return
+        run.cycleJob = runtimeScope.launch {
             var consecutiveFailures = 0
             while (isActive) {
                 delay(CYCLE_INTERVAL_MILLIS)
                 var failed = false
-                runtimeMutex.withLock {
-                    val snapshot = current ?: return@withLock
-                    val snapshotGeneration = currentGeneration
+                run.lock.withLock {
+                    val snapshot = run.current
                     // A finished run is cycled only while a session of it could not be stopped yet, or while a
                     // failure recorded outside the cycle has left work to end.
                     if (snapshot.state.run.status.isTerminal() && snapshot.state.handles.isEmpty() &&
                         !snapshot.state.run.hasUnsettledFailure()
                     ) {
-                        // Only the Antagonist's last review, and the end of its case, still need an ended run: apply them, then rest.
-                        val ended = snapshot.state.run
-                        // A last step's quarantined output still gets its ruling.
-                        queenQuarantineLocked(snapshot.definition, ended)
-                        if (com.hereliesaz.geministrator.queen.antagonistReviewDue(ended) || ended.antagonistAttack != null ||
-                            takeoverPleas.containsKey(ended.id.value) || antagonistWatch.hasWork(ended.id.value)) {
-                            try {
-                                val settled = antagonistWatchLocked(snapshot.state, nowEpochMillis())
-                                if (settled !== snapshot.state && currentGeneration == snapshotGeneration && current === snapshot) {
-                                    replaceCurrent(snapshot.copy(state = settled))
-                                    publishCurrent()
-                                }
-                            } catch (cancellation: CancellationException) {
-                                throw cancellation
-                            } catch (_: Exception) {
-                                // It is tried again next cycle; the ended run is as it was persisted.
-                            }
-                        }
+                        runtimeMutex.withLock { settleEndedLocked(run) }
                         return@withLock
                     }
 
                     try {
-                        val nextState = coordinator.cycle(
+                        // Only this run's lock is held here, so a slow step of one run holds up no other.
+                        val nextState = run.coordinator.cycle(
                             project = snapshot.project,
                             definition = snapshot.definition,
                             state = snapshot.state,
                             nowEpochMillis = nowEpochMillis(),
                             artifactIdFactory = ::artifactId,
                         )
-                        if (currentGeneration != snapshotGeneration || current !== snapshot) return@withLock
-                        val governed = antagonistWatchLocked(governHallMonitorLocked(snapshot.project, nextState), nowEpochMillis())
-                        queenTickLocked(governed.run)
-                        queenSuggestLocked(snapshot.definition, governed.run)
-                        queenDisputeLocked(snapshot.definition, governed.run)
-                        queenQuarantineLocked(snapshot.definition, governed.run)
-                        replaceCurrent(snapshot.copy(state = governed))
-                        publishCurrent()
-                        approveDelegatedGatesLocked()
+                        runtimeMutex.withLock {
+                            val governed = antagonistWatchLocked(governHallMonitorLocked(snapshot.project, nextState), nowEpochMillis())
+                            queenTickLocked(run, governed.run)
+                            queenSuggestLocked(run, snapshot.definition, governed.run)
+                            queenDisputeLocked(snapshot.definition, governed.run)
+                            queenQuarantineLocked(snapshot.definition, governed.run)
+                            run.current = snapshot.copy(state = governed)
+                            publish(run)
+                            approveDelegatedGatesLocked(run)
+                        }
                     } catch (cancellation: CancellationException) {
                         throw cancellation
                     } catch (failure: Exception) {
@@ -3187,8 +3295,11 @@ class ApplicationRuntime private constructor(
                         // is corrupted or the failure persists across several cycles.
                         val persistent = classified is ApplicationRuntimeFailure.Corrupted ||
                             consecutiveFailures + 1 >= TRANSIENT_FAILURE_LIMIT
-                        if (persistent && currentGeneration == snapshotGeneration && current === snapshot) {
-                            publishFailure(classified)
+                        if (persistent) {
+                            runtimeMutex.withLock {
+                                if (run === shown) publishFailure(classified)
+                                else appLog("Runtime", "Run ${run.id.value} could not go on yet: ${classified.message}")
+                            }
                         }
                     }
                 }
@@ -3197,48 +3308,78 @@ class ApplicationRuntime private constructor(
                     delay(RETRY_BACKOFF_MILLIS * consecutiveFailures.coerceAtMost(MAX_BACKOFF_MULTIPLIER))
                 } else {
                     consecutiveFailures = 0
-                    fireHabitChoices()
+                    fireHabitChoices(run.coordinator)
                     fireHabitLaunches()
                 }
             }
         }
     }
 
-    private fun publishCurrent() {
-        current?.let { scoreAsItHappens(it.definition, it.state.run) }
-        val viewing = viewingRun
-        if (viewing != null) {
-            publisher.publish(
-                ApplicationRuntimeState.Live(
-                    LiveWorkflowPresentation(
-                        project = viewing.project,
-                        definition = viewing.definition,
-                        run = viewing.run,
-                        roles = roles,
-                        queen = queenNotesFor(viewing.definition, viewing.run),
-                    ),
-                ),
-            )
+    /**
+     * Only the Antagonist's last review, the end of its case and a last step's quarantined output still need an ended run: apply
+     * them, then rest. A run that needs none of them and is not on show is let go.
+     */
+    private suspend fun settleEndedLocked(run: LiveRun) {
+        val snapshot = run.current
+        val ended = snapshot.state.run
+        queenQuarantineLocked(snapshot.definition, ended)
+        if (com.hereliesaz.geministrator.queen.antagonistReviewDue(ended) || ended.antagonistAttack != null ||
+            takeoverPleas.containsKey(ended.id.value) || antagonistWatch.hasWork(ended.id.value)) {
+            try {
+                val settled = antagonistWatchLocked(snapshot.state, nowEpochMillis())
+                if (settled !== snapshot.state) {
+                    run.current = snapshot.copy(state = settled)
+                    publish(run)
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // It is tried again next cycle; the ended run is as it was persisted.
+            }
+        } else if (run !== shown && quarantineReviews.none { it.startsWith("${ended.id.value}:") }) {
+            letGo(run)
+        }
+    }
+
+    /** Publishes [live] when it is on show; one in the background is scored, saved and kept up to date all the same. */
+    private fun publish(live: LiveRun) {
+        if (!live.unfinished) linkedFolders.release(live.id)
+        if (live === shown) {
+            publishCurrent()
             return
         }
-        val snapshot = current ?: return
+        val (project, definition, state) = live.current
+        scoreAsItHappens(definition, state.run)
+        refreshBlockers(definition, state.run)
+        saveArtifactsAsMade(project, definition, state.run)
+        if (state.run.status.isTerminal()) endedUnseen.tryEmit(state.run)
+    }
+
+    private fun publishCurrent() {
+        val snapshot = current
+        if (snapshot != null) {
+            scoreAsItHappens(snapshot.definition, snapshot.state.run)
+            saveArtifactsAsMade(snapshot.project, snapshot.definition, snapshot.state.run)
+        }
+        val viewing = viewingRun
+            ?: snapshot?.let { ViewingRun(it.project, it.definition, it.state.run) }
+            ?: return
         publisher.publish(
             ApplicationRuntimeState.Live(
                 LiveWorkflowPresentation(
-                    project = snapshot.project,
-                    definition = snapshot.definition,
-                    run = snapshot.state.run,
+                    project = viewing.project,
+                    definition = viewing.definition,
+                    run = viewing.run,
                     roles = roles,
-                    queen = queenNotesFor(snapshot.definition, snapshot.state.run),
+                    queen = queenNotesFor(viewing.definition, viewing.run),
                 ),
             ),
         )
-        saveArtifactsAsMade(snapshot.project, snapshot.definition, snapshot.state.run)
     }
 
     /**
-     * Saves the active run's new artifacts to the project's folder when the keeper switched that on (docs/Artifact-Folders.md).
-     * Only the run in hand, never a historical one being viewed; what was already written is skipped.
+     * Saves a live run's new artifacts to the project's folder when the keeper switched that on (docs/Artifact-Folders.md).
+     * Only a live run's, never those of a historical one being viewed; what was already written is skipped.
      */
     private fun saveArtifactsAsMade(project: Project, definition: WorkflowDefinition, run: WorkflowRun) {
         if (!ArtifactFolderSettings.automatic(project.id.value)) return
@@ -3271,7 +3412,7 @@ class ApplicationRuntime private constructor(
     suspend fun recoverFromCorruption() {
         val settingsPersistence = persistence as? DurableWorkflowPersistence ?: return
         settingsPersistence.recoverFromCorruption()
-        loadLatest()
+        load(reread = true)
     }
 
     suspend fun checkProviderHealth(): Map<String, Result<AgentCapabilities>> {
@@ -3341,46 +3482,27 @@ class ApplicationRuntime private constructor(
         return project
     }
 
-    suspend fun openProject(projectId: ProjectId) {
-        runtimeMutex.withLock {
-            publisher.publish(ApplicationRuntimeState.Loading)
-            try {
-                val project = persistence.projects.get(projectId)
-                    ?: error("Project ${projectId.value} was not found")
-                val knownHives = persistence.definitions.all().mapTo(mutableSetOf()) { it.id }
-                val run = persistence.runs.byProject(projectId)
-                    // A nested child belongs to its parent's run; it is never the run on screen.
-                    .filter { it.workflowDefinitionId in knownHives && WorkflowRunNestedWorkflowClient.nestingDepth(it.id) == 0 }
-                    .maxByOrNull(WorkflowRun::updatedAtEpochMillis)
-                if (run == null) {
-                    retireOutgoing(continuing = null)
-                    replaceCurrent(null)
-                    publisher.publish(ApplicationRuntimeState.NoRun(project = project, roles = roles))
-                    return@withLock
-                }
-
-                val definition = persistence.definitionFor(run)
-                    ?: error("Workflow definition ${run.workflowDefinitionId.value} was not found")
-                checkProviderAnswers(run)
-                val runtimeState = try {
-                    coordinator.resume(run.id)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (failure: Throwable) {
-                    throw classifyResumeFailure(failure)
-                }
-                retireOutgoing(continuing = run.id)
-                replaceCurrent(Current(project, definition, runtimeState))
-                publishCurrent()
-                startCycling()
-            } catch (cancellation: CancellationException) {
-                restorePublishedState()
-                throw cancellation
-            } catch (failure: Throwable) {
-                retireOutgoing(continuing = null)
-                replaceCurrent(null)
-                publishFailure(failure)
+    /** Shows the newest run of [projectId], or that it has none. The runs live elsewhere go on. */
+    suspend fun openProject(projectId: ProjectId) = launchMutex.withLock {
+        publisher.publish(ApplicationRuntimeState.Loading)
+        try {
+            val project = persistence.projects.get(projectId)
+                ?: error("Project ${projectId.value} was not found")
+            val knownHives = persistence.definitions.all().mapTo(mutableSetOf()) { it.id }
+            val run = persistence.runs.byProject(projectId)
+                // A nested child belongs to its parent's run; it is never the run on screen.
+                .filter { it.workflowDefinitionId in knownHives && WorkflowRunNestedWorkflowClient.nestingDepth(it.id) == 0 }
+                .maxByOrNull(WorkflowRun::updatedAtEpochMillis)
+            if (run == null) {
+                showNothing(ApplicationRuntimeState.NoRun(project = project, roles = roles))
+            } else {
+                adopt(project, run, show = true)
             }
+        } catch (cancellation: CancellationException) {
+            restorePublishedState()
+            throw cancellation
+        } catch (failure: Throwable) {
+            showFailure(failure)
         }
     }
 
@@ -3389,7 +3511,7 @@ class ApplicationRuntime private constructor(
         providerRegistry.peerMailbox.clear()
         clearCollectiveConversations()
         durable.importJson(encoded)
-        loadLatest()
+        load(reread = true)
     }
 
     /**
@@ -3497,6 +3619,10 @@ class ApplicationRuntime private constructor(
         settledRunsBefore(before).filter { it.workflowDefinitionId == before.workflowDefinitionId }
             .fold(emptyMap<Pair<String, String>, SynapseUse>()) { use, run -> advanceSynapseUse(use, run, usageReports(run)) }
 
+    /** What each provider's requests usually took when [before] began, from settled earlier runs only (TissueLife.kt). */
+    internal suspend fun loadUsualPace(before: WorkflowRun): Map<com.hereliesaz.geministrator.domain.AgentProviderId, Long> =
+        usualPace(settledRunsBefore(before).flatMap { usageReports(it) })
+
     /** What each role had been observed to do when [before] began, from settled earlier runs only (OperationalGenome.kt). */
     internal suspend fun loadOperationalProfiles(before: WorkflowRun): Map<RoleDefinitionId, RoleProfile> =
         settledRunsBefore(before).fold(OperationalHistory()) { history, run -> history.advance(run, usageReports(run)) }.profiles
@@ -3524,7 +3650,7 @@ class ApplicationRuntime private constructor(
      * mid-flight. Returns the roles retired. Called only when the keeper has switched pruning on.
      */
     internal suspend fun pruneStarvedRoles(): List<RoleDefinitionId> {
-        if (runtimeMutex.withLock { current?.state?.run?.status?.let { it == WorkflowRunStatus.Created || it == WorkflowRunStatus.Running || it == WorkflowRunStatus.AwaitingHuman } } == true) return emptyList()
+        if (liveRuns.value.any { it.unfinished }) return emptyList()
         val balances = settledRunsBefore(null)
             .fold(TrophicHistory()) { history, run -> history.advance(run, usageReports(run)) }.balances
         val named = persistence.definitions.all().flatMap { it.tasks }.mapNotNull { it.roleId }.toSet()
@@ -3624,8 +3750,8 @@ class ApplicationRuntime private constructor(
         workflowDefinitionId: WorkflowDefinitionId,
         transform: (WorkflowDefinition) -> WorkflowDefinition,
     ) {
-        runtimeMutex.withLock {
-            val active = current
+        holding { live ->
+            val active = live?.current
             val viewed = viewingRun
             val base = when {
                 active?.definition?.id == workflowDefinitionId -> active.definition
@@ -3634,12 +3760,11 @@ class ApplicationRuntime private constructor(
             } ?: error("Workflow definition " + workflowDefinitionId.value + " was not found")
 
             val updated = transform(base)
-            if (updated == base) return@withLock
+            if (updated == base) return@holding
             persistence.definitions.put(updated)
 
-            if (active?.definition?.id == workflowDefinitionId) {
-                currentGeneration += 1L
-                current = active.copy(definition = updated)
+            if (live != null && active?.definition?.id == workflowDefinitionId) {
+                live.current = live.current.copy(definition = updated)
             }
             if (viewed?.definition?.id == workflowDefinitionId) {
                 viewingRun = viewed.copy(definition = updated)
@@ -3650,6 +3775,11 @@ class ApplicationRuntime private constructor(
             ) {
                 publishCurrent()
             }
+        }
+        // Another live run of the same hive takes it too.
+        for (other in liveRuns.value) {
+            if (other === shown || other.current.definition.id != workflowDefinitionId) continue
+            holding(other.id) { live -> if (live != null) live.current = live.current.copy(definition = transform(live.current.definition)) }
         }
     }
 
@@ -3816,6 +3946,21 @@ class ApplicationRuntime private constructor(
             val runtimeScope = runtimeScopeOf(scope, runtimeJob, runtimeDispatcher)
             // Refinement-ladder training data: attached here, recording only once capture is switched on.
             com.hereliesaz.geministrator.workflow.refinement.LadderDatasetBridge.attach(persistence.inferenceSettings)
+            // What the app picks by where it chooses for itself: a Source, a role, a model, a procedure, a habit. Read at every choice, so a
+            // result taken back stops counting; a record that cannot be read leaves each choice to its usual order.
+            val choiceRecord: suspend (com.hereliesaz.geministrator.workflow.improvement.ChoicePart) ->
+                com.hereliesaz.geministrator.workflow.improvement.ChoiceOutcomeLedger? = { part ->
+                try {
+                    queenScoreStore?.state()?.standingOutcomes(part)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.choiceRecord = {
+                choiceRecord(com.hereliesaz.geministrator.workflow.improvement.ChoicePart.Whole)
+            }
             val registry = providerRegistry ?: AgentProviderRegistry(
                 providers = providers + listOfNotNull(
                     habitReplay?.let { com.hereliesaz.geministrator.providers.HabitReplayAgentProvider(it) },
@@ -3825,17 +3970,7 @@ class ApplicationRuntime private constructor(
                 localModelLibrary = localModelLibrary,
                 // A Source that fails conclusively (a rejected key, a spent balance) is switched off, and the log says so.
                 bench = com.hereliesaz.geministrator.workflow.ProviderBench(onConclusive = ProviderEnablement::switchOffAfter),
-                // Work left to the app goes mostly to the Source that has done best in the role. Read at every choice, so a result
-                // taken back stops counting; a record that cannot be read leaves the choice to the turn.
-                choiceRecord = {
-                    try {
-                        queenScoreStore?.state()?.standingOutcomes()
-                    } catch (cancellation: CancellationException) {
-                        throw cancellation
-                    } catch (_: Exception) {
-                        null
-                    }
-                },
+                choiceRecord = choiceRecord,
             )
             val collectiveEvidence = com.hereliesaz.geministrator.queen.CollectiveEvidenceLedger(
                 persistence.inferenceSettings, ::nowEpochMillis,
@@ -3864,6 +3999,7 @@ class ApplicationRuntime private constructor(
                     ),
                 )
 
+            val linkedFolders = com.hereliesaz.geministrator.workflow.LinkedFolderTurns(persistence.inferenceSettings, persistence.runs)
             var builtRuntime: ApplicationRuntime? = null
             fun build(roles: List<RoleDefinition>): ApplicationRuntime {
                 val engine = WorkflowEngine(
@@ -3900,6 +4036,7 @@ class ApplicationRuntime private constructor(
                     stageArtifactEvidence = collectiveEvidence::stageArtifactEvidence,
                     recoverArtifactEvidence = { collectiveEvidence.recoverArtifactEvidence(persistence.artifacts) },
                     stageLocalTestEvidence = collectiveEvidence::stageLocalTestEvidence,
+                    linkedFolders = linkedFolders,
                     orchestrationUtilities = orchestrationUtilities,
                     surfaceRuntime = roleSurfaceRuntime,
                     spendCaps = spendCaps,
@@ -3948,7 +4085,8 @@ class ApplicationRuntime private constructor(
                     registry,
                     gateway,
                     engine,
-                    newCoordinator(),
+                    ::newCoordinator,
+                    linkedFolders,
                     publisher,
                     runtimeScope,
                     roles,
@@ -3989,7 +4127,7 @@ class ApplicationRuntime private constructor(
 
             traceExport?.attach(
                 scope = runtimeScope,
-                runs = runtime.state.map { (it as? ApplicationRuntimeState.Live)?.presentation?.run },
+                runs = merge(runtime.state.map { (it as? ApplicationRuntimeState.Live)?.presentation?.run }, runtime.endedUnseen),
                 events = persistence.events,
             )
             if (runtime.state.value == ApplicationRuntimeState.Loading) {

@@ -5,6 +5,8 @@ import com.hereliesaz.geministrator.domain.RoleAuthority
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.providers.cli.KitFile
 import com.hereliesaz.geministrator.providers.cli.KitFileKind
+import com.hereliesaz.geministrator.providers.cli.KitPieces
+import com.hereliesaz.geministrator.providers.cli.PieceState
 import com.hereliesaz.geministrator.providers.cli.RoleKit
 import java.io.File
 import java.security.MessageDigest
@@ -18,12 +20,14 @@ data class RoleKitManifestEntry(
     val provider: String,
     /** Absolute path of the file. */
     val path: String,
-    /** `whole` (a file of the app's own) or `block` (a delimited block inside a file that may be the keeper's). */
+    /** `whole` (a file of the app's own), `block` (a delimited block inside a file that may be the keeper's), or `json` or `toml` (a piece put into a settings file). */
     val kind: String,
-    /** SHA-256 of the file (whole) or of the block text (block) as written, to tell later whether it was changed. */
+    /** SHA-256 of the file (whole) or of the block or piece as written, to tell later whether it was changed. */
     val sha256: String,
     /** True when the app made the file (a block in a file that did not exist), so Remove may delete it once it is empty. */
     val createdFile: Boolean = false,
+    /** The piece as written (json, toml), which is how it is found again; blank for the other kinds. */
+    val piece: String = "",
 )
 
 @Serializable
@@ -34,7 +38,8 @@ data class RoleKitGlobalTarget(val provider: String, val file: File, val kit: Ki
 
 /**
  * The opt-in, per-role install of a role's kit into each vendor CLI's own user config (docs/Local-CLI-Agents.md, "Role kits").
- * Only app-namespaced places: a file of the app's own (`aive-<role>`), or one delimited block inside a single-file format.
+ * Only app-namespaced places: a file of the app's own (`aive-<role>`), one delimited block inside a single-file format, or, for a plugin's
+ * approved hooks and servers, a piece of a settings file that has no room for a marker ([KitPieces]).
  * A manifest records everything written; [remove] deletes exactly that and nothing else; [check] reports drift.
  * Nothing is written without [install] being asked, which the screen does only after showing [describe] and a yes.
  *
@@ -73,6 +78,8 @@ class RoleKitGlobal(
         when (it.kit.kind) {
             KitFileKind.Whole -> if (exists) "${shown(it.file.path)}: a file is already there; it is left alone unless The Aive wrote it" else "Create ${shown(it.file.path)}"
             KitFileKind.Block -> if (exists) "Add a marked block to ${shown(it.file.path)} (the rest of the file is not touched)" else "Create ${shown(it.file.path)} holding one marked block"
+            KitFileKind.JsonPiece, KitFileKind.TomlPiece ->
+                if (exists) "Add what you approved to ${shown(it.file.path)} (your other settings in it stay)" else "Create ${shown(it.file.path)} holding what you approved"
         }
     }
 
@@ -100,6 +107,18 @@ class RoleKitGlobal(
                     val block = RoleKit.extractBlock(t.file.readText(), slug).orEmpty()
                     entries = entries.filterNot { it === old } + RoleKitManifestEntry(slug, t.provider, t.file.path, "block", sha(block), createdFile = old?.createdFile ?: !exists)
                 }
+                KitFileKind.JsonPiece, KitFileKind.TomlPiece -> {
+                    val before = if (exists) t.file.readText() else ""
+                    // One already there as it should be is not moved: Codex tells the hooks it trusts by their place in the file.
+                    if (old != null && old.piece == t.kit.content && KitPieces.state(t.kit.kind, before, old.piece) == PieceState.Ok) { said += "${shown(t.file.path)}: already there"; continue }
+                    val cleared = if (old == null) before else KitPieces.remove(t.kit.kind, before, old.piece)
+                    val after = cleared?.let { KitPieces.add(t.kit.kind, it, t.kit.content) }
+                    if (after == null) { said += "${shown(t.file.path)}: left alone (it cannot be read as plain settings, or already has something of the same name)"; continue }
+                    t.file.parentFile.mkdirs()
+                    t.file.writeText(after)
+                    val kind = if (t.kit.kind == KitFileKind.JsonPiece) "json" else "toml"
+                    entries = entries.filterNot { it === old } + RoleKitManifestEntry(slug, t.provider, t.file.path, kind, sha(t.kit.content), createdFile = old?.createdFile ?: !exists, piece = t.kit.content)
+                }
             }
             said += "${shown(t.file.path)}: written"
         }
@@ -119,10 +138,26 @@ class RoleKitGlobal(
         val manifest = read()
         val mine = manifest.entries.filter { it.role == slug && it.path !in keep }
         val said = mutableListOf<String>()
+        val stuck = mutableSetOf<RoleKitManifestEntry>()
         for (e in mine) {
             val file = File(e.path)
             if (!file.isFile) { said += "${shown(e.path)}: already gone"; continue }
-            if (e.kind == "whole") {
+            val piece = pieceKind(e)
+            if (piece != null) {
+                val text = file.readText()
+                val state = KitPieces.state(piece, text, e.piece)
+                val rest = KitPieces.remove(piece, text, e.piece)
+                when {
+                    // It stays recorded, so Remove can be asked for again once the file can be read.
+                    rest == null -> { stuck += e; said += "${shown(e.path)}: left alone (it cannot be read as plain settings)" }
+                    state == PieceState.Missing -> said += "${shown(e.path)}: already taken out"
+                    e.createdFile && KitPieces.isEmpty(piece, rest) -> { file.delete(); said += "${shown(e.path)}: deleted (The Aive made it)" }
+                    else -> {
+                        file.writeText(rest)
+                        said += "${shown(e.path)}: " + if (state == PieceState.Ok) "what you approved was taken out" else "what was still as written was taken out; it was changed since, so look at the rest there"
+                    }
+                }
+            } else if (e.kind == "whole") {
                 file.delete()
                 // The folders of the app's own above it go too, once empty: up to the one named `aive-`, and never past it.
                 val above = generateSequence(file.parentFile) { it.parentFile }.take(MAX_OWN_DEPTH).toList()
@@ -134,15 +169,17 @@ class RoleKitGlobal(
                 else { file.writeText(rest); said += "${shown(e.path)}: block removed" }
             }
         }
-        if (mine.isNotEmpty()) write(RoleKitManifest(manifest.entries - mine.toSet()))
+        if (mine.isNotEmpty()) write(RoleKitManifest(manifest.entries - (mine.toSet() - stuck)))
         return said
     }
 
     /** Whether each recorded item is still as written: `ok`, `changed` (edited since) or `missing`. */
     fun check(slug: String): List<String> = read().entries.filter { it.role == slug }.map { e ->
         val file = File(e.path)
+        val piece = pieceKind(e)
         val state = when {
             !file.isFile -> "missing"
+            piece != null -> when (KitPieces.state(piece, file.readText(), e.piece)) { PieceState.Ok -> "ok"; PieceState.Changed -> "changed"; PieceState.Missing -> "missing" }
             else -> {
                 val now = if (e.kind == "whole") file.readText() else RoleKit.extractBlock(file.readText(), slug)
                 when { now == null -> "missing"; sha(now) == e.sha256 -> "ok"; else -> "changed" }
@@ -150,6 +187,8 @@ class RoleKitGlobal(
         }
         "${shown(e.path)}: $state"
     }
+
+    private fun pieceKind(e: RoleKitManifestEntry): KitFileKind? = when (e.kind) { "json" -> KitFileKind.JsonPiece; "toml" -> KitFileKind.TomlPiece; else -> null }
 
     private fun read(): RoleKitManifest =
         runCatching { json.decodeFromString(RoleKitManifest.serializer(), manifestFile.readText()) }.getOrDefault(RoleKitManifest())

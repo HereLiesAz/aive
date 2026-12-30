@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.domain.ArtifactRef
 import com.hereliesaz.geministrator.domain.ContextProvenance
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.PromptReusePolicy
+import com.hereliesaz.geministrator.domain.LeftOutKind
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.domain.RepositoryRef
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
@@ -18,6 +19,13 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.inference.CompoundInferenceContext
 import com.hereliesaz.geministrator.inference.inferenceInvocationIdOf
 import kotlinx.coroutines.flow.Flow
+
+/** What losing this block, or part of it, is counted as. */
+fun PromptContextBlock.leftOutKind(): LeftOutKind = when (provenance) {
+    ContextProvenance.MemoryRecall -> LeftOutKind.Memory
+    ContextProvenance.RepositoryContent -> LeftOutKind.Passages
+    else -> LeftOutKind.Notes
+}
 
 enum class PromptCacheMode {
     Unsupported,
@@ -95,6 +103,8 @@ data class AgentTaskRequest(
      */
     val allowedTools: List<String>? = null,
     val isolationHint: IsolationHint = IsolationHint.ProviderDefault,
+    /** The one of [AgentProvider.choosableModels] the app chose for this task by its own record; null for the usual one. */
+    val model: String? = null,
     val requirePlanApproval: Boolean = false,
     val promptContext: PromptContext = PromptContext(),
     /** What the queen assigned this task to work from; empty means the context it always got. */
@@ -107,6 +117,8 @@ data class AgentTaskRequest(
      * gateway, never by a role; it is what the request carries, not proof the model read or used it.
      */
     val recalledMemoryAddresses: Set<String> = emptySet(),
+    /** What was left out of this request, or cut, to fit: counts by kind for the run's record. Never written into a prompt. */
+    val leftOut: Map<LeftOutKind, Int> = emptyMap(),
     val compoundInference: CompoundInferenceContext = CompoundInferenceContext.single(
         taskRunId = taskRunId,
         workflowRunId = orchestrationContext.workflowRunId,
@@ -135,6 +147,8 @@ enum class IsolationHint {
 
 data class AgentRunHandle(
     val providerRunId: ProviderRunId,
+    /** What the provider's own rendering of the request leaves out or cuts to fit; empty when nothing, or when it cannot say. */
+    val leftOut: Map<LeftOutKind, Int> = emptyMap(),
 )
 
 data class ProviderArtifact(
@@ -254,6 +268,8 @@ sealed interface AgentEvent {
          * trimming or dropping of recalled memory. Default off: a provider that cannot say leaves memory delivery unknown.
          */
         val rendersPromptContextWhole: Boolean = false,
+        /** What was cut to fit once the work had begun, beyond what [AgentRunHandle.leftOut] already said. */
+        val leftOut: Map<LeftOutKind, Int> = emptyMap(),
     ) : AgentEvent {
         init {
             require(cacheHitFraction == null || cacheHitFraction in 0f..1f) {
@@ -268,6 +284,12 @@ interface AgentProvider {
 
     /** Exact currently configured model, when exposed by the provider; not inference attestation. */
     val configuredModelId: String? get() = null
+
+    /**
+     * The models the app may give a task to when the keeper left this Source's model as it comes, the usual one first; empty when the
+     * model is not the app's to choose. The one it chose comes back in [AgentTaskRequest.model].
+     */
+    val choosableModels: List<String> get() = emptyList()
 
     /**
      * True for providers that must never be picked automatically: they run only where a role

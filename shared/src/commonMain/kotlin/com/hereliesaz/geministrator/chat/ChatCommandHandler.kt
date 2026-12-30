@@ -42,6 +42,7 @@ class ChatCommandHandler(
             ChatCommand.Runs -> runs()
             is ChatCommand.Run -> startRun(command)
             ChatCommand.Stop -> askStop()
+            is ChatCommand.StopRun -> askStop(command.runId)
             ChatCommand.StopConfirm -> confirmStop()
             // Pairing is handled before commands reach here; a paired keeper sending it gets the help.
             ChatCommand.PairRequest, is ChatCommand.PairCode -> "This chat is already paired. Send /help."
@@ -63,7 +64,7 @@ class ChatCommandHandler(
         "/hives  the hives you can run",
         "/runs  recent runs",
         "/run <hive> <objective>  start a run (it still stops at its plan approval in the app)",
-        "/stop  then /stop confirm within 60 seconds",
+        "/stop  or /stop <run id>, then /stop confirm within 60 seconds",
         APPROVE_IN_APP,
     ).joinToString("\n")
 
@@ -114,11 +115,13 @@ class ChatCommandHandler(
         return "Started run ${started.text("id") ?: ""}. It waits at its plan approval: open The Aive to approve."
     }
 
-    private suspend fun liveRun(): JsonObject? =
-        host.listRuns(null, 10).arrayOrEmpty().mapNotNull { it.asObject() }.firstOrNull { it.text("status") !in finished }
+    private suspend fun liveRuns(): List<JsonObject> =
+        host.listRuns(null, 50).arrayOrEmpty().mapNotNull { it.asObject() }.filter { it.text("status") !in finished }
 
-    private suspend fun askStop(): String {
-        val run = liveRun() ?: return "No run is live."
+    /** Asks about the run [wanted], or the newest live one when none is named. */
+    private suspend fun askStop(wanted: String? = null): String {
+        val run = liveRuns().firstOrNull { wanted == null || it.text("id") == wanted }
+            ?: return if (wanted == null) "No run is live." else "That run is not live. Send /runs."
         val id = run.text("id") ?: return "No run is live."
         pendingStop = PendingStop(id, clock() + STOP_CONFIRM_MILLIS)
         return "Stop run $id (${ChatText.clip(run.text("objective") ?: "", 80)})? Send /stop confirm within 60 seconds."
@@ -128,9 +131,8 @@ class ChatCommandHandler(
         val pending = pendingStop
         pendingStop = null
         if (pending == null || clock() >= pending.expiresAt) return "Nothing to confirm. Send /stop first."
-        // The run named in the question must still be the live one; anything else needs a fresh /stop.
-        val live = liveRun()?.text("id")
-        if (live != pending.runId) return "That run is no longer the live one. Send /stop again."
+        // The run named in the question must still be live; anything else needs a fresh /stop.
+        if (liveRuns().none { it.text("id") == pending.runId }) return "That run is no longer live. Send /stop again."
         host.stopRun(pending.runId)
         return "Stopped run ${pending.runId}."
     }

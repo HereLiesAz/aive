@@ -72,8 +72,9 @@ class FrozenRunRetirementTest {
             runtime.loadLatest()
             persistence.runs.put(run("trial", TaskRunStatus.AwaitingApproval, 20))
 
-            runtime.refresh()
+            runtime.startStored(WorkflowRunId("trial"))
 
+            assertEquals(setOf(frozen.id, WorkflowRunId("trial")), runtime.liveRunIds())
             val after = assertNotNull(persistence.runs.get(frozen.id))
             assertNotNull(after.globalPause)
             assertEquals(WorkflowRunStatus.AwaitingHuman, after.status)

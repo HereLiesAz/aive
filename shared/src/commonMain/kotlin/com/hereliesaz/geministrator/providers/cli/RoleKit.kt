@@ -5,8 +5,11 @@ import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.RoleAuthority
 import com.hereliesaz.geministrator.domain.RoleDefinition
 
-/** How a [KitFile] reaches disk: a file of its own (never overwritten), or a delimited block inside a file the project may already have. */
-enum class KitFileKind { Whole, Block }
+/**
+ * How a [KitFile] reaches disk: a file of its own (never overwritten), a delimited block inside a file the project may already have, or, for a
+ * vendor's settings file that has no room for a marker, a piece put into its JSON or TOML ([KitPieces]).
+ */
+enum class KitFileKind { Whole, Block, JsonPiece, TomlPiece }
 
 /** One text file of a role kit: [relativePath] is relative to the project (or, for a later global install, the vendor's own folder). */
 data class KitFile(val relativePath: String, val content: String, val kind: KitFileKind)

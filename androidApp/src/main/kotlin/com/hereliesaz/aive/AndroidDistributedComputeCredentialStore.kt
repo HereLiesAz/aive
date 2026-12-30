@@ -95,6 +95,14 @@ internal class AndroidDistributedComputeCredentialStore(
             preferencesName = RELAY_OWNER_PREFERENCES_NAME,
         )
 
+        /** The bearer token other agents on this phone present (docs/A2A.md), in its own Keystore-encrypted file. */
+        fun forA2aServer(context: Context) = AndroidDistributedComputeCredentialStore(
+            context,
+            keyAlias = "aive.a2a-server.token",
+            preferencesName = A2A_SERVER_PREFERENCES_NAME,
+        )
+
+        const val A2A_SERVER_PREFERENCES_NAME = "aive.a2a-server.credentials"
         const val RELAY_OWNER_PREFERENCES_NAME = "aive.relay-owner.credentials"
 
         /** Excluded from backup like the other credential files. */

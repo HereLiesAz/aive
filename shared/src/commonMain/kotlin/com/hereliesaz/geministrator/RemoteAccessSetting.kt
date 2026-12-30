@@ -2,8 +2,8 @@ package com.hereliesaz.geministrator
 
 /**
  * Settings-screen hook for Remote access: letting the user's own IDEaz on another device reach
- * this app through an end-to-end encrypted relay. Only Android passes a non-null value; other
- * platforms hide the section. Off by default.
+ * this app through an end-to-end encrypted relay. The desktop app and Android's GitHub version pass
+ * one; Google Play's does not, and the section is hidden there. Off by default.
  */
 data class RemoteAccessSetting(
     val enabled: Boolean,
@@ -22,5 +22,6 @@ data class RemoteAccessSetting(
     /** Replaces the room, tokens and key; IDEaz must be paired again. */
     val onResetPairing: () -> Unit,
     val onCopyPairingCode: (String) -> Unit,
-    val onSharePairingCode: (String) -> Unit,
+    /** Sends the code through the system's share sheet; null where there is none (the desktop). */
+    val onSharePairingCode: ((String) -> Unit)? = null,
 )

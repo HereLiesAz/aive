@@ -5,6 +5,7 @@ import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.plusLeftOut
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.persistence.WorkflowPersistence
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
@@ -237,6 +238,8 @@ data class ManagedSessionUsage(
      * that is unreported. Carriage in a successful request, not proof the model used the memory.
      */
     val deliveredMemoryAddresses: Set<String>? = null,
+    /** What was left out of the session's request to fit, by kind; said once a session. */
+    val leftOut: Map<com.hereliesaz.geministrator.domain.LeftOutKind, Int> = emptyMap(),
 )
 
 /**
@@ -281,6 +284,7 @@ internal fun ManagedSessionUsage?.plusReport(next: ManagedSessionUsage): Managed
             else base.deliveredArtifactIds.orEmpty() + next.deliveredArtifactIds.orEmpty(),
         deliveredMemoryAddresses = if (base.deliveredMemoryAddresses == null && next.deliveredMemoryAddresses == null) null
             else base.deliveredMemoryAddresses.orEmpty() + next.deliveredMemoryAddresses.orEmpty(),
+        leftOut = base.leftOut.plusLeftOut(next.leftOut),
     )
 }
 
@@ -353,6 +357,7 @@ internal suspend fun recordSessionUsage(
                 modelConsistent = usage.modelConsistent,
                 deliveredArtifactIds = usage.deliveredArtifactIds,
                 deliveredMemoryAddresses = usage.deliveredMemoryAddresses,
+                leftOut = usage.leftOut,
                 requestSha256 = usage.requestSha256,
                 requestChars = usage.requestChars,
                 occurredAtEpochMillis = nowEpochMillis,

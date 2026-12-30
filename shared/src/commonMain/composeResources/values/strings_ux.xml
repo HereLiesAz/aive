@@ -792,6 +792,7 @@
     <string name="agentclaims_forget">Forget this claim</string>
     <string name="delegation_ask_title">A creature asks you to add a step</string>
     <string name="delegation_ask_text">%1$s proposes a step for %2$s: %3$s. %4$s Nothing runs unless you approve. If you do, the step is added and still waits for your go-ahead before it starts.</string>
+    <string name="delegation_ask_waits">It uses the work of the step %1$s, so it waits for that step.</string>
     <string name="delegation_ask_problem">It could not be added: %1$s</string>
     <string name="delegation_approve">Add the step</string>
     <string name="delegation_decline">No</string>
@@ -942,8 +943,9 @@
     <string name="share_sent">Sent.</string>
     <string name="share_failed">Not sent. Your notes and counts are kept.</string>
     <string name="training_keep">Keep training examples</string>
-    <string name="training_keep_detail">Off unless you turn it on. When a hive works a task in refinement levels, keeps each level's instructions, its answer and what its gate decided, on this device, to train a small model with. They hold the text of your work. Nothing sends them: they leave only in a file you save.</string>
-    <string name="training_held">Examples kept: %1$d. The newest 200 are kept, so save them before older ones go; the notebook joins several files.</string>
+    <string name="training_keep_detail">Off unless you turn it on. When a test or a reviewer accepts or turns back a creature's step, keeps the step's instructions, what it was given, its answer and which it was, on this device; and the same for each refinement level and its gate. They are kept to train a small model with. They hold the text of your work. Nothing sends them: they leave only in a file you save.</string>
+    <string name="training_held">Examples kept: %1$d. The newest 200 steps and the newest 200 levels are kept, so save them before older ones go; the notebook joins several files.</string>
+    <string name="training_steps">Steps: %1$d accepted, %2$d turned back, of about %3$d needed in all.</string>
     <string name="training_level">Level %1$d: %2$d ready to train on, of about %3$d needed.</string>
     <string name="training_save">Save examples</string>
     <string name="training_erase">Erase examples</string>
@@ -976,7 +978,7 @@
     <string name="device_server_port">Port %1$d is held by another program.</string>
     <string name="device_server_failed">Could not start: %1$s</string>
     <string name="device_agent_server">Agent server</string>
-    <string name="device_agent_server_detail">Other agents can call The Aive on this computer, each with the token.</string>
+    <string name="device_agent_server_detail">Other agents on this device can call The Aive, each with the token.</string>
     <string name="device_provider_card">Describe my Sources in the card</string>
     <string name="device_lan_open">Open to this network</string>
     <string name="device_lan_detail">Other computers still need the token and your allowance.</string>
@@ -1104,6 +1106,16 @@
     <string name="card_called_in">Chosen for a skill a peer asked for</string>
     <string name="card_dispute">Dispute</string>
     <string name="card_dispute_settling">Being settled</string>
+    <string name="card_source_fever">Source</string>
+    <string name="card_source_slow">Slower than usual</string>
+    <string name="card_source_failing">Failing other steps</string>
+    <string name="card_left_out">Did not fit</string>
+    <string name="card_left_out_line">%1$s %2$d</string>
+    <string name="card_left_out_upstream">earlier work</string>
+    <string name="card_left_out_files">files</string>
+    <string name="card_left_out_notes">notes</string>
+    <string name="card_left_out_memory">memories</string>
+    <string name="card_left_out_passages">passages found</string>
     <string name="card_collaboration">Collaboration</string>
     <string name="compute_revoked">This device was removed from the pool by another member.</string>
     <string name="compute_ready_offline">Set up, offline.</string>

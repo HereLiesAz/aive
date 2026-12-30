@@ -15,8 +15,8 @@ import kotlinx.coroutines.delay
 class ScheduleTicker(
     private val store: WorkflowScheduleStore,
     private val now: () -> Long,
-    /** Whether a run has not finished: one run is active at a time, and one waiting on a person counts. */
-    private val runActive: suspend () -> Boolean,
+    /** Whether a run of the schedule's own hive has not finished; one waiting on a person counts. Runs of other hives hold nothing. */
+    private val runActive: suspend (WorkflowSchedule) -> Boolean,
     /** Starts [WorkflowSchedule.workflowId] as drawn with the schedule's objective; throws when it cannot. */
     private val start: suspend (WorkflowSchedule) -> Unit,
     private val log: (String) -> Unit,
@@ -38,7 +38,7 @@ class ScheduleTicker(
     /** Starts the schedule's hive for one [TriggerEvent]; the event's text is outside content. */
     private val startTriggered: suspend (WorkflowSchedule, TriggerEvent) -> Unit = { schedule, _ -> start(schedule) },
 ) {
-    private var lastTriggerHold: String? = null
+    private var saidTriggerHolds: Set<String> = emptySet()
     private var lastHold: String? = null
     private var saidUnreadable = false
     private var recoveredInterrupted = false
@@ -71,13 +71,16 @@ class ScheduleTicker(
                 log("Mail could not be checked: ${failure.message ?: failure::class.simpleName}")
             }
         }
-        triggers?.let { intake -> tickTriggers(intake, at)?.let { return it } }
+        val triggered = triggers?.let { intake -> tickTriggers(intake, at) }
+        // An event that is held holds only its own schedule: the timed ones are looked at all the same.
+        if (triggered != null && triggered !is ScheduleDecision.Hold) return triggered
         val schedules = store.all().map { readAt(it, device) }
-        val decision = decideSchedules(schedules, at, runActive = runActive())
+        val running = schedules.filter { ScheduleClock.isDue(it, at) && runActive(it) }.mapTo(mutableSetOf()) { it.id }
+        val decision = decideSchedules(schedules, at, running)
         when (decision) {
             ScheduleDecision.Idle -> lastHold = null
             is ScheduleDecision.Hold -> {
-                val note = "Due, but a run has not finished; it starts when that run does."
+                val note = "Due, but a run of this hive has not finished; it starts when that run does."
                 if (lastHold != decision.schedule.id) {
                     log("Schedule '${decision.schedule.name}' is due. $note")
                     lastHold = decision.schedule.id
@@ -90,18 +93,18 @@ class ScheduleTicker(
             }
             is ScheduleDecision.Refused -> Unit
         }
-        return decision
+        return if (decision == ScheduleDecision.Idle && triggered != null) triggered else decision
     }
 
     /**
      * A slot is claimed (`lastNote` = [STARTING_NOTE]) before anything launches, so a process that died between the claim and the
      * launch left a slot that was never started and that no later look would retry. At the first look of a new process, such a slot
-     * inside [INTERRUPTED_START_GRACE_MILLIS] is started once now (when no run is active); an older one is marked missed with a note.
+     * inside [INTERRUPTED_START_GRACE_MILLIS] is started once now (when no run of its hive is going); an older one is marked missed with a note.
      */
     private suspend fun recoverInterruptedStarts(at: Long) {
         for (schedule in store.all()) {
             // A triggered start's event is gone with the process: it is never replayed, only marked missed.
-            val action = interruptedStartAction(schedule, at, runActive = runActive())
+            val action = interruptedStartAction(schedule, at, runActive = runActive(schedule))
                 .let { if (it == InterruptedStartAction.Resume && schedule.trigger.kind != ScheduleTrigger.Kind.Time) InterruptedStartAction.Missed else it }
             when (action) {
                 InterruptedStartAction.None -> Unit
@@ -159,11 +162,13 @@ class ScheduleTicker(
      * hive vetting. The event leaves the queue before its start, so it starts at most once.
      */
     private suspend fun tickTriggers(intake: TriggerIntake, at: Long): ScheduleDecision? {
+        val held = mutableListOf<TriggerEvent>()
+        var hold: ScheduleDecision.Hold? = null
         while (true) {
-            val event = intake.next(at)
+            val event = intake.next(at, held)
             if (event == null) {
-                lastTriggerHold = null
-                return null
+                saidTriggerHolds = held.mapTo(mutableSetOf()) { it.eventId }
+                return hold
             }
             val schedule = store.all().firstOrNull { it.id == event.scheduleId }
             if (schedule == null || !schedule.enabled || schedule.trigger.kind != event.kind) {
@@ -171,14 +176,15 @@ class ScheduleTicker(
                 log("A triggered start for '${schedule?.name ?: event.scheduleId}' was dropped: the schedule is gone, off, or waits for something else now.")
                 continue
             }
-            if (runActive()) {
-                val note = "Triggered, but a run has not finished; it starts when that run does."
-                if (lastTriggerHold != event.eventId) {
+            if (runActive(schedule)) {
+                val note = "Triggered, but a run of this hive has not finished; it starts when that run does."
+                if (event.eventId !in saidTriggerHolds) {
                     log("Schedule '${schedule.name}' was triggered by ${event.cause}. $note")
-                    lastTriggerHold = event.eventId
                 }
                 store.update(schedule.id) { if (it.lastNote != note) it.copy(lastNote = note) else null }
-                return ScheduleDecision.Hold(schedule, HoldReason.RunActive)
+                held += event
+                hold = hold ?: ScheduleDecision.Hold(schedule, HoldReason.RunActive)
+                continue
             }
             val vetted = vetBeforeStart(schedule)
             if (vetted.refused != null) {

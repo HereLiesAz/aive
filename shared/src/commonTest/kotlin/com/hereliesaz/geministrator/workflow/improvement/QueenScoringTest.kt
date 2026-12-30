@@ -71,6 +71,37 @@ class QueenScoringTest {
     }
 
     @Test
+    fun aHabitAndAProcedureAreScoredByTheirOwnStepsAndTakenBackWhenAStepIsRunAgain() = runBlocking<Unit> {
+        val one = TaskDefinitionId("h1")
+        val gate = TaskDefinitionId("h2-approval")
+        val two = TaskDefinitionId("h2")
+        val sequence = definition.copy(tasks = listOf(
+            TaskDefinition(one, "Habit step 1 of 2: github-action:ci.yml", "Check", null, executor = TaskExecutor.GitHubAction("ci.yml")),
+            TaskDefinition(gate, "Approve: Habit step 2 of 2: deployment:staging", "Ask", null, dependsOn = setOf(one), executor = TaskExecutor.HumanApproval()),
+            TaskDefinition(two, "Habit step 2 of 2: deployment:staging", "Deploy", null, dependsOn = setOf(gate), executor = TaskExecutor.GitHubAction("deploy.yml")),
+        ))
+        val store = InMemoryQueenScoreStore()
+        val procedure = "procedure:github-action:ci.yml>deployment:staging"
+        val done = listOf(TaskCompleted(runId, one, 2), TaskCompleted(runId, gate, 3), TaskCompleted(runId, two, 4))
+        repeat(2) { store.append { runScores(sequence, run(WorkflowRunStatus.Completed), done, it, 100) } }
+        fun whole(state: QueenScoreState) = state.standingOutcomes(ChoicePart.Whole)
+        for (key in listOf("habit:github-action:ci.yml", "habit:deployment:staging", procedure)) {
+            assertEquals(1, whole(store.state()).count(key), key)
+        }
+        // A Source is not judged by them, and they name none.
+        assertEquals(0, store.state().standingOutcomes().count(procedure))
+
+        val again = WorkflowRunId("run-2")
+        store.append {
+            runScores(sequence, run(WorkflowRunStatus.Running, again),
+                listOf(TaskRerunRequested(again, one, runId, listOf(one, gate, two), occurredAtEpochMillis = 5)), it, 100)
+        }
+        assertEquals(0, whole(store.state()).count("habit:github-action:ci.yml"))
+        assertEquals(0, whole(store.state()).count(procedure))
+        assertEquals(1, whole(store.state()).count("habit:deployment:staging"), "the other step's own result stands")
+    }
+
+    @Test
     fun aRetryCountsAndAProvidersFaultDoesNot() = runBlocking<Unit> {
         val ledger = planned()
         val added = ledger.score(

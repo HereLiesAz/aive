@@ -2,7 +2,9 @@ package com.hereliesaz.geministrator.providers
 
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ArtifactKind
+import com.hereliesaz.geministrator.domain.LeftOutKind
 import com.hereliesaz.geministrator.domain.ProviderRunId
+import com.hereliesaz.geministrator.domain.leftOutOf
 import com.hereliesaz.geministrator.memory.MEMORY_PROTOCOL_PROMPT_LABEL
 import com.hereliesaz.geministrator.memory.MEMORY_RECALL_PROMPT_LABEL
 import com.hereliesaz.geministrator.memory.MemoryBlend
@@ -118,7 +120,7 @@ class OnDeviceTextAgentProvider(
                 sessions[runId] = Session(request, MutableStateFlow(initialPhase(request, planApproved = false)))
             }
         }
-        return AgentRunHandle(runId)
+        return AgentRunHandle(runId, leftOutOf(LeftOutKind.Memory, recallCut(request, maxInputTokens)))
     }
 
     override suspend fun reconnect(
@@ -336,6 +338,13 @@ class OnDeviceTextAgentProvider(
                 stable = roleBlock
             }
             return TaskParts(stable, dynamic, offered.sumOf { it.second.length }, recall.sumOf { it.second.length })
+        }
+
+        /** How many lines of recall [renderTaskParts] shortens or drops for a model that reads [maxInputTokens]. */
+        internal fun recallCut(request: AgentTaskRequest, maxInputTokens: Int?): Int {
+            val parts = renderTaskParts(request, planOnly = false, maxInputTokens)
+            if (parts.recallChars >= parts.recallOffered) return 0
+            return recallBlocks(request).flatMap { it.second.lines() }.count { it.isNotBlank() && it !in parts.dynamic }
         }
 
         /** The trimmed text of the request's `Memory protocol` block, from either part of its prompt context. */

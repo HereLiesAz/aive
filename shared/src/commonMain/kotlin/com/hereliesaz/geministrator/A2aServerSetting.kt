@@ -1,15 +1,15 @@
 package com.hereliesaz.geministrator
 
 /**
- * The Keeper's room switch for The Aive's A2A server (docs/A2A.md). Desktop only: on by default,
- * on loopback, every call needing the token. The keeper can turn it off, and that choice is kept.
+ * The Keeper's room switch for The Aive's A2A server (docs/A2A.md), on the desktop and in Android's GitHub
+ * version: off by default, on loopback, every call needing the token.
  */
 data class A2aServerSetting(
     val enabled: Boolean,
     /** Where other agents read The Aive's Agent Card; null while off. */
     val agentCardUrl: String?,
     val status: A2aServerStatus,
-    /** The token cannot be kept in this computer's keychain, so it changes with every start. */
+    /** The token cannot be kept in this device's secret store, so it changes with every start. */
     val tokenIsTemporary: Boolean = false,
     val onEnabledChange: (Boolean) -> Unit,
     /** Copies the bearer token to the clipboard; the token is never shown on screen. */

@@ -91,7 +91,7 @@ class HabitLaunching(
     }
 
     companion object {
-        /** How long a launch waits for the run on screen to finish before it is dropped (a run replaces the one on screen, so it never starts over one). */
+        /** How long a launch waits for the unfinished runs to finish before it is dropped (what it starts makes events of its own, so it never starts beside one). */
         const val MAX_WAIT_MILLIS: Long = 60 * 60_000L
     }
 }

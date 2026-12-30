@@ -111,8 +111,8 @@ class DesktopJavaScriptExecutorIntegrationTest {
         assertTrue("script" in desktopDistributedExecutorKinds(emptyMap()))
         val whole = context(script("return aive.slice === null ? 'whole' : aive.slice.index + ' of ' + aive.slice.count;"))
         val part = integration().dispatch(whole.copy(slice = WorkSlice(1, 3)))
-        assertEquals("1 of 3", part.artifacts.single().textContent)
-        assertEquals("whole", integration().dispatch(whole).artifacts.single().textContent)
+        assertEquals("\"1 of 3\"", part.artifacts.single().textContent)
+        assertEquals("\"whole\"", integration().dispatch(whole).artifacts.single().textContent)
     }
 
     @Test

@@ -237,6 +237,8 @@ data class ProviderUsageRecorded(
     val deliveredArtifactIds: Set<String>? = null,
     /** Stored memory node addresses carried by a successful generation's request, never content; null for legacy or unreported. */
     val deliveredMemoryAddresses: Set<String>? = null,
+    /** How many things of each kind were left out of the session's request, or cut, to fit; never the content. Empty also means unreported. */
+    val leftOut: Map<com.hereliesaz.geministrator.domain.LeftOutKind, Int> = emptyMap(),
 ) : WorkflowEvent
 
 /**

@@ -4,8 +4,31 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Several swarms, learning and remote hosts (2026-12-30)
+
+- **Added** several swarms can run at the same time. Starting, forking, opening or stopping one no longer touches another, and after a restart every one that was live goes on. A swarm left behind now goes on spending; hourly caps are shared and per-swarm caps still hold.
+- **Added** two swarms on the same linked folder take turns with Git steps that use its checkout.
+- **Changed** past hives lists unfinished swarms first; open one to switch to it. A schedule waits only for its own hive. In a chat bot, `/stop <run id>` stops the swarm you name.
+- **Added** the app also picks roles, models, procedures and habits by how they have done before, and still tries others now and then. It never swaps a role or model you chose.
+- **Added** a step proposed by another creature waits for that creature's work when it uses it.
+- **Added** xAI can give paid advice to other creatures when you choose `grok-4.3`.
+- **Added** `aive eval` compares working separately, under one lead and collectively, at the same cost. It has not been run on real Sources.
+- **Changed** "Keep training examples" also keeps steps that a test or a reviewer accepted or turned back. It is off unless you turn it on, and examples leave the device only in a file you save.
+- **Added** training and packaging steps for a small model made from those examples (`tools/refinement_training`). No model has been trained.
+- **Added** the desktop app can be reached from your own paired app: Settings › This device › Remote access. Off until you turn it on, and only while the app is open.
+- **Added** Android, GitHub version: other agents on the phone can call The Aive once Agent server is on. With it or Remote access on, a swarm asked for from outside starts even when the app is closed, and a notification tells you when its plan needs your yes.
+- **Fixed** Rust memory tests that expected older names, scores or counts, and Kotlin tests that did not compile.
+
+## What the swarm shows (2026-12-30)
+
+- **Added** a creature shows when its Source is much slower than usual or is failing other steps, and when part of its request did not fit. Its card says which.
+- **Added** every Source's time is recorded, leaving out waits for a person, even when the Source reports none.
+
 ## The command line and other programs (2026-12-30)
 
+- **Added** plugins from a git repository can be looked inside and installed on a phone, for the agents in its Linux runtime.
+- **Added** a plugin's commands work in Codex and Copilot CLI, as skills. Commands that take words typed after them are left out, and the screen says so.
+- **Added** hooks and MCP servers of Codex, Copilot and Gemini plugins can be approved one by one, for each agent. Remove takes out exactly what was added. Codex also asks you to trust a new hook in Codex itself.
 - **Added** the OpenAI-compatible endpoint sends the answer as it is written and reports token counts. It still answers only on this computer.
 - **Added** the Store adds the MCP servers a package brings, and each server remembers its package.
 - **Added** command-line agents, remote agents and the headless command line can use a kept secret by name. The prompt never holds its value. `aive secrets` lists, keeps, allows, denies and removes them.

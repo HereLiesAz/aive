@@ -391,7 +391,8 @@ private fun AgentServerRows(server: A2aServerSetting) {
 
 @Composable
 private fun RemoteRows(remote: RemoteAccessSetting) {
-    DeviceSwitch(stringResource(Res.string.device_remote), remote.enabled, "device-remote", detail = remote.status ?: stringResource(Res.string.device_remote_detail), onChange = remote.onEnabledChange)
+    val refused = remote.statusDetails?.takeUnless { remote.enabled }?.let { stringResource(Res.string.device_server_failed, it) }
+    DeviceSwitch(stringResource(Res.string.device_remote), remote.enabled, "device-remote", detail = remote.status ?: refused ?: stringResource(Res.string.device_remote_detail), onChange = remote.onEnabledChange)
     if (!remote.enabled) {
         var relay by remember(remote.relayUrl) { mutableStateOf(remote.relayUrl) }
         HudField(relay, { relay = it; remote.onRelayUrlChange(it) }, remote.defaultRelayUrl, stringResource(Res.string.device_remote_relay_address))
@@ -401,7 +402,7 @@ private fun RemoteRows(remote: RemoteAccessSetting) {
         Text(stringResource(Res.string.device_pair_code, code), style = deviceDim)
         Row {
             HudAction(stringResource(Res.string.device_pair_copy), { remote.onCopyPairingCode(code) }, tag = "device-pair-copy")
-            HudAction(stringResource(Res.string.device_pair_share), { remote.onSharePairingCode(code) }, tag = "device-pair-share")
+            remote.onSharePairingCode?.let { share -> HudAction(stringResource(Res.string.device_pair_share), { share(code) }, tag = "device-pair-share") }
             HudAction(stringResource(Res.string.device_pair_again), remote.onResetPairing, tag = "device-pair-reset")
         }
     }

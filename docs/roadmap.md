@@ -33,19 +33,21 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 New controls need the keeper's agreement first.
 
 - **Owner.** Account sign-in for Hugging Face and Pollinations needs each site's public client ID, given to the build as `aive.huggingfaceOAuthClientId` and `aive.pollinationsOAuthClientId`. Until then only OpenRouter offers it. The desktop has no account sign-in.
-- **Open.** One run is active at a time: forking a live run cancels it (`ApplicationRuntime.forkFromTick`). Parallel live runs are not built.
+- **Open.** Surfaces that still follow only the swarm on show: the phone's remote bridge and background service, the Messages badge and questions, and the command line's `follow`. A swarm in the background that waits for you shows in past hives, the control API and chat, not in Messages.
 - **Owner.** Two of the queen's suggestions still say "Keeper's room" (`strings.xml`). That place is now Settings and Evolve; choose the words.
-- **Partly.** Three events in the ecology ledger are not drawn ([ecology](Ecology-and-the-Swarm.md), "The ledger"): capillaries need a design from the owner, and nothing records a provider's delay (fever) or how crowded a prompt was.
+- **Owner.** One event in the ecology ledger is not drawn: capillaries need a design from you ([ecology](Ecology-and-the-Swarm.md), "The ledger").
 
 ## 4. Providers, agents and integrations
 - **Owner.** Finish the Claude connector. The Worker is deployed, but `GOOGLE_CLIENT_ID` is empty in `connector/wrangler.toml`, so nobody can sign in. Create the Google OAuth client, set the id, add `GOOGLE_CLIENT_SECRET` and `CONNECTOR_KEK` to `HereLiesAz/workflows`, then submit it to the directory ([steps](../connector/README.md)).
 - **Owner.** Set the relay secret `REPORTS_OWNER_TOKEN`. Until then the reports people share cannot be read.
 - **Owner.** Google sign-in in the app, on the owner's Google Cloud client. GitHub sign-in is done.
 - **Owner.** Publish the Bisociation seed pack and a lexicon package to the Store, signed. The app can read both, and neither has been published.
-- **Partly.** Role kits ([local agents](Local-CLI-Agents.md)). Left: plugins on a phone; plugin commands for Codex and Copilot; Gemini's own extensions folder; hooks and servers of any plugin but Claude Code's. No kit or plugin has been loaded in a real vendor CLI.
+- **Partly.** Role kits and plugins ([local agents](Local-CLI-Agents.md)). Left: the scripts and other files a plugin bundles. No kit or plugin has been loaded in a real vendor CLI, and the phone's plugin fetch has not been run on a device.
 - **Owner.** ChatGPT can use the plugin through `aive-mcp --http` on a public https address of your own, with a token you set ([how](MCP.md#a-public-address-for-chatgpt)). Its sign-in was built from OpenAI's documentation and not tried against ChatGPT.
 - **Owner.** Remote access in the Play build needs a foreground service declaration in the Play Console, with a video.
-- **Open.** The desktop app cannot host the relay link, Android has no A2A server, and swarms cannot start over the relay while the app is closed ([platform parity](Platform-Parity.md)). `aive serve` can do the first two.
+- **Open.** On Android, a swarm that was working when its screen was destroyed, or when Android ended the process, stands still until the app is opened or another launch arrives ([platform parity](Platform-Parity.md)).
+- **Open.** The desktop app cannot start swarms with its window closed; it would have to stay in the tray. `aive serve` does this.
+- **Owner.** Google Play's version has neither Remote access nor the agent server until the `specialUse` foreground service is declared in the Console.
 
 ## 5. Security
 - **Partly.** Shared compute: a signed approval proves that the paired device recorded it, not that a person pressed the button. Steps that start GitHub Actions stay on the device they came from ([design](architecture/COMPUTE_RELAY_E2E.md)).
@@ -53,37 +55,36 @@ New controls need the keeper's agreement first.
 - **Owner.** Put the store's real public key in the repository. Until then a device trusts the keys the store names the first time it asks.
 - **Open, in the controller.** Not audited: the Play build steps in `HereLiesAz/workflows`.
 - **Owner.** Protect `main`: it has no branch protection. Require `unit-tests` and `build`.
-- **Open.** Add `gradle/verification-metadata.xml`, so Gradle checks its dependencies. Making it needs a Gradle run.
+- **Owner.** Add `gradle/verification-metadata.xml`, so Gradle checks its dependencies. It is written by one Gradle run on a computer with the Android SDK: `./gradlew --write-verification-metadata sha256 :androidApp:assembleDebug :desktopApp:assemble`. A dependency that only another system or task downloads must be added from a run there, or CI refuses it.
 - **Open, in the controller.** Play publishing does not wait for this repository's CI to pass.
 
 ## 6. Collective intelligence and learning
 The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). The engine parts are built; these are what is left.
 
-- **Open.** The app picks a Source by its own record, but not a role, a model, a procedure or a habit ([reward learning](architecture/REWARD_LEARNING.md)). Training a local model on accepted and rejected work is not built either.
-- **Open.** A step a peer proposes does not depend on its proposer unless the keeper adds the link. xAI is left out of paid peer advice, because its output limit does not cover reasoning.
-- **Open.** Passive memory for the direct chats that still lack it: planning and review before a run, and capture of a reply that is cut off ([audit table](passive-memory-tag-audit.md)).
-- **Open.** Compare isolated, centralized and collective work on real providers at equal budgets. The runner exists (`CollectiveEvalHarness.kt`); it needs a task set, money and live models. World models and active inference wait for this.
+- **Owner.** Train a small model on accepted and rejected steps (`tools/refinement_training`). It needs about 200 kept examples, at least 40 of them turned back, and a GPU.
+- **Watch.** xAI's newer models stay out of paid peer advice until their reasoning can be capped or switched off. `grok-4.3` can be chosen.
+- **Owner.** Run `aive eval --go` on real Sources ([collective evaluation](Collective-Evaluation.md)); it costs money. World models and active inference wait for the result.
 
 ## 7. Models and training
 None of this blocks 1.0.
 
 - **Owner.** Publish the eight language model packages in `docs/azphalt-packages` (Qwen3 0.6B, 1.7B, 4B and 8B and gpt-oss-20b for llama.cpp; Qwen3 0.6B, 1.7B and 4B for LiteRT-LM). `npm install && npm run build` at the root makes unsigned `build/azp/<slug>-1.0.0.azp` files; `azp-sign-release` in the workflows repository signs them once they are in a release. Until then the Store's list is empty.
-- **Open.** The memory the LiteRT-LM packages ask for (Qwen3 0.6B and 4B) is an estimate, not a measurement.
-- **Open.** A release pipeline for small specialist models. No specialist is released: exact code does those jobs. Prompts 12 to 18 of [the orchestration layer](Orchestration_layer.md) were never run.
-- **Open.** BITCOS: its fused kernels and tokenizer are not built, and no model uses it ([BITCOS](architecture/BITCOS.md)).
-- **Open.** The BitNet comparison needs BitNet models trained for the same tasks. None exist.
+- **Watch.** The memory the LiteRT-LM packages ask for (Qwen3 0.6B and 4B) is an estimate. The first run on a phone (section 10) gives the real number.
+- **Owner.** Release a small specialist model. The release step is built (`package_model.py`), but no model has been trained or has passed. Prompts 12 to 18 of [the orchestration layer](Orchestration_layer.md) were never run.
+- **Owner.** Keep BITCOS, or delete it? Its converter, decoder and dot product are built and ship in the app. Its fast kernels, tokenizer and model runner are not, and no model uses it ([BITCOS](architecture/BITCOS.md)). llama.cpp already has ternary formats of its own, and the app now runs GGUF models with it. *Proposed:* delete BITCOS, and publish a ternary GGUF model in the Store if one proves good.
+- **Watch.** The BitNet comparison waits for BitNet models trained for the same tasks. None exist.
 
 ## 8. Rust
 - **Owner.** Send MCP over HTTP through Rust (`MCP_HTTP_CARRIER` in `NativeMcpHttp.kt`)? It is built and off. It would carry MCP tokens through a cryptography library nobody has audited, trust only the root certificates it ships with, ignore a system proxy, and need a processor with AES instructions ([runtime design](RUST-RUNTIME-DESIGN.md)). One-shot model calls stay in Kotlin.
 - **Watch.** UTF-16 rules that exist only to match live Kotlin go when that Kotlin goes; none can go yet ([list](RUST-DE-JAVA.md)).
 - **Open.** The memory embedder's two reference files still come from Java scripts, not from the app's Kotlin.
-- **Open.** The speed of the Rust run loop on a phone is not measured.
+- **Watch.** The speed of the Rust run loop on a phone is not measured. It needs a phone (section 10).
 
 ## 9. Platforms
 Desktop reaches 1.0 after Android.
 
 - **Owner.** An Apple Developer ID to sign and notarize the .dmg, and a certificate to sign the .msi. The signing steps in CI follow.
-- **Open.** Drop `includeAllModules = true` in `desktopApp/build.gradle.kts` after 1.0; it makes the installers larger.
+- **Watch.** After 1.0, drop `includeAllModules = true` in `desktopApp/build.gradle.kts`; it makes the installers larger.
 
 ## 10. Built but never tried for real
 Each needs one real run. Write the result in the changelog and delete the line.
@@ -129,6 +130,7 @@ Each line gives the question, then what happens until it is answered.
 - Should a schedule started by a host have its own flag? It borrows the evidence flag, which also adds the swarm's evidence to each start.
 - Write role files into the keeper's own checkout for a session already running, and take its results back? Nothing is built for a session that has not joined ([design note](Local-CLI-Agents.md)).
 - Publish the host plugins to a marketplace? Nothing is published.
+- May the app run `gemini extensions install <folder> --consent` after you approve an extension in it? It is the only supported way into Gemini's extensions folder, and the flag skips Gemini's own question. Until then the parts of an extension go to Gemini's user folders and settings.
 - Is the GPL `proot` acceptable in the GitHub build? It ships there and not in the Play build.
 - Seven Azphalt role ids exist in two packages with different instructions ([list](Azphalt-Templates.md)). Which set wins?
 

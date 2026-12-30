@@ -127,8 +127,29 @@ class LlmRestApisTest {
             }
             assertEquals(2, requests.size)
             assertNull(OpenAiResponsesApi(key, "gpt-6-astra", "https://example.invalid/v1", client).advisoryInputUpperBound)
-            // xAI's own limit leaves reasoning out, so what a call may cost has no ceiling to reserve.
+        } finally { client.close() }
+    }
+
+    @Test
+    fun reservedXaiCallTurnsReasoningOffBecauseTheLimitDoesNotCoverIt() = runTest {
+        val requests = mutableListOf<String>()
+        val key = LlmApiKeyProvider { "test" }
+        val client = mockJsonClient { request ->
+            requests += (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+            respond("""{"status":"completed","output":[{"content":[{"type":"output_text","text":"advice"}]}],"usage":{"input_tokens":30,"output_tokens":9,"input_tokens_details":{"cached_tokens":4}}}""",
+                HttpStatusCode.OK, jsonHeaders)
+        }
+        try {
+            val api = XaiResponsesApi(key, "grok-4.3", client = client)
+            assertEquals(1_000_000L, api.advisoryInputUpperBound)
+            val answered = reservedAnswer("xai", api)
+            assertEquals(listOf<Any?>("advice", 30L, 9L, 4L), listOf(answered.text, answered.inputTokens, answered.outputTokens, answered.cachedInputTokens))
+            val body = Json.parseToJsonElement(requests.single()).jsonObject
+            assertEquals("512", body.getValue("max_output_tokens").jsonPrimitive.content)
+            assertEquals("none", body.getValue("reasoning").jsonObject.getValue("effort").jsonPrimitive.content)
+            // The other models cannot turn reasoning off, so what a call may cost has no ceiling to reserve.
             assertNull(XaiResponsesApi(key, client = client).advisoryInputUpperBound)
+            assertNull(XaiResponsesApi(key, "grok-4.3", "https://example.invalid/v1", client).advisoryInputUpperBound)
         } finally { client.close() }
     }
 

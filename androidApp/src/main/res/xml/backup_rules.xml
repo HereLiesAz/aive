@@ -11,6 +11,7 @@
     <exclude domain="sharedpref" path="aive.distributed-compute.credentials.xml" />
     <exclude domain="sharedpref" path="aive.remote-relay.credentials.xml" />
     <exclude domain="sharedpref" path="aive.relay-owner.credentials.xml" />
+    <exclude domain="sharedpref" path="aive.a2a-server.credentials.xml" />
     <exclude domain="sharedpref" path="aive.mcp.credentials.xml" />
     <exclude domain="sharedpref" path="aive.remote-relay.settings.xml" />
     <exclude domain="file" path="aive/memory" />

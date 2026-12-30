@@ -381,7 +381,7 @@ private suspend fun ApplicationRuntime.startPlannedWorkflow(
         )
     }
     reportLaunchProgress("Loading the new run…")
-    loadLatest()
+    startStored(WorkflowRunId("run-$stamp"))
 }
 
 /**

@@ -24,7 +24,8 @@
     <string name="plugin_market_unavailable">Cannot be fetched: %1$s</string>
     <string name="plugin_market_unpinned">This entry names no commit. Type the full commit id you want.</string>
     <string name="plugin_look">Look inside</string>
-    <string name="plugin_approve">Approve only what you would run yourself. An approved hook or server works in every Claude Code session on this computer, with your own rights, until you remove the plugin.</string>
+    <string name="plugin_approve">Approve only what you would run yourself. An approved hook or server works in every session of its agent on this computer, with your own rights, until you remove the plugin.</string>
+    <string name="plugin_approve_phone">Approve only what you would start yourself. An approved hook or server works every time The Aive starts its agent in this phone's Linux runtime, with all the rights the agent has there, until you remove the plugin.</string>
     <string name="plugin_write">Copy these files</string>
     <string name="plugin_cancel">Do not copy</string>
 </resources>

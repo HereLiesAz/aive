@@ -2,6 +2,9 @@ package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.queen.RelationshipEvent
 import com.hereliesaz.geministrator.domain.ContextProvenance
+import com.hereliesaz.geministrator.domain.LeftOutKind
+import com.hereliesaz.geministrator.domain.leftOutOf
+import com.hereliesaz.geministrator.domain.plusLeftOut
 import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.agentui.AgentUi
 import com.hereliesaz.geministrator.domain.AgentCapability
@@ -124,13 +127,44 @@ class ProviderBackedManagedSessionGateway(
         val questionKnown: Boolean = false,
         /** The memory nodes this session's request carried ([AgentTaskRequest.recalledMemoryAddresses]); null when unknown (a reconnected session). */
         val recalledMemory: Set<String>? = null,
-    )
+        /** What was left out of the request to fit, until a report carries it ([AgentTaskRequest.leftOut], [com.hereliesaz.geministrator.providers.AgentRunHandle.leftOut]). */
+        val leftOut: Map<LeftOutKind, Int> = emptyMap(),
+        /** When the provider began what it is doing now; null while it waits for a person, and for a reconnected session, whose start nobody saw. */
+        val workingSince: Long? = null,
+        /** How long the work took, once it completed and until a report carries it. */
+        val workedMillis: Long? = null,
+        val usageReported: Boolean = false,
+    ) {
+        /**
+         * [report] added. The one place every provider's request and result pass, so a report that gives no time of its own is given the time
+         * since the work began. Only the run's record gets it: the inference fabric, whose policy reads latency, is told what the provider said.
+         */
+        fun withUsage(report: ManagedSessionUsage, now: Long): SessionSnapshot {
+            val measured = (workedMillis ?: workingSince?.let { now - it })?.takeIf { it >= 0L && report.tokensAvoided == 0L }
+            return copy(
+                pendingUsage = pendingUsage.plusReport(
+                    report.copy(latencyMillis = report.latencyMillis ?: measured, leftOut = leftOut.plusLeftOut(report.leftOut)),
+                ),
+                leftOut = emptyMap(),
+                workingSince = workingSince?.let { now },
+                workedMillis = null,
+                usageReported = true,
+            )
+        }
+
+        /** What is known of an ended session whose provider reported no usage at all; null when that is nothing. */
+        fun unreported(): ManagedSessionUsage? =
+            if ((status != ManagedSessionStatus.Completed && status != ManagedSessionStatus.Failed) || usageReported || (workedMillis == null && leftOut.isEmpty())) null
+            else ManagedSessionUsage(latencyMillis = workedMillis, leftOut = leftOut)
+    }
 
     private val mutex = Mutex()
     private val snapshots = mutableMapOf<ManagedSessionHandle, SessionSnapshot>()
     private val observedEventKeys = mutableMapOf<ManagedSessionHandle, MutableSet<String>>()
     private val progressCounts = mutableMapOf<ManagedSessionHandle, Long>()
     private val consultationContexts = mutableMapOf<ManagedSessionHandle, PeerConsultationContext>()
+    /** What each advisory session's step was given, by which a step it proposes is found to need its work or not. */
+    private val proposalGrounds = mutableMapOf<ManagedSessionHandle, ProposalGround>()
     private val consultationCounts = mutableMapOf<ManagedSessionHandle, Int>()
     private val peerDeliveryJobs = mutableMapOf<ManagedSessionHandle, Job>()
     private val peerDeliverySignals = mutableSetOf<ManagedSessionHandle>()
@@ -342,7 +376,10 @@ class ProviderBackedManagedSessionGateway(
         if (narrowed != prepared.request.allowedTools && !provider.enforcesToolFilter) {
             error("This specialist is limited by the keeper, and this provider cannot enforce a tool limit.")
         }
-        val taskRequest = prepared.request.copy(allowedTools = narrowed)
+        val taskRequest = prepared.request.copy(
+            allowedTools = narrowed,
+            model = providerRegistry.chooseModel(provider, request.providerSelection.roleId ?: prepared.request.orchestrationContext.roleId),
+        )
         var startedProviderRunId: ProviderRunId? = null
         return try {
             providerOperation("Unable to start provider session") {
@@ -377,6 +414,8 @@ class ProviderBackedManagedSessionGateway(
                         ManagedSessionStatus.Running
                     },
                     recalledMemory = taskRequest.recalledMemoryAddresses,
+                    leftOut = taskRequest.leftOut.plusLeftOut(run.leftOut),
+                    workingSince = wakeClock(),
                 )
                 // No suspension occurs between clearing the rollback marker and returning the
                 // committed handle to the caller.
@@ -424,7 +463,8 @@ class ProviderBackedManagedSessionGateway(
         val provider = providerRegistry.provider(providerId)
             ?: throw ManagedSessionFailure.ProviderUnavailable("Provider ${providerId.value} is not registered")
         return providerOperation("Unable to draft a plan with ${providerId.value}") {
-            provider.draftPlanWithUsage(request.withRecalledMemory(planDraft = true))
+            val model = providerRegistry.chooseModel(provider, request.orchestrationContext.roleId)
+            provider.draftPlanWithUsage(request.withRecalledMemory(planDraft = true).copy(model = model))
                 ?.let { draft -> draft.copy(text = draft.text.trim()) }
                 ?.takeIf { it.text.isNotEmpty() }
         }
@@ -520,7 +560,13 @@ class ProviderBackedManagedSessionGateway(
             id.removePrefix("memory-context-").takeIf { it != id }?.toIntOrNull()
         }.flatMapTo(linkedSetOf()) { recalled.blockAddresses.getOrNull(it).orEmpty() }
 
+        // What the packer had no room for. A repeat is not a loss: the text is in the prompt already.
+        val noRoom = packing.omittedEvidenceIds.filterNot(packing.repeatedEvidenceIds::contains)
+        val (memoryLost, passagesLost) = noRoom.partition { it.startsWith("memory-context-") }
+
         return copy(
+            leftOut = leftOut.plusLeftOut(leftOutOf(LeftOutKind.Memory, recalled.leftOut + memoryLost.size))
+                .plusLeftOut(leftOutOf(LeftOutKind.Passages, passagesLost.size)),
             recalledMemoryAddresses = recalledMemoryAddresses + carried,
             promptContext = promptContext.copy(
                 dynamicContext = promptContext.dynamicContext + selectedBlocks,
@@ -669,6 +715,7 @@ class ProviderBackedManagedSessionGateway(
                     keeperQuestion = current.keeperQuestion?.takeUnless { AgentUi.questionKey(it) == questionKey },
                     answeredQuestionKey = questionKey,
                     questionKnown = true,
+                    workingSince = wakeClock().takeUnless { current.status.isTerminal() },
                 )
             }
         }
@@ -682,7 +729,7 @@ class ProviderBackedManagedSessionGateway(
                 mutex.withLock {
                     val current = snapshots[handle] ?: return@withLock
                     if (!current.status.isTerminal()) {
-                        snapshots[handle] = current.copy(status = ManagedSessionStatus.Running)
+                        snapshots[handle] = current.copy(status = ManagedSessionStatus.Running, workingSince = wakeClock())
                     }
                 }
             }
@@ -728,6 +775,7 @@ class ProviderBackedManagedSessionGateway(
             observedEventKeys.remove(handle)
             progressCounts.remove(handle)
             consultationContexts.remove(handle)
+            proposalGrounds.remove(handle)
             consultationCounts.remove(handle)
             peerDeliverySignals.remove(handle)
             peerDeliveryJobs.remove(handle)?.cancel()
@@ -767,21 +815,26 @@ class ProviderBackedManagedSessionGateway(
 
     override suspend fun usageReport(handle: ManagedSessionHandle): ManagedSessionUsage? =
         mutex.withLock {
-            val usage = snapshots[handle]?.pendingUsage ?: return@withLock null
-            snapshots[handle] = snapshots[handle]!!.copy(pendingUsage = null)
-            usage
+            val current = snapshots[handle] ?: return@withLock null
+            current.pendingUsage?.let { usage ->
+                snapshots[handle] = current.copy(pendingUsage = null)
+                return@withLock usage
+            }
+            current.unreported()?.also { snapshots[handle] = current.copy(leftOut = emptyMap(), workedMillis = null, usageReported = true) }
         }
 
     private suspend fun registerAndObserve(
         handle: ManagedSessionHandle,
         initialStatus: ManagedSessionStatus,
         recalledMemory: Set<String>? = null,
+        leftOut: Map<LeftOutKind, Int> = emptyMap(),
+        workingSince: Long? = null,
     ) {
         val shouldObserve = mutex.withLock {
             if (snapshots.containsKey(handle)) {
                 false
             } else {
-                snapshots[handle] = SessionSnapshot(initialStatus, recalledMemory = recalledMemory)
+                snapshots[handle] = SessionSnapshot(initialStatus, recalledMemory = recalledMemory, leftOut = leftOut, workingSince = workingSince)
                 true
             }
         }
@@ -985,7 +1038,7 @@ class ProviderBackedManagedSessionGateway(
                 // What the session spent is spent whatever state it is in: a report that arrives once it
                 // ended is added, never dropped. Nothing else about an ended session changes.
                 if (effectiveEvent is AgentEvent.UsageReported) {
-                    snapshots[handle] = current.copy(pendingUsage = current.pendingUsage.plusReport(effectiveEvent.sanitizedUsage(current.recalledMemory)))
+                    snapshots[handle] = current.withUsage(effectiveEvent.sanitizedUsage(current.recalledMemory), wakeClock())
                     changed = true
                 }
                 return@withLock
@@ -997,8 +1050,9 @@ class ProviderBackedManagedSessionGateway(
                         fraction = null,
                         message = effectiveEvent.summary.takeIf(String::isNotBlank),
                     ),
+                    workingSince = null,
                 )
-                is AgentEvent.PlanApproved -> current.copy(status = ManagedSessionStatus.Running)
+                is AgentEvent.PlanApproved -> current.copy(status = ManagedSessionStatus.Running, workingSince = current.workingSince ?: wakeClock())
                 is AgentEvent.Progress -> current.copy(
                     status = if (
                         current.status == ManagedSessionStatus.Planning ||
@@ -1019,6 +1073,7 @@ class ProviderBackedManagedSessionGateway(
                         current.copy(
                             keeperQuestion = effectiveEvent.content.take(AgentUi.MAX_MESSAGE_CHARS + 1),
                             questionKnown = true,
+                            workingSince = null,
                         )
                     } else {
                         current
@@ -1036,6 +1091,8 @@ class ProviderBackedManagedSessionGateway(
                 is AgentEvent.Completed -> current.copy(
                     keeperQuestion = null,
                     status = ManagedSessionStatus.Completed,
+                    workingSince = null,
+                    workedMillis = current.workingSince?.let { (wakeClock() - it).coerceAtLeast(0L) },
                     progress = ManagedSessionProgress(
                         fraction = 1f,
                         message = current.progress?.message,
@@ -1052,9 +1109,7 @@ class ProviderBackedManagedSessionGateway(
                     )
                 }
                 // Summed with what the engine has not read yet: two reports between polls are both spend.
-                is AgentEvent.UsageReported -> current.copy(
-                    pendingUsage = current.pendingUsage.plusReport(effectiveEvent.sanitizedUsage(current.recalledMemory)),
-                )
+                is AgentEvent.UsageReported -> current.withUsage(effectiveEvent.sanitizedUsage(current.recalledMemory), wakeClock())
             }
             snapshots[handle] = next
             changed = true
@@ -1135,20 +1190,25 @@ class ProviderBackedManagedSessionGateway(
         val provider = providerFor(handle)
         if (!provider.enforcesToolFilter || !peerMessagingSupported(provider) ||
             !peerRoleAllowed(context.roleId, handle.providerId)) return
-        mutex.withLock { consultationContexts[handle] = context }
+        val ground = ProposalGround.from(request)
+        mutex.withLock {
+            consultationContexts[handle] = context
+            if (ground != null) proposalGrounds[handle] = ground
+        }
     }
 
     /** Queue advisory notes even when a recipient is temporarily absent. */
     private suspend fun routePeerConsultation(sender: ManagedSessionHandle, content: String) {
         ParsedDelegation.parse(content)?.let { parsed ->
             // A proposal is for the keeper, not a peer: it is held as text, never queued or sent, and counts against the same per-session limit.
-            val origin = mutex.withLock {
+            val proposer = mutex.withLock {
                 val context = consultationContexts[sender] ?: return@withLock null
                 if (snapshots[sender]?.status != ManagedSessionStatus.Running || (consultationCounts[sender] ?: 0) >= 4) return@withLock null
                 consultationCounts[sender] = (consultationCounts[sender] ?: 0) + 1
-                context
+                context to proposalGrounds[sender]
             } ?: return
-            if (providerRegistry.delegationProposals.submit(origin.projectId, origin.runId, origin.roleId, parsed)) {
+            val (origin, ground) = proposer
+            if (providerRegistry.delegationProposals.submit(origin.projectId, origin.runId, origin.roleId, parsed, ground?.dependencyOf(parsed))) {
                 activity.record(sender.activityKey(), SessionActivityKind.Consultation,
                     "Proposed a step for ${com.hereliesaz.geministrator.control.ControlRedaction.scrub(parsed.roleId)} to the keeper; nothing runs unless the keeper approves")
             }
@@ -1873,6 +1933,7 @@ class ProviderBackedManagedSessionGateway(
         requestChars = requestChars,
         deliveredArtifactIds = deliveredArtifactIds,
         deliveredMemoryAddresses = creditedMemory(recalledMemory),
+        leftOut = leftOut,
     ).sanitized()
 
     private fun AgentEvent.memoryReplayKey(): String = when (this) {

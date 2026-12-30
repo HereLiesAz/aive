@@ -15,7 +15,7 @@ object OwnerOnlyText {
         runCatching { file.readText().trim() }.getOrNull()?.takeIf { it.length >= 32 } ?: createToken(file)
 
     /** A fresh token, kept in [file] in place of any other. */
-    fun createToken(file: File): String = A2aHttpServing.newToken().also { write(file, it) }
+    fun createToken(file: File): String = newBearerToken().also { write(file, it) }
 
     fun write(file: File, text: String) {
         val dir = file.absoluteFile.parentFile

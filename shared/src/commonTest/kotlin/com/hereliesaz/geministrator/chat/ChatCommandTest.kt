@@ -29,9 +29,14 @@ class ChatCommandTest {
     }
 
     @Test
+    fun stopCanNameARun() {
+        assertEquals(ChatCommand.StopRun("run-2"), ChatCommandParser.parse("/stop run-2"))
+    }
+
+    @Test
     fun malformedOrExtraArgumentsAreRefused() {
         listOf(
-            "", "   ", "status", "/status now", "/hives all", "/stop now", "/stop confirm yes", "/run", "/run hive-a",
+            "", "   ", "status", "/status now", "/hives all", "/stop confirm yes", "/run", "/run hive-a",
             "/run hive-a    ", "/run bad;hive do it", "/nope", "/", "//status",
         ).forEach { assertIs<ChatCommand.Unknown>(ChatCommandParser.parse(it), "should refuse: '$it'") }
     }
@@ -50,7 +55,7 @@ class ChatCommandTest {
             )
         }
         // The closed set has no member that could mean an approval.
-        val names = listOf(ChatCommand.Help, ChatCommand.Status, ChatCommand.Hives, ChatCommand.Runs, ChatCommand.Stop, ChatCommand.StopConfirm, ChatCommand.PairRequest)
+        val names = listOf(ChatCommand.Help, ChatCommand.Status, ChatCommand.Hives, ChatCommand.Runs, ChatCommand.Stop, ChatCommand.StopRun("r"), ChatCommand.StopConfirm, ChatCommand.PairRequest)
             .map { it::class.simpleName.orEmpty().lowercase() }
         assertTrue(names.none { "approv" in it || "reject" in it || "releas" in it })
     }

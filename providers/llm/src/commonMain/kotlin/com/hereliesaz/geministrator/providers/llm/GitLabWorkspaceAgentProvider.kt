@@ -4,7 +4,10 @@ import com.hereliesaz.geministrator.net.boundedBodyText
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ArtifactKind
+import com.hereliesaz.geministrator.domain.LeftOutKind
 import com.hereliesaz.geministrator.domain.ProviderRunId
+import com.hereliesaz.geministrator.domain.leftOutBeyond
+import com.hereliesaz.geministrator.domain.leftOutOf
 import com.hereliesaz.geministrator.domain.RepositoryRef
 import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.domain.displayName
@@ -62,6 +65,9 @@ class GitLabWorkspaceAgentProvider(
     httpClient: HttpClient = defaultGitLabWorkspaceHttpClient(),
     private val json: Json = gitLabWorkspaceJson,
 ) : AgentProvider {
+    override val configuredModelId: String? get() = api.modelId
+    override val choosableModels: List<String> get() = api.choosableModels
+
     // A redirect would carry the token to another host; none is followed, whatever client was given.
     private val httpClient: HttpClient = httpClient.config { followRedirects = false }
 
@@ -75,7 +81,10 @@ class GitLabWorkspaceAgentProvider(
     private data class WorkspaceSnapshot(
         val text: String,
         val completePaths: Set<String>,
-    )
+    ) {
+        /** Of the files [selected] for the task, those cut or not shown at all because the snapshot was full. */
+        fun leftOut(selected: List<String>): Map<LeftOutKind, Int> = leftOutOf(LeftOutKind.Files, selected.count { it !in completePaths })
+    }
 
     private data class Session(
         val request: AgentTaskRequest,
@@ -158,7 +167,7 @@ class GitLabWorkspaceAgentProvider(
         require(supportsRepository(request.repository)) {
             "$displayName GitLab workspace agent requires a linked GitLab repository"
         }
-        val pinned = api.pinned()
+        val pinned = api.pinned(request.model)
         val runId = sessionsMutex.withLock {
             nextSequence += 1L
             ProviderRunId("${id.value}/${request.taskRunId.value}/$nextSequence").also { providerRunId ->
@@ -170,7 +179,7 @@ class GitLabWorkspaceAgentProvider(
                 )
             }
         }
-        return AgentRunHandle(runId)
+        return AgentRunHandle(runId, request.contextArtifacts.leftOutBeyond(MAX_CONTEXT_ARTIFACT_CHARS))
     }
 
     override suspend fun reconnect(
@@ -294,6 +303,7 @@ class GitLabWorkspaceAgentProvider(
                             runId,
                             inputTokens = generated.inputTokens,
                             outputTokens = generated.outputTokens,
+                            model = session.api.modelId,
                         ),
                     )
                 }
@@ -381,8 +391,9 @@ class GitLabWorkspaceAgentProvider(
                 )
                 val inputTokens = listOfNotNull(session.planUsage?.inputTokens, review.inputTokens).sumOrNull()
                 val outputTokens = listOfNotNull(session.planUsage?.outputTokens, review.outputTokens).sumOrNull()
-                if (inputTokens != null || outputTokens != null) {
-                    emit(AgentEvent.UsageReported(runId, inputTokens = inputTokens, outputTokens = outputTokens))
+                val filesCut = snapshot.leftOut(selectedFiles)
+                if (inputTokens != null || outputTokens != null || filesCut.isNotEmpty()) {
+                    emit(AgentEvent.UsageReported(runId, inputTokens = inputTokens, outputTokens = outputTokens, model = session.api.modelId, leftOut = filesCut))
                 }
                 emit(AgentEvent.Completed(runId))
                 sessionsMutex.withLock { sessions.remove(runId) }
@@ -453,8 +464,9 @@ class GitLabWorkspaceAgentProvider(
 
             val inputTokens = listOfNotNull(session.planUsage?.inputTokens, generation.inputTokens).sumOrNull()
             val outputTokens = listOfNotNull(session.planUsage?.outputTokens, generation.outputTokens).sumOrNull()
-            if (inputTokens != null || outputTokens != null) {
-                emit(AgentEvent.UsageReported(runId, inputTokens = inputTokens, outputTokens = outputTokens))
+            val filesCut = snapshot.leftOut(selectedFiles)
+            if (inputTokens != null || outputTokens != null || filesCut.isNotEmpty()) {
+                emit(AgentEvent.UsageReported(runId, inputTokens = inputTokens, outputTokens = outputTokens, model = session.api.modelId, leftOut = filesCut))
             }
             emit(AgentEvent.Completed(runId))
             sessionsMutex.withLock { sessions.remove(runId) }

@@ -5,7 +5,9 @@ import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.CompoundInferencePolicy
 import com.hereliesaz.geministrator.domain.EnvironmentPlanningPolicy
 import com.hereliesaz.geministrator.domain.ProviderConstraints
+import com.hereliesaz.geministrator.domain.RoleAuthority
 import com.hereliesaz.geministrator.domain.RoleDefinition
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
@@ -31,6 +33,8 @@ object RefinementLadderExpander {
     fun expand(
         definition: WorkflowDefinition,
         roles: Collection<RoleDefinition>,
+        /** The role chosen by the app's record for a step only an authority is asked of ([AgentProviderRegistry.chosenRoles]). */
+        chosen: Map<RoleAuthority, RoleDefinitionId> = emptyMap(),
     ): WorkflowDefinition {
         val activeRoles = roles.filter(RoleDefinition::enabled)
         val rolesById = activeRoles.associateBy(RoleDefinition::id)
@@ -65,7 +69,7 @@ object RefinementLadderExpander {
                 val finalRole = requireNotNull(rolesById[policy.finalRoleId]) {
                     "$LABEL final role ${policy.finalRoleId.value} is not registered and enabled"
                 }
-                val verifierRole = task.skeletonVerifierRole(activeRoles, rolesById, LABEL)
+                val verifierRole = task.skeletonVerifierRole(activeRoles, rolesById, chosen, LABEL)
 
                 fun reserve(id: String, what: String): TaskDefinitionId =
                     TaskDefinitionId(id).also {

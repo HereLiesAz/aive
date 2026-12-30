@@ -51,6 +51,19 @@ class HabitStepReplayTest {
     }
 
     @Test
+    fun theRecordPicksBetweenHabitsThatAnswerTheTaskEquallyWell() {
+        val one = habit("github-action:ci-one.yml")
+        val two = habit("github-action:ci-two.yml")
+        var offered = emptyList<String>()
+        fun operation(choose: (List<String>) -> String?) =
+            HabitStepReplay.plan(listOf(one, two), emptyList(), "Run the ci build", ReplayLedgerState(), choose = choose).single().name
+        val usual = operation { keys -> null.also { if (keys.isNotEmpty()) offered = keys } }
+        assertEquals(2, offered.size)
+        assertEquals("Habit: ${offered.first().removePrefix("habit:")}", usual)
+        assertEquals("Habit: ${offered.last().removePrefix("habit:")}", operation { it.lastOrNull() })
+    }
+
+    @Test
     fun continuedUseIsPerOperationAndSurvivesRevocationAsNoDeletion() {
         val l = HabitReplayLedger()
         assertEquals(false, l.isContinuedUseApproved("deployment:staging"))

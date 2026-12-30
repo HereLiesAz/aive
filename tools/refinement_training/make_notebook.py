@@ -4,7 +4,7 @@
     python3 tools/refinement_training/make_notebook.py
 
 Edit this file, never the notebook: test_make_notebook.py fails when the two differ. The notebook holds no training code of its own; it
-clones this repository and runs build_corpus.py and train_level.py.
+clones this repository and runs build_corpus.py, train_level.py, train_steps.py and package_model.py.
 """
 from __future__ import annotations
 
@@ -28,24 +28,28 @@ def code(source: str) -> None:
 
 
 markdown("""
-# Aive refinement levels: join, check, train
+# Aive small models: join, check, train
 
-Trains one small LoRA adapter per refinement level on **Qwen2.5-0.5B-Instruct**, from the training examples the app keeps.
+Trains small LoRA adapters on **Qwen2.5-0.5B-Instruct** from the training examples the app keeps: one for each refinement level, and one
+from the steps that were accepted and the steps that were turned back.
 
-1. In the app, turn on **Settings › This device › Diagnostics and sharing › Keep training examples** (off by default). Work done in
-   refinement levels whose answers are structured is kept, newest 200 records.
+1. In the app, turn on **Settings › This device › Diagnostics and sharing › Keep training examples** (off by default). Steps that
+   a test or a reviewer accepted or turned back are kept, and refinement levels whose answers are structured: the newest 200 of each.
 2. Press **Save examples** now and then, before older ones go, and keep every file.
 3. Give this notebook the files. **Kaggle**: add them as a *private* dataset. **Colab**: the upload box below. **Your own computer**: put them
    in a folder named `examples` beside this notebook. They hold the text of your work: do not make them public.
-4. Run all cells. A GPU (T4 or better) is needed only for the training cell.
+4. Run all cells. A GPU (T4 or better) is needed only for the training cells.
 
 A level is trained only when it is **ready**: 200 usable examples, a held-out test split, and no shortcut (copying the level above, or one
-fixed answer) that already scores well. It **passes** only when it beats those shortcuts on held-out work by more than noise. Nothing is
-published: the result is an archive to look at. The rules are in `tools/refinement_training/README.md`.
+fixed answer) that already scores well. It **passes** only when it beats those shortcuts on held-out work by more than noise.
+
+The steps are **ready** with 200 examples, at least 40 of each kind, and when length alone does not tell accepted from turned back. The
+model **passes** only when, on held-out steps, it ranks the accepted answers above the turned-back ones clearly better than it did untrained
+and better than length does. Nothing is published: the result is an archive to look at. The rules are in `tools/refinement_training/README.md`.
 """)
 
 code("""
-%pip install -q "transformers>=4.45,<4.58" "peft>=0.13" datasets accelerate
+%pip install -q "transformers>=4.56.2,<4.58" "peft>=0.18" "trl==1.21.0" datasets accelerate
 """)
 
 code("""
@@ -54,7 +58,7 @@ from pathlib import Path
 
 REPOSITORY = "https://github.com/HereLiesAz/aive"
 REVISION = "main"          # a branch or tag of the repository above
-ALLOW_UNREADY = False      # True: train levels that are not ready; their results are marked so and never pass
+ALLOW_UNREADY = False      # True: train what is not ready; the results are marked so and never pass
 
 KAGGLE, COLAB = Path("/kaggle/working"), Path("/content")
 WORK = KAGGLE if KAGGLE.is_dir() else COLAB if COLAB.is_dir() else Path.cwd()
@@ -88,7 +92,7 @@ if not FILES:
 print(len(FILES), "files,", len(build_corpus.merge_records(FILES)), "different records")
 """)
 
-markdown("## 2. Build the corpus and see which levels are ready")
+markdown("## 2. Build the corpus and see what is ready")
 
 code("""
 shutil.rmtree(CORPUS, ignore_errors=True)
@@ -97,8 +101,13 @@ MANIFEST = json.loads((CORPUS / "manifest.json").read_text(encoding="utf-8"))
 LEVELS = [int(level) for level, info in MANIFEST["levels"].items() if info["ready"] or ALLOW_UNREADY]
 for level, info in MANIFEST["levels"].items():
     print(f"level {level}: {info['rows']} rows, {info['splits']}, shortcuts {info['shortcut_rates']}, ready: {info['ready']}")
-if not LEVELS:
-    print("No level is ready. Keep examples for longer, add the new files here, and run again.")
+STEPS = MANIFEST["steps"]
+if STEPS:
+    print(f"steps: {STEPS['accepted']} accepted, {STEPS['rejected']} turned back, {STEPS['splits']}, "
+          f"shortcuts {STEPS['shortcut_rates']}, ready: {STEPS['ready']}")
+TRAIN_STEPS = bool(STEPS) and (STEPS["ready"] or ALLOW_UNREADY)
+if not LEVELS and not TRAIN_STEPS:
+    print("Nothing is ready. Keep examples for longer, add the new files here, and run again.")
 """)
 
 markdown("## 3. Train each level and judge it against the shortcuts")
@@ -118,7 +127,25 @@ for level, verdict in RESULTS.items():
           f"margin {verdict['noise_margin']:.3f}, passed: {verdict['passed']}")
 """)
 
-markdown("## 4. Keep the result")
+markdown("## 4. Train on the accepted and the turned-back steps")
+
+code("""
+if TRAIN_STEPS:
+    command = [sys.executable, str(TOOLS / "train_steps.py"), "--corpus", str(CORPUS), "--out", str(ADAPTERS)]
+    finished = subprocess.run(command + (["--allow-unready"] if ALLOW_UNREADY else []))
+    result = ADAPTERS / "steps.result.json"
+    if finished.returncode not in (0, 1) or not result.is_file():
+        raise RuntimeError(f"The steps did not train (exit {finished.returncode}); see the output above")
+    verdict = RESULTS["steps"] = json.loads(result.read_text(encoding="utf-8"))["verdict"]
+    print(f"steps: model {verdict['model']:.3f}, untrained {verdict['untrained']:.3f}, length {verdict['length']:.3f}, "
+          f"margin {verdict['noise_margin']:.3f}, passed: {verdict['passed']}")
+    if verdict["passed"]:
+        # The whole model, for llama.cpp's converter: see "Release" in the README.
+        subprocess.run([sys.executable, str(TOOLS / "package_model.py"), "merge", "--adapter", str(ADAPTERS / "steps"),
+                        "--out", str(ADAPTERS / "steps-merged")], check=True)
+""")
+
+markdown("## 5. Keep the result")
 
 code("""
 if RESULTS:

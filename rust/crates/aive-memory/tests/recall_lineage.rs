@@ -279,11 +279,12 @@ impl TextEmbedder for Counting {
     }
     fn embed(&self, texts: &[String]) -> Vec<Vec<f32>> {
         self.0.fetch_add(texts.len(), Ordering::SeqCst);
+        // Every number is positive, as a hash is not: any two texts are at least a little alike.
         texts
             .iter()
             .map(|t| {
                 (0..4)
-                    .map(|i| ((text_hash(t).wrapping_add(i * 7919)) % 17) as f32 + 1.0)
+                    .map(|i| (text_hash(t).wrapping_add(i * 7919)).rem_euclid(17) as f32 + 1.0)
                     .collect()
             })
             .collect()

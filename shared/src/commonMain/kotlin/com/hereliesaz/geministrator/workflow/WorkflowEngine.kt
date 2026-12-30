@@ -1545,6 +1545,7 @@ class WorkflowEngine(
                                 modelConsistent = usage.modelConsistent,
                             deliveredArtifactIds = usage.deliveredArtifactIds,
                             deliveredMemoryAddresses = usage.deliveredMemoryAddresses,
+                                leftOut = usage.leftOut,
                                 requestSha256 = usage.requestSha256,
                                 requestChars = usage.requestChars,
                                 occurredAtEpochMillis = nowEpochMillis,

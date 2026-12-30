@@ -104,6 +104,7 @@ import com.hereliesaz.geministrator.domain.keeperName
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.workflow.isTerminal
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hud_place_evolve
 import com.hereliesaz.geministrator.resources.hud_place_swarm
@@ -362,7 +363,9 @@ private fun WorkPanel(
     // Null while they are still being read.
     val kept by produceState<List<Pair<Project, WorkflowRun>>?>(null, liveRunId) {
         value = try {
-            actions.runs().flatMap { (project, runs) -> runs.map { project to it } }.sortedByDescending { it.second.updatedAtEpochMillis }
+            actions.runs().flatMap { (project, runs) -> runs.map { project to it } }
+                // The ones still going first: there can be several, and this list is where the keeper goes from one to another.
+                .sortedWith(compareBy<Pair<Project, WorkflowRun>> { it.second.status.isTerminal() }.thenByDescending { it.second.updatedAtEpochMillis })
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -500,7 +503,7 @@ private fun RunSearch(kept: List<Pair<Project, WorkflowRun>>?, query: String, on
     }
 }
 
-/** The hives this keeper has run, newest first: the one on show is in full ink, and tapping another opens it. One that ended without a verdict takes it here. */
+/** The hives this keeper has run, those still going first, then newest first: the one on show is in full ink, and tapping another opens it. One that ended without a verdict takes it here. */
 @Composable
 private fun PastHives(actions: WorldPlaceActions, kept: List<Pair<Project, WorkflowRun>>?, liveRunId: WorkflowRunId?, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }

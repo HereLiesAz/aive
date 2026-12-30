@@ -19,6 +19,8 @@ data class MemoryPromptRecall(
     val blockAddresses: List<Set<String>> = emptyList(),
     /** Optional provider-context budget used by the local Context Packer. */
     val maxContextTokens: Int? = null,
+    /** Memories there was no room for, or that were cut to fit. */
+    val leftOut: Int = 0,
 ) {
     init {
         require(blockAddresses.isEmpty() || blockAddresses.size == blocks.size) { "Block addresses must align with blocks" }
@@ -181,6 +183,8 @@ object MemoryRuntimeBridge {
     /** Changes the formation settings in the memory settings; a no-op while memory is not attached. */
     var updateHabitFormation: ((com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings) -> Unit) = {}
     var habitStepProposer: (suspend (String) -> List<com.hereliesaz.geministrator.domain.TaskDefinition>)? = null
+    /** What became of the habits and procedures the app chose, as believed now; null while there is no record. The app sets it, not memory. */
+    var choiceRecord: (suspend () -> com.hereliesaz.geministrator.workflow.improvement.ChoiceOutcomeLedger?)? = null
     /** The one task an approved executor habit an agent chose (`proc:<operation>@<version>`) proposes, or why not; null while memory is not attached. */
     var habitRefProposer: (suspend (ref: String, idPrefix: String) -> com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result)? = null
 

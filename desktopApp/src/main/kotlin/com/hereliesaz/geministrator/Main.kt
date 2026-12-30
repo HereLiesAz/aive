@@ -66,6 +66,9 @@ import com.hereliesaz.geministrator.providers.llm.configuredPlanReviewer
 import com.hereliesaz.geministrator.providers.llm.configuredQueenModel
 import com.hereliesaz.geministrator.providers.llm.configuredPlanningRuntime
 import com.hereliesaz.geministrator.providers.llm.memoryTextApi
+import com.hereliesaz.geministrator.remote.RelayProtocol
+import com.hereliesaz.geministrator.remote.handJoinedLaunch
+import com.hereliesaz.geministrator.remote.joinLaunchQueues
 import com.hereliesaz.geministrator.memory.DesktopOrtMemorySessionManager
 import com.hereliesaz.geministrator.memory.HostedMemoryEngineProvider
 import com.hereliesaz.geministrator.memory.MemoryLayerController
@@ -252,9 +255,12 @@ fun main() {
     val entireRecorder = EntireRecorder()
     val desktopEntire = DesktopEntire()
     val testRunner = LocalTestRunnerClient()
-    // Agent2Agent server (docs/A2A.md): on unless the keeper turned it off; loopback unless the
+    // Agent2Agent server (docs/A2A.md): off until the keeper turns it on; loopback unless the
     // keeper opens it to the network, where callers also need to be allowed.
     val a2aServer = DesktopA2aServer()
+    // Remote access (docs/Remote-API.md): off until the keeper turns it on; this only reopens a link they left on.
+    val relayHost = DesktopRelayHost(textApi = { providerId, model -> memoryTextApi(readDesktopProviderCredentials(providerCredentialStore), providerId, model) })
+    relayHost.resumeIfEnabled()
     // The loopback listener for web-call schedules (docs/Scheduled-Workflows.md): up only while one is on.
     val webCallListener = DesktopWebCallListener()
     // Control API for the standalone MCP bridge (docs/MCP.md): off unless the keeper turns it on,
@@ -652,7 +658,10 @@ fun main() {
                     a2aStatus = withContext(Dispatchers.IO) { a2aServer.apply(a2aEnabled, a2aLan, order) }
                     a2aTokenTemporary = a2aServer.tokenIsTemporary
                 }
-                val a2aPendingLaunches by a2aServer.core.pendingLaunches.collectAsState()
+                // The paired app's launches and other agents' go to the one runtime through one queue.
+                val outsideLaunches = remember { joinLaunchQueues(uiScope, relayHost.bridge.pendingLaunches, a2aServer.core.pendingLaunches) }
+                val relayState by relayHost.state.collectAsState()
+                val relayEventWatchers by relayHost.bridge.eventWatchers.collectAsState()
                 val a2aServerSetting = A2aServerSetting(
                     enabled = a2aEnabled,
                     agentCardUrl = a2aServer.agentCardUrl.takeIf { a2aStatus is A2aServerStatus.Listening },
@@ -732,7 +741,7 @@ fun main() {
                         com.hereliesaz.geministrator.hostbridge.LocalHostDesk provides hostBridge,
                         com.hereliesaz.geministrator.hostbridge.LocalRemoteJoin provides remoteJoin,
                         com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost provides remember { com.hereliesaz.geministrator.DesktopRoleKits.host() },
-                        com.hereliesaz.geministrator.providers.cli.LocalPluginSourceHost provides remember { com.hereliesaz.geministrator.DesktopPluginSourceHost() },
+                        com.hereliesaz.geministrator.providers.cli.LocalPluginSourceHost provides remember { com.hereliesaz.geministrator.DesktopRoleKits.plugins() },
                         com.hereliesaz.geministrator.chat.LocalChatBotHost provides chatBots,
                     ) {
                     App(
@@ -841,6 +850,20 @@ fun main() {
                         queenModelFor = queenModelFor,
                         localPlannerSetting = localPlannerSetting.takeIf { DesktopPlannerModel.ENABLED },
                         a2aServerSetting = a2aServerSetting,
+                        remoteAccessSetting = RemoteAccessSetting(
+                            enabled = relayState.enabled,
+                            relayUrl = relayState.relayUrl,
+                            defaultRelayUrl = RelayProtocol.DEFAULT_RELAY_URL,
+                            pairingCode = relayState.pairingCode,
+                            status = relayState.status,
+                            statusDetails = relayState.problem,
+                            onEnabledChange = { enabled -> if (enabled) relayHost.turnOn() else relayHost.turnOff() },
+                            onRelayUrlChange = relayHost::setRelayUrl,
+                            onResetPairing = { relayHost.pairAgain() },
+                            onCopyPairingCode = { code ->
+                                runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(code), null) }
+                            },
+                        ),
                         webCall = webCallSetting,
                         controlApiSetting = remember { mutableStateOf(controlApi.running) }.let { state ->
                             ControlApiSetting(
@@ -851,13 +874,21 @@ fun main() {
                             )
                         },
                         localCrashLogSetting = LocalCrashLogSetting(read = { DesktopCrashLog.read() }, clear = { DesktopCrashLog.clear() }),
-                        externalWorkflowLaunchRequests = a2aPendingLaunches,
+                        externalWorkflowLaunchRequests = outsideLaunches,
                         onExternalWorkflowLaunchHandled = { requestId, failure ->
-                            // Read now: right after a launch the runtime shows its new run.
-                            val runIdAfter = a2aServer.shownRunId()
-                            uiScope.launch { a2aServer.core.launchHandled(requestId, failure, runIdAfter) }
+                            handJoinedLaunch(
+                                requestId,
+                                remote = { id -> relayHost.bridge.complete(id, failure) },
+                                agents = { id ->
+                                    // Read now: right after a launch the runtime shows its new run.
+                                    val runIdAfter = a2aServer.shownRunId()
+                                    uiScope.launch { a2aServer.core.launchHandled(id, failure, runIdAfter) }
+                                },
+                            )
                         },
+                        onRunTimelineChanged = if (relayEventWatchers > 0) relayHost.bridge::publishTimeline else null,
                         onRuntimeStateChanged = { state ->
+                            relayHost.bridge.publish(state)
                             val shown = (state as? ApplicationRuntimeState.Live)?.presentation?.run?.id?.value
                             uiScope.launch { a2aServer.core.runtimeShowsRun(shown) }
                         },
@@ -880,15 +911,20 @@ fun main() {
                         ),
                         memoryLayer = memoryLayer,
                         setupSecretStore = object : SetupSecretStore {
-                            // No remote-relay pairing lives on the desktop, so a pairing in a file is neither held nor reported as imported.
-                            override val storesRemotePairing: Boolean get() = false
-
                             // Only stored credentials: keys from environment variables stay there.
                             override fun read(): SetupSecrets = SetupSecrets(
                                 providerCredentials = providerCredentialStore.readAll(),
                                 repositoryCredentials = repositoryCredentialStore.readAll(),
                                 distributedComputeToken = computeCredentialStore.readToken(),
+                                remoteRelayUrl = relayHost.state.value.relayUrl,
+                                remoteRelayPairing = runCatching { relayHost.storedPairing() }.getOrNull()?.toStorage(),
                             )
+
+                            override fun heldRelayChange(secrets: SetupSecrets): String? = secrets.remoteRelayPairing?.let(relayHost::relayChangeOf)
+
+                            override fun confirmRelayChange(secrets: SetupSecrets) {
+                                secrets.remoteRelayPairing?.let { relayHost.importPairing(it, replaceExisting = true) }
+                            }
 
                             override fun write(secrets: SetupSecrets) {
                                 secrets.providerCredentials
@@ -898,6 +934,7 @@ fun main() {
                                     .filterKeys { RepositoryServiceCatalog.entry(it) != null }
                                     .forEach { (id, token) -> repositoryCredentialStore.write(id, token) }
                                 secrets.distributedComputeToken?.let(computeCredentialStore::writeToken)
+                                secrets.remoteRelayPairing?.let { relayHost.importPairing(it) }
                                 credentials = readDesktopProviderCredentials(providerCredentialStore)
                                 repositoryCredentials = readDesktopRepositoryCredentials(
                                     repositoryCredentialStore,
@@ -915,6 +952,7 @@ fun main() {
     } finally {
         testRunner.close()
         runCatching { a2aServer.stop() }
+        runCatching { relayHost.stop() }
         runCatching { webCallListener.stop() }
         runCatching { controlApi.stop() }
         // The listener for another computer closes, sessions end, any role kit attached into a checkout is taken out and any worktree a joined session had is removed.

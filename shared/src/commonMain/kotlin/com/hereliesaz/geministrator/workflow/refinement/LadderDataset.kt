@@ -5,12 +5,17 @@ import com.hereliesaz.geministrator.persistence.readQuarantining
 import com.hereliesaz.geministrator.persistence.refuseIfUnreadable
 import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.domain.ArtifactKind
+import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.TaskExecutor
+import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.isTerminal
 import com.hereliesaz.geministrator.workflow.ArtifactVerdicts
+import com.hereliesaz.geministrator.workflow.improvement.isAfter
+import com.hereliesaz.geministrator.workflow.improvement.isCheck
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -24,6 +29,9 @@ import kotlinx.serialization.json.Json
  * ladder ended ([kind] `outcome`). Gate verdicts are the labels. They come from a reviewing agent,
  * not from an exact checker, so a corpus built from them says so (tools/refinement_training).
  *
+ * Any other agent's step that something else checked is one too ([kind] `step`): what it was asked, what it was given, its
+ * answer, and whether that was accepted ([gateVerdict]), by a test or by a reviewer ([labelSource]).
+ *
  * Text fields are scrubbed of key shapes and truncated. The dataset is opt-in, stays on the device,
  * and leaves it only through an explicit export.
  */
@@ -33,7 +41,7 @@ data class LadderDatasetRecord(
     /** Stable per observation, so a record seen twice is stored once. */
     val id: String,
     val kind: String,
-    /** `<workflow run id>/<original task id>`: the records of one ladder share it. */
+    /** `<workflow run id>/<original task id>`: the records of one ladder share it. For a step, the run's id. */
     val ladder: String,
     val taskId: String,
     val level: Int? = null,
@@ -50,12 +58,21 @@ data class LadderDatasetRecord(
     val gateVerdict: String? = null,
     val finalStatus: String? = null,
     val verifierVerdict: String? = null,
+    /** A step's role. */
+    val role: String? = null,
+    /** What the steps a step waits for handed it. */
+    val given: String? = null,
+    /** What accepted or turned back a step: [LABEL_TEST] or [LABEL_REVIEW]. */
+    val labelSource: String? = null,
     val capturedAtEpochMillis: Long,
 ) {
     companion object {
         const val SCHEMA: String = "aive.ladder.record.v1"
         const val KIND_LEVEL: String = "level"
         const val KIND_OUTCOME: String = "outcome"
+        const val KIND_STEP: String = "step"
+        const val LABEL_TEST: String = "test"
+        const val LABEL_REVIEW: String = "review"
     }
 }
 
@@ -63,7 +80,61 @@ data class LadderDatasetRecord(
 object LadderDatasetExtractor {
     const val MAX_TEXT: Int = 6000
 
-    fun extract(definition: WorkflowDefinition, run: WorkflowRun): List<LadderDatasetRecord> {
+    fun extract(definition: WorkflowDefinition, run: WorkflowRun): List<LadderDatasetRecord> =
+        ladders(definition, run) + steps(definition, run)
+
+    /**
+     * The finished agent's steps that something other than the agent itself has judged. A test or CI step decides where there is
+     * one: passing accepts every step it was run after, as the score ledger has it, and failing with a result turns back
+     * those it reads directly. Without one, a verdict on the step by a step that reads it directly decides. Read
+     * again as the run goes on, so a later test overrules an earlier review.
+     */
+    private fun steps(definition: WorkflowDefinition, run: WorkflowRun): List<LadderDatasetRecord> =
+        definition.tasks.mapNotNull { task ->
+            if (RefinementLadderIds.parse(task.id.value) != null) return@mapNotNull null
+            val done = run.taskRuns[task.id]?.takeIf { it.status == TaskRunStatus.Completed } ?: return@mapNotNull null
+            val executor = done.executor ?: task.executor
+            val role = done.assignedRoleId ?: task.roleId
+            if (role == null || (executor != null && executor !is TaskExecutor.RoleAgent)) return@mapNotNull null
+            // A step that judges is not judged by what later came of the work.
+            if (done.artifacts.any { ArtifactVerdicts.of(it) != null }) return@mapNotNull null
+            val answer = done.firstText() ?: return@mapNotNull null
+            val (verdict, source) = judged(definition, run, task) ?: return@mapNotNull null
+            LadderDatasetRecord(
+                id = "${run.id.value}/${task.id.value}/step/a${done.attempt}",
+                kind = LadderDatasetRecord.KIND_STEP,
+                ladder = run.id.value,
+                taskId = task.id.value,
+                attempt = done.attempt,
+                objective = clean(task.objective),
+                artifact = clean(answer),
+                gateVerdict = verdict,
+                role = role.value,
+                given = task.dependsOn.mapNotNull { run.taskRuns[it]?.firstText() }.joinToString("\n\n").ifBlank { null }?.let(::clean),
+                labelSource = source,
+                capturedAtEpochMillis = run.updatedAtEpochMillis,
+            )
+        }
+
+    private fun judged(definition: WorkflowDefinition, run: WorkflowRun, task: TaskDefinition): Pair<String, String>? {
+        val direct = definition.tasks.filter { task.id in it.dependsOn }
+        val tests = definition.tasks.filter { other ->
+            (run.taskRuns[other.id]?.executor ?: other.executor)?.isCheck() == true && definition.isAfter(other, task.id)
+        }
+        val failed = tests.any { test ->
+            // One that failed with nothing to show did not get as far as testing the work.
+            test in direct && run.taskRuns[test.id]?.let { it.status == TaskRunStatus.Failed && it.artifacts.isNotEmpty() } == true
+        }
+        if (failed) return "reject" to LadderDatasetRecord.LABEL_TEST
+        if (tests.any { run.taskRuns[it.id]?.status == TaskRunStatus.Completed }) return "approve" to LadderDatasetRecord.LABEL_TEST
+        val verdicts = direct.flatMap { run.taskRuns[it.id]?.artifacts.orEmpty() }.mapNotNull { ArtifactVerdicts.of(it) }
+        val verdict = verdicts.firstOrNull { it.blocks } ?: verdicts.firstOrNull() ?: return null
+        return verdict.name.lowercase() to LadderDatasetRecord.LABEL_REVIEW
+    }
+
+    private fun TaskRun.firstText(): String? = artifacts.firstNotNullOfOrNull { it.textContent?.takeIf(String::isNotBlank) }
+
+    private fun ladders(definition: WorkflowDefinition, run: WorkflowRun): List<LadderDatasetRecord> {
         val ladderTasks = definition.tasks.mapNotNull { task ->
             RefinementLadderIds.parse(task.id.value)?.let { task to it }
         }
@@ -144,8 +215,26 @@ object LadderDatasetExtractor {
     private fun clean(text: String): String = ControlRedaction.scrub(text).take(MAX_TEXT)
 }
 
+/**
+ * These with [records] added, and how many were: those whose ids are new, and a step judged otherwise than before, in place
+ * of what it said. The newest [capacity] of steps and the newest [capacity] of the rest are kept, so neither crowds the other out.
+ */
+private fun List<LadderDatasetRecord>.adding(records: List<LadderDatasetRecord>, capacity: Int): Pair<List<LadderDatasetRecord>, Int> {
+    val byId = associateByTo(LinkedHashMap<String, LadderDatasetRecord>()) { it.id }
+    var added = 0
+    for (record in records) {
+        val held = byId[record.id]
+        if (held != null && (record.kind != LadderDatasetRecord.KIND_STEP || held.gateVerdict == record.gateVerdict)) continue
+        byId.remove(record.id)
+        byId[record.id] = record
+        added++
+    }
+    val (steps, others) = byId.values.partition { it.kind == LadderDatasetRecord.KIND_STEP }
+    return (others.takeLast(capacity) + steps.takeLast(capacity)) to added
+}
+
 interface LadderDatasetStore {
-    /** Adds the records whose ids are new; returns how many were added. */
+    /** Adds the records whose ids are new, and takes a step's newest verdict; returns how many were written. */
     suspend fun append(records: List<LadderDatasetRecord>): Int
 
     suspend fun all(): List<LadderDatasetRecord>
@@ -153,7 +242,7 @@ interface LadderDatasetStore {
     suspend fun clear()
 }
 
-/** Keeps the newest [capacity] records; older ones are dropped. */
+/** Keeps the newest [capacity] records of steps and of ladders; older ones are dropped. */
 class InMemoryLadderDatasetStore(
     private val capacity: Int = DEFAULT_CAPACITY,
 ) : LadderDatasetStore {
@@ -161,10 +250,9 @@ class InMemoryLadderDatasetStore(
     private var records: List<LadderDatasetRecord> = emptyList()
 
     override suspend fun append(records: List<LadderDatasetRecord>): Int = mutex.withLock {
-        val known = this.records.mapTo(mutableSetOf()) { it.id }
-        val added = records.filter { known.add(it.id) }
-        this.records = (this.records + added).takeLast(capacity)
-        added.size
+        val (kept, added) = this.records.adding(records, capacity)
+        this.records = kept
+        added
     }
 
     override suspend fun all(): List<LadderDatasetRecord> = mutex.withLock { records }
@@ -191,13 +279,9 @@ class SettingsLadderDatasetStore(
 
     override suspend fun append(records: List<LadderDatasetRecord>): Int = mutex.withLock {
         settings.refuseIfUnreadable(key) { json.decodeFromString(serializer, it) }
-        val existing = read()
-        val known = existing.mapTo(mutableSetOf()) { it.id }
-        val added = records.filter { known.add(it.id) }
-        if (added.isNotEmpty()) {
-            settings.putString(key, json.encodeToString(serializer, (existing + added).takeLast(capacity)))
-        }
-        added.size
+        val (kept, added) = read().adding(records, capacity)
+        if (added > 0) settings.putString(key, json.encodeToString(serializer, kept))
+        added
     }
 
     override suspend fun all(): List<LadderDatasetRecord> = mutex.withLock { read() }
@@ -229,16 +313,19 @@ data class LadderDatasetSummary(
     val structured: Int,
     val turnedBack: Int,
     val outcomes: Int,
+    val stepsAccepted: Int = 0,
+    val stepsTurnedBack: Int = 0,
 ) {
     companion object {
-        /** Rows per level the corpus builder wants before it calls a level ready. */
+        /** Rows the corpus builder wants before it calls a level, or the steps, ready. */
         const val ROWS_NEEDED: Int = 200
 
         fun of(records: List<LadderDatasetRecord>): LadderDatasetSummary {
             val levels = records.filter { it.kind == LadderDatasetRecord.KIND_LEVEL }
+            val steps = records.filter { it.kind == LadderDatasetRecord.KIND_STEP }
             return LadderDatasetSummary(
                 records = records.size,
-                ladders = records.map { it.ladder }.distinct().size,
+                ladders = records.filter { it.kind != LadderDatasetRecord.KIND_STEP }.map { it.ladder }.distinct().size,
                 usablePerLevel = levels
                     .filter { it.level != null && it.structured && it.valid && it.gateVerdict == "approve" }
                     .groupingBy { it.level!! }.eachCount()
@@ -246,14 +333,18 @@ data class LadderDatasetSummary(
                 structured = levels.count { it.structured },
                 turnedBack = levels.count { it.gateVerdict == "reject" || it.gateVerdict == "revise" },
                 outcomes = records.count { it.kind == LadderDatasetRecord.KIND_OUTCOME },
+                stepsAccepted = steps.count { it.gateVerdict == "approve" },
+                stepsTurnedBack = steps.count { it.gateVerdict != "approve" },
             )
         }
     }
 }
 
-/** One record as a line for a screen: when, which level of which ladder, and what the gate said. */
+/** One record as a line for a screen: when, which step or level of which ladder, and what was said of it. */
 fun LadderDatasetRecord.line(): String {
-    val what = if (kind == LadderDatasetRecord.KIND_LEVEL) {
+    val what = if (kind == LadderDatasetRecord.KIND_STEP) {
+        "step $taskId of $ladder: $labelSource ${gateVerdict ?: "not stated"}"
+    } else if (kind == LadderDatasetRecord.KIND_LEVEL) {
         "level ${level ?: "?"}/${total ?: "?"} of $ladder: " +
             (if (structured) "structured" else "not structured") +
             (if (valid) ", sound" else ", not sound") +
@@ -281,7 +372,7 @@ object NoOpLadderDatasetSink : LadderDatasetSink {
     override suspend fun observe(definition: WorkflowDefinition, run: WorkflowRun) = Unit
 }
 
-/** Records ladder runs while the keeper has switched capture on (off by default). */
+/** Records checked steps and ladder runs while the keeper has switched capture on (off by default). */
 class LadderDatasetCapture(
     private val settings: Settings,
     private val store: LadderDatasetStore = SettingsLadderDatasetStore(settings),
