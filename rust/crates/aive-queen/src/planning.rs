@@ -4,7 +4,7 @@
 use crate::{read, unknown, write};
 
 mod gate;
-mod keeper;
+pub(crate) mod keeper;
 mod missing;
 mod record;
 mod wiring;

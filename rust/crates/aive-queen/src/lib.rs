@@ -16,6 +16,7 @@ mod review;
 mod revision;
 mod scoring;
 mod text;
+mod training;
 
 /// Runs `op` on `json`. The error says what was wrong with the call; nothing is kept between calls.
 pub fn call(op: &str, json: &str) -> Result<String, String> {
@@ -28,6 +29,7 @@ pub fn call(op: &str, json: &str) -> Result<String, String> {
         Some(("text", name)) => text::call(name, json),
         Some(("nanny", name)) => nanny::call(name, json),
         Some(("review", name)) => review::call(name, json),
+        Some(("training", name)) => training::call(name, json),
         _ => Err(unknown(op)),
     }
 }

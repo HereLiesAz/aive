@@ -1,12 +1,14 @@
 package com.hereliesaz.geministrator.queen
 
 import com.hereliesaz.geministrator.InboxEntryKind
+import kotlinx.serialization.Serializable
 
 /**
  * A specialist role the queen would like to adopt: a variant of a generic role ([parentRoleId], never edited) carrying the
  * memory [lessons] it was derived from. There is no training swarm yet, so nothing builds these today; this is the gate it
  * will have to pass.
  */
+@Serializable
 data class SpecialistAdoption(val roleId: String, val parentRoleId: String, val lessons: List<String>)
 
 /**
@@ -31,12 +33,11 @@ sealed interface AdoptionResult {
 /** Why she may not adopt. */
 enum class AdoptionRefusal { NoApproval, NotApproved, ApprovalIsForAnother, NotAMessagesEntry, WouldReplaceTheGeneric, NothingToCarry, ApplyFailed }
 
-private val ADOPTION_ENTRY_KINDS = setOf(
-    InboxEntryKind.Question,
-    InboxEntryKind.TaskApproval,
-    InboxEntryKind.PlanApproval,
-    InboxEntryKind.NestedApproval,
-)
+@Serializable
+private data class TrainingApprovalWire(val forThis: Boolean, val entryKind: String, val approved: Boolean)
+
+@Serializable
+private data class TrainingGateAsk(val adoption: SpecialistAdoption, val approval: TrainingApprovalWire?)
 
 /**
  * The gate (pure): null when she may adopt [adoption], else why not. She may only with a recorded keeper approval of exactly
@@ -44,17 +45,9 @@ private val ADOPTION_ENTRY_KINDS = setOf(
  * (the generic role is never edited or replaced) and carry at least one lesson.
  */
 internal fun adoptionRefusal(adoption: SpecialistAdoption, approval: SpecialistApproval?): AdoptionRefusal? {
-    if (adoption.roleId.isBlank() || adoption.parentRoleId.isBlank() || adoption.roleId == adoption.parentRoleId) return AdoptionRefusal.WouldReplaceTheGeneric
-    if (adoption.lessons.none { it.isNotBlank() }) return AdoptionRefusal.NothingToCarry
-    val approved = approval != null && approval.adoption == adoption && approval.entryKind in ADOPTION_ENTRY_KINDS && approval.approved
-    // Whether the keeper's yes is needed is asked of the one place that decides it (see needsKeeper); this only says which part is missing.
-    if (needsKeeper(Situation.Adopts(approved)) == null) return null
-    return when {
-        approval == null -> AdoptionRefusal.NoApproval
-        approval.adoption != adoption -> AdoptionRefusal.ApprovalIsForAnother
-        approval.entryKind !in ADOPTION_ENTRY_KINDS -> AdoptionRefusal.NotAMessagesEntry
-        else -> AdoptionRefusal.NotApproved
-    }
+    val answer = approval?.let { TrainingApprovalWire(it.adoption == adoption, it.entryKind.name, it.approved) }
+    return askQueenRules<TrainingGateAsk, String?>("training.adoptionRefusal", TrainingGateAsk(adoption, answer))
+        ?.let { AdoptionRefusal.valueOf(it) }
 }
 
 /**

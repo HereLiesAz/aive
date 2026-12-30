@@ -106,7 +106,7 @@ pub(crate) struct Scene {
 }
 
 /// Whitespace as the app counts it: it differs from Rust's at U+001C to U+001F and U+0085.
-fn space(c: char) -> bool {
+pub(crate) fn space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || matches!(c, '\u{1C}'..='\u{1F}')
 }
 
@@ -119,7 +119,7 @@ pub(crate) fn blank(text: &str) -> bool {
 }
 
 /// The lines of `text`, broken at `\r\n`, `\n` or `\r`.
-fn lines(text: &str) -> Vec<String> {
+pub(crate) fn lines(text: &str) -> Vec<String> {
     text.replace("\r\n", "\n")
         .split(['\n', '\r'])
         .map(str::to_owned)
@@ -127,7 +127,7 @@ fn lines(text: &str) -> Vec<String> {
 }
 
 /// The first `max` UTF-16 units of `text`; a character cut in half becomes U+FFFD, as it does at the boundary.
-fn take(text: &str, max: usize) -> String {
+pub(crate) fn take(text: &str, max: usize) -> String {
     let mut out = String::new();
     let mut used = 0;
     for c in text.chars() {

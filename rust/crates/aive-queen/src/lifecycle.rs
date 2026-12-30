@@ -229,7 +229,7 @@ fn same_ignoring_case(a: &str, b: &str) -> bool {
 }
 
 /// What follows `prefix` in `s`, when `s` starts with it in any case.
-fn after_prefix<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
+pub(crate) fn after_prefix<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
     let mut rest = s.chars();
     for wanted in prefix.chars() {
         if !same_char(rest.next()?, wanted) {
