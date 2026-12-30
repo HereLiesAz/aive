@@ -298,4 +298,19 @@ class QueenScoringTest {
         )
         assertEquals(emptyList(), counted())
     }
+
+    @Test
+    fun eachTakeoverSheAllowedIsItsOwnScoreAndCorrectsNoOther() = runBlocking<Unit> {
+        fun takeover(role: String, seat: Int) = com.hereliesaz.geministrator.domain.RoleTakeover(
+            RoleDefinitionId(role), com.hereliesaz.geministrator.domain.TakeoverApprover.Queen, "p", 1, seat = seat,
+        )
+        val store = planned()
+        val ended = run(WorkflowRunStatus.Completed).copy(takeovers = listOf(takeover("writer", 0), takeover("tester", 1)))
+        suspend fun read() = store.append { runScores(definition, ended, emptyList(), it, 100) }
+        read()
+        read()
+        val pleas = store.state().scores.filter { it.area == ScoreArea.AntagonistPlea }
+        assertEquals(listOf("writer", "tester"), pleas.map { it.choiceRef })
+        assertTrue(pleas.none { it.signal == ScoreSignalSource.Correction })
+    }
 }

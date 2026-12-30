@@ -6,7 +6,7 @@ package com.hereliesaz.geministrator.queen
  */
 
 /** What the run records of one Antagonist. */
-internal data class SeatFacts(val ended: Boolean, val taken: Boolean, val cases: Int)
+internal data class SeatFacts(val ended: Boolean, val taken: Boolean, val caseOpen: Boolean, val cases: Int)
 
 /** What a case is made against. */
 internal data class HostFacts(

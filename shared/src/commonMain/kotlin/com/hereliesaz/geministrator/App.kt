@@ -1520,12 +1520,12 @@ fun App(
                         }
                     }
                 },
-                onQueenTakeover = { runId, approved ->
+                onQueenTakeover = { takeover, approved ->
                     scope.launch {
                         try {
                             val activeRuntime = runtime ?: error("Runtime is unavailable")
                             // A plea that no longer waits (already decided) changes nothing; the next cycle acts on a decision.
-                            if (!activeRuntime.decideAntagonistTakeover(runId, approved)) {
+                            if (!activeRuntime.decideAntagonistTakeover(takeover.runId, approved, takeover.gateId)) {
                                 actionFailure = ActionFailure(getString(Res.string.queen_suggest_nothing_changed), "")
                             }
                         } catch (failure: CancellationException) {

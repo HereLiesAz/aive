@@ -117,7 +117,7 @@ internal fun runAvailabilityInputs(
 
 /**
  * One `RoleBudget` input per role a task counts against (the machine's `budgetRole`: the assigned role, else the definition's), with
- * the budget [WorkflowEngine.roleTokenBudget] gives it now; null clears it. Sent every cycle, so a raised or cleared budget applies.
+ * its own budget now ([WorkflowEngine.ownTokenBudget]: the machine adds what takeovers brought); null clears it. Sent every cycle, so a raised or cleared budget applies.
  */
 internal fun runBudgetInputs(engine: WorkflowEngine, definition: WorkflowDefinition, run: WorkflowRun): List<RunInput.RoleBudget> {
     val tasks = definition.tasks.associateBy { it.id }
@@ -125,7 +125,7 @@ internal fun runBudgetInputs(engine: WorkflowEngine, definition: WorkflowDefinit
     val counted = run.taskRuns.entries.mapNotNull { (id, taskRun) -> (taskRun.assignedRoleId ?: tasks[id]?.roleId)?.value }
     val acting = listOfNotNull(BuiltInRoles.Antagonist.id.value.takeIf { run.takeovers.isNotEmpty() })
     val roles = (counted + acting).distinct().sorted()
-    return roles.map { RunInput.RoleBudget(it, engine.roleTokenBudget(run, RoleDefinitionId(it))) }
+    return roles.map { RunInput.RoleBudget(it, engine.ownTokenBudget(run, RoleDefinitionId(it))) }
 }
 
 /** The role budgets as `openRunMachine` takes them: only the roles that have one. */

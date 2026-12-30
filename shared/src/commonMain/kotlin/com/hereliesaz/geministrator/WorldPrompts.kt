@@ -114,7 +114,7 @@ internal fun WorldPrompts(
     onDismissNotice: () -> Unit,
     onLaunch: (objective: String, continues: List<WorkflowRunId>, repository: com.hereliesaz.geministrator.domain.RepositoryRef?) -> Unit,
     onQueenSuggestion: (String, Boolean) -> Unit,
-    onQueenTakeover: (String, Boolean) -> Unit,
+    onQueenTakeover: (com.hereliesaz.geministrator.queen.QueenTakeoverRef, Boolean) -> Unit,
     /** The keeper's verdict on a finished run; null where none is kept. */
     verdict: RunVerdictActions? = null,
     onLiftSpendStop: () -> Unit,
@@ -522,7 +522,7 @@ private fun PromptAskCards(
     plan: WorldPlanPrompt?,
     asks: WorldAsks?,
     onQueenSuggestion: (String, Boolean) -> Unit,
-    onQueenTakeover: (String, Boolean) -> Unit,
+    onQueenTakeover: (com.hereliesaz.geministrator.queen.QueenTakeoverRef, Boolean) -> Unit,
 ) {
     WorldAskCards(asks)
     AgentQuestionCards(liveWorkflow, asks)
@@ -538,8 +538,8 @@ private fun PromptAskCards(
             Text(queenSentence(note), style = noticeStyle)
             Row(horizontalArrangement = Arrangement.spacedBy(ChatMargins.CONTROL_GAP)) {
                 note.takeover?.let { takeover ->
-                    HudAction(stringResource(Res.string.queen_takeover_approve), { onQueenTakeover(takeover.runId, true) }, tag = "queen-takeover-approve-${note.id}")
-                    HudAction(stringResource(Res.string.queen_takeover_decline), { onQueenTakeover(takeover.runId, false) }, tag = "queen-takeover-decline-${note.id}")
+                    HudAction(stringResource(Res.string.queen_takeover_approve), { onQueenTakeover(takeover, true) }, tag = "queen-takeover-approve-${note.id}")
+                    HudAction(stringResource(Res.string.queen_takeover_decline), { onQueenTakeover(takeover, false) }, tag = "queen-takeover-decline-${note.id}")
                 }
                 note.suggestion?.let { suggestion ->
                     HudAction(stringResource(Res.string.queen_suggest_accept), { onQueenSuggestion(suggestion.proposalId, true) }, tag = "queen-suggest-accept-${note.id}")
@@ -561,7 +561,7 @@ internal fun WorldPromptDialogs(
     plan: WorldPlanPrompt?,
     asks: WorldAsks?,
     onQueenSuggestion: (String, Boolean) -> Unit,
-    onQueenTakeover: (String, Boolean) -> Unit,
+    onQueenTakeover: (com.hereliesaz.geministrator.queen.QueenTakeoverRef, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // The wheel is kept from the world outside the scroll, not by each card: a card inside would take it before the column could scroll.

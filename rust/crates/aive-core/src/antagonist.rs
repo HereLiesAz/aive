@@ -70,6 +70,8 @@ pub struct Seat {
     pub ended: bool,
     /// It holds its takeover.
     pub taken: bool,
+    /// A case of its own is still being decided.
+    pub case_open: bool,
     /// The cases it has put.
     pub cases: u32,
 }
@@ -98,6 +100,8 @@ pub enum Refusal {
     Ended,
     /// This Antagonist holds its takeover.
     Taken,
+    /// A case of this Antagonist's is still being decided.
+    CaseOpen,
     /// This Antagonist has put its cases.
     CasesPut,
     /// The swarm has no such role.
@@ -122,6 +126,7 @@ impl Refusal {
         match self {
             Refusal::Ended => "This run has ended.",
             Refusal::Taken => "You already have your one takeover.",
+            Refusal::CaseOpen => "Your case is still before the user.",
             Refusal::CasesPut => "You have put your case twice.",
             Refusal::NoSuchRole => "That role is not in this run.",
             Refusal::Itself => "The Antagonist cannot take over itself.",
@@ -140,6 +145,8 @@ pub fn spent(seat: Seat) -> Option<Refusal> {
         Some(Refusal::Ended)
     } else if seat.taken {
         Some(Refusal::Taken)
+    } else if seat.case_open {
+        Some(Refusal::CaseOpen)
     } else if seat.cases >= MAX_TAKEOVER_CASES {
         Some(Refusal::CasesPut)
     } else {
@@ -149,13 +156,10 @@ pub fn spent(seat: Seat) -> Option<Refusal> {
 
 /// Why this Antagonist cannot put a case against `host` now.
 pub fn case_refusal(seat: Seat, host: Option<Host>) -> Option<Refusal> {
-    if seat.cases >= MAX_TAKEOVER_CASES {
-        return Some(Refusal::CasesPut);
-    }
-    grant_refusal(seat, host)
+    spent(seat).or_else(|| grant_refusal(seat, host))
 }
 
-/// Why `host` cannot be granted to this Antagonist. The count of its cases is not asked: the one that won is among them.
+/// Why `host` cannot be granted to this Antagonist. Its cases are not asked about: the one that won is among them.
 pub fn grant_refusal(seat: Seat, host: Option<Host>) -> Option<Refusal> {
     if seat.ended {
         return Some(Refusal::Ended);
@@ -210,7 +214,10 @@ pub fn token_budget(own: Option<u64>, takeovers: &[Brought]) -> Option<u64> {
     let mut since = 0u64;
     for t in takeovers {
         total = total.saturating_add(t.ceiling.or(own)?);
-        since = since.saturating_add(t.host_spent.saturating_sub(t.host_spent_at_grant));
+        // A takeover with no ceiling brought none of its role's budget, so that role's own spending takes nothing back.
+        if t.ceiling.is_some() {
+            since = since.saturating_add(t.host_spent.saturating_sub(t.host_spent_at_grant));
+        }
     }
     Some(total.saturating_sub(since))
 }
@@ -261,6 +268,7 @@ mod tests {
         let seat = Seat {
             ended: false,
             taken: false,
+            case_open: false,
             cases: 1,
         };
         assert_eq!(case_refusal(seat, Some(open_host())), None);
@@ -297,6 +305,35 @@ mod tests {
         assert_eq!(
             token_budget(Some(10), &[brought(Some(50), 100), brought(Some(30), 105)]),
             Some(75)
+        );
+    }
+
+    #[test]
+    fn a_case_still_being_decided_is_the_only_one() {
+        let open = Seat {
+            case_open: true,
+            cases: 1,
+            ..Seat::default()
+        };
+        assert_eq!(
+            case_refusal(open, Some(open_host())),
+            Some(Refusal::CaseOpen)
+        );
+        assert_eq!(spent(open), Some(Refusal::CaseOpen));
+        // It is that case which may be granted.
+        assert_eq!(grant_refusal(open, Some(open_host())), None);
+    }
+
+    #[test]
+    fn a_takeover_without_a_ceiling_loses_nothing_to_its_roles_own_spending() {
+        let brought = |ceiling, host_spent| Brought {
+            ceiling,
+            host_spent,
+            host_spent_at_grant: 0,
+        };
+        assert_eq!(
+            token_budget(Some(100), &[brought(Some(500), 50), brought(None, 70)]),
+            Some(550)
         );
     }
 }

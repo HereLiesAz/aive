@@ -130,8 +130,12 @@ class AntagonistReviewTest {
     @Test
     fun theKeepersGateIsOnePerRunAntagonistAndRoleAndNamesItsHost() {
         val id = antagonistTakeoverGateId("run-1", "implementation-engineer")
-        assertEquals("antagonist-takeover:run-1:0:implementation-engineer", id.value)
+        assertEquals("antagonist-takeover:run-1:0:1:implementation-engineer", id.value)
         assertEquals(1, takeoverGateSeat(antagonistTakeoverGateId("run-1", "implementation-engineer", 1).value, "run-1"))
+        // A second case against the same role is a card of its own.
+        val second = antagonistTakeoverGateId("run-1", "implementation-engineer", 0, 2).value
+        assertTrue(second != id.value)
+        assertEquals("implementation-engineer", takeoverGateHost(second, "run-1"))
         assertEquals("implementation-engineer", takeoverGateHost(id.value, "run-1"))
         assertNull(takeoverGateHost(id.value, "run-2"))
         assertNull(takeoverGateHost("plan:run-1:x", "run-1"))

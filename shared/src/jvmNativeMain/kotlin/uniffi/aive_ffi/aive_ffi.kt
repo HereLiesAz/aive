@@ -8468,6 +8468,11 @@ data class AntagonistSeat (
     var `taken`: kotlin.Boolean
     , 
     /**
+     * A case of its own is still being decided.
+     */
+    var `caseOpen`: kotlin.Boolean
+    , 
+    /**
      * The cases it has put.
      */
     var `cases`: kotlin.UInt
@@ -8489,6 +8494,7 @@ public object FfiConverterTypeAntagonistSeat: FfiConverterRustBuffer<AntagonistS
         return AntagonistSeat(
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterUInt.read(buf),
         )
     }
@@ -8496,12 +8502,14 @@ public object FfiConverterTypeAntagonistSeat: FfiConverterRustBuffer<AntagonistS
     override fun allocationSize(value: AntagonistSeat) = (
             FfiConverterBoolean.allocationSize(value.`ended`) +
             FfiConverterBoolean.allocationSize(value.`taken`) +
+            FfiConverterBoolean.allocationSize(value.`caseOpen`) +
             FfiConverterUInt.allocationSize(value.`cases`)
     )
 
     override fun write(value: AntagonistSeat, buf: ByteBuffer) {
             FfiConverterBoolean.write(value.`ended`, buf)
             FfiConverterBoolean.write(value.`taken`, buf)
+            FfiConverterBoolean.write(value.`caseOpen`, buf)
             FfiConverterUInt.write(value.`cases`, buf)
     }
 }

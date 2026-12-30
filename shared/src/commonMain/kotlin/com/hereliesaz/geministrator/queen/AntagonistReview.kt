@@ -122,10 +122,13 @@ fun antagonistAuditPrompt(
     }
 }
 
-/** The review as the run keeps it, newest last, bounded. */
-fun withReview(run: WorkflowRun, reply: AntagonistReply, final: Boolean, nowEpochMillis: Long, seat: Int = 0): WorkflowRun {
+/** The review as the run keeps it, newest last, bounded. [settled] is the count of ended tasks it saw when it looked. */
+fun withReview(
+    run: WorkflowRun, reply: AntagonistReply, final: Boolean, nowEpochMillis: Long, seat: Int = 0,
+    settled: Int = settledTaskCount(run),
+): WorkflowRun {
     val record = AntagonistReviewRecord(
-        reply.findings, reply.takeoverRoleId?.let(::RoleDefinitionId), settledTaskCount(run), final, nowEpochMillis, seat,
+        reply.findings, reply.takeoverRoleId?.let(::RoleDefinitionId), settled, final, nowEpochMillis, seat,
     )
     return run.copy(antagonistReviews = (run.antagonistReviews + record).takeLast(antagonistRecordsKeptNatively(antagonistCount(run))))
 }
@@ -168,9 +171,11 @@ private val ESCALATE = Regex("ESCALATE:\\s*(YES|NO)", RegexOption.IGNORE_CASE)
 /** Her answer as yes (true) or no (false); null when it is neither. */
 fun parseEscalation(reply: String): Boolean? = ESCALATE.find(reply)?.groupValues?.get(1)?.equals("YES", ignoreCase = true)
 
-/** The gate the keeper decides, one per run, Antagonist and role, so a case is put to the keeper once. */
-fun antagonistTakeoverGateId(runId: String, hostRoleId: String, seat: Int = 0): com.hereliesaz.geministrator.domain.ApprovalGateId =
-    com.hereliesaz.geministrator.domain.ApprovalGateId("antagonist-takeover:$runId:$seat:$hostRoleId")
+/** The gate the keeper decides, one per run, Antagonist, case and role, so each case is put to the keeper once. */
+fun antagonistTakeoverGateId(
+    runId: String, hostRoleId: String, seat: Int = 0, case: Int = 1,
+): com.hereliesaz.geministrator.domain.ApprovalGateId =
+    com.hereliesaz.geministrator.domain.ApprovalGateId("antagonist-takeover:$runId:$seat:$case:$hostRoleId")
 
 /** The Antagonist and the role a takeover gate is for, from its id; null for any other gate. */
 private fun takeoverGate(gateId: String, runId: String): Pair<Int, String>? {
@@ -178,7 +183,7 @@ private fun takeoverGate(gateId: String, runId: String): Pair<Int, String>? {
     if (!gateId.startsWith(prefix)) return null
     val rest = gateId.removePrefix(prefix)
     val seat = rest.substringBefore(':', "").toIntOrNull() ?: return null
-    return rest.substringAfter(':').takeIf { it.isNotBlank() }?.let { seat to it }
+    return rest.substringAfter(':').substringAfter(':', "").takeIf { it.isNotBlank() }?.let { seat to it }
 }
 
 /** The role a takeover gate is for; null for any other gate. */
