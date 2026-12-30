@@ -142,6 +142,8 @@ internal fun oracleCompare(script: String, step: Int, kotlin: String, machine: S
         if (kf[0] != mf[0]) return OracleDivergence(script, step, kf[0], "id", kf[0], mf[0])
         for (field in 1 until minOf(kf.size, mf.size)) {
             if (snapshotFields[field - 1] == "message" && kf[3] in kotlinWordedCodes) continue
+            // The creature clock is the machine's alone (its own tests in `aive_core::workflow::run`): the engine keeps none.
+            if (snapshotFields[field - 1] == "clock") continue
             if (kf[field] != mf[field]) return OracleDivergence(script, step, kf[0], snapshotFields[field - 1], kf[field], mf[field])
         }
     }
@@ -192,9 +194,8 @@ internal fun replayOracle(
             inputs += RunInput.Tick(step.now)
             it.step(inputs)
 
-            // The oracle: the engine's reconcile, then the deadline pass; what failed this pass has no decision yet.
-            val reconciled = engine.reconcile(definition, before, handles, step.now, idFactory)
-            kotlinRun = DeadlineReducer.reduce(definition, reconciled, step.now, progressAt = { null }, autoFor = { _, _ -> Allowance.None }).run
+            // The oracle: the engine's reconcile; what failed this pass has no decision yet. No script gives an allowance, so no deadline fires.
+            kotlinRun = engine.reconcile(definition, before, handles, step.now, idFactory)
             undecided = kotlinRun.taskRuns
                 .filter { (id, taskRun) -> taskRun.status == TaskRunStatus.Failed && before.taskRuns[id]?.status != TaskRunStatus.Failed }
                 .keys

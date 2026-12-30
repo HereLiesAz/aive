@@ -227,7 +227,7 @@ These are the author's choices, not rulings. The numbers are cited in code, so t
 
 43\. **A journal entry carries what Kotlin cannot recover from the task**: what is to be decided, why a task was escalated, which usage report, the verdict's message, the acting role, the attempt, the artifact's id, and the provider's words when it refuses a cancel. Kotlin fills the rest from the definition, the observation it sent and its session handle. Entries that are not the machine's stay Kotlin's: the failure path, the gates, policy decisions, reruns, and the usage of a plan draft.
 
-44\. **The creature clock stops under the keeper's pause.** The session keeps running; what stops counting is the creature's allowance. `DeadlineReducer.counting` does the same.
+44\. **The creature clock stops under the keeper's pause.** The session keeps running; what stops counting is the creature's allowance.
 
 46\. **A `Prepare` can be answered `PrepareFailed`** when the role is missing or disabled. The task fails with no retry and its slot is given back.
 
@@ -235,7 +235,7 @@ These are the author's choices, not rulings. The numbers are cited in code, so t
 
 48\. **A step runs a chosen set of passes** (`step_passes`). A pass Kotlin does itself is left out of the mask.
 
-49\. **Deadlines** are `RunMachineDriver.deadlines`. The creatures it stopped are the `CancelSession` effects whose cause is `Deadline`; Kotlin stops their sessions and words the timeout. `DeadlineReducer` is the rule behind `slowCreatureAllowedMinutes`.
+49\. **Deadlines** are `RunMachineDriver.deadlines`. The creatures it stopped are the `CancelSession` effects whose cause is `Deadline`; Kotlin stops their sessions and words the timeout.
 
 50\. **Budget holds** are `RunMachineDriver.releaseBudgetHolds`. The run goes back to Running unless it waits on the keeper or ended.
 
