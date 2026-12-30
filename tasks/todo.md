@@ -203,7 +203,7 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [x] Docs; UD English-EWT licence notice
 - [ ] Ask Az: delete the unused files of the `memory-layer-epoch8` release
 
-# Run machine: Rust types in place of strings (plan, 2026-12-30; not started)
+# Run machine: Rust types in place of strings (plan, 2026-12-30; stage 1 built)
 
 What is wrong, in `rust/crates/aive-core/src/workflow/run.rs`:
 - `Event` and `Effect` are a string `kind`, a string `cause`, and fields that are empty unless the kind uses them. Kotlin matches the same strings, so a typo or a missed case compiles. `WorkflowEngine.reconcile` drops an unknown `cause` in silence.
@@ -213,12 +213,12 @@ What is wrong, in `rust/crates/aive-core/src/workflow/run.rs`:
 The app opens a short-lived machine per pass (five call sites) and never runs the `SYSTEM` pass. So stage 1 pays now; stage 2 pays when one machine lives as long as its run (`docs/RUST-ENGINE-RUNLOOP.md`, slice 8), and the double wait above cannot happen in the app today.
 
 ## Stage 1: typed events and effects (ABI 62 to 63)
-- [ ] `Effect` is an enum: `Prepare`, `DraftPlan { provider }`, `StartSession { provider, planning }`, `CancelSession { why: Deadline | RoleBudget | Allowance }`, `CheckRelease { granted }`, `DispatchExecutor`, `PollExecutor`, `NoteSoftDeadline`, `EnsureGate` (each with task and attempt), and `SpendStop(RunCost | RunCostUnknown | Hourly)`
-- [ ] `Event` is an enum: `HumanDecisionRequired { why: HumanApproval | PlanGate | Escalated(why) }`, `TaskEscalated { why: OutcomeUncertain | Given(words) }`, `ProviderUsageRecorded { when: Observed | Stopped }`, and one variant for each other kind with only its own fields
-- [ ] `aive-ffi`: the same enums exported, so Kotlin gets sealed classes; mapped by exhaustive `match`
-- [ ] Kotlin: `RunEffect` and `RunJournalEntry` become sealed interfaces; `when` with no `else` in `RunJournal`, `RunMachineDriver`, `WorkflowEngine` and `WorkflowRunMachine.jvm`
-- [ ] Bindings regenerated with `scripts/generate-ffi-bindings.sh`; `EXPECTED_ABI_VERSION` and `ABI_VERSION` 63
-- [ ] Tests moved to the types: `run.rs`, `run_machine.rs`, `RunJournalTest`, `NativeCoreParityTest`, `RunOracleTest`. `jvm_runloop_parity` writes the old names from the types, so its fixture does not change
+- [x] `Effect` is an enum: `Prepare`, `DraftPlan { provider }`, `StartSession { provider, planning }`, `CancelSession { why: Deadline | RoleBudget | Allowance }`, `CheckRelease { granted }`, `DispatchExecutor`, `PollExecutor`, `NoteSoftDeadline`, `EnsureGate` (each with task and attempt), and `SpendStop(RunCost | RunCostUnknown | Hourly)`
+- [x] `Event` is an enum: `HumanDecisionRequired { why: HumanApproval | PlanGate | Escalated(why) }`, `TaskEscalated { why: OutcomeUncertain | Given(words) }`, `ProviderUsageRecorded { when: Observed | Stopped }`, and one variant for each other kind with only its own fields
+- [x] `aive-ffi`: the same enums exported, so Kotlin gets sealed classes; mapped by exhaustive `match`
+- [x] Kotlin: `RunEffect` and `RunJournalEntry` become sealed interfaces; `when` with no `else` in `RunJournal`, `RunMachineDriver`, `WorkflowEngine` and `WorkflowRunMachine.jvm`
+- [x] Bindings regenerated with `scripts/generate-ffi-bindings.sh`; `EXPECTED_ABI_VERSION` and `ABI_VERSION` 63
+- [x] Tests moved to the types: `run.rs`, `run_machine.rs`, `RunJournalTest`, `NativeCoreParityTest` (`RunOracleTest` reads no kinds). `jvm_runloop_parity` writes the old names from the types, so its fixture does not change
 
 ## Stage 2: the machine's state
 - [ ] One `waiting: Option<Waiting>` per task (`Release`, `Prepare`, `Draft { provider }`, `Start { provider, planning }`, `Dispatch`, `Poll`) in place of `pending`, `asking`, `drafting`, `starting`, `dispatching`, `polling`; a regression test for the double wait

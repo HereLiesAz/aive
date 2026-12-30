@@ -4,9 +4,9 @@
 use std::sync::{Arc, Mutex};
 
 use aive_core::workflow::run::{
-    Artifact, Caps, Clock, Command, Config, Entry, Executor, Fresh, Input, Observation, Restore,
-    RunError, RunMachine, SessionStatus, Spec, Spend, StepOutput, Takeover, Task, TimeLimit,
-    Verdict,
+    Artifact, Caps, Clock, Command, Config, Decision, Effect, Entry, Escalation, Event, Executor,
+    Fresh, Input, Observation, Restore, RunError, RunMachine, SessionStatus, Spec, Spend, SpendCap,
+    StepOutput, StopCause, Takeover, Task, TimeLimit, UsageReport, Verdict,
 };
 
 use crate::workflow::{condition_of, ConditionKind, TaskRunStatusKind, WorkflowRunStatusKind};
@@ -556,43 +556,233 @@ pub struct RunTaskDelta {
     pub artifact_ids: Option<Vec<String>>,
 }
 
-/// A journal entry to append.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct RunEvent {
-    /// The kind, as Kotlin names its `WorkflowEvent`.
-    pub kind: String,
-    /// The task, empty for the run.
-    pub task: String,
-    /// Why the machine wrote it where the kind does not say (`human_approval`, `plan_gate`, `outcome_uncertain`,
-    /// `escalation_rejected`, `observed`, `stopped`); see `aive_core::workflow::run::Event`.
-    pub cause: String,
-    /// The reason Kotlin sent in with the input, or the verdict's message for `VerificationFailed`; empty for none.
-    pub reason: String,
-    /// `AgentAssigned`: the acting role.
-    pub role: String,
-    /// `TaskStarted`: the attempt.
-    pub attempt: u32,
-    /// `ArtifactCreated`: the new artifact's id.
-    pub artifact: String,
-    /// `ExternalRunCancelFailed`: the provider's run id.
-    pub run_id: String,
+/// What the keeper has to decide (`aive_core::workflow::run::Decision`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum RunDecision {
+    /// The step is a person's.
+    HumanApproval,
+    /// A drafted plan waits.
+    PlanGate,
+    /// The task was escalated.
+    Escalated {
+        /// Why.
+        why: RunEscalation,
+    },
 }
 
-/// Something for Kotlin to do.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct RunEffect {
-    /// The kind.
-    pub kind: String,
-    /// The task.
-    pub task: String,
-    /// The attempt.
-    pub attempt: u32,
-    /// `StartSession` and `DraftPlan`: the provider chosen.
-    pub provider: String,
-    /// `StartSession`: the session starts as a planning session.
-    pub planning: bool,
-    /// `CancelSession`: `deadline`, `role_budget` or `allowance`; `EnsureGate`: `outcome_uncertain`.
-    pub cause: String,
+/// Why a task was escalated (`aive_core::workflow::run::Escalation`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum RunEscalation {
+    /// An effect may or may not have happened; Kotlin words it.
+    OutcomeUncertain,
+    /// The words Kotlin sent in.
+    Given {
+        /// The words.
+        reason: String,
+    },
+}
+
+/// Which usage report an entry stands for (`aive_core::workflow::run::UsageReport`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum UsageReportKind {
+    /// A session under way.
+    Observed,
+    /// A session after it was stopped.
+    Stopped,
+}
+
+/// A journal entry to append, named as Kotlin names its `WorkflowEvent` (`aive_core::workflow::run::Event`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum RunEvent {
+    /// The run ended well.
+    WorkflowCompleted,
+    /// The run was cancelled.
+    WorkflowCancelled,
+    /// The keeper rejected an escalation, which ends the run.
+    WorkflowFailed,
+    /// A task finished.
+    TaskCompleted {
+        /// The task.
+        task: String,
+    },
+    /// A task was cancelled with its run.
+    TaskCancelled {
+        /// The task.
+        task: String,
+    },
+    /// The keeper rejected the task's escalation.
+    TaskFailed {
+        /// The task.
+        task: String,
+    },
+    /// The keeper has something to decide.
+    HumanDecisionRequired {
+        /// The task.
+        task: String,
+        /// What.
+        decision: RunDecision,
+    },
+    /// A task was handed to the keeper.
+    TaskEscalated {
+        /// The task.
+        task: String,
+        /// Why.
+        why: RunEscalation,
+    },
+    /// A session started: the role that acts.
+    AgentAssigned {
+        /// The task.
+        task: String,
+        /// The acting role.
+        role: String,
+    },
+    /// A session started: Kotlin names the executor.
+    ExecutorAssigned {
+        /// The task.
+        task: String,
+    },
+    /// A session started.
+    TaskStarted {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+    },
+    /// A session reported usage.
+    ProviderUsageRecorded {
+        /// The task.
+        task: String,
+        /// Which report.
+        report: UsageReportKind,
+    },
+    /// An output check rejected the task's output.
+    VerificationFailed {
+        /// The task.
+        task: String,
+        /// The verdict's message.
+        reason: String,
+    },
+    /// An artifact is new on the task.
+    ArtifactCreated {
+        /// The task.
+        task: String,
+        /// Its id.
+        artifact: String,
+    },
+    /// A provider refused to stop a session.
+    ExternalRunCancelFailed {
+        /// The task.
+        task: String,
+        /// The provider's run id.
+        run_id: String,
+        /// The provider's words.
+        reason: String,
+    },
+}
+
+/// Why a session is stopped (`aive_core::workflow::run::StopCause`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum StopCauseKind {
+    /// Its hard stop passed.
+    Deadline,
+    /// Its role's token budget is spent.
+    RoleBudget,
+    /// Its step's token allowance is spent.
+    Allowance,
+}
+
+/// The spend cap that was reached (`aive_core::workflow::run::SpendCap`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SpendCapReached {
+    /// The run's cost.
+    RunCost,
+    /// The run's cost, some of which has no price.
+    RunCostUnknown,
+    /// The last hour's cost.
+    Hourly,
+}
+
+/// Something for Kotlin to do (`aive_core::workflow::run::Effect`, which says what answers each).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum RunEffect {
+    /// Choose a provider and build the request.
+    Prepare {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+    },
+    /// Draft the plan.
+    DraftPlan {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+        /// The provider chosen.
+        provider: String,
+    },
+    /// Start the session.
+    StartSession {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+        /// The provider chosen.
+        provider: String,
+        /// It starts as a planning session.
+        planning: bool,
+    },
+    /// Stop the session.
+    CancelSession {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+        /// Why.
+        why: StopCauseKind,
+    },
+    /// Say whether the task may be released.
+    CheckRelease {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+        /// A person's approval upstream of it was granted.
+        granted: bool,
+    },
+    /// Start the task on its integration.
+    DispatchExecutor {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+    },
+    /// Ask the task's integration how it stands.
+    PollExecutor {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+    },
+    /// The task passed its soft deadline.
+    NoteSoftDeadline {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+    },
+    /// Open the gate where the keeper decides about an effect whose outcome is unknown.
+    EnsureGate {
+        /// The task.
+        task: String,
+        /// The attempt.
+        attempt: u32,
+    },
+    /// A spend cap was reached.
+    SpendStop {
+        /// Which.
+        cap: SpendCapReached,
+    },
 }
 
 /// What a step answers.
@@ -971,33 +1161,121 @@ fn output(out: StepOutput) -> RunStepOutput {
             })
             .collect(),
         run_status: out.run_status.map(Into::into),
-        events: out
-            .events
-            .into_iter()
-            .map(|e| RunEvent {
-                kind: e.kind,
-                task: e.task,
-                cause: e.cause,
-                reason: e.reason,
-                role: e.role,
-                attempt: e.attempt,
-                artifact: e.artifact,
-                run_id: e.run_id,
-            })
-            .collect(),
-        effects: out
-            .effects
-            .into_iter()
-            .map(|e| RunEffect {
-                kind: e.kind,
-                task: e.task,
-                attempt: e.attempt,
-                provider: e.provider,
-                planning: e.planning,
-                cause: e.cause,
-            })
-            .collect(),
+        events: out.events.into_iter().map(Into::into).collect(),
+        effects: out.effects.into_iter().map(Into::into).collect(),
         persist: out.persist,
+    }
+}
+
+impl From<Escalation> for RunEscalation {
+    fn from(why: Escalation) -> Self {
+        match why {
+            Escalation::OutcomeUncertain => Self::OutcomeUncertain,
+            Escalation::Given(reason) => Self::Given { reason },
+        }
+    }
+}
+
+impl From<Event> for RunEvent {
+    fn from(event: Event) -> Self {
+        match event {
+            Event::WorkflowCompleted => Self::WorkflowCompleted,
+            Event::WorkflowCancelled => Self::WorkflowCancelled,
+            Event::WorkflowFailed => Self::WorkflowFailed,
+            Event::TaskCompleted { task } => Self::TaskCompleted { task },
+            Event::TaskCancelled { task } => Self::TaskCancelled { task },
+            Event::TaskFailed { task } => Self::TaskFailed { task },
+            Event::HumanDecisionRequired { task, decision } => Self::HumanDecisionRequired {
+                task,
+                decision: match decision {
+                    Decision::HumanApproval => RunDecision::HumanApproval,
+                    Decision::PlanGate => RunDecision::PlanGate,
+                    Decision::Escalated(why) => RunDecision::Escalated { why: why.into() },
+                },
+            },
+            Event::TaskEscalated { task, why } => Self::TaskEscalated {
+                task,
+                why: why.into(),
+            },
+            Event::AgentAssigned { task, role } => Self::AgentAssigned { task, role },
+            Event::ExecutorAssigned { task } => Self::ExecutorAssigned { task },
+            Event::TaskStarted { task, attempt } => Self::TaskStarted { task, attempt },
+            Event::ProviderUsageRecorded { task, report } => Self::ProviderUsageRecorded {
+                task,
+                report: match report {
+                    UsageReport::Observed => UsageReportKind::Observed,
+                    UsageReport::Stopped => UsageReportKind::Stopped,
+                },
+            },
+            Event::VerificationFailed { task, reason } => Self::VerificationFailed { task, reason },
+            Event::ArtifactCreated { task, artifact } => Self::ArtifactCreated { task, artifact },
+            Event::ExternalRunCancelFailed {
+                task,
+                run_id,
+                reason,
+            } => Self::ExternalRunCancelFailed {
+                task,
+                run_id,
+                reason,
+            },
+        }
+    }
+}
+
+impl From<Effect> for RunEffect {
+    fn from(effect: Effect) -> Self {
+        match effect {
+            Effect::Prepare { task, attempt } => Self::Prepare { task, attempt },
+            Effect::DraftPlan {
+                task,
+                attempt,
+                provider,
+            } => Self::DraftPlan {
+                task,
+                attempt,
+                provider,
+            },
+            Effect::StartSession {
+                task,
+                attempt,
+                provider,
+                planning,
+            } => Self::StartSession {
+                task,
+                attempt,
+                provider,
+                planning,
+            },
+            Effect::CancelSession { task, attempt, why } => Self::CancelSession {
+                task,
+                attempt,
+                why: match why {
+                    StopCause::Deadline => StopCauseKind::Deadline,
+                    StopCause::RoleBudget => StopCauseKind::RoleBudget,
+                    StopCause::Allowance => StopCauseKind::Allowance,
+                },
+            },
+            Effect::CheckRelease {
+                task,
+                attempt,
+                granted,
+            } => Self::CheckRelease {
+                task,
+                attempt,
+                granted,
+            },
+            Effect::DispatchExecutor { task, attempt } => Self::DispatchExecutor { task, attempt },
+            Effect::PollExecutor { task, attempt } => Self::PollExecutor { task, attempt },
+            Effect::NoteSoftDeadline { task, attempt } => Self::NoteSoftDeadline { task, attempt },
+            Effect::EnsureGate { task, attempt } => Self::EnsureGate { task, attempt },
+            Effect::SpendStop(cap) => Self::SpendStop {
+                cap: match cap {
+                    SpendCap::RunCost => SpendCapReached::RunCost,
+                    SpendCap::RunCostUnknown => SpendCapReached::RunCostUnknown,
+                    SpendCap::Hourly => SpendCapReached::Hourly,
+                },
+            },
+        }
     }
 }
 
@@ -1094,7 +1372,10 @@ mod tests {
         );
         let out = machine.step(vec![RunStepInput::Tick { now: 1 }]).unwrap();
         assert_eq!(out.effects.len(), 1);
-        assert_eq!(out.effects[0].kind, "CheckRelease");
+        assert!(matches!(
+            out.effects[0],
+            RunEffect::CheckRelease { granted: false, .. }
+        ));
         assert!(machine
             .step(vec![RunStepInput::Release { task: "zz".into() }])
             .is_err());
@@ -1120,7 +1401,7 @@ mod tests {
         );
         let out = machine.step(vec![RunStepInput::Tick { now: 1 }]).unwrap();
         assert_eq!(out.effects.len(), 1);
-        assert_eq!(out.effects[0].kind, "Prepare");
+        assert!(matches!(out.effects[0], RunEffect::Prepare { .. }));
     }
 
     #[test]
@@ -1148,7 +1429,13 @@ mod tests {
                 },
             }])
             .unwrap();
-        assert_eq!(out.effects[0].kind, "CancelSession");
+        assert!(matches!(
+            out.effects[0],
+            RunEffect::CancelSession {
+                why: StopCauseKind::RoleBudget,
+                ..
+            }
+        ));
         assert_eq!(out.deltas[0].status, Some(TaskRunStatusKind::Blocked));
         assert_eq!(out.deltas[0].held_attempts, Some(1));
     }
@@ -1187,7 +1474,10 @@ mod tests {
         assert_eq!(b.status, Some(TaskRunStatusKind::Ready));
         assert_eq!(b.attempt, Some(2));
         assert_eq!(b.tokens, Some(7));
-        assert!(out.effects.iter().all(|e| e.kind != "Prepare"));
+        assert!(!out
+            .effects
+            .iter()
+            .any(|e| matches!(e, RunEffect::Prepare { .. })));
         // Not stopped by a spend cap: lifting it changes nothing.
         let out = machine
             .step(vec![RunStepInput::Keeper {
@@ -1269,7 +1559,7 @@ mod tests {
             config(),
         );
         let out = machine.step(vec![RunStepInput::Tick { now: 1 }]).unwrap();
-        assert_eq!(out.effects[0].kind, "DispatchExecutor");
+        assert!(matches!(out.effects[0], RunEffect::DispatchExecutor { .. }));
         assert!(machine
             .step(vec![RunStepInput::Tick { now: 2 }])
             .unwrap()
@@ -1283,7 +1573,7 @@ mod tests {
             }])
             .unwrap();
         assert_eq!(out.deltas[0].external_run.as_deref(), Some("x1"));
-        assert_eq!(out.effects[0].kind, "PollExecutor");
+        assert!(matches!(out.effects[0], RunEffect::PollExecutor { .. }));
     }
 
     #[test]
@@ -1315,7 +1605,13 @@ mod tests {
         let out = stopped.expect("the creature is stopped at its ceiling");
         assert_eq!(out.deltas[0].status, Some(TaskRunStatusKind::Failed));
         assert_eq!(out.deltas[0].timed_out_attempts, Some(1));
-        assert_eq!(out.effects[0].kind, "CancelSession");
+        assert!(matches!(
+            out.effects[0],
+            RunEffect::CancelSession {
+                why: StopCauseKind::Deadline,
+                ..
+            }
+        ));
     }
 
     #[test]

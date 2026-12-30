@@ -2,6 +2,10 @@
 
 All notable changes to **The Aive** are documented here from the current product line forward. Every merge to `main` ships a `MAJOR.MINOR.PATCH.BUILD` build (the line is `versionName` in `version.properties`; see docs/VERSIONING.md); every build of one minor line is grouped under one GitHub Release (`0.60`). The `0.9.6` heading below is where this log starts, not the current line.
 
+## The run machine speaks in types (2026-12-30)
+
+- What the Rust run machine writes to the journal and asks of the app are typed values instead of text codes, so a case the app does not handle no longer compiles. What a run does is unchanged. (Kotlin not compiled, tests not run.)
+
 ## Long prompts reach the on-device models whole (2026-12-29)
 
 - **Fixed** the on-device planner, specialists and small-task model losing the end of any prompt over 512 tokens, with no error.
