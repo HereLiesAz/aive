@@ -66,8 +66,9 @@ interface ControlHost {
     /**
      * One advisory-only turn with the collective, kept in a persisted conversation ([conversationId] to continue one, null to start one).
      * No tools, no repository access and no gate: the same path as the app's own collective chat.
+     * [onAnswerSoFar] hears the answer while it is written; each value is a prefix of the answer returned.
      */
-    suspend fun collectiveChat(conversationId: String?, question: String): CollectiveChatReply =
+    suspend fun collectiveChat(conversationId: String?, question: String, onAnswerSoFar: (suspend (String) -> Unit)? = null): CollectiveChatReply =
         controlError(ControlErrorCode.Unavailable, "The collective is not available on this host")
 
     // Run control.

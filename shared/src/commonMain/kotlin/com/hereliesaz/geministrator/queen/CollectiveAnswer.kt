@@ -8,9 +8,11 @@ import com.hereliesaz.geministrator.memory.MemoryPromptContextProvider
 import com.hereliesaz.geministrator.memory.MemoryRuntimeBridge
 import com.hereliesaz.geministrator.memory.MemorySourceKind
 import com.hereliesaz.geministrator.orchestration.ModelReply
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
@@ -18,6 +20,7 @@ import kotlinx.serialization.Serializable
 /** Default Keeper-editable wall-clock allowance, not an inference quota. */
 internal const val DEFAULT_DELIBERATION_MILLIS = 5 * 60_000L
 internal const val MAX_COLLECTIVE_HISTORY_TURNS = 16
+private const val MAX_ANSWER_CHARS = 1200
 
 /** Why further examination stopped; none of these establishes truth or consensus. */
 @Serializable
@@ -161,6 +164,8 @@ internal suspend fun answerCollectively(
     timeBudgetMillis: Long = DEFAULT_DELIBERATION_MILLIS,
     observations: LinkedConversationObservations = LinkedConversationObservations(),
     automaticReconsideration: Boolean = false,
+    /** Hears the facilitator's answer so far while it is written: each value is a prefix of the returned answer. */
+    onAnswerSoFar: (suspend (String) -> Unit)? = null,
     admit: suspend (QueenModel, Int) -> Boolean,
 ): CollectiveAnswer {
     require(question.isNotBlank() && question.length <= 1500)
@@ -172,8 +177,12 @@ internal suspend fun answerCollectively(
         if (!admitRole(voice) || !admit(voice.model, calls)) return null
         calls++
         val heard = ModelReply()
+        val tally = currentCoroutineContext()[AnswerTokenTally]
+        val reportsBefore = tally?.reports
         val (answer, outcome) = try {
             val reply = withTimeoutOrNull(60_000L) { withContext(heard) { voice.model.answer(prompt) } }
+            // An answered or cut-off call was probably billed: without a report the turn's total is not known.
+            if (tally != null && (reply == null || tally.reports == reportsBefore)) tally.unknown()
             if (reply == null) null to SpecialistCallOutcome.TimedOut
             else {
                 val text = ControlRedaction.scrub(reply).trim()
@@ -188,7 +197,7 @@ internal suspend fun answerCollectively(
         heard.replies.filter { it.cutOff }.forEach { recordCutOff(voice, ControlRedaction.scrub(it.text)) }
         if (answer != null) recordContribution(voice, answer)
         observeCall(voice, outcome)
-        return answer?.take(1200)
+        return answer?.take(MAX_ANSWER_CHARS)
     }
     val pointers = directory.asSequence().filter {
         it.roleId.matches(Regex("[A-Za-z0-9._:-]{1,128}")) &&
@@ -344,7 +353,9 @@ internal suspend fun answerCollectively(
         val argument = assessments[number - 1]
         "#$number ${argument.role.take(128)}: ${argument.text.take(350)}"
     }.take(1200)
-    val final = withTimeoutOrNull(synthesisMillis) {
+    val soFar = AnswerSoFar(MAX_ANSWER_CHARS)
+    val finalContext = onAnswerSoFar?.let { hear -> AnswerTextSink { piece -> soFar.accept(piece)?.let { hear(it) } } } ?: EmptyCoroutineContext
+    val final = withTimeoutOrNull(synthesisMillis) { withContext(finalContext) {
         ask(facilitator, "Respond as The Aive, conveying the participants' actual current positions and any changes of mind. " +
             "Persuasion among the participants is the only internal measure of success. You are not a judge: do not choose a winner, " +
             "score, disqualify or override a position for any reason, including its logic, evidence, rhetoric or your own disagreement. " +
@@ -356,7 +367,7 @@ internal suspend fun answerCollectively(
             "Pending requests (if any): $pending\n\n" +
             "Previously involved instances without a returned observation-bearing position: ${missingObservationRecipients().size}. " +
             "Do not infer their agreement or belief revision.\n\nUnavailable roles: ${unavailable.distinct().joinToString().ifBlank { "none" }.take(1000)}")
-    }
+    } }
     if (final == null) unavailable += facilitator.role
     return CollectiveAnswer(final, assessments.toList(), unavailable.distinct(), reviewRequested = reviewRequested, stop = stop,
         unexaminedRequests = unexamined.toList(),

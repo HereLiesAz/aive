@@ -3,6 +3,7 @@ package com.hereliesaz.aive
 import android.content.Context
 import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.log.AppLog
+import com.hereliesaz.geministrator.mcp.GivenSecrets
 import com.hereliesaz.geministrator.providers.cli.CliAgentHost
 import com.hereliesaz.geministrator.providers.cli.CliAgentSpec
 import com.hereliesaz.geministrator.providers.cli.CliAgentSpecs
@@ -269,9 +270,10 @@ internal class AndroidCliAgents(
 
 /**
  * Builds and runs one [CliRunRequest] in [runtime] and reads the result; never throws except for cancellation. [repositoryToken] is
- * handed to the clone as the one-shot variable only when the request allows it and the address is https.
+ * handed to the clone as the one-shot variable only when the request allows it and the address is https. [given] holds the values of
+ * [CliRunRequest.secretNames]: variables of this process too, never in the script, and taken out of the log that is kept.
  */
-internal suspend fun runCliRequest(runtime: AndroidCliRuntime, request: CliRunRequest, repositoryToken: String?, signIn: Map<String, String> = emptyMap()): CliRunResult {
+internal suspend fun runCliRequest(runtime: AndroidCliRuntime, request: CliRunRequest, repositoryToken: String?, signIn: Map<String, String> = emptyMap(), given: GivenSecrets = GivenSecrets.None): CliRunResult {
     if (runtime.state.value != CliRuntimeState.Ready) {
         return failedResult("The Linux runtime is not ready: open Evolve › Local agents and press Install.")
     }
@@ -280,7 +282,8 @@ internal suspend fun runCliRequest(runtime: AndroidCliRuntime, request: CliRunRe
         is CliRunBuild.Ready -> built.script
     }
     val token = repositoryToken?.takeIf { request.useRepositoryToken && it.isNotBlank() }
-    val environment = (if (token != null) mapOf(CliRunScript.TOKEN_VARIABLE to token) else emptyMap()) + if (request.signedIn) signIn else emptyMap()
+    val environment = (if (token != null) mapOf(CliRunScript.TOKEN_VARIABLE to token) else emptyMap()) +
+        (if (request.signedIn) signIn else emptyMap()) + given.environment.mapKeys { (name, _) -> CliRunScript.SECRET_VARIABLE_PREFIX + name }
     var finished: RuntimeExecResult? = null
     val ran = try {
         runtime.runScript(script, (request.timeoutSeconds + 180) * 1000L, environment).also { finished = it }
@@ -295,7 +298,7 @@ internal suspend fun runCliRequest(runtime: AndroidCliRuntime, request: CliRunRe
         }
         val header = listOf("agent: ${request.spec.displayName}", "run: ${request.runId}", "mode: ${request.mode}", "outcome: $outcome")
         val streams = runtime.takeRunLog(request.runId) + ("runtime" to end?.output.orEmpty())
-        runtime.saveRunLog("${System.currentTimeMillis()}-${request.spec.id}-${request.runId}.log", CliRunLog.compose(header, streams))
+        runtime.saveRunLog("${System.currentTimeMillis()}-${request.spec.id}-${request.runId}.log", given.mask(CliRunLog.compose(header, streams)))
         runtime.removeRun(request.runId)
     }
     if (ran.startFailure != null) return failedResult("Could not start the Linux runtime: ${ran.startFailure}")

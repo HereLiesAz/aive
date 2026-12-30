@@ -1,4 +1,4 @@
-package com.hereliesaz.aive.remote
+package com.hereliesaz.geministrator.remote
 
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ApprovalGateId

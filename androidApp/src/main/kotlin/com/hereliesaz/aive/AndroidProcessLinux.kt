@@ -1,6 +1,11 @@
 package com.hereliesaz.aive
 
 import android.content.Context
+import com.hereliesaz.geministrator.FileRoleKitGlobalHost
+import com.hereliesaz.geministrator.OneRunHomeKits
+import com.hereliesaz.geministrator.RoleKitGlobal
+import com.hereliesaz.geministrator.azphalt.AzphaltTextAssetStore
+import com.hereliesaz.geministrator.providers.cli.RoleKitGlobalHost
 import com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -45,6 +50,21 @@ internal class AndroidProcessLinux private constructor(context: Context) {
 
     val agents: AndroidCliAgents? = runtime?.let {
         AndroidCliAgents(it, settings, scope, AndroidCliSignInStore(context), onChanged = { mutableChanges.update { count -> count + 1 } })
+    }
+
+    /** Role kits in the runtime's own home folder (docs/Local-CLI-Agents.md, "Role kits"): Evolve's switches and a kit for one run share it. */
+    private val kits: RoleKitGlobal? = runtime?.let { linux ->
+        RoleKitGlobal(
+            home = linux.kitHome, vendorFolders = emptyMap(), manifestFile = linux.kitManifest,
+            shown = { path -> "~/" + path.removePrefix(linux.kitHome.canonicalPath).removePrefix(linux.kitHome.path).trimStart('/') },
+        )
+    }
+
+    val oneRunKits: OneRunHomeKits? = kits?.let(::OneRunHomeKits)
+
+    /** The role kits a person can turn on for the agents in the runtime; null where there is no runtime. */
+    fun roleKits(textAssets: AzphaltTextAssetStore): RoleKitGlobalHost? = kits?.let { engine ->
+        FileRoleKitGlobalHost(engine, textAssets, enabled = settings::enabled, inRuntime = true, ready = { runtime?.isPrepared() == true })
     }
 
     init {

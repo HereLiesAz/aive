@@ -167,6 +167,8 @@ fun main() {
         stdioSupported = true,
         elicitation = mcpElicitation,
     )
+    // The same secrets and questions, for vendor CLIs and remote agents.
+    val agentSecrets = com.hereliesaz.geministrator.mcp.AgentSecrets(mcpHost.secrets, mcpConsent)
     // Code execution with MCP: a script sandbox over the same tools and consent, off until the
     // keeper turns it on (docs/architecture/MCP_HOST.md, "Code execution").
     val codeExecution = com.hereliesaz.geministrator.mcp.CodeExecutionToolSource(
@@ -269,8 +271,8 @@ fun main() {
     // Joining from another computer: a separate TLS listener, off until the Host desk turns it on, and off again at every start.
     val remoteJoin = com.hereliesaz.geministrator.remotejoin.DesktopRemoteJoin(hostBridge)
     val storeService = DesktopStore.service(httpClient, downloadClient)
-    // GGUF models from the Store run with this computer's llama.cpp, LiteRT-LM ones in the app (docs/Local-GGUF.md, docs/Liquid-LFM3.md).
-    val llamaRunner = DesktopLlamaRunner(DesktopStore.defaultModelRoot(), memoryScope, onDeviceResourceProbe)
+    // GGUF models from the Store run with this computer's llama.cpp or the one the app fetches, LiteRT-LM ones in the app (docs/Local-GGUF.md, docs/Liquid-LFM3.md).
+    val llamaRunner = DesktopLlamaRunner(DesktopStore.defaultModelRoot(), memoryScope, onDeviceResourceProbe, DesktopLlamaInstaller(DesktopResumableFileDownloader(downloadClient)))
     com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost.runner = llamaRunner
     com.hereliesaz.geministrator.providers.lfm.LocalLiteRtLmHost.runtime = com.hereliesaz.geministrator.providers.lfm.LocalLiteRtLmRuntime(
         DesktopLiteRtLmEngineLoader(liteRtLmCache), onDeviceResourceProbe, memoryScope,
@@ -371,9 +373,9 @@ fun main() {
                 var cliAgentsGeneration by remember { mutableStateOf(0) }
                 val cliAgents = remember { DesktopCliAgents(onChanged = { cliAgentsGeneration += 1 }) }
                 val providers = remember(credentials, repositoryCredentials, onDeviceSmallTasksEnabled, cliAgentsGeneration) {
-                    configuredDesktopProviders(credentials, repositoryCredentials, httpClient, entireRecorder, codeExecution) +
+                    configuredDesktopProviders(credentials, repositoryCredentials, httpClient, entireRecorder, codeExecution, agentSecrets) +
                         listOfNotNull(onDeviceTextProviderOrNull(onDeviceSmallTasksEnabled, onDeviceTextGenerator)) +
-                        configuredCliProviders() +
+                        configuredCliProviders(secrets = agentSecrets) +
                         // A role may prefer this one by id: its steps go to a session of another program that you allowed to work in that role.
                         listOf(com.hereliesaz.geministrator.hostbridge.ExternalSessionAgentProvider(hostBridge.board, hostBridge.workspaces))
                 }
@@ -729,7 +731,7 @@ fun main() {
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
                         com.hereliesaz.geministrator.hostbridge.LocalHostDesk provides hostBridge,
                         com.hereliesaz.geministrator.hostbridge.LocalRemoteJoin provides remoteJoin,
-                        com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost provides remember { com.hereliesaz.geministrator.DesktopRoleKitGlobalHost() },
+                        com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost provides remember { com.hereliesaz.geministrator.DesktopRoleKits.host() },
                         com.hereliesaz.geministrator.providers.cli.LocalPluginSourceHost provides remember { com.hereliesaz.geministrator.DesktopPluginSourceHost() },
                         com.hereliesaz.geministrator.chat.LocalChatBotHost provides chatBots,
                     ) {
@@ -941,10 +943,12 @@ internal fun configuredDesktopProviders(
     entireRecorder: EntireRecorder? = null,
     /** MCP tools for the text providers; workspace agents get none. */
     mcpTools: com.hereliesaz.geministrator.mcp.McpToolSource? = null,
+    /** The keeper's secrets, for remote agents. */
+    secrets: com.hereliesaz.geministrator.mcp.AgentSecrets? = null,
 ): List<AgentProvider> = buildList {
     val gitlabToken = repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITLAB_ID)
     val githubToken = repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITHUB_ID)
-    addAll(HostedLlmProviders.configured(credentials, mcpTools))
+    addAll(HostedLlmProviders.configured(credentials, mcpTools, secrets))
     // OpenCode on GitHub Actions: the automatic coding agent for GitHub repositories. Free Zen
     // model, no key; needs only the linked GitHub token.
     if (githubToken != null && repositoryHttpClient != null) {

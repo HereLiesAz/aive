@@ -74,10 +74,27 @@ cd rust && cargo build --release -p aive-cli
 
 `aive-mcp --http` (or `AIVE_MCP_HTTP=1`) serves the same server over the MCP Streamable HTTP transport (revision 2025-06-18) instead of stdio: `POST http://127.0.0.1:41245/mcp` (`--port N` or `AIVE_MCP_HTTP_PORT` to change it). It is the same tools and the same one-to-one route mapping; nothing new is reachable and nothing approves.
 
-- **Loopback only**: it binds 127.0.0.1 and refuses a `Host` that is not this computer. A request with an `Origin` header is refused (a browser is never the client).
+- **Loopback only, unless you open it** (below): it binds 127.0.0.1 and refuses a `Host` that is not this computer. A request with an `Origin` header is refused (a browser is never the client).
 - **Its own bearer token**, separate from the control API's: `AIVE_MCP_HTTP_TOKEN` (16 characters or more), else a token made once and kept in `AIVE_MCP_HTTP_TOKEN_FILE` (default `~/.aive/control/mcp-http-token`, mode 0600 where the platform allows). It is compared in constant time and never printed. Send `Authorization: Bearer <token>`.
 - **One JSON-RPC message per POST**, answered as `application/json` (a notification gets 202 and no body); batches are refused; body at most 1 MB; `MCP-Protocol-Version`, when sent, must be a revision this server speaks. `GET` and `DELETE` answer 405: no event stream, no session.
-- This is not a public host. ChatGPT and other remote-only clients still need a hosted, authenticated endpoint, which is the owner's decision ([Host plugins](Host-Plugins.md)). None exists.
+
+### A public address, for ChatGPT
+
+ChatGPT reaches only a server at a public https address. You can publish your own; the app hosts nothing for you. You need a public name with a certificate and a reverse proxy or tunnel that you run, and a token you choose.
+
+~~~
+AIVE_MCP_HTTP_TOKEN=<your own, 32 characters or more> aive-mcp --http --public-url https://aive.example.com
+~~~
+
+- **It does not open by accident.** `--public-url` (or `AIVE_MCP_HTTP_PUBLIC_URL`) and `--listen` (or `AIVE_MCP_HTTP_LISTEN`) are refused unless you set the token yourself, in `AIVE_MCP_HTTP_TOKEN` or in a file named by `AIVE_MCP_HTTP_TOKEN_FILE`. The token the program makes for itself is not enough.
+- **Where it listens.** Still 127.0.0.1, which is right when the proxy or tunnel runs on the same computer. `--listen <address>` is for a proxy on another machine and also needs `--public-url`. The program speaks plain HTTP, so the token crosses that link unprotected: use a network only you control.
+- **What your proxy must forward:** `/mcp`, `/authorize`, `/token` and `/.well-known/`. Pass the public `Host`, or let the proxy send the address it connects to.
+- **Signing in.** ChatGPT cannot be given a bearer token; it offers OAuth. Add the server in ChatGPT with the address `https://aive.example.com/mcp` and OAuth. ChatGPT opens a page from your own `aive-mcp`; type the token there. ChatGPT gets a token of its own, good for an hour and renewed for up to 30 days. Only ChatGPT's published client id and return address are accepted (`PublicSignIn`).
+- **Ending it.** Stop the program. Sign-ins are kept in memory only, so starting it again asks you to sign in again; change the token if it may have leaked.
+- **Other clients** that can send a header use `Authorization: Bearer <your token>` at the same address.
+- **What it opens.** Everything in the table below, to whoever holds the token: they can read your hives, runs and results and ask for new runs, which can spend money. Nothing there approves. What a tool returns goes to OpenAI when ChatGPT asks for it.
+
+This was written from OpenAI's documentation (December 2026) and has not been run against ChatGPT. Which ChatGPT plans can add a server is OpenAI's decision.
 
 ## The Aive CLI
 
@@ -208,7 +225,7 @@ Hooks and MCP servers inside third-party plugins stay denied. There is no tool t
 - Run `aive desk` in a terminal on the computer that runs `aive serve`, as the same user. It lists, in plain words: what hosts asked for (a schedule, a Store package, a plan), sessions asking to join as a role, role kits to put in a checkout, creatures waiting for approval, and the sessions working with you. `j`/`k` move, `a` allow (or approve), `d` decline, `r` remove a session, `l` refresh, `q` quit. Allowing, approving and removing ask first (`y` confirms, any other key cancels); declining is one key because it only says no. `aive desk --once` prints the view and leaves; it does not count as a desk being there.
 - It uses the same authenticated loopback API as `aive status`, plus **a second credential**, `~/.aive/headless/control/desk-token` (mode 0600, made by `aive serve`). The routes are `GET /desk` and `POST /desk/attach`, `/desk/detach`, `/desk/requests/{id}/answer`, `/desk/sessions/{id}/remove`, `/desk/approvals/{run}/{creature}/approve` (`ControlApi.deskRoutes`). They are **not** in the route table the MCP bridge maps to tools (`BridgeAgainstControlApiTest` checks the two match), so a host holding only the bridge's token can read and file requests and can never answer one. A request, a token or a desk credential never appears in an answer (scrubbed).
 - An answer is accepted only from a desk that **said it is there** in the last 15 seconds (`attach`, which the screen repeats). Without one, the receipt a host gets says `deskAttached: false` and what to do. **Policy:** with no desk attached, a host request still unanswered after `AIVE_DESK_DECLINE_AFTER_SECONDS` (default 600; `0` or `off` lets it wait up to its 24-hour expiry) is **declined**, with the outcome "Declined automatically: no desk was attached". The policy only ever says no; it never allows anything. While a desk is open, requests wait for you.
-- A plan confirmation made while a swarm launches stays in the terminal that launched it (`aive run`); the desk answers approvals of creatures in the open swarm (`approveTask`, the same call the keeper console makes), nothing else about launching.
+- A plan for a run that another agent (A2A) or your paired app (the relay) asked for waits here too, with its steps and what the reviewer said ([CLI](CLI.md#runs-asked-for-from-outside)). A plan confirmation made while `aive run` launches a swarm stays in that terminal; the desk answers approvals of creatures in the open swarm (`approveTask`, the same call the keeper console makes), nothing else about launching.
 - Honest limit: the desk credential is a file in your own profile folder. It keeps a program that only holds the bridge's token from answering, not a program that can read your files; a vendor CLI runs as you, and the [threat model](THREAT_MODEL.md) says what that means.
 
 ### Joining from another computer (opt-in listener)
@@ -243,10 +260,10 @@ POST /v1/chat/completions    {"model":"aive-collective","messages":[...],"user":
 
 - The answer is the collective's advisory-only answer, through the app's own collective path: no tools and no repository access. A request that names `tools`, `functions`, `tool_choice` or `function_call` is refused (400), not ignored.
 - Only the last user message is the question (up to 1,500 characters). History is the host's: pass the `user` field as a stored conversation id (also returned as `aive_conversation`) to continue one; any other `user` label is your own thread, kept as an alias (ids only, no text) so the same label reaches the same conversation next time; omit it and a new persisted conversation is made.
-- `usage` is omitted: the collective reports no token counts and none are invented.
-- `"stream":true` returns `text/event-stream` over chunked HTTP: an SSE comment is flushed at once, then a keepalive comment every 5 seconds while the collective works, then the answer chunk and `data: [DONE]`. The collective answers whole, so the answer is one content chunk, not incremental tokens. A turn that fails after the headers is sent as a final `data: {"error":...}` event.
+- `usage` is the tokens of every model call the turn made (the participants' and the answer's), added up. When any of those calls did not report its tokens the total is not known, and `usage` is left out.
+- `"stream":true` returns `text/event-stream` over chunked HTTP: an SSE comment is flushed at once, then a keepalive comment every 5 seconds while the participants talk, then the answer in pieces as the model writes it, a stop chunk and `data: [DONE]`. The last few words are held back until more follow, so that a key spread over several pieces is still masked. A Source that cannot stream sends its answer whole. With `"stream_options":{"include_usage":true}` one more chunk with `usage` and no choices comes before `[DONE]`, when the total is known. A turn that fails after the headers is sent as a final `data: {"error":...}` event.
 - A client that disconnects is noticed by the failed write or flush, which cancels the in-flight collective turn (what was already answered stays in the conversation).
-- Metering: every call inside the turn passes the app's existing spend and rate gates (the same ones as the app's own collective chat), so caps apply. The collective reports no token counts, so `usage` stays omitted; it is returned only if real counts ever exist.
+- Metering: every call inside the turn passes the app's existing spend and rate gates (the same ones as the app's own collective chat), so caps apply.
 - Errors use OpenAI's `{"error":{"message","type","code"}}` shape.
 
 ## Not built

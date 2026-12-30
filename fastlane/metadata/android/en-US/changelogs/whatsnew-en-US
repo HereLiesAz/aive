@@ -1,7 +1,6 @@
-- Choose each source's model, and how much it thinks.
-- Keep passwords and keys under Secrets: agents use them by name and never see them.
-- Memory finds more: every word of a long text is searched, and names with digits stay whole.
-- The breed shop is gone. The app sells nothing.
-- A swarm the Hall Monitor stopped now asks you what to do.
-- A failed agent shows it.
+- Memory takes half the space and reads every language. Memories from earlier versions are kept on the device but no longer recalled.
+- Copy a hive and edit its steps.
+- See more of what the neighborhood is going through: outages, crowding, rest, recovery.
+- Judge a finished swarm from Past hives.
+- Agents use your passwords by name and never see them.
 - Fixed: a library could send usage data to its maker. It is switched off.

@@ -1,4 +1,4 @@
-package com.hereliesaz.aive.remote
+package com.hereliesaz.geministrator.remote
 
 import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicInteger
@@ -36,7 +36,7 @@ import kotlinx.serialization.json.put
  * While any client here watches events, the router holds [holdEventWatch] (released when it has
  * none left or its [scope] ends), which is what makes the UI publish the run's timeline.
  */
-internal class RelayHostRouter(
+class RelayHostRouter(
     private val room: String,
     key: ByteArray,
     private val actions: RemoteActions,
@@ -325,7 +325,7 @@ internal class RelayHostRouter(
 }
 
 /** [this] event as the JSON object a `run_events` message carries. */
-internal fun RemoteRunEvent.toJson(): JsonObject = buildJsonObject {
+fun RemoteRunEvent.toJson(): JsonObject = buildJsonObject {
     fields().forEach { (name, value) ->
         when (value) {
             is String -> put(name, value)

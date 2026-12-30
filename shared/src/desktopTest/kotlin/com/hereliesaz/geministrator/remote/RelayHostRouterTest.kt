@@ -1,4 +1,4 @@
-package com.hereliesaz.aive.remote
+package com.hereliesaz.geministrator.remote
 
 import kotlin.test.AfterTest
 import kotlin.test.Test

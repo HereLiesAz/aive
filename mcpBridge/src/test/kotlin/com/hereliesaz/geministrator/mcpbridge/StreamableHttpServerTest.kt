@@ -131,6 +131,50 @@ class StreamableHttpServerTest {
     }
 
     @Test
+    fun openingItBeyondThisComputerTakesAPublicAddressAndATokenTheUserSet() {
+        val own = "t".repeat(32)
+        val reachable = arrayOf("--http", "--public-url", "https://Aive.example/")
+        fun opened(args: Array<String>, env: Map<String, String> = emptyMap()) = httpOpeningFrom(args, env) { path -> own.takeIf { path == "/mine" } }
+        assertEquals(HttpOpening(41245, "127.0.0.1", null, null), opened(arrayOf("--http")))
+        assertFailsWith<IllegalArgumentException> { opened(reachable) }
+        assertFailsWith<IllegalArgumentException> { opened(reachable, mapOf("AIVE_MCP_HTTP_TOKEN" to "short-token-of-20-ch")) }
+        assertFailsWith<IllegalArgumentException> { opened(arrayOf("--http", "--listen", "0.0.0.0"), mapOf("AIVE_MCP_HTTP_TOKEN" to own)) }
+        assertFailsWith<IllegalArgumentException> { opened(arrayOf("--http", "--public-url", "http://aive.example"), mapOf("AIVE_MCP_HTTP_TOKEN" to own)) }
+        assertFailsWith<IllegalArgumentException> { opened(arrayOf("--http", "--public-url"), mapOf("AIVE_MCP_HTTP_TOKEN" to own)) }
+        assertEquals(HttpOpening(41245, "0.0.0.0", "https://aive.example", own), opened(reachable + arrayOf("--listen", "0.0.0.0"), mapOf("AIVE_MCP_HTTP_TOKEN_FILE" to "/mine")))
+        assertFailsWith<IllegalArgumentException> { StreamableHttpServer(McpServer({ _, _, _ -> ControlReply(200, "{}") }), own, listen = "0.0.0.0") }
+    }
+
+    @Test
+    fun aPublicServerSaysWhereToSignInAndTakesTheTokenTheSignInGave() {
+        val reachable = StreamableHttpServer(McpServer({ _, _, _ -> ControlReply(200, "{}") }), token, publicUrl = "https://aive.example").also { it.start() }
+        try {
+            val base = "http://127.0.0.1:${reachable.boundPort}"
+            fun send(path: String, type: String, body: String, bearer: String? = null) = client.send(
+                HttpRequest.newBuilder(URI.create(base + path)).header("Content-Type", type).apply { bearer?.let { header("Authorization", "Bearer $it") } }
+                    .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+            val ping = """{"jsonrpc":"2.0","id":1,"method":"ping"}"""
+            val turnedAway = send("/mcp", "application/json", ping)
+            assertEquals(401, turnedAway.statusCode())
+            assertTrue("https://aive.example/.well-known/oauth-protected-resource" in turnedAway.headers().firstValue("WWW-Authenticate").get())
+            val verifier = "v".repeat(50)
+            val back = send("/authorize", "application/x-www-form-urlencoded", PublicSignInTest.form(PublicSignInTest.asked(verifier) + ("token" to token)))
+            assertEquals(302, back.statusCode())
+            val code = back.headers().firstValue("Location").get().substringAfter("code=").substringBefore("&")
+            val given = send("/token", "application/x-www-form-urlencoded", PublicSignInTest.form(PublicSignInTest.exchange(code, verifier)))
+            val pass = Json.parseToJsonElement(given.body()).jsonObject["access_token"]!!.jsonPrimitive.content
+            assertEquals(200, send("/mcp", "application/json", ping, pass).statusCode())
+            assertEquals(200, send("/mcp", "application/json", ping, token).statusCode(), "the user's own token still works")
+        } finally {
+            reachable.stop()
+        }
+        val closed = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:${http.boundPort}/authorize")).GET().build(), HttpResponse.BodyHandlers.ofString())
+        assertEquals(404, closed.statusCode(), "there is no sign-in without a public address")
+    }
+
+    @Test
     fun theHttpFlagAndPortAreReadFromArgumentsOrEnvironment() {
         assertEquals(null, httpPortFrom(emptyArray(), emptyMap()))
         assertEquals(41245, httpPortFrom(arrayOf("--http"), emptyMap()))

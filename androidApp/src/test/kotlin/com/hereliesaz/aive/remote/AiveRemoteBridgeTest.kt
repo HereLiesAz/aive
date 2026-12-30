@@ -14,6 +14,10 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.events.TaskStarted
 import com.hereliesaz.geministrator.events.WorkflowCreated
+import com.hereliesaz.geministrator.remote.RemoteBridge
+import com.hereliesaz.geministrator.remote.RemoteLaunchOutcome
+import com.hereliesaz.geministrator.remote.gitHubRepositoryRef
+import com.hereliesaz.geministrator.remote.queueRemoteLaunch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -78,9 +82,9 @@ class AiveRemoteBridgeTest {
     @Test
     fun theQueueIsCapped() {
         drain()
-        repeat(AiveRemoteBridge.MAX_PENDING) { assertNotNull(AiveRemoteBridge.enqueue("P", "fill $it", null)) }
+        repeat(RemoteBridge.MAX_PENDING) { assertNotNull(AiveRemoteBridge.enqueue("P", "fill $it", null)) }
         assertNull(AiveRemoteBridge.enqueue("P", "one too many", null))
-        assertEquals(AiveRemoteBridge.MAX_PENDING, AiveRemoteBridge.pendingLaunches.value.size)
+        assertEquals(RemoteBridge.MAX_PENDING, AiveRemoteBridge.pendingLaunches.value.size)
         drain()
     }
 
@@ -90,13 +94,13 @@ class AiveRemoteBridgeTest {
         val start = 1_000L
         val stale = assertNotNull(AiveRemoteBridge.enqueue("P", "stale", null, nowMillis = start))
         val fresh = assertNotNull(
-            AiveRemoteBridge.enqueue("P", "fresh", null, nowMillis = start + AiveRemoteBridge.PENDING_TTL_MILLIS - 1),
+            AiveRemoteBridge.enqueue("P", "fresh", null, nowMillis = start + RemoteBridge.PENDING_TTL_MILLIS - 1),
         )
-        AiveRemoteBridge.pruneExpired(nowMillis = start + AiveRemoteBridge.PENDING_TTL_MILLIS)
+        AiveRemoteBridge.pruneExpired(nowMillis = start + RemoteBridge.PENDING_TTL_MILLIS)
         assertEquals(listOf(fresh), AiveRemoteBridge.pendingLaunches.value.map { it.requestId })
         val outcome = assertNotNull(AiveRemoteBridge.outcomeOf(stale))
         assertFalse(outcome.started)
-        assertEquals(AiveRemoteBridge.EXPIRED_MESSAGE, outcome.error)
+        assertEquals(RemoteBridge.EXPIRED_MESSAGE, outcome.error)
         drain()
     }
 

@@ -894,6 +894,7 @@ class ApplicationRuntime private constructor(
         timeBudgetMillis: Long = com.hereliesaz.geministrator.queen.DEFAULT_DELIBERATION_MILLIS,
         /** The label of the joined program that asks; null for the Keeper. */
         askedBy: String? = null,
+        onAnswerSoFar: (suspend (String) -> Unit)? = null,
     ): com.hereliesaz.geministrator.queen.CollectiveConversation {
         collectiveBackgroundJob.value?.cancel()
         return collectiveChatMutex.withLock {
@@ -901,7 +902,7 @@ class ApplicationRuntime private constructor(
             val observations = runCatchingCancellable { collectiveEvidence.linkedObservations(conversationId, automatic = conversation.automaticEvidence) }
             .onFailure { com.hereliesaz.geministrator.log.AppLog.record("evidence", "Linked observations unavailable: ${it::class.simpleName}") }
                 .getOrDefault(com.hereliesaz.geministrator.queen.LinkedConversationObservations())
-            collectiveAdvisoryLocked(question, conversation, timeBudgetMillis, observations, askedBy = askedBy)
+            collectiveAdvisoryLocked(question, conversation, timeBudgetMillis, observations, askedBy = askedBy, onAnswerSoFar = onAnswerSoFar)
         }
     }
 
@@ -913,6 +914,7 @@ class ApplicationRuntime private constructor(
         observations: com.hereliesaz.geministrator.queen.LinkedConversationObservations,
         automaticReconsideration: Boolean = false,
         askedBy: String? = null,
+        onAnswerSoFar: (suspend (String) -> Unit)? = null,
     ): com.hereliesaz.geministrator.queen.CollectiveConversation {
         require(question.isNotBlank() && question.length <= 1500)
         val conversationId = conversation.id
@@ -994,6 +996,7 @@ class ApplicationRuntime private constructor(
                 timeBudgetMillis = timeBudgetMillis,
                 observations = observations,
                 automaticReconsideration = automaticReconsideration,
+                onAnswerSoFar = onAnswerSoFar,
             ) { model, _ ->
                 val wakeAllowed = !automaticReconsideration || (model.uses.isNotEmpty() &&
                     model.uses.none { it.billsPerToken } &&

@@ -7,18 +7,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.hereliesaz.geministrator.a2a.A2aAgentConnections
 import com.hereliesaz.geministrator.mcp.KeptSecret
 import com.hereliesaz.geministrator.mcp.KeptSecrets
 import com.hereliesaz.geministrator.mcp.McpHost
+import com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.common_remove
 import com.hereliesaz.geministrator.resources.confirm_cancel
 import com.hereliesaz.geministrator.resources.secrets_add
+import com.hereliesaz.geministrator.resources.secrets_agents_note
 import com.hereliesaz.geministrator.resources.secrets_go_to
 import com.hereliesaz.geministrator.resources.secrets_go_to_tool
 import com.hereliesaz.geministrator.resources.secrets_keep
@@ -35,8 +39,8 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The passwords and keys the keeper holds here for the agents (docs/architecture/MCP_HOST.md, "Secrets"): keep one, say which servers may
- * have it, remove it. A value is typed once, hidden, and never shown again.
+ * The passwords and keys the keeper holds here for the agents (docs/architecture/MCP_HOST.md, "Secrets"): keep one, say which servers and
+ * agents may have it, remove it. A value is typed once, hidden, and never shown again.
  */
 @Composable
 internal fun secretsScreen(host: McpHost): MenuScreen {
@@ -44,14 +48,23 @@ internal fun secretsScreen(host: McpHost): MenuScreen {
     val summary = if (kept.isEmpty()) stringResource(Res.string.secrets_none) else kept.joinToString("  ·  ", transform = KeptSecret::name)
     return MenuScreen(stringResource(Res.string.secrets_title), summary, "secrets") {
         Text(stringResource(Res.string.secrets_lead), style = toolsDim)
-        kept.forEach { secret -> SecretItem(host, secret) }
+        val cliHost = LocalCliAgentHost.current
+        val clis by produceState(emptyList<Pair<String, String>>(), cliHost) {
+            value = cliHost?.let { agents -> runCatchingCancellable { agents.statuses() }.getOrNull() }.orEmpty()
+                .filter { it.enabled }.map { it.spec.id to it.spec.displayName }
+        }
+        val remote by A2aAgentConnections.connections.collectAsState()
+        val agents = clis + remote.map { it.providerId to it.name }
+        if (kept.isNotEmpty() && agents.isNotEmpty()) Text(stringResource(Res.string.secrets_agents_note), style = toolsDim)
+        kept.forEach { secret -> SecretItem(host, secret, agents) }
         SectionHeader(stringResource(Res.string.secrets_add))
         KeepSecretForm(host)
     }
 }
 
+/** [agents] are the command-line and remote agents that could be given it: provider id and name. */
 @Composable
-private fun SecretItem(host: McpHost, secret: KeptSecret) {
+private fun SecretItem(host: McpHost, secret: KeptSecret, agents: List<Pair<String, String>>) {
     val scope = rememberLoggedScope()
     val servers by host.servers.collectAsState()
     var removing by remember(secret.name) { mutableStateOf(false) }
@@ -67,6 +80,11 @@ private fun SecretItem(host: McpHost, secret: KeptSecret) {
                 GrantRow(stringResource(Res.string.secrets_go_to_tool, grant.substringAfter('/'), server.name), true, "secret-${secret.name}-$grant") {
                     scope.launch { host.secrets.allow(secret.name, grant, false) }
                 }
+            }
+        }
+        agents.forEach { (id, name) ->
+            GrantRow(stringResource(Res.string.secrets_go_to, name), secret.goesTo(id), "secret-${secret.name}-$id") { on ->
+                scope.launch { host.secrets.allow(secret.name, id, on) }
             }
         }
         if (!removing) {

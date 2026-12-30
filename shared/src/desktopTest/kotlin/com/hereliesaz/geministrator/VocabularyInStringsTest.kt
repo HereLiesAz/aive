@@ -101,6 +101,7 @@ class VocabularyInStringsTest {
             "agents_suggested_run_by",
             "store_menu_device",
             "store_device_none",
+            "plugin_approve",
         )) put(key, "verb: something runs on a host or model, or a person runs it (execute, operate), not one execution")
         for (key in listOf(
             "lineage_rerun_from_here",

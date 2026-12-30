@@ -89,6 +89,8 @@ import com.hereliesaz.geministrator.resources.settings_store_language_model_addr
 import com.hereliesaz.geministrator.resources.settings_store_listing_not_prepared
 import com.hereliesaz.geministrator.resources.settings_store_listing_not_removed
 import com.hereliesaz.geministrator.resources.settings_store_data_package
+import com.hereliesaz.geministrator.resources.settings_store_skill_detail
+import com.hereliesaz.geministrator.resources.settings_store_skill_package
 import com.hereliesaz.geministrator.resources.settings_store_model
 import com.hereliesaz.geministrator.resources.settings_store_needs_first
 import com.hereliesaz.geministrator.resources.settings_store_not_a_package
@@ -145,6 +147,10 @@ import com.hereliesaz.geministrator.resources.store_group_roles
 import com.hereliesaz.geministrator.resources.store_group_models
 import com.hereliesaz.geministrator.resources.store_group_llms
 import com.hereliesaz.geministrator.resources.store_group_data
+import com.hereliesaz.geministrator.resources.store_group_servers
+import com.hereliesaz.geministrator.resources.settings_store_added_servers
+import com.hereliesaz.geministrator.resources.settings_store_mcp_connects_to
+import com.hereliesaz.geministrator.resources.settings_store_mcp_server
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
@@ -181,6 +187,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
     var preparedModel by remember { mutableStateOf<AzphaltPreparedModelInstall?>(null) }
     var preparedText by remember { mutableStateOf<AzphaltStoreService.PreparedTextAsset?>(null) }
     var preparedLlm by remember { mutableStateOf<com.hereliesaz.geministrator.azphalt.AzphaltPreparedLlmInstall?>(null) }
+    var preparedMcp by remember { mutableStateOf<com.hereliesaz.geministrator.azphalt.AzphaltPreparedMcpInstall?>(null) }
     var said by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
@@ -213,6 +220,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         value = if (runner == null) emptyList() else runCatching { store.service.installedModels() }.getOrDefault(emptyList())
     }
     val installedLlms by produceState<List<com.hereliesaz.geministrator.azphalt.InstalledStoreLlm>>(emptyList(), reload) { value = store.service.installedLlms() }
+    val installedMcp by produceState<List<Pair<String, String>>>(emptyList(), reload) { value = store.service.installedMcp() }
     val textAssets by produceState<List<Pair<String, String>>>(emptyList(), reload) {
         value = runCatching { store.service.installedTextAssets() }.getOrDefault(emptyList())
     }
@@ -232,7 +240,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         searchFailure = null
         value = try {
             // Workflow and role packages, models (an `asset` of the model domain) and language models the app can call directly (kind llm).
-            store.service.search(query.trim()).packages.filter { it.kind == "workflow" || it.kind == "role" || it.kind == "llm" || (it.kind == "asset" && "model" in it.mediaDomains) || it.isTextAssetPackage() }
+            store.service.search(query.trim()).packages.filter { it.kind == "workflow" || it.kind == "role" || it.kind == "llm" || it.kind == "mcp" || (it.kind == "asset" && "model" in it.mediaDomains) || it.isTextAssetPackage() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -262,6 +270,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
             said = try {
                 val words = when (target.kind) {
                     StoreRemovalKind.Llm -> { store.service.removeLlm(target.id); getString(Res.string.settings_store_removed, target.name) }
+                    StoreRemovalKind.Mcp -> { store.service.removeMcp(target.id); getString(Res.string.settings_store_removed, target.name) }
                     StoreRemovalKind.Text -> { store.service.removeTextAsset(target.id); getString(Res.string.settings_store_removed, target.name) }
                     StoreRemovalKind.Model -> {
                         // A model that is running is stopped first, and its endpoint goes with it.
@@ -314,6 +323,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
             busy = true; said = null
             try {
                 if (kind == "llm") preparedLlm = store.service.prepareLlmInstall(id, version)
+                else if (kind == "mcp") preparedMcp = store.service.prepareMcpInstall(id, version)
                 else if (textAsset) preparedText = store.service.prepareTextAssetInstall(id, version)
                 else if (kind == "asset") preparedModel = store.service.prepareModelInstall(id, version)
                 else prepared = store.service.prepareInstall(id, version)
@@ -335,7 +345,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         Column(Modifier.listScroll(260.dp)) {
             val rows = grouped[group].orEmpty()
             for (pkg in rows) {
-                val isInstalled = if (pkg.isTextAssetPackage()) pkg.id in installedTexts else storeListingInstalled(pkg.kind, pkg.id, installed.map { it.first }.toSet(), installedModels.map { it.first }.toSet(), installedLlms.map { it.packageId }.toSet())
+                val isInstalled = if (pkg.isTextAssetPackage()) pkg.id in installedTexts else storeListingInstalled(pkg.kind, pkg.id, installed.map { it.first }.toSet(), installedModels.map { it.first }.toSet(), installedLlms.map { it.packageId }.toSet(), installedMcp.map { it.first }.toSet())
                 val installedLabel = stringResource(Res.string.settings_store_installed)
                 TapItem(
                     {
@@ -372,7 +382,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
             return@installedList
         }
         val counts = installed.groupingBy { storeGroupOf(installedKinds[it.first] ?: "workflow", false) }.eachCount() +
-            mapOf(StoreGroup.Llms to installedLlms.size, StoreGroup.Data to textAssets.size, StoreGroup.Models to installedModels.size)
+            mapOf(StoreGroup.Llms to installedLlms.size, StoreGroup.Servers to installedMcp.size, StoreGroup.Data to textAssets.size, StoreGroup.Models to installedModels.size)
         StoreTabs(installedGroup, counts, "store-installed-tab", { installedGroup = it }) { group ->
         if ((counts[group] ?: 0) == 0) Text(stringResource(Res.string.store_nothing_installed), style = storeDim)
         installed.filter { storeGroupOf(installedKinds[it.first] ?: "workflow", false) == group }.forEach { (id, version) ->
@@ -391,6 +401,14 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${llm.name} ${llm.version}", style = storeDim, modifier = Modifier.weight(1f))
                     HudAction(stringResource(Res.string.common_remove), { said = null; asked = StoreRemoval(StoreRemovalKind.Llm, llm.packageId, llm.name) }, tag = "store-remove-llm-${llm.packageId}")
+                }
+            }
+        }
+        installedMcp.takeIf { group == StoreGroup.Servers }.orEmpty().forEach { (id, version) ->
+            SectionItem {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
+                    HudAction(stringResource(Res.string.common_remove), { said = null; asked = StoreRemoval(StoreRemovalKind.Mcp, id, id) }, tag = "store-remove-mcp-$id")
                 }
             }
         }
@@ -455,7 +473,25 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         val readyModel = preparedModel
         val readyText = preparedText
         val readyLlm = preparedLlm
-        if (readyLlm != null) PreparedLlm(readyLlm, busy, onCancel = { preparedLlm = null }, onTrust = {
+        val readyMcp = preparedMcp
+        if (readyMcp != null) PreparedMcp(readyMcp, busy, onCancel = { preparedMcp = null }, onTrust = {
+            trustPublisher { preparedMcp = readyMcp.copy(verification = store.service.trustPublisher(readyMcp.verification)) }
+        }) { inputs, untrusted, publisherChanged ->
+            scope.launch {
+                busy = true
+                said = try {
+                    store.service.installMcp(readyMcp, inputs, allowUntrustedSigner = untrusted, allowPublisherChange = publisherChanged)
+                    preparedMcp = null
+                    reload++
+                    getString(Res.string.settings_store_added_servers, readyMcp.detail.name)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    getString(Res.string.settings_store_not_added, plainFailureLineOutsideComposition(failure.message))
+                }
+                busy = false
+            }
+        } else if (readyLlm != null) PreparedLlm(readyLlm, busy, onCancel = { preparedLlm = null }, onTrust = {
             trustPublisher { preparedLlm = readyLlm.copy(verification = store.service.trustPublisher(readyLlm.verification)) }
         }) { inputs, untrusted, publisherChanged ->
             scope.launch {
@@ -532,7 +568,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 busy = false
             }
         }) else {
-            val total = installed.size + installedModels.size + installedLlms.size + textAssets.size
+            val total = installed.size + installedModels.size + installedLlms.size + installedMcp.size + textAssets.size
             keyChange?.let { change ->
                 Text(stringResource(Res.string.store_keys_added, change.added.joinToString(", ") { azphaltKeyFingerprint(it.publicKey) }), style = storeDim)
                 if (!busy) HudAction(stringResource(Res.string.store_keys_accept), { trustPublisher { store.service.acceptStoreKeys(change) } }, tag = "store-accept-keys")
@@ -648,8 +684,9 @@ private fun DeviceModels(service: AzphaltStoreService, busy: Boolean, installed:
     }
 }
 
-/** Whether a store listing of [kind] and [id] is installed, given the ids installed as workflows or roles, as models and as language models. */
-internal fun storeListingInstalled(kind: String, id: String, workflows: Set<String>, models: Set<String>, llms: Set<String>): Boolean = when (kind) {
+/** Whether a store listing of [kind] and [id] is installed, given the ids installed as workflows or roles, as models, as language models and as MCP servers. */
+internal fun storeListingInstalled(kind: String, id: String, workflows: Set<String>, models: Set<String>, llms: Set<String>, servers: Set<String> = emptySet()): Boolean = when (kind) {
+    "mcp" -> id in servers
     "llm" -> id in llms
     "asset" -> id in models
     else -> id in workflows
@@ -661,11 +698,13 @@ internal enum class StoreGroup(val title: StringResource) {
     Roles(Res.string.store_group_roles),
     Models(Res.string.store_group_models),
     Llms(Res.string.store_group_llms),
+    Servers(Res.string.store_group_servers),
     Data(Res.string.store_group_data),
 }
 
 internal fun storeGroupOf(kind: String, textAsset: Boolean): StoreGroup = when {
     kind == "llm" -> StoreGroup.Llms
+    kind == "mcp" -> StoreGroup.Servers
     textAsset -> StoreGroup.Data
     kind == "asset" -> StoreGroup.Models
     kind == "role" -> StoreGroup.Roles
@@ -689,7 +728,7 @@ internal enum class StoreTap { ConfirmRemove, Prepare }
 internal fun storeTap(installed: Boolean): StoreTap = if (installed) StoreTap.ConfirmRemove else StoreTap.Prepare
 
 /** Which of the store's installers takes a package away again. */
-internal enum class StoreRemovalKind { Workflow, Llm, Model, Text }
+internal enum class StoreRemovalKind { Workflow, Llm, Model, Mcp, Text }
 
 /** One thing the keeper asked to remove. */
 internal data class StoreRemoval(val kind: StoreRemovalKind, val id: String, val name: String)
@@ -697,6 +736,7 @@ internal data class StoreRemoval(val kind: StoreRemovalKind, val id: String, val
 /** How a listing of [kind] is removed; [textAsset] is an `asset` that is text data, not a model. */
 internal fun storeRemovalKind(kind: String, textAsset: Boolean): StoreRemovalKind = when {
     kind == "llm" -> StoreRemovalKind.Llm
+    kind == "mcp" -> StoreRemovalKind.Mcp
     textAsset -> StoreRemovalKind.Text
     kind == "asset" -> StoreRemovalKind.Model
     else -> StoreRemovalKind.Workflow
@@ -819,7 +859,9 @@ internal fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean,
 private fun PreparedTextAsset(prepared: AzphaltStoreService.PreparedTextAsset, busy: Boolean, onCancel: () -> Unit, onTrust: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
     val trust = prepared.verification
     PageHeader("${prepared.detail.name} ${prepared.version}", tag = "store-back", onBack = onCancel)
-    Text(stringResource(Res.string.settings_store_data_package), style = hudCaps(9))
+    val skills = prepared.detail.kind == "skill"
+    Text(stringResource(if (skills) Res.string.settings_store_skill_package else Res.string.settings_store_data_package), style = hudCaps(9))
+    if (skills) Text(stringResource(Res.string.settings_store_skill_detail), style = storeDim)
     Text(
         when {
             !trust.packageContents.signed -> stringResource(Res.string.settings_store_not_signed, trust.trustReason)
@@ -876,6 +918,43 @@ private fun PreparedLlm(
             else -> stringResource(Res.string.mcp_add) to { onInstall(inputs, false, false) }
         }
         if (ready) HudAction(install.first, install.second, glyph = HudGlyph.Check, tag = "store-install-llm")
+        HudAction(stringResource(Res.string.lineage_cancel_continue), onCancel, tag = "store-cancel")
+    }
+}
+
+/** An MCP server package prepared: who signed it, every address it would connect to and the tokens it asks for, and the verbs that add it or let it go. */
+@Composable
+private fun PreparedMcp(
+    prepared: com.hereliesaz.geministrator.azphalt.AzphaltPreparedMcpInstall, busy: Boolean, onCancel: () -> Unit, onTrust: () -> Unit,
+    onInstall: (inputs: Map<String, String>, untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit,
+) {
+    val trust = prepared.verification
+    var typed by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    PageHeader("${prepared.detail.name} ${prepared.version}", tag = "store-back", onBack = onCancel)
+    Text(stringResource(Res.string.settings_store_mcp_server), style = hudCaps(9))
+    Text(
+        when {
+            !trust.packageContents.signed -> stringResource(Res.string.settings_store_not_signed, trust.trustReason)
+            trust.trusted -> stringResource(Res.string.settings_store_signed_trusted)
+            else -> stringResource(Res.string.settings_store_signed_untrusted, trust.trustReason)
+        },
+        style = storeDim,
+    )
+    if (trust.publisherChanged) Text(stringResource(Res.string.settings_store_publisher_changed_add), style = storeDim)
+    UnknownPublisher(trust, busy, onTrust)
+    prepared.connections.forEach { Text(stringResource(Res.string.settings_store_mcp_connects_to, it.url), style = storeDim) }
+    prepared.tokenInputs.forEach { input ->
+        val label = input.description ?: input.id
+        HudField(typed[input.id].orEmpty(), { typed = typed + (input.id to it) }, label, label, hidden = true)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val ready = !busy && prepared.tokenInputs.all { it.optional || !typed[it.id].isNullOrBlank() }
+        val install = when {
+            !trust.trusted -> stringResource(Res.string.settings_store_add_anyway) to { onInstall(typed, true, trust.publisherChanged) }
+            trust.publisherChanged -> stringResource(Res.string.settings_store_accept_publisher) to { onInstall(typed, false, true) }
+            else -> stringResource(Res.string.mcp_add) to { onInstall(typed, false, false) }
+        }
+        if (ready) HudAction(install.first, install.second, glyph = HudGlyph.Check, tag = "store-install-mcp")
         HudAction(stringResource(Res.string.lineage_cancel_continue), onCancel, tag = "store-cancel")
     }
 }

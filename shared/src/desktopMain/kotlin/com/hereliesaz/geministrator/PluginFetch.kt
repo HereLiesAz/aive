@@ -12,10 +12,17 @@ class PluginFetched(val files: Map<String, String>, val otherPaths: List<String>
  * Fetches one commit of a git repository read-only, to look inside a plugin (docs/Local-CLI-Agents.md, "Role kits"). The commit must be
  * named by its full 40-character id (pinned: a branch name is refused), the address must be https with no user name or password, and nothing
  * is checked out: the objects are fetched into a throwaway repository with hooks, filters, symbolic links and submodules out of reach, and
- * only `.md` and `.json` blobs of at most 64 KB are read, by `git cat-file blob` (no filter is applied). Nothing in it is run.
+ * only `.md`, `.json` and `.toml` blobs of at most 64 KB are read, by `git cat-file blob` (no filter is applied). Nothing in it is run.
  */
 class PluginFetch(private val schemes: Set<String> = setOf("https")) {
-    suspend fun fetch(url: String, commit: String, folder: String): PluginFetched {
+    suspend fun fetch(url: String, commit: String, folder: String): PluginFetched =
+        read(url, commit, folder) { path, size -> size <= MAX_BLOB && listOf(".md", ".json", ".toml").any(path::endsWith) }
+
+    /** Reads only the files at [paths] of [commit], such as a marketplace's list, which may be longer than a plugin's own files. */
+    suspend fun fetchOnly(url: String, commit: String, paths: Set<String>): PluginFetched =
+        read(url, commit, "") { path, size -> size <= MAX_LIST && path in paths }
+
+    private suspend fun read(url: String, commit: String, folder: String, wanted: (path: String, size: Long) -> Boolean): PluginFetched {
         val uri = runCatching { URI(url.trim()) }.getOrNull()
         require(uri != null && uri.scheme?.lowercase() in schemes) { "The address must start with ${schemes.joinToString(" or ") { "$it://" }}." }
         require(uri.userInfo == null && uri.rawQuery == null && uri.rawFragment == null) { "The address may not hold a user name, password or query." }
@@ -47,7 +54,7 @@ class PluginFetch(private val schemes: Set<String> = setOf("https")) {
                 if (meta.size < 4 || (prefix.isNotEmpty() && !path.startsWith("$prefix/"))) continue
                 val rel = if (prefix.isEmpty()) path else path.removePrefix("$prefix/")
                 val mode = meta[0]; val size = meta[3].toLongOrNull() ?: Long.MAX_VALUE
-                val text = (rel.endsWith(".md") || rel.endsWith(".json")) && (mode == "100644" || mode == "100755") && size <= MAX_BLOB && files.size < MAX_FILES
+                val text = (mode == "100644" || mode == "100755") && wanted(rel, size) && files.size < MAX_FILES
                 if (text) {
                     val blob = git("cat-file", "blob", "$sha:$path")
                     if (blob.exitCode == 0 && !blob.stdout.truncated) files[rel] = blob.stdout.text else if (others.size < MAX_OTHERS) others += rel
@@ -59,5 +66,5 @@ class PluginFetch(private val schemes: Set<String> = setOf("https")) {
         }
     }
 
-    private companion object { const val MAX_BLOB = 64 * 1024L; const val MAX_FILES = 300; const val MAX_OTHERS = 300 }
+    private companion object { const val MAX_BLOB = 64 * 1024L; const val MAX_LIST = 1024 * 1024L; const val MAX_FILES = 300; const val MAX_OTHERS = 300 }
 }

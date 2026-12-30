@@ -3,13 +3,17 @@ package com.hereliesaz.geministrator.cli
 import com.hereliesaz.geministrator.ApplicationRuntime
 import com.hereliesaz.geministrator.ApplicationRuntimeState
 import com.hereliesaz.geministrator.domain.ContextProvenance
+import com.hereliesaz.geministrator.domain.RepositoryRef
+import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.domain.parseRepositoryRef
 import com.hereliesaz.geministrator.launchOrchestratedWorkflow
 import com.hereliesaz.geministrator.launchSavedWorkflow
 import com.hereliesaz.geministrator.orchestration.PlanDecision
+import java.io.File
 import kotlinx.coroutines.delay
 
 /** In-process keeper input. Never routed through HTTP, MCP or another agent's commands. */
@@ -21,6 +25,8 @@ internal data class HeadlessRunOptions(
     val objective: String?,
     val hiveId: String?,
     val project: String,
+    /** The repository the person named for this run; null leaves its project unlinked. */
+    val repository: RepositoryRef? = null,
 )
 
 /** Parse only known options, refusing duplicates and partial invocations before opening the store. */
@@ -30,7 +36,7 @@ internal object HeadlessRunArguments {
         var index = 0
         while (index < args.size) {
             val name = args[index++]
-            if (name !in setOf("--objective", "--hive", "--project")) {
+            if (name !in setOf("--objective", "--hive", "--project", "--repository")) {
                 throw IllegalArgumentException("Unknown run argument: $name")
             }
             val value = args.getOrNull(index++)?.takeUnless { it.startsWith("--") || it.isBlank() }
@@ -40,7 +46,25 @@ internal object HeadlessRunArguments {
         val objective = flags["--objective"]
         val hive = flags["--hive"]
         require(objective != null || hive != null) { "Use --objective or --hive" }
-        return HeadlessRunOptions(objective, hive, flags["--project"] ?: "Headless")
+        return HeadlessRunOptions(objective, hive, flags["--project"] ?: "Headless", flags["--repository"]?.let(::repository))
+    }
+
+    /** A folder on this computer (`.`, `./x`, `~/x` or a full path), a github.com or gitlab.com address, or `owner/name` on GitHub. */
+    internal fun repository(named: String): RepositoryRef {
+        val text = named.trim()
+        val home = System.getProperty("user.home").orEmpty()
+        val folder = when {
+            text == "~" || text.startsWith("~/") -> File(home + text.drop(1))
+            text == "." || text == ".." || text.startsWith("./") || text.startsWith("../") || File(text).isAbsolute -> File(text)
+            else -> null
+        }
+        if (folder != null) {
+            val path = folder.canonicalFile
+            require(File(path, ".git").exists()) { "$path is not the top folder of a Git repository" }
+            return parseRepositoryRef(RepositorySource.Local, path.path)
+        }
+        val source = if (Regex("^(?:[a-z]+://(?:[^/@]*@)?|git@)gitlab\\.com[/:]", RegexOption.IGNORE_CASE).containsMatchIn(text)) RepositorySource.GitLab else RepositorySource.GitHub
+        return parseRepositoryRef(source, text)
     }
 }
 
@@ -66,6 +90,7 @@ internal class HeadlessForeground(
             engine.runtime.launchSavedWorkflow(
                 definition = definition,
                 projectName = options.project,
+                repository = options.repository,
                 objective = objective ?: definition.description ?: definition.name,
                 objectiveProvenance = provenance,
                 planner = engine.planner,
@@ -79,6 +104,7 @@ internal class HeadlessForeground(
             require(!objective.isNullOrBlank()) { "--objective must not be blank" }
             engine.runtime.launchOrchestratedWorkflow(
                 projectName = options.project,
+                repository = options.repository,
                 objective = objective,
                 orchestrationRuntime = planner,
                 planReviewer = engine.reviewer,

@@ -12,13 +12,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Runs a GGUF model from the Store with this computer's own llama.cpp (docs/Local-GGUF.md): `llama-server`, found on PATH or where Homebrew and the
- * like put it. The app downloads no program: when there is none it says how to install it. Every server ends with the app.
+ * Runs a GGUF model from the Store with llama.cpp (docs/Local-GGUF.md): this computer's own `llama-server`, found on PATH or where Homebrew and the
+ * like put it, or else the pinned build [installer] fetches. Where that has none, the app says how to install one. Every server ends with the app.
  */
 internal class DesktopLlamaRunner(
     modelRoot: File,
     scope: CoroutineScope,
     private val resources: OnDeviceResourceProbe,
+    private val installer: DesktopLlamaInstaller,
     private val locate: () -> File? = { CliLocator.locateBinary(listOf(LocalGguf.SERVER_PROGRAM)) },
 ) : LlamaServerRunner(modelRoot, scope), AutoCloseable {
     init {
@@ -26,15 +27,19 @@ internal class DesktopLlamaRunner(
         runCatching { Runtime.getRuntime().addShutdownHook(Thread({ stopServers() }, "llama-server-stop")) }
     }
 
-    override fun unavailableReason(): String? = if (locate() == null) NOT_INSTALLED else null
+    /** The computer's own first: it may know the graphics card, which the fetched build does not. */
+    private fun server(): File? = locate() ?: installer.server()
+
+    override fun unavailableReason(): String? = if (installer.build == null && server() == null) NOT_INSTALLED else null
 
     override fun availableMemoryBytes(): Long? = resources.snapshot().availableMemoryBytes
 
-    /** Nothing to make ready: the program is the computer's own. */
-    override suspend fun prepare(say: (String) -> Unit) = Unit
+    override suspend fun prepare(say: (String) -> Unit) {
+        if (withContext(Dispatchers.IO) { server() } == null) installer.install(say)
+    }
 
     override suspend fun launchServer(model: RunnableGguf, port: Int, apiKey: String): LlamaServer = withContext(Dispatchers.IO) {
-        val program = checkNotNull(locate()) { NOT_INSTALLED }
+        val program = checkNotNull(server()) { NOT_INSTALLED }
         val builder = ProcessBuilder(CliLocator.commandFor(program, LocalGguf.serverArguments(model.modelFile, model.projectorFile, port, threads = null)))
             .directory(modelRoot)
             .redirectErrorStream(true)

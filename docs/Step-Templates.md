@@ -138,5 +138,4 @@ A **blocker** is anything that must be created or obtained for a particular hive
 
 - A change that loosens a limit is refused; there is no way to confirm one.
 - A role's attempts are carried in its template and not applied.
-- The training and dispute-test swarms start with the roles as stored, not with a selected generation.
 - Lineage has its own records (`template/TemplateCatalog.kt`) and does not share the memory lineage types.

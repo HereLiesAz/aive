@@ -5,20 +5,32 @@ import androidx.compose.runtime.compositionLocalOf
 /** A plugin that was installed: [slug] is how the manifest files it, [label] what to call it. */
 data class PluginSourceInstalled(val slug: String, val label: String)
 
+/** One hook or server of the waiting plugin that may be installed if the person approves it: [line] says all it does. */
+data class PluginChoice(val id: String, val line: String)
+
+/** What looking inside a plugin found: the summary, what may be approved one by one, and whether its text can be used for one run. */
+data class PluginLook(val lines: List<String>, val choices: List<PluginChoice> = emptyList(), val forOneRun: Boolean = false)
+
 /**
  * Plugins from a vendor marketplace or a git repository, pinned to one commit (docs/Local-CLI-Agents.md, "Role kits"). Null where the host
- * cannot run programs. Looking inside fetches the commit read-only and runs nothing; install writes only skills and agents that carry nothing
- * that runs, into Claude Code's own folders, under names starting `aive-plug-`.
+ * cannot fetch one. Looking inside fetches the commit read-only and runs nothing; install writes the skills, agents and commands that carry
+ * nothing that runs, and each hook and server the person approved, all in places named `aive-plug-`.
  */
 interface PluginSourceHost {
+    /** Reads the `marketplace.json` of [url] at the full 40-character [commit] and says which plugins it lists and where each is. */
+    suspend fun marketplace(url: String, commit: String): Marketplace
+
     /** Fetches and reads the plugin at [folder] of [url] at the full 40-character [commit], keeps it as the one waiting, and says what is in it in plain words. */
-    suspend fun inspect(url: String, commit: String, folder: String): List<String>
+    suspend fun inspect(url: String, commit: String, folder: String): PluginLook
 
-    /** What installing the waiting plugin would write and where, one line each. */
-    suspend fun preview(): List<String>
+    /** What installing the waiting plugin with the [approved] hooks and servers would write and where, one line each; empty when it would write nothing. */
+    suspend fun preview(approved: Set<String>): List<String>
 
-    /** Writes the waiting plugin's copied files (asked and answered yes by the screen). */
-    suspend fun install(): List<String>
+    /** Writes the waiting plugin's files and the [approved] hooks and servers (asked and answered yes by the screen). */
+    suspend fun install(approved: Set<String>): List<String>
+
+    /** Keeps the waiting plugin's skills, agents and commands for the next run, and installs nothing. */
+    suspend fun useOnce(): List<String>
 
     suspend fun installed(): List<PluginSourceInstalled>
     suspend fun remove(slug: String): List<String>

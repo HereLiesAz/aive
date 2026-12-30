@@ -33,6 +33,7 @@
     <string name="mcp_by_command">By command</string>
     <string name="mcp_add">Add</string>
     <string name="mcp_check">Check</string>
+    <string name="mcp_from_package">From the Store package %1$s %2$s</string>
     <string name="mcp_checking">Checking…</string>
     <string name="mcp_tool_count">%1$d tools</string>
     <string name="mcp_check_failed">Could not reach it: %1$s</string>
@@ -59,7 +60,8 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="mcp_consent_deny">Deny</string>
     <string name="secrets_title">Secrets</string>
     <string name="secrets_none">None kept</string>
-    <string name="secrets_lead">Passwords and keys kept on this device for your agents. An agent sees a secret's name and what it is for, never its value. The value goes only to a tool you let have it.</string>
+    <string name="secrets_lead">Passwords and keys kept on this device for your agents. An agent sees a secret's name and what it is for, never its value. The value goes only to a tool or agent you let have it.</string>
+    <string name="secrets_agents_note">A command-line agent gets a secret its task names as an environment variable, which its own tools can read. A remote agent gets the one you give it as its token.</string>
     <string name="secrets_go_to">%1$s may have it</string>
     <string name="secrets_go_to_tool">%1$s on %2$s may have it</string>
     <string name="secrets_add">Keep a secret</string>
@@ -502,6 +504,9 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="settings_store_not_a_package">it is not a package</string>
     <string name="settings_store_added_no_key">Added %1$s to your sources. It works without a key.</string>
     <string name="settings_store_added_needs_key">Added %1$s to your sources. Give it a key under Sources.</string>
+    <string name="settings_store_mcp_server">MCP SERVER</string>
+    <string name="settings_store_mcp_connects_to">It connects to %1$s. You are asked before an agent uses its tools.</string>
+    <string name="settings_store_added_servers">%1$s is added. Find it in Evolve › Tools.</string>
     <string name="settings_store_not_added">It was not added: %1$s</string>
     <string name="settings_store_installed_package">Installed %1$s %2$s.</string>
     <string name="settings_store_not_installed">It was not installed: %1$s</string>

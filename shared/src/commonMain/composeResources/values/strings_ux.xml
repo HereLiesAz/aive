@@ -86,6 +86,7 @@
     <string name="store_group_roles">Roles</string>
     <string name="store_group_models">Models</string>
     <string name="store_group_llms">LLMs</string>
+    <string name="store_group_servers">MCP servers</string>
     <string name="store_group_data">Data</string>
     <string name="repo_make_token">Make a token</string>
     <string name="repo_connect">Connect</string>
@@ -223,6 +224,8 @@
     <string name="mechprop_accept">Accept</string>
     <string name="mechprop_dismiss">Dismiss</string>
     <string name="settings_store_data_package">Data</string>
+    <string name="settings_store_skill_package">Skills</string>
+    <string name="settings_store_skill_detail">Its skills appear in Evolve › Local agents › Role kits, off until you turn them on. Only their text is used; any program they bundle is left out.</string>
     <string name="bisociate_title">Bisociate</string>
     <string name="bisociate_lead">Type a note or a goal to see pairs of memories it touches that were never linked, yet share a theme. Each pair is a prompt to look for a link, not a claim that one exists.</string>
     <string name="bisociate_current">Reach: %1$s</string>
@@ -1381,7 +1384,7 @@
     <string name="local_menu_agents">Command-line agents</string>
     <string name="local_menu_agents_summary">Install, sign in and test</string>
     <string name="local_menu_rolekit_summary">Write a role into your agents</string>
-    <string name="local_menu_plugin_summary">Copy skills and agents from one</string>
+    <string name="local_menu_plugin_summary">Copy skills, agents and commands from one</string>
     <string name="local_menu_hostdesk_summary">What they ask you to allow</string>
     <string name="local_menu_remotejoin_summary">Off unless you turn it on</string>
     <string name="local_runtime_remove_body">Everything installed in it is deleted, and a download in progress is cancelled.</string>

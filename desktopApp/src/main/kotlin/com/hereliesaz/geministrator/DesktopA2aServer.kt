@@ -1,20 +1,8 @@
 package com.hereliesaz.geministrator
 
-import com.hereliesaz.geministrator.a2a.A2aCaller
 import com.hereliesaz.geministrator.a2a.A2aCodec
-import com.hereliesaz.geministrator.a2a.A2aHttpResponse
-import com.hereliesaz.geministrator.a2a.A2aProviderInfo
-import com.hereliesaz.geministrator.a2a.a2aProviderInfos
 import com.hereliesaz.geministrator.a2a.A2aServer
-import com.hereliesaz.geministrator.a2a.A2aWorkflowHost
 import com.hereliesaz.geministrator.a2a.normalizeA2aClientAddress
-import com.hereliesaz.geministrator.domain.RoleDefinition
-import com.hereliesaz.geministrator.domain.WorkflowDefinition
-import com.hereliesaz.geministrator.domain.WorkflowRun
-import com.hereliesaz.geministrator.domain.WorkflowRunId
-import com.hereliesaz.geministrator.domain.activeRoles
-import com.hereliesaz.geministrator.domain.resolveRoleCollection
-import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import com.sun.net.httpserver.HttpsConfigurator
 import com.sun.net.httpserver.HttpsServer
@@ -24,9 +12,7 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
-import java.security.SecureRandom
 import java.time.Instant
-import java.util.Base64
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
@@ -102,28 +88,7 @@ internal class DesktopA2aServer(
     val agentCardUrl: String get() = baseUrl + A2aCodec.WELL_KNOWN_CARD_PATH
 
     val core = A2aServer(
-        host = object : A2aWorkflowHost {
-            override suspend fun run(runId: String): Pair<WorkflowRun, WorkflowDefinition?>? {
-                val active = runtime.get() ?: return null
-                val run = active.persistence.runs.get(WorkflowRunId(runId)) ?: return null
-                return run to active.persistence.definitions.get(run.workflowDefinitionId)
-            }
-
-            // Without a runtime nothing can launch yet; the queue waits for it, so not busy.
-            override suspend fun busy(): Boolean = runtime.get()?.hasUnfinishedActiveRun() ?: false
-
-            override suspend fun cancel(runId: String): Boolean =
-                runtime.get()?.cancelActiveRun(WorkflowRunId(runId)) ?: false
-
-            override suspend fun roles(): List<RoleDefinition> {
-                val active = runtime.get() ?: return emptyList()
-                return activeRoles(resolveRoleCollection(active.persistence.roles.all()))
-            }
-
-            // The registry holds only the providers linked here. Id, name and capabilities, nothing else.
-            override suspend fun providers(): List<A2aProviderInfo> =
-                runtime.get()?.providerRegistry?.a2aProviderInfos().orEmpty()
-        },
+        host = RuntimeA2aHost { runtime.get() },
         token = { token.get() },
         baseUrl = { baseUrl },
         agentVersion = System.getProperty("jpackage.app-version")?.takeIf(String::isNotBlank) ?: "dev",
@@ -275,7 +240,7 @@ internal class DesktopA2aServer(
         tlsFingerprint = material?.fingerprint
         val pool = Executors.newFixedThreadPool(4) { runnable -> Thread(runnable, "aive-a2a").apply { isDaemon = true } }
         server.executor = pool
-        server.createContext("/") { exchange -> serve(exchange) }
+        server.createContext("/") { exchange -> A2aHttpServing.serve(core, exchange) }
         addressCache.set(null)
         openToNetwork = lan
         server.start()
@@ -299,7 +264,7 @@ internal class DesktopA2aServer(
     /** A new token: clients holding the old one are refused from now on. */
     @Synchronized
     fun resetToken() {
-        val fresh = newToken()
+        val fresh = A2aHttpServing.newToken()
         tokenIsTemporary = !tokenStore.write(fresh)
         token.set(fresh)
     }
@@ -311,50 +276,9 @@ internal class DesktopA2aServer(
             tokenIsTemporary = false
             return it
         }
-        val fresh = newToken()
+        val fresh = A2aHttpServing.newToken()
         tokenIsTemporary = !tokenStore.write(fresh)
         return fresh
-    }
-
-    private fun serve(exchange: HttpExchange) {
-        try {
-            val headers = exchange.requestHeaders.entries.associate { (name, values) -> name to values.firstOrNull().orEmpty() }
-            val remote = exchange.remoteAddress?.address
-            val caller = A2aCaller(
-                address = remote?.hostAddress.orEmpty(),
-                isLoopback = remote?.isLoopbackAddress == true,
-            )
-            val path = exchange.requestURI.rawPath
-            // Who is asking, the Host and the token are judged from the headers; a refused caller's body is never read.
-            val refused = core.refusalBeforeBody(exchange.requestMethod, path, headers, caller)
-            val response = when {
-                refused != null -> refused
-                HttpRequestGuard.declaresTooLarge(exchange, A2aServer.MAX_BODY_BYTES) -> A2aHttpResponse(413, """{"error":"request too large"}""")
-                else -> {
-                    val bytes = HttpRequestGuard.readBody(exchange, A2aServer.MAX_BODY_BYTES)
-                    if (bytes.size > A2aServer.MAX_BODY_BYTES) {
-                        A2aHttpResponse(413, """{"error":"request too large"}""")
-                    } else {
-                        runCatching {
-                            runBlocking {
-                                core.handle(exchange.requestMethod, path, headers, bytes.decodeToString(), caller)
-                            }
-                        }.getOrElse {
-                            A2aHttpResponse(500, """{"error":"internal error"}""")
-                        }
-                    }
-                }
-            }
-            val body = response.body.encodeToByteArray()
-            exchange.responseHeaders.add("Content-Type", "${response.contentType}; charset=utf-8")
-            exchange.responseHeaders.add("Cache-Control", "no-store")
-            exchange.responseHeaders.add("X-Content-Type-Options", "nosniff")
-            response.headers.forEach { (name, value) -> exchange.responseHeaders.add(name, value) }
-            exchange.sendResponseHeaders(response.status, if (body.isEmpty()) -1L else body.size.toLong())
-            if (body.isNotEmpty()) exchange.responseBody.write(body)
-        } finally {
-            exchange.close()
-        }
     }
 
     companion object {
@@ -365,17 +289,10 @@ internal class DesktopA2aServer(
         private const val ALLOWED_KEY = "lan-allowed"
         private const val DESCRIBE_PROVIDERS_KEY = "describe-providers"
         private const val ADDRESS_CACHE_NANOS = 30_000_000_000L
-        private val random = SecureRandom()
 
         /** `AIVE_A2A_PORT` when it is a valid unprivileged port, else [DEFAULT_PORT]. */
         fun configuredPort(): Int =
             System.getenv("AIVE_A2A_PORT")?.trim()?.toIntOrNull()?.takeIf { it in 1024..65535 } ?: DEFAULT_PORT
-
-        /** 32 random bytes, base64url without padding. */
-        fun newToken(): String {
-            val bytes = ByteArray(32).also(random::nextBytes)
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-        }
 
         /** IPv4 addresses of this computer's interfaces that are up, not loopback and not link-local. */
         fun localNetworkAddresses(): List<String> =

@@ -251,7 +251,13 @@ fn the_word_index_matches_the_one_kotlin_wrote() {
                 .collect::<Vec<_>>()
         })
         .collect();
-    assert_eq!(conn_terms, kotlin_terms.into_iter().collect::<HashSet<_>>());
+    // The bank was written when a tag still kept `keywords` with weights (`gradle:1.00|build tool:0.60`), and Kotlin read only their words. No
+    // memory is written with them now, so nothing reads them apart: here their decimals are words like any other.
+    let mut expected: HashSet<(String, String)> = kotlin_terms.into_iter().collect();
+    for decimals in ["00", "60"] {
+        assert!(expected.insert((decimals.to_string(), "tag:gradle".to_string())));
+    }
+    assert_eq!(conn_terms, expected);
 }
 
 #[test]

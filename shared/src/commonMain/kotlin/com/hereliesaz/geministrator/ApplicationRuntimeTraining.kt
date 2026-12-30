@@ -22,6 +22,7 @@ import com.hereliesaz.geministrator.queen.trainingApproval
 import com.hereliesaz.geministrator.queen.trainingAdoption
 import com.hereliesaz.geministrator.queen.trainingDefinition
 import com.hereliesaz.geministrator.queen.trainingStepText
+import com.hereliesaz.geministrator.template.LaunchRoles
 import com.hereliesaz.geministrator.workflow.WorkflowDefinitionPreparer
 import com.hereliesaz.geministrator.workflow.WorkflowLaunchService
 import kotlin.time.Clock
@@ -47,7 +48,9 @@ internal suspend fun ApplicationRuntime.launchTrainingSwarm(
 ): String? {
     val source = persistence.runs.get(WorkflowRunId(sourceRunId)) ?: return null
     val project = persistence.projects.get(source.projectId) ?: return null
-    val roles = activeRoles(resolveRoleCollection(persistence.roles.all())).filter { it.enabled }
+    // As in every launch: the run uses the generation the keeper selected, and the stored roles stay as they are.
+    val storedRoles = activeRoles(resolveRoleCollection(persistence.roles.all()))
+    val roles = LaunchRoles.resolve(storedRoles).filter { it.enabled }
     fun role(id: RoleDefinitionId) = roles.firstOrNull { it.id == id }
     val parent = role(RoleDefinitionId(parentRoleId)) ?: return null
     val training = TrainingRoles(
@@ -69,7 +72,8 @@ internal suspend fun ApplicationRuntime.launchTrainingSwarm(
     val used = listOf(parent, draft, training.planner, training.researcher, training.trainer, training.reviewer, training.antagonist, training.nanny, training.queen)
         .distinctBy { it.id }
     // The draft specialist lives in this run only (its snapshot); it is never stored as a role until the keeper approves adopting it.
-    val stored = used.filter { it.id != draft.id }
+    val usedIds = used.map { it.id }.toSet()
+    val stored = storedRoles.filter { it.id in usedIds }
     return try {
         WorkflowLaunchService(
             preparer = WorkflowDefinitionPreparer(providerRegistry, used),
@@ -123,7 +127,9 @@ internal suspend fun ApplicationRuntime.adoptTrainedSpecialist(
     val approval = trainingApproval(run, adoption, Clock.System.now().toEpochMilliseconds())
     val lessonBank = roleLessonBank
     return adoptSpecialist(adoption, approval) { chosen ->
-        val parent = persistence.roles.get(RoleDefinitionId(chosen.parentRoleId)) ?: BuiltInRoles.all.firstOrNull { it.id.value == chosen.parentRoleId }
+        // The role as the run practised with it (its generation then); what was tested is what is adopted.
+        val parent = run.roleSnapshot.firstOrNull { it.id.value == chosen.parentRoleId }
+            ?: persistence.roles.get(RoleDefinitionId(chosen.parentRoleId)) ?: BuiltInRoles.all.firstOrNull { it.id.value == chosen.parentRoleId }
         val id = RoleDefinitionId(chosen.roleId)
         if (parent == null || persistence.roles.get(id) != null) {
             false

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.control
 
+import com.hereliesaz.geministrator.queen.ReportedTokens
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -14,7 +15,7 @@ import kotlin.test.assertTrue
 
 private class ChatHost(var answer: String? = "Use a queue.") : ControlHost by FakeControlHost() {
     val seen = mutableListOf<Pair<String?, String>>()
-    override suspend fun collectiveChat(conversationId: String?, question: String): CollectiveChatReply {
+    override suspend fun collectiveChat(conversationId: String?, question: String, onAnswerSoFar: (suspend (String) -> Unit)?): CollectiveChatReply {
         seen += conversationId to question
         return CollectiveChatReply(conversationId ?: "collective:1:2", answer)
     }
@@ -50,17 +51,52 @@ class OpenAiCompatTest {
     }
 
     @Test
-    fun completionAndSseCarryTheAnswerAndNoInventedUsage() {
+    fun aCompletionCarriesTheAnswerAndOnlyTokensThatWereReported() {
         val reply = CollectiveChatReply("collective:1:2", "Use a queue.")
         val full = Json.parseToJsonElement(OpenAiCompat.completionJson("id1", 5, reply)).jsonObject
         assertEquals("chat.completion", full["object"]!!.jsonPrimitive.content)
         assertEquals("Use a queue.", full["choices"]!!.jsonArray[0].jsonObject["message"]!!.jsonObject["content"]!!.jsonPrimitive.content)
         assertFalse("usage" in full)
-        val sse = OpenAiCompat.sseLines("id1", 5, reply)
-        assertEquals("data: [DONE]\n\n", sse.last())
-        assertTrue(sse.all { it.startsWith("data: ") && it.endsWith("\n\n") })
-        assertTrue(sse[1].contains("Use a queue."))
-        assertTrue(sse[2].contains("\"finish_reason\":\"stop\""))
+        val counted = Json.parseToJsonElement(OpenAiCompat.completionJson("id1", 5, reply.copy(usage = ReportedTokens(30, 12)))).jsonObject
+        val usage = counted["usage"]!!.jsonObject
+        assertEquals("30", usage["prompt_tokens"]!!.jsonPrimitive.content)
+        assertEquals("12", usage["completion_tokens"]!!.jsonPrimitive.content)
+        assertEquals("42", usage["total_tokens"]!!.jsonPrimitive.content)
+    }
+
+    /** The content of every chunk sent, in order. */
+    private fun contents(sent: List<String>): List<String> = sent.filter { it.startsWith("data: {") }.mapNotNull { line ->
+        val chunk = Json.parseToJsonElement(line.removePrefix("data: ").trim()).jsonObject
+        chunk["choices"]?.jsonArray?.firstOrNull()?.jsonObject?.get("delta")?.jsonObject?.get("content")?.jsonPrimitive?.content
+    }
+
+    @Test
+    fun theAnswerIsStreamedAsItIsWrittenAndTheRestFollows() = runTest {
+        val sent = mutableListOf<String>()
+        OpenAiCompat.streamChat("id1", 5, { sent += it }) { hear ->
+            hear("Use")
+            kotlinx.coroutines.delay(10)
+            hear("Use a")
+            kotlinx.coroutines.delay(10)
+            CollectiveChatReply("c", "Use a queue.", usage = ReportedTokens(3, 4))
+        }
+        assertEquals(listOf("Use", " a", " queue."), contents(sent))
+        assertEquals(1, sent.count { it.contains("\"role\":\"assistant\"") })
+        assertTrue(sent[sent.size - 2].contains("\"finish_reason\":\"stop\""))
+        assertTrue(sent.none { it.contains("usage") })
+        assertEquals("data: [DONE]\n\n", sent.last())
+    }
+
+    @Test
+    fun aStreamThatAsksForUsageGetsOneLastChunkWithIt() = runTest {
+        assertTrue(OpenAiCompat.parseChatRequest(
+            """{"stream":true,"stream_options":{"include_usage":true},"messages":[{"role":"user","content":"hi"}]}""").includeUsage)
+        val sent = mutableListOf<String>()
+        OpenAiCompat.streamChat("id1", 5, { sent += it }, includeUsage = true) { CollectiveChatReply("c", "Yes.", usage = ReportedTokens(3, 4)) }
+        assertTrue(sent[sent.size - 2].contains("\"total_tokens\":7"))
+        sent.clear()
+        OpenAiCompat.streamChat("id1", 5, { sent += it }, includeUsage = true) { CollectiveChatReply("c", "Yes.") }
+        assertTrue(sent.none { it.contains("total_tokens") })
     }
 
     @Test

@@ -1,34 +1,67 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.providers.cli.KitFile
+import com.hereliesaz.geministrator.providers.cli.Marketplace
+import com.hereliesaz.geministrator.providers.cli.MarketplaceKit
+import com.hereliesaz.geministrator.providers.cli.OneRunKit
+import com.hereliesaz.geministrator.providers.cli.OneRunKits
+import com.hereliesaz.geministrator.providers.cli.PluginChoice
 import com.hereliesaz.geministrator.providers.cli.PluginInspection
 import com.hereliesaz.geministrator.providers.cli.PluginKit
+import com.hereliesaz.geministrator.providers.cli.PluginLook
 import com.hereliesaz.geministrator.providers.cli.PluginSourceHost
 import com.hereliesaz.geministrator.providers.cli.PluginSourceInstalled
 
-/** The desktop's plugin source: a pinned, read-only git fetch, a plain-words summary, and a copy of declared skills and agents only. */
+/**
+ * The desktop's plugin source: a pinned, read-only git fetch, a plain-words summary, a copy of the skills, agents and commands that carry nothing
+ * that runs, and the hooks and servers the person approved one by one.
+ */
 class DesktopPluginSourceHost(
-    private val engine: RoleKitGlobal = RoleKitGlobal(),
+    private val engine: RoleKitGlobal = DesktopRoleKits.engine,
+    private val marketplaces: suspend (String, String) -> PluginFetched = { u, c -> PluginFetch().fetchOnly(u, c, MarketplaceKit.PATHS.toSet()) },
     private val fetcher: suspend (String, String, String) -> PluginFetched = { u, c, f -> PluginFetch().fetch(u, c, f) },
 ) : PluginSourceHost {
     @Volatile private var waiting: PluginInspection? = null
 
-    override suspend fun inspect(url: String, commit: String, folder: String): List<String> {
+    override suspend fun marketplace(url: String, commit: String): Marketplace =
+        runCatchingCancellable { MarketplaceKit.read(marketplaces(url, commit).files, url, commit) }
+            .getOrElse { Marketplace("", emptyList(), "Could not read it: ${it.message}") }
+
+    override suspend fun inspect(url: String, commit: String, folder: String): PluginLook {
         waiting = null
-        val found = runCatching { fetcher(url, commit, folder).let { PluginKit.inspect(it.files, it.otherPaths) } }
-        return found.fold({ waiting = it; it.lines() }, { listOf("Could not look inside it: ${it.message}") })
+        val found = runCatchingCancellable { fetcher(url, commit, folder).let { PluginKit.inspect(it.files, it.otherPaths) } }
+            .getOrElse { return PluginLook(listOf("Could not look inside it: ${it.message}")) }
+        waiting = found
+        return PluginLook(found.lines(), found.runners.filter { it.approvable }.map { PluginChoice(it.id, it.line) }, forOneRun = found.copiedItems.isNotEmpty())
     }
 
-    override suspend fun preview(): List<String> {
+    /** Everything to write for [plugin], each file with the CLI it is for. */
+    private fun targets(plugin: PluginInspection, approved: Set<String>): List<RoleKitGlobalTarget> {
+        val files: List<Pair<String, KitFile>> = plugin.clis.flatMap { cli -> PluginKit.filesFor(plugin, cli).map { cli to it } } +
+            PluginKit.runnerFiles(plugin, approved).map { "cli-claude" to it }
+        return files.distinctBy { it.second.relativePath }.flatMap { (cli, file) -> engine.targetsFor(cli, listOf(file)) }
+    }
+
+    override suspend fun preview(approved: Set<String>): List<String> {
         val plugin = waiting ?: return emptyList()
-        val targets = engine.targetsFor("cli-claude", PluginKit.claudeFiles(plugin))
-        return if (targets.isEmpty()) listOf("Nothing in it can be copied.") else engine.describe(targets)
+        return engine.describe(targets(plugin, approved))
     }
 
-    override suspend fun install(): List<String> {
+    override suspend fun install(approved: Set<String>): List<String> {
         val plugin = waiting ?: return listOf("Look inside a plugin first.")
-        val targets = engine.targetsFor("cli-claude", PluginKit.claudeFiles(plugin))
+        val targets = targets(plugin, approved)
         if (targets.isEmpty()) return listOf("Nothing in it can be copied.")
-        return engine.install(PluginKit.slugOf(plugin), targets).also { waiting = null }
+        val slug = PluginKit.slugOf(plugin)
+        // What an earlier install wrote and this one does not (a hook no longer approved, a skill that is gone) is taken away first.
+        val stale = engine.removeExcept(slug, targets.map { it.file.path }.toSet())
+        return (stale + engine.install(slug, targets)).also { waiting = null }
+    }
+
+    override suspend fun useOnce(): List<String> {
+        val plugin = waiting ?: return listOf("Look inside a plugin first.")
+        if (plugin.copiedItems.isEmpty()) return listOf("Nothing in it can be copied.")
+        OneRunKits.choose(OneRunKit(plugin.name, PluginKit.slugOf(plugin)) { cli, _, place -> PluginKit.filesFor(plugin, cli, project = place == OneRunKit.Place.Project) })
+        return emptyList()
     }
 
     override suspend fun installed(): List<PluginSourceInstalled> =

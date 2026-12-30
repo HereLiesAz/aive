@@ -57,7 +57,7 @@ class SettingsAzphaltTextAssetStore(private val settings: Settings) : AzphaltTex
 }
 
 /**
- * Installs a verified non-model `asset` package as text. Integrity and signature are the existing verifier's ([AzphaltPackageVerifier.verify]:
+ * Installs a verified non-model `asset` package, or a `skill` package ([AzphaltSkillPackages]), as text. Integrity and signature are the existing verifier's ([AzphaltPackageVerifier.verify]:
  * every file's digest, no unlisted payload, the Ed25519 signature and the trust chain); a mismatch throws and nothing is stored. Beyond that:
  * the package targets The Aive and its compat is satisfied, every listed asset is a bundled text file (`.tsv`, `.md`, `.txt`) within the size
  * bounds, a model package is refused (it has its own installer), an older version never replaces a newer one, and a package that is not
@@ -76,12 +76,22 @@ class AzphaltTextAssetInstaller(
     ): String {
         val verification = verifier.verify(bytes, trustedKeys, trustedPublisherKeys)
         val manifest = verification.packageContents.manifest
-        require(manifest.kind == "asset") { "Package ${manifest.id} is not an asset package" }
+        require(manifest.kind == "asset" || manifest.kind == "skill") { "Package ${manifest.id} is not an asset or skill package" }
         require(manifest.targetApps.isEmpty() || AIVE_AZPHALT_HOST_ID in manifest.targetApps) { "Package ${manifest.id} does not target The Aive" }
         val compat = azphaltCompatSatisfies(manifest.compat)
         require(compat == true) { "Package ${manifest.id} has an unusable compat expression or needs a newer host" }
         require(verification.trusted || allowUntrusted) { "Package ${manifest.id} is not signed by a trusted publisher: ${verification.trustReason}" }
         require(!verification.publisherChanged || allowPublisherChange) { "Package ${manifest.id} is signed by a different publisher than before" }
+        val files = if (manifest.kind == "skill") AzphaltSkillPackages.files(verification.packageContents) else assetFiles(verification.packageContents)
+        requireNotDowngrade(manifest.id, store.version(manifest.id), manifest.version)
+        store.put(manifest.id, manifest.version, files)
+        // The first install fixes the publisher, so that a later change of it is noticed.
+        if (verification.pinnedPublisherKey == null || allowPublisherChange) verifier.approvePublisher(verification)
+        return manifest.id
+    }
+
+    private fun assetFiles(contents: VerifiedAzphaltPackage): Map<String, String> {
+        val manifest = contents.manifest
         val assets = manifest.assets.orEmpty()
         require(assets.isNotEmpty() && assets.size <= MAX_FILES) { "Package ${manifest.id} lists no assets or too many" }
         val files = LinkedHashMap<String, String>()
@@ -91,15 +101,11 @@ class AzphaltTextAssetInstaller(
             }
             require(asset.remoteUrl == null && asset.files.isEmpty() && asset.path.isNotBlank()) { "Asset ${asset.path} must be one bundled file" }
             require(TEXT_EXTENSIONS.any { asset.path.endsWith(it, ignoreCase = true) }) { "Asset ${asset.path} is not a text file" }
-            val data = requireNotNull(verification.packageContents.payload[asset.path]) { "Asset ${asset.path} is missing" }
+            val data = requireNotNull(contents.payload[asset.path]) { "Asset ${asset.path} is missing" }
             require(data.size <= MAX_FILE_BYTES) { "Asset ${asset.path} is larger than $MAX_FILE_BYTES bytes" }
             files[asset.path] = data.decodeToString()
         }
-        requireNotDowngrade(manifest.id, store.version(manifest.id), manifest.version)
-        store.put(manifest.id, manifest.version, files)
-        // The first install fixes the publisher, so that a later change of it is noticed.
-        if (verification.pinnedPublisherKey == null || allowPublisherChange) verifier.approvePublisher(verification)
-        return manifest.id
+        return files
     }
 
     companion object {
