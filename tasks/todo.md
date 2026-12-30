@@ -38,19 +38,8 @@ Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. R
 - [ ] Owner: the Antagonist's script (design section 8).
 - [ ] A run's steps argued as claims, as the chat path does (design section A, rows 1, 4 and 5).
 
-## Stage 3: places (planned 2026-12-30, not started; waits on the owner)
-A line is a chain of steps (launch adds environment and test steps), so a step gets `place` and `line`, both empty by default. Swarms without them behave as now. Kotlin runs the loop; the Rust core decides readiness, failure and validation.
-
-- [ ] Carry the two tags through FFI, `aive-core` run and the Kotlin mappers; regenerate the bindings.
-- [ ] `workflow/graph.rs`: a consumer outside one line needs all of them; no edges between lines; no optional or conditional line steps; an approval inside a line gates nothing outside its place.
-- [ ] `workflow/failure.rs`, `WorkflowEngine.kt`: while another line is live, a lost line is skipped and its rest cancelled, with no escalation. The last line follows today's policy.
-- [ ] `workflow/readiness.rs`: wait while any line is unfinished; met if any completed.
-- [ ] `domain/Models.kt`: hand a consumer nothing from a lost line, and say the rest answer one question.
-- [ ] Keep the tags through definition expansion, repair and saving; flag removing lines as weakened recovery.
-- [ ] Plan format and, last, the planner's prompts.
-- [ ] Tests: one line lost, both lost in either order, a running or retrying line waited for, each graph rule, swarms without places unchanged.
-
-Left to stage 4: producers still split a meal (`Trophic.kt`), so spares starve.
+## Stage 3: places (built 2026-12-30)
+Built on the optional-step mechanism (`orchestration/Places.kt`), for planned agent steps. Left: lines that write code, and naming a place by hand (needs a control: ask first).
 
 ## The queen's review of every swarm (built 2026-12-30, not compiled or run)
 
