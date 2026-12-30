@@ -110,7 +110,8 @@ class FilePluginSourceHostTest {
         val h = FilePluginSourceHost(e, marketplaces = { _, _ -> market }, fetcher = { _, _, _ -> scripted })
         val choice = h.inspect("https://example.com/r.git", sha, "").choices.single()
         assertEquals(emptyList(), h.preview(emptySet()))
-        assertTrue(h.preview(setOf(choice.id)).any { "scripts/deep/x.sh" in it })
+        // The preview names files as this system writes paths.
+        assertTrue(h.preview(setOf(choice.id)).any { "scripts/deep/x.sh" in it.replace('\\', '/') })
         h.install(setOf(choice.id))
         val copied = home.walkTopDown().single { it.name == "x.sh" }
         assertTrue(script.contentEquals(copied.readBytes()) && copied.canExecute())
