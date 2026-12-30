@@ -27,6 +27,8 @@ data class HeadlessPoolSettings(
     val requireExternalPower: Boolean,
     /** Node id to pairing code: the devices this engine sends tasks to and takes them from. */
     val pairedNodes: Map<String, String>,
+    /** The code an enrolled device showed for this one; needed once, to join, unless the owner token is given. */
+    val invite: String = "",
 ) {
     companion object {
         /** Null when the keeper has not switched distributed compute on; refuses a half-given or unsafe configuration. */
@@ -48,6 +50,7 @@ data class HeadlessPoolSettings(
                         require(nodeId.isNotEmpty() && code.isNotEmpty()) { "AIVE_COMPUTE_PAIRED_NODES needs nodeId=code entries, separated by commas" }
                         nodeId to code
                     }.orEmpty(),
+                invite = value("AIVE_COMPUTE_INVITE").orEmpty(),
             )
         }
     }
@@ -83,7 +86,8 @@ class HeadlessPoolMember(
             checkNotNull(token) { "AIVE_COMPUTE=1 needs the pool token: set AIVE_RELAY_TOKEN" }
             val local = FileSettings(File(directory, "compute.json"), readOnly = false)
             val nodeId = local.getStringOrNull(NODE_ID) ?: UUID.randomUUID().toString().also { local.putString(NODE_ID, it) }
-            // Pool leases here are read-only repository operations on repositories of this engine's own projects, and nothing else.
+            // Pool leases here are repository operations on repositories of this engine's own projects, and nothing else. One that
+            // changes a repository runs only with an approval signed by the paired device that sent it.
             val hasCredential = RepositoryServiceCatalog.GITHUB_ID in repositoryCredentials || RepositoryServiceCatalog.GITLAB_ID in repositoryCredentials
             val kinds = if (hasCredential && trustedRepositories.isNotEmpty()) setOf("repository-operation") else emptySet()
             val notice = when {
@@ -99,6 +103,7 @@ class HeadlessPoolMember(
                 sharingEnabled = settings.shareWork && kinds.isNotEmpty(),
                 requireExternalPower = settings.requireExternalPower,
                 pairedNodes = settings.pairedNodes,
+                invite = settings.invite,
             )
             val identity = signer()
             val session = DesktopDistributedComputeSession(

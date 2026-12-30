@@ -433,6 +433,8 @@ class AzphaltWorkflowPackageInstaller(
             path.isNotBlank() &&
                 !path.startsWith('/') &&
                 '\\' !in path &&
+                // A colon names a drive or a second stream on Windows, and a control character hides what a path is.
+                path.none { it == ':' || it.isISOControl() } &&
                 path.split('/').none { it.isBlank() || it == "." || it == ".." }
     }
 }

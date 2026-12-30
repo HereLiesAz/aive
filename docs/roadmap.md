@@ -68,17 +68,13 @@ New controls need the keeper's agreement first.
 - **Open.** Training and dispute swarms ignore a role's generation.
 
 ## 5. Security
-- **Open.** Provider responses are chained by digest and nothing checks the chain (`ResponseDigestChain`, `ProviderBackedManagedSessionGateway`; it is also held in memory only). Refusing an exact repeat would be wrong, because a provider may say the same thing twice, so this needs a design first.
-- **Partly.** Exported project bundles can be signed and verified (`ExportedBundleSignature.kt`), but export and import do not use it.
-- **Partly.** Shared compute: tasks are sealed end to end to paired devices. A worker still cannot verify an approval by itself, and one shared token is enough to enrol ([design](architecture/COMPUTE_RELAY_E2E.md)).
-- **Open.** The trust keys for Azphalt packages come from the package repository's own index.
-- **Open.** Not audited: the Play build steps in `HereLiesAz/workflows`, the GitHub build's accessibility service (`InstalledGeminiAccessibilityService`), and the Azphalt package verifier.
+- **Partly.** Shared compute: a signed approval proves that the paired device recorded it, not that a person pressed the button. Steps that start GitHub Actions stay on the device they came from ([design](architecture/COMPUTE_RELAY_E2E.md)).
+- **Owner.** Set `AIVE_RELAY_OWNER_TOKEN` where the compute relay runs, different from the pool token: it no longer starts without one. Update every device and the relay together.
+- **Owner.** Put the store's real public key in the repository. Until then a device trusts the keys the store names the first time it asks.
+- **Open, in the controller.** Not audited: the Play build steps in `HereLiesAz/workflows`.
 - **Owner.** Protect `main`: it has no branch protection. Require `unit-tests` and `build`.
 - **Open.** Add `gradle/verification-metadata.xml`, so Gradle checks its dependencies. Making it needs a Gradle run.
 - **Open, in the controller.** Play publishing does not wait for this repository's CI to pass.
-- **Open.** The privacy policy does not mention guest chats, Antigravity, sign-in through the browser extension, or what a command-line agent sends by itself.
-- **Open.** No warning when a prompt goes to a keyless gateway.
-- **Open.** `aive-memory` and `aive-rules` do not forbid `unsafe` code, and no CI check says OpenSSL stays out of the build.
 
 ## 6. Collective intelligence and learning
 The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). The engine parts are built; these are what is left.

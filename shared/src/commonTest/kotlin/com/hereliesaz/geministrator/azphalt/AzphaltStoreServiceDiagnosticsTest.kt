@@ -36,6 +36,7 @@ class AzphaltStoreServiceDiagnosticsTest {
             ),
             installer = AzphaltWorkflowPackageInstaller(InMemoryWorkflowPersistence(), store, pins),
             installStore = store,
+            trust = SettingsAzphaltTrustStore(MapSettings()),
         )
     }
 

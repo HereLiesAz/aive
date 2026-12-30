@@ -69,6 +69,9 @@ interface SealedLeaseCrypto {
         senderSigningPublicKey: String,
     ): ByteArray
 
+    /** Whether [signature] (Base64 ES256) over [message] was made with the key behind [signingPublicKey] (Base64 SPKI). */
+    fun verify(signingPublicKey: String, message: ByteArray, signature: String): Boolean
+
     companion object {
         const val VERSION: String = "aive-sealed-lease-v1"
 

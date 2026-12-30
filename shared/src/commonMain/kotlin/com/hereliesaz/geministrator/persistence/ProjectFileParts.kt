@@ -10,12 +10,14 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import com.hereliesaz.geministrator.domain.isRoleCollectionMarkerId
+import com.hereliesaz.geministrator.workflow.BundleTrust
 
 /**
- * What a `.ive` file holds, read and checked but not brought in, so the keeper can choose ([ProjectFileChoice]). [encoded] is the file itself.
+ * What a `.ive` file holds, read and checked but not brought in, so the keeper can choose ([ProjectFileChoice]). [encoded] is the file itself, its
+ * signature included, and [trust] what that signature is worth here.
  * [newRoles] counts the roles this device does not have; the others stay as they are here.
  */
-class ProjectFilePreview(val encoded: String, val projectName: String, val hives: List<ProjectFileHive>, val newRoles: Int)
+class ProjectFilePreview(val encoded: String, val projectName: String, val hives: List<ProjectFileHive>, val newRoles: Int, val trust: BundleTrust)
 
 /** One hive in the file: how many of its past runs are new here, and whether this device already has the hive. */
 class ProjectFileHive(val id: String, val name: String, val pastRuns: Int, val here: Boolean)
@@ -27,7 +29,7 @@ class ProjectFileHive(val id: String, val name: String, val pastRuns: Int, val h
 data class ProjectFileChoice(val hives: Set<String>, val pastRuns: Boolean, val everyRole: Boolean)
 
 /** The file's contents set beside what is [here]. */
-internal fun PersistenceSnapshot.previewBeside(here: PersistenceIds, encoded: String): ProjectFilePreview = ProjectFilePreview(
+internal fun PersistenceSnapshot.previewBeside(here: PersistenceIds, encoded: String, trust: BundleTrust): ProjectFilePreview = ProjectFilePreview(
     encoded = encoded,
     projectName = projects.single().name,
     hives = definitions.map { hive ->
@@ -38,6 +40,7 @@ internal fun PersistenceSnapshot.previewBeside(here: PersistenceIds, encoded: St
         )
     },
     newRoles = roles.count { role -> role.id.value !in here.roles && !isRoleCollectionMarkerId(role.id.value) && aiveBuiltInRoles.none { it.id == role.id } },
+    trust = trust,
 )
 
 /** The ids of the hives, runs and roles this device has. */

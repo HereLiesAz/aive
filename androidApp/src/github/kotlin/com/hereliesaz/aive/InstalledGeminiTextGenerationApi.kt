@@ -93,15 +93,9 @@ internal class InstalledGeminiTextGenerationApi(
                 context.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
             ).orEmpty()
+            // This app's own service exactly: another app may have one of the same name.
             val expected = ComponentName(context, InstalledGeminiAccessibilityService::class.java)
-                .flattenToString()
-            val shortSuffix = "/.${InstalledGeminiAccessibilityService::class.java.simpleName}"
-            val fullSuffix = "/${InstalledGeminiAccessibilityService::class.java.name}"
-            return enabled.split(':').any { component ->
-                component.equals(expected, ignoreCase = true) ||
-                    component.endsWith(shortSuffix, ignoreCase = true) ||
-                    component.endsWith(fullSuffix, ignoreCase = true)
-            }
+            return enabled.split(':').any { ComponentName.unflattenFromString(it) == expected }
         }
 
         fun isGeminiInstalled(context: Context): Boolean {

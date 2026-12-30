@@ -7,6 +7,7 @@ import com.hereliesaz.geministrator.azphalt.AzphaltWorkflowPackageInstaller
 import com.hereliesaz.geministrator.azphalt.KmpZipAzphaltArchiveReader
 import com.hereliesaz.geministrator.azphalt.SettingsAzphaltInstallStore
 import com.hereliesaz.geministrator.azphalt.SettingsAzphaltPublisherPinStore
+import com.hereliesaz.geministrator.azphalt.SettingsAzphaltTrustStore
 import com.hereliesaz.geministrator.azphalt.defaultAzphaltEd25519Verifier
 import com.hereliesaz.geministrator.hostbridge.HostBridgeLinks
 import com.hereliesaz.geministrator.persistence.InMemoryWorkflowPersistence
@@ -27,6 +28,7 @@ object DesktopStoreLink {
             verifier = AzphaltPackageVerifier(archiveReader = KmpZipAzphaltArchiveReader(), ed25519 = defaultAzphaltEd25519Verifier(), publisherPins = pins),
             installer = AzphaltWorkflowPackageInstaller(persistence = InMemoryWorkflowPersistence(), installStore = installs, publisherPins = pins),
             installStore = installs,
+            trust = SettingsAzphaltTrustStore(com.hereliesaz.geministrator.persistence.InMemorySettings()),
         )
     }
 

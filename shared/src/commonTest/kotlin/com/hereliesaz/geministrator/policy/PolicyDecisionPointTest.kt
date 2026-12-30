@@ -129,7 +129,8 @@ class PolicyDecisionPointTest {
                     val case = "op='$operation' evidence=$evidence provenance=$provenance"
                     val expected = when {
                         !legacyIsMutation(operation) -> PolicyEffect.Allow
-                        // DistributedComputeWorker: remote workers never run a mutation.
+                        // DistributedComputeWorker: what a lease says of its own approval is not evidence; a checked signature is.
+                        evidence == ApprovalEvidence.Verified -> PolicyEffect.Allow
                         provenance == PolicyProvenance.RemoteLease -> PolicyEffect.Deny
                         // WorkflowRunFactory: a granted approval ancestor releases it.
                         evidence == ApprovalEvidence.Granted -> PolicyEffect.Allow
@@ -154,7 +155,7 @@ class PolicyDecisionPointTest {
             ),
         )
         assertEquals(
-            "repository operation 'push' changes the repository; remote workers run only read-only operations",
+            "repository operation 'push' changes the repository; remote workers run only read-only operations without a signed approval",
             remote.reason,
         )
         val local = pdp.decide(

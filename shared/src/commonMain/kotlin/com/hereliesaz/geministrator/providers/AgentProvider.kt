@@ -324,6 +324,14 @@ interface AgentProvider {
      */
     val observeDrivesBilledWork: Boolean get() = false
 
+    /**
+     * True when [observe] reads finished answers from a store outside this process, so a session resumed after a restart
+     * delivers the same answers again, word for word. The gateway then says so when one comes back different
+     * ([com.hereliesaz.geministrator.workflow.ProviderResponseRecord]). False (the default) for a provider that may
+     * write its answer anew.
+     */
+    val redeliversAnswers: Boolean get() = false
+
     suspend fun capabilities(): AgentCapabilities
 
     /**

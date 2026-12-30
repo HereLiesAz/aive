@@ -20,20 +20,17 @@ data class IveProjectExport(
     val projectId: String,
     val projectName: String,
     val fileName: String,
+    /** The `.ive` file's text: the project under this device's signature ([com.hereliesaz.geministrator.workflow.ExportedBundleSignature]). */
     val content: String,
-) {
-    /** Returns this export wrapped in a detached HMAC-SHA256 signature envelope. */
-    fun signedWith(key: ByteArray): com.hereliesaz.geministrator.workflow.SignedBundleEnvelope =
-        com.hereliesaz.geministrator.workflow.ExportedBundleSignature.sign(content, key)
+)
 
-    companion object {
-        /** Verifies a signed export envelope in constant time against [key]. */
-        fun verifySigned(
-            envelope: com.hereliesaz.geministrator.workflow.SignedBundleEnvelope,
-            key: ByteArray,
-        ): Boolean = com.hereliesaz.geministrator.workflow.ExportedBundleSignature.verify(envelope, key)
-    }
-}
+/** A project file that was found and read but not imported, because this device did not sign it as it now stands. */
+data class HeldProjectFile(
+    val fileName: String,
+    val projectName: String,
+    val trust: com.hereliesaz.geministrator.workflow.BundleTrust,
+    val content: String,
+)
 
 /**
  * Platform file bridge for portable The Aive project documents.

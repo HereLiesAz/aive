@@ -8,7 +8,9 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.events.AgentAssigned
+import com.hereliesaz.geministrator.events.ProviderResponseRecorded
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
+import com.hereliesaz.geministrator.events.ResponseRecordMismatch
 import com.hereliesaz.geministrator.events.RetryScheduled
 import com.hereliesaz.geministrator.events.TaskCompleted
 import com.hereliesaz.geministrator.events.TaskEscalated
@@ -400,7 +402,9 @@ internal fun runScores(
         val retried = retries.values.sum()
         // A run ended by the step failure journalled just before it: when that was the provider's, the run is not judged.
         val ended = events.indexOfLast { it is WorkflowFailed }
-        val providerEnded = status == WorkflowRunStatus.Failed && ended - 1 in providerFailures
+        val providerEnded = status == WorkflowRunStatus.Failed &&
+            // A session's answer can be journalled between the two; it is not what ended the run.
+            (0 until ended).lastOrNull { events[it] !is ProviderResponseRecorded && events[it] !is ResponseRecordMismatch } in providerFailures
         // A run the keeper stopped, for their own reasons, is worth nothing and judges nothing.
         val (words, finished) = when {
             status == WorkflowRunStatus.Completed -> "run finished" to true

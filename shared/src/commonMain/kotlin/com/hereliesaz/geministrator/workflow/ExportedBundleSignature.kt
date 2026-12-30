@@ -1,11 +1,14 @@
 package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.Sha256
+import com.hereliesaz.geministrator.chat.platformSecureRandomBytesOrNull
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /**
- * Detached HMAC-SHA256 signature envelope for an exported run bundle (docs/THREAT_MODEL.md).
- * Pure Kotlin over [Sha256], so signing and verification work on every platform without JCE quirks.
+ * An exported `.ive` project file: the project document ([payload]) and the HMAC-SHA256 of it under the key of the device
+ * that saved it (docs/THREAT_MODEL.md, "Persistence"). [keyId] is a digest of that key, so another device can tell whose
+ * file it is not. Pure Kotlin over [Sha256], so signing and verification work on every platform without JCE quirks.
  */
 @Serializable
 data class SignedBundleEnvelope(
@@ -13,14 +16,63 @@ data class SignedBundleEnvelope(
     val payloadSha256: String,
     val signatureHex: String,
     val payload: String,
+    val keyId: String,
 ) {
     companion object {
         const val ALGORITHM_HMAC_SHA256 = "HMAC-SHA256"
     }
 }
 
+/** What this device can say about who saved a project file and whether it changed since. */
+enum class BundleTrust {
+    /** Signed here, and unchanged since. */
+    ThisDevice,
+
+    /** Whole, and signed with a key this device does not hold: only the device that saved it can check the signature. */
+    UnknownSigner,
+
+    /** No signature. */
+    Unsigned,
+
+    /** Its text is not what was signed, or it names this device's key and the signature is not this device's. */
+    Altered,
+}
+
+/** A project file with its envelope taken off: the project document, and what the signature was worth. */
+data class OpenedBundle(val payload: String, val trust: BundleTrust)
+
 object ExportedBundleSignature {
     private const val BLOCK_SIZE = 64
+    private const val KEY_ID_CHARS = 16
+    private val json = Json { encodeDefaults = true }
+
+    /** A name for [key] that does not give it away. */
+    fun keyIdOf(key: ByteArray): String =
+        Sha256.hex("aive-bundle-key-v1\n".encodeToByteArray() + key).take(KEY_ID_CHARS)
+
+    /** [payload] signed under [key], as the text of a `.ive` file. */
+    fun seal(payload: String, key: ByteArray): String = json.encodeToString(SignedBundleEnvelope.serializer(), sign(payload, key))
+
+    /**
+     * Takes the envelope off [content] and says what its signature is worth to a device that holds [key]. Text that is no
+     * envelope is an unsigned file and is returned as it is. Nothing is refused: whoever imports it shows [OpenedBundle.trust] first.
+     */
+    fun open(content: String, key: ByteArray): OpenedBundle {
+        val envelope = try {
+            json.decodeFromString(SignedBundleEnvelope.serializer(), content)
+        } catch (_: IllegalArgumentException) {
+            return OpenedBundle(content, BundleTrust.Unsigned)
+        }
+        val whole = envelope.algorithm == SignedBundleEnvelope.ALGORITHM_HMAC_SHA256 &&
+            constantTimeEquals(envelope.payloadSha256.lowercase(), Sha256.hex(envelope.payload.encodeToByteArray()))
+        val trust = when {
+            !whole -> BundleTrust.Altered
+            verify(envelope, key) -> BundleTrust.ThisDevice
+            envelope.keyId == keyIdOf(key) -> BundleTrust.Altered
+            else -> BundleTrust.UnknownSigner
+        }
+        return OpenedBundle(envelope.payload, trust)
+    }
 
     fun sign(payload: String, key: ByteArray): SignedBundleEnvelope {
         val bytes = payload.encodeToByteArray()
@@ -30,6 +82,7 @@ object ExportedBundleSignature {
             payloadSha256 = payloadHash,
             signatureHex = sig,
             payload = payload,
+            keyId = keyIdOf(key),
         )
     }
 
@@ -98,7 +151,7 @@ class BundleSigningKeyStore(
 
     /** Generates, persists, and returns a fresh 32-byte signing key as lowercase hex. */
     fun rotateKey(): String {
-        val bytes = kotlin.random.Random.nextBytes(KEY_BYTES)
+        val bytes = checkNotNull(platformSecureRandomBytesOrNull(KEY_BYTES)) { "This device has no source of secure random numbers" }
         val hex = bytes.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         backing.putString(key, hex)
         return hex

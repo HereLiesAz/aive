@@ -212,7 +212,10 @@ class ProviderNeutralLiveRuntimeVerificationTest {
             resumedSettings,
             storageKey = "aive.live.runtime.verification",
         )
-        val importedProject = resumedPersistence.importProjectFile(exportedProject)
+        val importedProject = resumedPersistence.importProjectFile(
+            com.hereliesaz.geministrator.workflow.ExportedBundleSignature
+                .open(exportedProject, com.hereliesaz.geministrator.workflow.BundleSigningKeyStore().keyBytes()).payload,
+        )
         assertEquals(project.id, importedProject.id)
         val resumedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val resumedRuntime = ApplicationRuntime.create(

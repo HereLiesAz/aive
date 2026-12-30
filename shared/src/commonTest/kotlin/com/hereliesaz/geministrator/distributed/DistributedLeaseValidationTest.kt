@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator.distributed
 
+import com.hereliesaz.geministrator.domain.ArtifactId
+import com.hereliesaz.geministrator.domain.ArtifactKind
+import com.hereliesaz.geministrator.domain.ArtifactRef
 import com.hereliesaz.geministrator.domain.DistributedComputeRequirements
 import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.ProjectId
@@ -108,8 +111,24 @@ class DistributedLeaseValidationTest {
         override suspend fun reconcile(context: TaskExecutorContext) = dispatch(context)
     }
 
+    private val originKey = "origin-key"
+
+    /** The same lease as its origin would send it after a person approved [approved] there. */
+    private fun signed(envelope: DistributedTaskEnvelope, approved: DistributedTaskEnvelope = envelope, key: String = originKey): DistributedTaskEnvelope {
+        val approvals = LeaseApprovals("origin", FakeApprovalSigner(key), InMemorySignedApprovalLedger())
+        approvals.record(approved.definition, approved.run.copy(repositorySnapshot = approved.project.repository), approvalId, nowEpochMillis = 0)
+        return envelope.copy(
+            requirements = DistributedComputeRequirements(requiredNodeIds = setOf("worker")),
+            approvals = approvals.approvals(approved.run.id),
+        )
+    }
+
+    private fun refusal(envelope: DistributedTaskEnvelope): String? =
+        leaseApprovalRefusal(envelope) { message, signature -> FakeSealedLeaseCrypto.verify(originKey, message, signature) }
+
     private fun runner(integration: RecordingIntegration, trusted: List<RepositoryRef> = listOf(repository)) =
         SystemExecutorDistributedWorkloadRunner(
+            approvalRefusal = ::refusal,
             integrations = TaskExecutorIntegrationRegistry(listOf(integration)),
             nowEpochMillis = { 0 },
             pollIntervalMillis = 1,
@@ -141,6 +160,64 @@ class DistributedLeaseValidationTest {
         assertEquals(TaskRunStatus.Failed, result.status)
         assertContains(result.failureMessage.orEmpty(), "remote workers run only read-only operations")
         assertEquals(0, integration.dispatched)
+    }
+
+    @Test
+    fun aMutationRunsWithAnApprovalItsOriginSigned() = runBlocking<Unit> {
+        val integration = RecordingIntegration()
+        val result = runner(integration).run(signed(envelope())) {}
+
+        assertEquals(null, result.failureMessage)
+        assertEquals(1, integration.dispatched)
+        // The signature never widens where the device's credentials may be used.
+        val elsewhere = runner(integration, trusted = emptyList()).run(signed(envelope())) {}
+        assertContains(elsewhere.failureMessage.orEmpty(), "not linked to a project on this device")
+        assertEquals(1, integration.dispatched)
+    }
+
+    @Test
+    fun anApprovalCoversOnlyExactlyWhatWasApproved() {
+        val lease = envelope()
+        assertEquals(null, refusal(signed(lease)))
+        assertContains(refusal(signed(lease, key = "another-key")).orEmpty(), "not signed by the device that sent it")
+
+        val otherWork = envelope(definition = definition(operation = TaskExecutor.RepositoryOperation("merge")))
+        assertContains(refusal(signed(otherWork, approved = lease)).orEmpty(), "changed after it was approved")
+        val otherRepository = envelope(projectRepository = RepositoryRef(owner = "az", name = "other"))
+        assertContains(refusal(signed(otherRepository, approved = lease)).orEmpty(), "another repository")
+        val otherRun = lease.copy(run = lease.run.copy(id = WorkflowRunId("run-2")))
+        assertContains(refusal(signed(otherRun, approved = lease)).orEmpty(), "something else")
+        assertContains(refusal(signed(lease).copy(originNodeId = "someone")).orEmpty(), "another device")
+        assertContains(refusal(signed(lease).copy(requirements = DistributedComputeRequirements())).orEmpty(), "one named device")
+        assertContains(refusal(signed(lease).copy(approvals = emptyList())).orEmpty(), "no signed approval")
+    }
+
+    @Test
+    fun outputSwappedAfterTheApprovalIsRefused() {
+        val artifact = ArtifactRef(
+            id = ArtifactId("a"), taskRunId = TaskRunId(approvalId.value), kind = ArtifactKind.CodeChange, label = "proposal",
+            textContent = "approved text", createdAtEpochMillis = 0,
+        )
+        fun with(text: String) = envelope().let { lease ->
+            val gate = lease.run.taskRuns.getValue(approvalId).copy(artifacts = listOf(artifact.copy(textContent = text)))
+            lease.copy(run = lease.run.copy(taskRuns = lease.run.taskRuns + (approvalId to gate)))
+        }
+        assertEquals(null, refusal(signed(with("approved text"))))
+        assertContains(refusal(signed(with("other text"), approved = with("approved text"))).orEmpty(), "changed after it was approved")
+    }
+
+    @Test
+    fun theStoredApprovalSurvivesARestartAndTheWire() {
+        val settings = com.russhwolf.settings.MapSettings()
+        val lease = signed(envelope())
+        SettingsSignedApprovalLedger(settings).record(lease.approvals.single())
+        val kept = SettingsSignedApprovalLedger(settings).approvals(WorkflowRunId("run"))
+        val json = RelayDistributedComputeClient.defaultJson
+        val received = json.decodeFromString(
+            DistributedTaskEnvelope.serializer(),
+            json.encodeToString(DistributedTaskEnvelope.serializer(), lease.copy(approvals = kept)),
+        )
+        assertEquals(null, refusal(received))
     }
 
     @Test

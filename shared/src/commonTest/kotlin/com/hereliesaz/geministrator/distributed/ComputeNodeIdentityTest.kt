@@ -100,6 +100,58 @@ class ComputeNodeIdentityTest {
     }
 
     @Test
+    fun anInviteIsSentWithTheEnrolmentInItsPlainForm() = runTest {
+        var seen: String? = null
+        val engine = MockEngine { request ->
+            seen = request.headers[ComputeNodeAuth.HEADER_INVITE]
+            respond("""{"nodeId":"desk","enrolledAtEpochMillis":7}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        ComputeNodeEnroller(
+            trackedClient(engine), "wss://relay.example", "pool", "pool-token", FakeSigner, { 99L }, FakeKeyAgreement("desk"),
+            invite = " ab12-cd34 ",
+        ).enrol("desk", "Desk")
+
+        assertEquals("AB12CD34", seen)
+        assertEquals(ComputeNodeAuth.inviteHash("pool", "AB12-CD34"), ComputeNodeAuth.inviteHash("pool", " ab12cd34"))
+        assertTrue(ComputeNodeAuth.inviteHash("pool", "AB12") != ComputeNodeAuth.inviteHash("other", "AB12"))
+    }
+
+    @Test
+    fun aDeviceWithNoInviteIsToldItNeedsOne() = runTest {
+        val engine = MockEngine {
+            respond(
+                """{"code":"invite-required","message":"A new device needs an invite code"}""",
+                status = HttpStatusCode.Forbidden,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val client = client(trackedClient(engine), InMemoryComputeNodeEnrolmentLedger())
+
+        assertFailsWith<ComputeNodeEnrolmentException> { client.ensureEnrolled() }
+
+        assertTrue(client.needsInvite.value)
+        assertFalse(client.revoked.value)
+    }
+
+    @Test
+    fun anInviteIsShownOnlyOnceTheRelayHasTakenIt() = runTest {
+        val client = client(trackedClient(MockEngine { respond("") }), InMemoryComputeNodeEnrolmentLedger())
+        val sent = mutableListOf<ComputeRelayClientMessage>()
+        client.outbound = { sent += it }
+
+        client.createInvite()
+        val asked = sent.single() as ComputeRelayClientMessage.CreateInvite
+        assertEquals(null, client.createdInvite.value)
+        client.handle(ComputeRelayServerMessage.InviteCreated("0".repeat(64), 5))
+        assertEquals(null, client.createdInvite.value)
+        client.handle(ComputeRelayServerMessage.InviteCreated(asked.codeHash, 5))
+
+        val invite = requireNotNull(client.createdInvite.value)
+        assertEquals(asked.codeHash, ComputeNodeAuth.inviteHash("pool", invite.code))
+        assertTrue(Regex("([0-9A-Z]{4}-){3}[0-9A-Z]{4}").matches(invite.code))
+    }
+
+    @Test
     fun aClientEnrolsOnceAndRemembersIt() = runTest {
         var enrolments = 0
         val engine = MockEngine {

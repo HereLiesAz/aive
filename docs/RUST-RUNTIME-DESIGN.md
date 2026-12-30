@@ -190,7 +190,7 @@ The library already carries this code: linking `aive-runtime` grew the stripped 
 
 ## 4. Constraints
 
-- **TLS: rustls only.** No `openssl`, no `native-tls`. Nothing in CI checks this.
+- **TLS: rustls only.** No `openssl`, no `native-tls`. A test reads `Cargo.lock` and fails if one comes back (`aive-cli/tests/no_openssl.rs`).
 - `aive-runtime` stays `#![forbid(unsafe_code)]`. Process-group kill uses `nix`'s safe `killpg`.
 - No Gradle involvement; `rust/` is a separate workspace.
 - Android: the supervisor is for desktop and Termux. The Android app keeps its own platform process APIs.

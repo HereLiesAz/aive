@@ -4,9 +4,12 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -111,7 +114,8 @@ class InstalledGeminiAccessibilityService : AccessibilityService() {
 
         val copy = findClickable(root, InstalledGeminiBridgeHeuristics::isCopyHint)
         if (copy != null && copy.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-            handler.postDelayed({ deliverClipboardOrScrape(currentSnapshot) }, CLIPBOARD_DELAY_MS)
+            val handoff = InstalledGeminiBridge.handoff
+            handler.postDelayed({ if (InstalledGeminiBridge.handoff == handoff) deliverClipboardOrScrape(currentSnapshot) }, CLIPBOARD_DELAY_MS)
         } else {
             deliverScraped(currentSnapshot)
         }
@@ -127,8 +131,8 @@ class InstalledGeminiAccessibilityService : AccessibilityService() {
 
     private fun deliverClipboardOrScrape(snapshot: String) {
         if (!InstalledGeminiBridge.waiting) return
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val text = runCatching {
-            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.primaryClip
                 ?.takeIf { it.itemCount > 0 }
                 ?.getItemAt(0)
@@ -137,7 +141,11 @@ class InstalledGeminiAccessibilityService : AccessibilityService() {
                 ?.trim()
         }.getOrNull()
 
-        if (!text.isNullOrBlank() && text != InstalledGeminiBridge.pendingPrompt) {
+        if (!text.isNullOrBlank() && text != InstalledGeminiBridge.pendingPrompt &&
+            InstalledGeminiBridgeHeuristics.isOnScreen(text, snapshot)
+        ) {
+            // The answer was put there by this handoff, not by the person, so it does not stay for other apps to read.
+            emptyClipboard(clipboard)
             finish(text)
         } else {
             deliverScraped(snapshot)
@@ -162,6 +170,7 @@ class InstalledGeminiAccessibilityService : AccessibilityService() {
         var hinted: AccessibilityNodeInfo? = null
         var fallback: AccessibilityNodeInfo? = null
         walk(root) { node ->
+            if (node.isPassword) return@walk
             val editable = node.isEditable || node.className?.toString()?.contains("EditText") == true
             if (editable) {
                 fallback = node
@@ -219,9 +228,21 @@ class InstalledGeminiAccessibilityService : AccessibilityService() {
         field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         return runCatching {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("Aive Gemini prompt", text))
-            field.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            val clip = ClipData.newPlainText("Aive Gemini prompt", text)
+            // Android 13 and up then does not show the task's words in its clipboard preview.
+            clip.description.extras = PersistableBundle().apply { putBoolean(SENSITIVE_CLIP, true) }
+            clipboard.setPrimaryClip(clip)
+            field.performAction(AccessibilityNodeInfo.ACTION_PASTE).also {
+                handler.postDelayed({ emptyClipboard(clipboard) }, CLIPBOARD_DELAY_MS)
+            }
         }.getOrDefault(false)
+    }
+
+    private fun emptyClipboard(clipboard: ClipboardManager) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) clipboard.clearPrimaryClip()
+            else clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+        }
     }
 
     private fun targetRoot(): AccessibilityNodeInfo? {
@@ -248,7 +269,7 @@ class InstalledGeminiAccessibilityService : AccessibilityService() {
         node: AccessibilityNodeInfo?,
         out: StringBuilder = StringBuilder(),
     ): String {
-        if (node == null) return out.toString()
+        if (node == null || node.isPassword) return out.toString()
         node.text?.toString()?.takeIf(String::isNotBlank)?.let {
             if (out.isNotEmpty()) out.append('\n')
             out.append(it)
@@ -263,7 +284,16 @@ class InstalledGeminiAccessibilityService : AccessibilityService() {
         return out.toString()
     }
 
-    override fun onInterrupt() {
+    override fun onInterrupt() = stopWaitingWork()
+
+    /** The person turned the service off: nothing posted before that may still act. */
+    override fun onUnbind(intent: Intent?): Boolean {
+        stopWaitingWork()
+        handler.removeCallbacksAndMessages(null)
+        return super.onUnbind(intent)
+    }
+
+    private fun stopWaitingWork() {
         stableJob?.let(handler::removeCallbacks)
         inputJob?.let(handler::removeCallbacks)
         stableJob = null
@@ -275,5 +305,8 @@ class InstalledGeminiAccessibilityService : AccessibilityService() {
         const val INPUT_STABLE_MS = 500L
         const val RESPONSE_STABLE_MS = 1_250L
         const val CLIPBOARD_DELAY_MS = 300L
+
+        /** `ClipDescription.EXTRA_IS_SENSITIVE`, which has a name only from Android 13. */
+        const val SENSITIVE_CLIP = "android.content.extra.IS_SENSITIVE"
     }
 }

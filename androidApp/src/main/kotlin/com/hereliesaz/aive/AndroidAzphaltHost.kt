@@ -17,6 +17,7 @@ import com.hereliesaz.geministrator.azphalt.AzphaltWorkflowPackageInstaller
 import com.hereliesaz.geministrator.azphalt.KmpZipAzphaltArchiveReader
 import com.hereliesaz.geministrator.azphalt.SettingsAzphaltInstallStore
 import com.hereliesaz.geministrator.azphalt.SettingsAzphaltPublisherPinStore
+import com.hereliesaz.geministrator.azphalt.SettingsAzphaltTrustStore
 import com.hereliesaz.geministrator.azphalt.defaultAzphaltEd25519Verifier
 import com.hereliesaz.geministrator.isPlainReason
 import io.ktor.client.HttpClient
@@ -56,6 +57,7 @@ internal class AndroidAzphaltHost(
             publisherPins = publisherPins,
         ),
         installStore = installStore,
+        trust = SettingsAzphaltTrustStore(),
         modelInstaller = modelInstaller,
     )
 

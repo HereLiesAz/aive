@@ -4,6 +4,17 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## What can be checked is checked (2026-12-30)
+
+- **Added** each run keeps digests of what its providers answered and checks them when it is resumed or opened. A difference is said in the chat and the Log. Nothing is refused.
+- **Added** exported project files are signed. At the start, a file this device did not sign is opened only after you agree, and a file you pick in Settings says what its signature is worth.
+- **Added** the store's signing keys are kept on first use, and a new key counts only after you accept it. You can trust a publisher yourself, and take it back.
+- **Changed** a worker checks a signed approval before it changes a repository. A new device joins a pool with a one-time invite or the owner's token. The relay needs `AIVE_RELAY_OWNER_TOKEN` to start, and all devices and the relay must be updated together (compute protocol 5).
+- **Fixed** the Gemini bridge no longer takes old clipboard text for an answer, reads password fields or presses the wrong button.
+- **Added** Sources says once, for each keyless gateway that is on, that what it is sent leaves the device and may be logged.
+- **Changed** the privacy policy covers guest chats, Antigravity, sign-in through the browser extension and command-line agents. Your own refusals of usage reporting (`DO_NOT_TRACK` and the like) are passed to those agents.
+- **Added** a test keeps OpenSSL out of the Rust build.
+
 ## The collective learns from its own record (2026-12-30)
 
 - **Added** work left to the app goes mostly to the Source that has done best in that role, and sometimes to another. A result you take back stops counting at once.

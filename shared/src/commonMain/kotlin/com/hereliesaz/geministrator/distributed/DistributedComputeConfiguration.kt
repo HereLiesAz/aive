@@ -19,6 +19,8 @@ data class DistributedComputeConfiguration(
      * alone (docs/architecture/COMPUTE_RELAY_E2E.md); none until the user pairs one.
      */
     val pairedNodes: Map<String, String> = emptyMap(),
+    /** The invite code another enrolled device showed for this one. It works once and for minutes, so it is no secret worth a keystore. */
+    val invite: String = "",
 ) {
     init {
         require(maxParallelLeases >= 1) { "maxParallelLeases must be at least 1" }
@@ -85,6 +87,12 @@ data class DistributedComputeUiState(
     val ownerTokenConfigured: Boolean = false,
     /** Stores the owner's token (the one that revokes other devices and re-enrols a revoked one). */
     val onSaveOwnerToken: (String) -> Unit = {},
+    /** The relay will not enrol this device until it brings an invite or the owner's token. */
+    val needsInvite: Boolean = false,
+    /** The code to type on a new device, after [onCreateInvite]; null while there is none. */
+    val createdInvite: String? = null,
+    /** Asks the relay to let one new device in. */
+    val onCreateInvite: () -> Unit = {},
 ) {
     val ready: Boolean
         get() = configuration.configured && tokenConfigured

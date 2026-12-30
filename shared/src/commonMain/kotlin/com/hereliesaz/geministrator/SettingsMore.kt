@@ -760,6 +760,7 @@ internal fun ProjectFileParts(file: ProjectFilePreview, busy: Boolean, onCancel:
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         HudCaption(file.projectName)
         Text(stringResource(Res.string.project_import_about), style = deviceDim)
+        bundleWarning(file.trust, file.projectName)?.let { Text(it, style = deviceDim) }
         file.hives.forEach { hive ->
             DeviceSwitch(
                 hive.name, hive.id in hives, "project-hive-${hive.id}",

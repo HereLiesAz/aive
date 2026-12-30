@@ -70,10 +70,11 @@ class AzphaltTextAssetInstaller(
     suspend fun install(
         bytes: ByteArray,
         trustedKeys: Collection<AzphaltSigningKey> = emptyList(),
+        trustedPublisherKeys: Set<String> = emptySet(),
         allowUntrusted: Boolean = false,
         allowPublisherChange: Boolean = false,
     ): String {
-        val verification = verifier.verify(bytes, trustedKeys)
+        val verification = verifier.verify(bytes, trustedKeys, trustedPublisherKeys)
         val manifest = verification.packageContents.manifest
         require(manifest.kind == "asset") { "Package ${manifest.id} is not an asset package" }
         require(manifest.targetApps.isEmpty() || AIVE_AZPHALT_HOST_ID in manifest.targetApps) { "Package ${manifest.id} does not target The Aive" }
@@ -94,21 +95,11 @@ class AzphaltTextAssetInstaller(
             require(data.size <= MAX_FILE_BYTES) { "Asset ${asset.path} is larger than $MAX_FILE_BYTES bytes" }
             files[asset.path] = data.decodeToString()
         }
-        val installed = store.version(manifest.id)
-        require(installed == null || compareVersions(manifest.version, installed) >= 0) { "Package ${manifest.id} $installed is already installed and newer" }
+        requireNotDowngrade(manifest.id, store.version(manifest.id), manifest.version)
         store.put(manifest.id, manifest.version, files)
-        if (allowPublisherChange) verifier.approvePublisher(verification)
+        // The first install fixes the publisher, so that a later change of it is noticed.
+        if (verification.pinnedPublisherKey == null || allowPublisherChange) verifier.approvePublisher(verification)
         return manifest.id
-    }
-
-    private fun compareVersions(a: String, b: String): Int {
-        val x = a.split('.').map { it.toIntOrNull() ?: 0 }
-        val y = b.split('.').map { it.toIntOrNull() ?: 0 }
-        for (i in 0 until maxOf(x.size, y.size)) {
-            val c = x.getOrElse(i) { 0 }.compareTo(y.getOrElse(i) { 0 })
-            if (c != 0) return c
-        }
-        return 0
     }
 
     companion object {

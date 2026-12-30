@@ -297,6 +297,8 @@ fun App(
     var planningStage by remember { mutableStateOf<PlanningStage?>(null) }
     val reduceMotion = AzphaltMotion.reduceMotion
     var projectIdToOpenAfterReload by remember { mutableStateOf<String?>(null) }
+    /** Saved files found at the start that this device did not sign as they stand: the keeper answers for each, first to last. */
+    var heldProjectFiles by remember(projectFileService) { mutableStateOf<List<HeldProjectFile>>(emptyList()) }
     var automaticProjectRestoreAttempted by remember(projectFileService) { mutableStateOf(false) }
     // The app's own bundled docs, read once. Offered to a creature only when the queen gave its task an AiveDocs resource.
     val aiveDocsSource = remember { com.hereliesaz.geministrator.retrieval.AiveDocsChunkSource() }
@@ -367,15 +369,24 @@ fun App(
         }
         automaticProjectRestoreAttempted = true
 
+        val held = mutableListOf<HeldProjectFile>()
         for (descriptor in runCatching { fileService.detected() }.logFailure("ProjectRestore", "Looking for a saved project file failed").getOrDefault(emptyList())) {
             val opened = runCatching { fileService.read(descriptor) }.logFailure("ProjectRestore", "Reading a saved project file failed").getOrNull() ?: continue
+            val found = runCatching { runtime?.describeProjectFile(opened.descriptor.displayName, opened.content) }
+                .logFailure("ProjectRestore", "Reading a saved project file failed").getOrNull() ?: continue
+            if (found.trust != com.hereliesaz.geministrator.workflow.BundleTrust.ThisDevice) {
+                held += found
+                continue
+            }
             val imported = runCatching { runtime?.importProjectFile(opened.content) }.logFailure("ProjectRestore", "Importing a saved project file failed").getOrNull() ?: continue
             if (imported != null) {
                 projectIdToOpenAfterReload = imported.id.value
                 runtimeGeneration += 1
+                held.clear()
                 break
             }
         }
+        heldProjectFiles = held.toList()
     }
 
     DisposableEffect(Unit) {
@@ -1224,6 +1235,23 @@ fun App(
                             }
                             Unit
                         }
+                    },
+                    heldProject = heldProjectFiles.firstOrNull()?.takeIf { runtimeState is ApplicationRuntimeState.NoProject }?.let { file ->
+                        HeldProjectAsk(
+                            file,
+                            open = {
+                                heldProjectFiles = emptyList()
+                                scope.launch {
+                                    val imported = runCatchingCancellable { runtime?.importProjectFile(file.content) }
+                                        .logFailure("ProjectRestore", "Importing a saved project file failed").getOrNull()
+                                    if (imported != null) {
+                                        projectIdToOpenAfterReload = imported.id.value
+                                        runtimeGeneration += 1
+                                    }
+                                }
+                            },
+                            leave = { heldProjectFiles = heldProjectFiles.drop(1) },
+                        )
                     },
                     planningStage = planningStage,
                     memoryLayer = memoryLayer,

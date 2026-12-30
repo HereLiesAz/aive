@@ -83,7 +83,11 @@ class ProviderBackedManagedSessionGateway(
     private val peerClaimSink: (suspend (String, String, String, String, List<String>) -> Unit)? = null,
     /** Wall clock for [PeerWakePolicy] admission; injectable so tests need no real waiting. */
     private val wakeClock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /** The runs' event journals, where what each provider answered is kept and checked ([ProviderResponseRecord]); null keeps nothing. */
+    responseJournal: com.hereliesaz.geministrator.persistence.WorkflowEventRepository? = null,
 ) : ManagedSessionGateway {
+    private val responseRecord = responseJournal?.let { ProviderResponseRecord(it, wakeClock) }
+
     private val inferenceFabric: CompoundInferenceFabric =
         if (inferenceFabric is GovernedCompoundInferenceFabric) {
             inferenceFabric
@@ -123,7 +127,6 @@ class ProviderBackedManagedSessionGateway(
     private val mutex = Mutex()
     private val snapshots = mutableMapOf<ManagedSessionHandle, SessionSnapshot>()
     private val observedEventKeys = mutableMapOf<ManagedSessionHandle, MutableSet<String>>()
-    private val responseDigests = mutableMapOf<ManagedSessionHandle, ResponseDigestChain>()
     private val progressCounts = mutableMapOf<ManagedSessionHandle, Long>()
     private val consultationContexts = mutableMapOf<ManagedSessionHandle, PeerConsultationContext>()
     private val consultationCounts = mutableMapOf<ManagedSessionHandle, Int>()
@@ -363,6 +366,7 @@ class ProviderBackedManagedSessionGateway(
                 val identified = handle.copy(specialistId = specialistId)
                 recordMemory { memoryObserver.onSessionStarted(identified, taskRequest) }
                 rememberConsultationContext(identified, taskRequest)
+                openResponseRecord(identified, taskRequest, resumed = false)
                 registerAndObserve(
                     handle = identified,
                     initialStatus = if (taskRequest.requirePlanApproval) {
@@ -578,6 +582,7 @@ class ProviderBackedManagedSessionGateway(
             val identified = handle.copy(specialistId = specialistIdentity(handle))
             recordMemory { memoryObserver.onSessionReconnected(identified, request) }
             rememberConsultationContext(identified, request)
+            openResponseRecord(identified, request, resumed = true)
             registerAndObserve(identified, initialStatus)
         }
     }
@@ -591,6 +596,7 @@ class ProviderBackedManagedSessionGateway(
         providerOperation("Unable to reconnect provider session ${handle.providerRunId.value}") {
             val identified = handle.copy(specialistId = specialistIdentity(handle))
             recordMemory { memoryObserver.onSessionReconnected(identified, memoryContext) }
+            openResponseRecord(identified, memoryContext, resumed = true)
             registerAndObserve(identified, initialStatus)
         }
     }
@@ -718,7 +724,6 @@ class ProviderBackedManagedSessionGateway(
         val observer = mutex.withLock {
             snapshots.remove(handle)
             observedEventKeys.remove(handle)
-            responseDigests.remove(handle)
             progressCounts.remove(handle)
             consultationContexts.remove(handle)
             consultationCounts.remove(handle)
@@ -728,11 +733,35 @@ class ProviderBackedManagedSessionGateway(
             observerJobs.remove(handle)
         }
         observer?.cancel()
+        responseRecord?.forget(handle)
     }
 
-    /** Current SHA-256 chain head of provider responses observed for [handle], or null if none recorded. */
-    internal suspend fun responseDigestHead(handle: ManagedSessionHandle): String? =
-        mutex.withLock { responseDigests[handle]?.headDigest }
+    /** Opens [handle]'s response chain in the run [request] belongs to; a session outside a run (a plan review) keeps none. */
+    private suspend fun openResponseRecord(handle: ManagedSessionHandle, request: AgentTaskRequest, resumed: Boolean) {
+        val run = request.orchestrationContext.workflowRunId ?: return
+        val task = request.orchestrationContext.taskDefinitionId ?: return
+        val redelivers = providerRegistry.provider(handle.providerId)?.redeliversAnswers == true
+        keepingResponses { responseRecord?.open(handle, run, task, resumed, redelivers) }
+    }
+
+    /** Checks what [run] keeps of its providers' answers; a difference is written to the run's journal ([ProviderResponseRecord.checkRun]). */
+    internal suspend fun checkResponseRecord(
+        run: com.hereliesaz.geministrator.domain.WorkflowRun,
+        journal: com.hereliesaz.geministrator.events.ChainStatus,
+    ) = keepingResponses { responseRecord?.checkRun(run, journal) }
+
+    /** The record of answers never fails or changes the session it is about; a fault in keeping it is said in the log. */
+    private suspend fun keepingResponses(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            com.hereliesaz.geministrator.log.AppLog.record(
+                "answers", "Could not keep the record of a provider's answer: ${failure::class.simpleName}",
+            )
+        }
+    }
 
     override suspend fun usageReport(handle: ManagedSessionHandle): ManagedSessionUsage? =
         mutex.withLock {
@@ -984,8 +1013,6 @@ class ProviderBackedManagedSessionGateway(
                 )
                 // A message that asks the keeper something becomes the session's open question.
                 is AgentEvent.Message -> {
-                    responseDigests.getOrPut(handle) { ResponseDigestChain(handle.providerRunId.value) }
-                        .record("msg|${effectiveEvent.content}")
                     if (effectiveEvent.asksKeeper || AgentUi.isRequest(effectiveEvent.content)) {
                         current.copy(
                             keeperQuestion = effectiveEvent.content.take(AgentUi.MAX_MESSAGE_CHARS + 1),
@@ -1000,8 +1027,6 @@ class ProviderBackedManagedSessionGateway(
                 is AgentEvent.ActionPerformed -> current
                 is AgentEvent.ArtifactProduced -> {
                     val artifact = effectiveEvent.artifact
-                    responseDigests.getOrPut(handle) { ResponseDigestChain(handle.providerRunId.value) }
-                        .record("artifact|${artifact.label}|${artifact.uri.orEmpty()}|${artifact.textContent.orEmpty()}")
                     current.copy(
                         artifacts = current.artifacts.upsertArtifact(artifact),
                     )
@@ -1058,6 +1083,15 @@ class ProviderBackedManagedSessionGateway(
         // Nothing but usage is recorded about a session that had already ended.
         if (alreadyTerminal) return
         activity.record(handle, effectiveEvent)
+        when (effectiveEvent) {
+            is AgentEvent.Message -> keepingResponses {
+                responseRecord?.record(handle, ResponseDigest.ofMessage(effectiveEvent.content), label = null)
+            }
+            is AgentEvent.ArtifactProduced -> keepingResponses {
+                responseRecord?.record(handle, ResponseDigest.of(effectiveEvent.artifact), effectiveEvent.artifact.label)
+            }
+            else -> Unit
+        }
         if (effectiveEvent is AgentEvent.PlanApproved) schedulePeerDelivery(handle)
         if (effectiveEvent is AgentEvent.Message) {
             acknowledgePeerNotes(handle)

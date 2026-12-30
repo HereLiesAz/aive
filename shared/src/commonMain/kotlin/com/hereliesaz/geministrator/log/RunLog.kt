@@ -10,7 +10,10 @@ import com.hereliesaz.geministrator.events.ExecutorAssigned
 import com.hereliesaz.geministrator.events.ExternalRunCancelFailed
 import com.hereliesaz.geministrator.events.HumanDecisionRequired
 import com.hereliesaz.geministrator.events.PolicyDecisionRecorded
+import com.hereliesaz.geministrator.events.ProviderResponseRecorded
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
+import com.hereliesaz.geministrator.events.ResponseRecordFault
+import com.hereliesaz.geministrator.events.ResponseRecordMismatch
 import com.hereliesaz.geministrator.events.RetryScheduled
 import com.hereliesaz.geministrator.events.RunForked
 import com.hereliesaz.geministrator.events.shortFingerprint
@@ -76,6 +79,8 @@ private fun WorkflowEvent.taskOrNull(): TaskDefinitionId? = when (this) {
     is TaskRerunRequested -> taskDefinitionId
     is ProviderUsageRecorded -> taskDefinitionId
     is PolicyDecisionRecorded -> taskDefinitionId
+    is ProviderResponseRecorded -> taskDefinitionId
+    is ResponseRecordMismatch -> taskDefinitionId
     is WorkflowCreated, is WorkflowCompleted, is WorkflowFailed, is WorkflowCancelled, is UiEventRecorded, is RunForked -> null
 }
 
@@ -122,6 +127,17 @@ internal fun WorkflowEvent.logText(): String = when (this) {
         (resourceId?.let { " $it" } ?: "") + " by $subjectType" + (subjectId?.let { " $it" } ?: "") + ": $reason"
     is UiEventRecorded -> "World: $kind"
     is RunForked -> "Forked from ${parentWorkflowRunId.value} at tick $parentTick"
+    is ProviderResponseRecorded -> "Answer $sequence from ${providerId.value} recorded, ${shortFingerprint(payloadSha256)}"
+    is ResponseRecordMismatch -> when (fault) {
+        ResponseRecordFault.JournalAltered ->
+            "This run's history was changed after it was written. Do not rely on it as a record of what happened."
+        ResponseRecordFault.ChainBroken ->
+            "The record of what this step's provider answered was changed, or part of it is missing."
+        ResponseRecordFault.ArtifactAltered ->
+            "\"${label.orEmpty()}\" is not the text its provider delivered. It was changed after it arrived."
+        ResponseRecordFault.AnswerChanged ->
+            "The provider now gives a different text for \"${label.orEmpty()}\", which it had already finished."
+    }
 }
 
 /**
@@ -192,10 +208,12 @@ internal object RunEventWords {
     /** The line for [event], or null when it is not one a person needs said. */
     fun wordsOf(event: WorkflowEvent): String? = when (event) {
         is WorkflowCreated, is TaskBecameReady, is ExecutorAssigned, is AgentAssigned, is TaskStarted,
-        is ArtifactCreated, is ProviderUsageRecorded, is TaskCompleted, is UiEventRecorded -> null
+        is ArtifactCreated, is ProviderUsageRecorded, is TaskCompleted, is UiEventRecorded,
+        is ProviderResponseRecorded -> null
         is ApprovalRequired, is ApprovalDecisionReceived, is VerificationFailed, is RetryScheduled, is TaskEscalated,
         is TaskFailed, is HumanDecisionRequired, is TaskCancelled, is ExternalRunCancelFailed, is TaskRerunRequested,
-        is WorkflowCompleted, is WorkflowFailed, is WorkflowCancelled, is RunForked -> event.logText()
+        is WorkflowCompleted, is WorkflowFailed, is WorkflowCancelled, is RunForked,
+        is ResponseRecordMismatch -> event.logText()
         // An allowance is routine; a refusal, or one that asks for approval, is said.
         is PolicyDecisionRecorded -> if (event.effect != com.hereliesaz.geministrator.policy.PolicyEffect.Allow) event.logText() else null
     }

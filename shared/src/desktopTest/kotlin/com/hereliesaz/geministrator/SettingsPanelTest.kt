@@ -149,6 +149,7 @@ class SettingsPanelTest {
         )
         draw("settings-compute", SettingsActions(compute = compute), SettingsSection.Compute, 760)
         assertShows(SettingsActions(compute = compute), SettingsSection.Compute, "compute-leave")
+        assertShows(SettingsActions(compute = compute), SettingsSection.Compute, "compute-invite")
         draw("settings-compute-limit", SettingsActions(compute = ComputeActions(DistributedComputeUiState(), PlatformLimit.PlayStore, { _, _ -> }, {}, {})), SettingsSection.Compute, 400)
     }
 

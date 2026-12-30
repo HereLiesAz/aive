@@ -7,6 +7,7 @@ import com.hereliesaz.geministrator.domain.ScriptRunner
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.policy.ApprovalEvidence
 import com.hereliesaz.geministrator.policy.InProcessPolicyDecisionPoint
 import com.hereliesaz.geministrator.policy.PolicyAction
 import com.hereliesaz.geministrator.policy.PolicyContext
@@ -50,15 +51,17 @@ fun interface DistributedWorkloadRunner {
  *
  * A lease is only a request from another pool member, so it is re-checked here before anything
  * runs: the workflow must validate, the task must really be a distributed placement of the
- * delegated executor, a mutating repository operation must have a completed human-approval gate
- * in the submitted run, and work that uses this device's repository credentials must target a
- * repository of a project linked on this device ([trustedRepositories]).
+ * delegated executor, a repository change must carry a person's approval of exactly that work, signed
+ * by the paired device that sent it ([approvalRefusal]), and work that uses this device's repository
+ * credentials must target a repository of a project linked on this device ([trustedRepositories]).
  */
 class SystemExecutorDistributedWorkloadRunner(
     private val integrations: TaskExecutorIntegrationRegistry,
     private val nowEpochMillis: () -> Long,
     private val pollIntervalMillis: Long = 1_000,
     private val trustedRepositories: suspend () -> Collection<RepositoryRef> = { emptyList() },
+    /** Why a repository change has no approval this device can check, or null when it has ([RelayDistributedComputeClient.approvalRefusal]). */
+    private val approvalRefusal: (DistributedTaskEnvelope) -> String? = { "this device has no way to check an approval" },
 ) : DistributedWorkloadRunner {
     override fun supports(envelope: DistributedTaskEnvelope): Boolean =
         envelope.delegatedExecutor.isSystemExecutor() &&
@@ -161,26 +164,27 @@ class SystemExecutorDistributedWorkloadRunner(
             return "the task does not declare that many slices"
         }
         val delegate = envelope.delegatedExecutor
-        // Approval state arrives in the envelope, which any pool-token holder can forge, so a
-        // remote worker cannot tell a real human approval from a claimed one. Mutations therefore
-        // run only on the origin device, where the approval was actually given.
+        // The run in the envelope says whether its approval step completed, but only on its sender's word, so that is
+        // never evidence. A signed approval of exactly this work is, once its signature has been checked here.
         if (delegate is TaskExecutor.RepositoryOperation) {
+            val unverified = if (delegate.changesRepository()) approvalRefusal(envelope) else null
             val decision = InProcessPolicyDecisionPoint.decide(
                 PolicyRequest(
-                    subject = PolicySubject.RemotePeer(),
+                    subject = PolicySubject.RemotePeer(envelope.originNodeId),
                     action = PolicyAction.RunRepositoryOperation(delegate.operation),
                     resource = PolicyResource.task(declared.id, envelope.project.repository),
                     context = PolicyContext(
                         workflowRunId = envelope.run.id,
                         taskDefinitionId = declared.id,
+                        approval = if (delegate.changesRepository() && unverified == null) ApprovalEvidence.Verified else ApprovalEvidence.None,
                         provenance = PolicyProvenance.RemoteLease,
                     ),
                 ),
             )
-            if (decision.isDenied) return decision.reason
+            if (decision.isDenied) return listOfNotNull(decision.reason, unverified).joinToString("; ")
         }
-        // Dispatching workflows runs code with the keeper's repository token, and the approval in
-        // the envelope cannot be verified here, so remote leases of these executors are refused.
+        // Dispatching workflows runs code with the keeper's repository token. A signed approval covers a named
+        // repository change, not whatever a workflow file does when it runs, so these stay on the origin device.
         remoteLeaseExecutorRefusal(delegate)?.let { return it }
         if (delegate.usesRepositoryCredentials()) {
             val repository = envelope.project.repository ?: return "the project has no linked repository"
@@ -353,6 +357,9 @@ class DistributedComputeWorker(
                         }
                     }
                 }
+                // A repository change must never be made twice. It is written down before it starts, so a lease that comes back
+                // after this device stopped half-way is not run again.
+                if (envelope.delegatedExecutor.changesRepository()) recordFinished(envelope)
                 try {
                     val result = runner.run(envelope) { progress ->
                         relaySend("reporting lease progress") {

@@ -1,5 +1,9 @@
 package com.hereliesaz.geministrator.distributed
 
+import com.hereliesaz.geministrator.Sha256
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
 /*
  * Stand-ins for the JCA crypto, which commonTest cannot reach: they keep the shape of a sealed payload (subject, sender, recipients) so the
  * client's own checks can be tested. SealedLeaseCryptoTest covers the real cryptography.
@@ -33,6 +37,19 @@ internal object FakeSealedLeaseCrypto : SealedLeaseCrypto {
         if (payload.keys.none { it.recipientNodeId == nodeId }) throw SealedLeaseException("Not sealed for $nodeId")
         return payload.ciphertext.encodeToByteArray()
     }
+
+    /** The fake "signature" names the key and hashes the message, as [FakeApprovalSigner] makes it. */
+    override fun verify(signingPublicKey: String, message: ByteArray, signature: String): Boolean =
+        signature == fakeSignature(signingPublicKey, message)
+}
+
+@OptIn(ExperimentalEncodingApi::class)
+private fun fakeSignature(publicKey: String, message: ByteArray): String =
+    Base64.Default.encode("$publicKey:${Sha256.hex(message)}".encodeToByteArray())
+
+/** A signer whose signatures [FakeSealedLeaseCrypto] can check. */
+internal class FakeApprovalSigner(override val publicKey: String) : ComputeNodeSigner {
+    override fun sign(message: ByteArray): ByteArray = "$publicKey:${Sha256.hex(message)}".encodeToByteArray()
 }
 
 /** What a pool lists for [nodeId] when its keys are [signingKey] and [FakeKeyAgreement]'s. */

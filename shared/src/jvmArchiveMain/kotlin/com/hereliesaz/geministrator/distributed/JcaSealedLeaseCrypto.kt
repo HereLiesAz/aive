@@ -98,7 +98,7 @@ object JcaSealedLeaseCrypto : SealedLeaseCrypto {
     private fun decodePublic(encoded: String): PublicKey =
         KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(unb64(encoded)))
 
-    private fun verify(signingPublicKey: String, message: ByteArray, signature: String): Boolean = runCatching {
+    override fun verify(signingPublicKey: String, message: ByteArray, signature: String): Boolean = runCatching {
         Signature.getInstance("SHA256withECDSA").run {
             initVerify(decodePublic(signingPublicKey))
             update(message)

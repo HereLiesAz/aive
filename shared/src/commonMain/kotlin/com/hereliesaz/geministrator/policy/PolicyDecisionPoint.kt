@@ -191,6 +191,9 @@ enum class ApprovalEvidence {
 
     /** A human-approval ancestor completed in this run: a person approved it. */
     Granted,
+
+    /** An approval signed by the device it was given on, for exactly this work, whose signature was checked here. */
+    Verified,
 }
 
 /** Where the request (and the facts in it) came from. */
@@ -198,7 +201,7 @@ enum class PolicyProvenance {
     /** This device's own runtime and its own user. */
     Local,
 
-    /** A distributed lease: approval state in it could be forged by any pool-token holder. */
+    /** A distributed lease: the approval state in it is its sender's word, so only a [ApprovalEvidence.Verified] approval counts. */
     RemoteLease,
 
     /** Hook for context taint: the action was proposed from unlabelled or untrusted content. */
@@ -348,15 +351,15 @@ object InProcessPolicyDecisionPoint : PolicyDecisionPoint {
         if (!action.isMutation) {
             return PolicyDecision.Allow("Repository operation '${action.operation}' only reads")
         }
-        if (context.provenance == PolicyProvenance.RemoteLease) {
+        if (context.provenance == PolicyProvenance.RemoteLease && context.approval != ApprovalEvidence.Verified) {
             return PolicyDecision.Deny(
                 code = PolicyCodes.REMOTE_REPOSITORY_MUTATION,
                 reason = "repository operation '${action.operation}' changes the repository; " +
-                    "remote workers run only read-only operations",
+                    "remote workers run only read-only operations without a signed approval",
             )
         }
         return when (context.approval) {
-            ApprovalEvidence.Granted -> PolicyDecision.Allow("A person approved this repository change")
+            ApprovalEvidence.Granted, ApprovalEvidence.Verified -> PolicyDecision.Allow("A person approved this repository change")
             ApprovalEvidence.Declared -> PolicyDecision.RequireApproval(
                 code = PolicyCodes.REPOSITORY_MUTATION_AWAITING_APPROVAL,
                 reason = "Repository operation '${action.operation}' waits for its human-approval ancestor",

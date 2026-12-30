@@ -68,12 +68,22 @@ class ComputeRelayHub(
     /** The pool [poolId] if it already exists. Unauthenticated requests use this and never create one. */
     fun existingPool(poolId: String): RelayPool? = pools[poolId]?.also { handedOutAt[poolId] = nowEpochMillis() }
 
-    /** Creates the pool on first use; only an authenticated enrolment calls this. Bounded by [MAX_POOLS]. */
+    /** Creates the pool on first use; only [enrolmentPool] calls this. Bounded by [MAX_POOLS]. */
     fun pool(poolId: String): RelayPool {
         handedOutAt[poolId] = nowEpochMillis()
         pools[poolId]?.let { return it }
         check(pools.size < MAX_POOLS) { "This relay has reached its limit of $MAX_POOLS pools" }
         return pools.computeIfAbsent(poolId) { RelayPool(poolId, nowEpochMillis, stateStore) }
+    }
+
+    /**
+     * The pool a device may enrol in: one in use, or one saved before a restart. A pool nobody has enrolled in is made only for the
+     * owner ([ownerAuthority]); for anyone else it is null.
+     */
+    fun enrolmentPool(poolId: String, ownerAuthority: Boolean): RelayPool? {
+        existingPool(poolId)?.let { return it }
+        val saved = runCatching { stateStore.loadNodes(poolId).isNotEmpty() }.getOrDefault(false)
+        return if (ownerAuthority || saved) pool(poolId) else null
     }
 
     suspend fun sweepExpired() {
@@ -120,7 +130,7 @@ private suspend fun ApplicationCall.respondRelayError(status: HttpStatusCode, co
 
 private fun enrolmentStatus(code: String): HttpStatusCode = when (code) {
     ComputeNodeAuth.ERROR_STALE_REQUEST, ComputeNodeAuth.ERROR_BAD_SIGNATURE -> HttpStatusCode.Unauthorized
-    ComputeNodeAuth.ERROR_NODE_REVOKED -> HttpStatusCode.Forbidden
+    ComputeNodeAuth.ERROR_NODE_REVOKED, ComputeNodeAuth.ERROR_INVITE_REQUIRED -> HttpStatusCode.Forbidden
     ComputeNodeAuth.ERROR_NODE_ID_TAKEN, ComputeNodeAuth.ERROR_POOL_FULL -> HttpStatusCode.Conflict
     else -> HttpStatusCode.BadRequest
 }
@@ -136,11 +146,13 @@ internal fun isAuthorized(authorizationHeader: String?, relayToken: String): Boo
 
 fun Application.computeRelayModule(
     relayToken: String,
+    /** The pool owner's token: it enrols a pool's first device, revokes a device and re-enrols a revoked one. */
+    ownerToken: String,
     hub: ComputeRelayHub = ComputeRelayHub(),
-    /** The pool owner's token. Without one, no node may revoke another or re-enrol a revoked ID. */
-    ownerToken: String? = null,
 ) {
     require(relayToken.isNotBlank()) { "relayToken must not be blank" }
+    require(ownerToken.isNotBlank()) { "ownerToken must not be blank" }
+    require(ownerToken != relayToken) { "The owner token must differ from the pool token, which every device holds" }
 
     install(WebSockets) {
         pingPeriod = 20.seconds
@@ -159,8 +171,8 @@ fun Application.computeRelayModule(
     }
 
     routing {
-        // Enrolment is the only request the shared pool token authorizes: it records a node's public
-        // key. Sessions are then opened with requests signed by that key (ComputeNodeAuth).
+        // Enrolment is the only request the shared pool token opens: it records a node's public key. A new
+        // node needs an invite or the owner's token as well (RelayPool.enrol). Sessions are then opened with requests signed by that key (ComputeNodeAuth).
         post("/v1/compute/{poolId}/enrol") {
             if (!isAuthorized(call.request.headers[HttpHeaders.Authorization], relayToken)) {
                 call.respondRelayError(HttpStatusCode.Unauthorized, ComputeNodeAuth.ERROR_UNAUTHORIZED, "Unauthorized")
@@ -189,16 +201,24 @@ fun Application.computeRelayModule(
                 call.respondRelayError(HttpStatusCode.BadRequest, ComputeNodeAuth.ERROR_BAD_REQUEST, "Invalid enrolment request")
                 return@post
             }
-            val ownerAuthority = ownerToken != null &&
+            val ownerAuthority =
                 isAuthorized(call.request.headers[ComputeNodeAuth.HEADER_OWNER_TOKEN]?.let { "Bearer $it" }, ownerToken)
             val enrolPool = try {
-                hub.pool(poolId)
+                hub.enrolmentPool(poolId, ownerAuthority)
             } catch (_: IllegalStateException) {
                 call.respondRelayError(HttpStatusCode.ServiceUnavailable, ComputeNodeAuth.ERROR_POOL_FULL, "The relay cannot take another pool")
                 return@post
             }
+            if (enrolPool == null) {
+                call.respondRelayError(
+                    enrolmentStatus(ComputeNodeAuth.ERROR_INVITE_REQUIRED),
+                    ComputeNodeAuth.ERROR_INVITE_REQUIRED,
+                    "The first device of a pool needs the owner token",
+                )
+                return@post
+            }
             try {
-                val enrolled = enrolPool.enrol(request, ownerAuthority)
+                val enrolled = enrolPool.enrol(request, ownerAuthority, call.request.headers[ComputeNodeAuth.HEADER_INVITE])
                 call.respondText(
                     relayJson.encodeToString(
                         ComputeNodeEnrolmentResponse.serializer(),
@@ -388,9 +408,13 @@ fun Application.computeRelayModule(
                                 peer.send(ComputeRelayServerMessage.EnrolledNodes(pool.enrolledNodes()))
                             }
                             is ComputeRelayClientMessage.RevokeNode -> {
-                                val ownerAuthority = ownerToken != null && message.ownerToken != null &&
+                                val ownerAuthority = message.ownerToken != null &&
                                     isAuthorized("Bearer ${message.ownerToken}", ownerToken)
                                 pool.revoke(nodeId, message.nodeId, ownerAuthority)
+                            }
+                            is ComputeRelayClientMessage.CreateInvite -> {
+                                val expiresAt = pool.createInvite(nodeId, message.codeHash)
+                                peer.send(ComputeRelayServerMessage.InviteCreated(message.codeHash, expiresAt))
                             }
                         }
                     } catch (e: IllegalArgumentException) {
@@ -435,12 +459,17 @@ fun main() {
         ?.let { EncryptedFileRelayStateStore(Path.of(it), token) }
         ?: NoopRelayStateStore
     val hub = ComputeRelayHub(stateStore = stateStore)
-    val ownerToken = System.getenv("AIVE_RELAY_OWNER_TOKEN")?.takeIf(String::isNotBlank)
+    val ownerToken = System.getenv("AIVE_RELAY_OWNER_TOKEN")
+        ?.takeIf(String::isNotBlank)
+        ?: error("AIVE_RELAY_OWNER_TOKEN is required: without it no first device could join a pool")
+    if (stateDirectory == null) {
+        println("AIVE_RELAY_STATE_DIR is not set: a restart forgets every device, and each must join again with an invite or the owner token.")
+    }
     embeddedServer(
         factory = CIO,
         host = host,
         port = port,
     ) {
-        computeRelayModule(token, hub, ownerToken)
+        computeRelayModule(token, ownerToken, hub)
     }.start(wait = true)
 }

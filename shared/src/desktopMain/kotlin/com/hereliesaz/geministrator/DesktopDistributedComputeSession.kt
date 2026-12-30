@@ -63,6 +63,7 @@ class DesktopDistributedComputeSession(
         signer = signer,
         enrolmentLedger = enrolmentLedger,
         ownerToken = ownerToken,
+        invite = configuration.invite.ifBlank { null },
         // Everything between devices is sealed for the paired ones (docs/architecture/COMPUTE_RELAY_E2E.md).
         sealing = com.hereliesaz.geministrator.distributed.LeaseSealing(
             agreement = encryption,
@@ -74,7 +75,14 @@ class DesktopDistributedComputeSession(
     private val gateway = RelayDistributedComputeGateway(client, currentNode.nodeId)
 
     val executorIntegrations: TaskExecutorIntegrationRegistry =
-        baseIntegrations.withIntegration(DistributedComputeExecutorIntegration(gateway, baseIntegrations) { currentNode })
+        baseIntegrations.withIntegration(
+            DistributedComputeExecutorIntegration(
+                gateway = gateway,
+                localIntegrations = baseIntegrations,
+                approvals = com.hereliesaz.geministrator.distributed.LeaseApprovals(currentNode.nodeId, signer),
+                localNode = { currentNode },
+            ),
+        )
 
     private val worker = DistributedComputeWorker(
         client = client,
@@ -85,6 +93,7 @@ class DesktopDistributedComputeSession(
                 nowEpochMillis = System::currentTimeMillis,
                 // Pool leases may use this device's repository credentials only for its own projects.
                 trustedRepositories = trustedRepositories,
+                approvalRefusal = client::approvalRefusal,
             ),
         ),
         scope = scope,

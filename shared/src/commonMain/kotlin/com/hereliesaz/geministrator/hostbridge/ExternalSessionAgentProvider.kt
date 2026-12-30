@@ -59,6 +59,7 @@ class ExternalSessionAgentProvider(
     override val requiresApprovedPlan: Boolean get() = true
     override val billing: ProviderBilling get() = ProviderBilling.Unmetered
     override val workKind: WorkKind get() = WorkKind.ExternalAgent
+    override val redeliversAnswers: Boolean get() = true
 
     override suspend fun capabilities(): AgentCapabilities = AgentCapabilities(
         supported = setOf(AgentCapability.PlanGeneration, AgentCapability.PlanApproval, AgentCapability.Messaging, AgentCapability.Research),

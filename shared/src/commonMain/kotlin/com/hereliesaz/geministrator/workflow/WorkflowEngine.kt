@@ -95,6 +95,8 @@ class WorkflowEngine(
      * ([quarantineSeptic]). Null (the default, for a host with no queen to rule) quarantines nothing.
      */
     private val septicRoles: (suspend (WorkflowRun) -> Set<RoleDefinitionId>)? = null,
+    /** Told when a person approved a step, with the run as it stood then; it may sign the approval for another device to check. */
+    private val onHumanApproval: (suspend (WorkflowDefinition, WorkflowRun, TaskDefinitionId, Long) -> Unit)? = null,
 ) {
     private val rolesById: Map<RoleDefinitionId, RoleDefinition> = roles.associateBy { it.id }
 
@@ -766,7 +768,7 @@ class WorkflowEngine(
             taskDefinitionId = taskDefinitionId,
             nowEpochMillis = nowEpochMillis,
             allowHumanApprovalCompletion = true,
-        )
+        ).also { onHumanApproval?.invoke(definition, run, taskDefinitionId, nowEpochMillis) }
     }
 
     private suspend fun completeTaskInternal(
