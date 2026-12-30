@@ -12,7 +12,9 @@ All notable changes to **The Aive** are documented here from the current product
 - **Local MCP servers on the desktop run in Rust.** Closing one asks it to end first, then kills it and everything it started.
 - Hosted models' streamed answers can go through Rust too, for all four formats, and still go through Ktor (`HOSTED_STREAM_TRANSPORT`): that is Az's choice, with the consequences in `docs/RUST-RUNTIME-DESIGN.md`, section 3b. The Linux library grew from 9.9 MB to 15.0 MB with it.
 - The Rust runtime's encryption library was looked at again and stays. On a processor it cannot run on, the app now says so instead of crashing, and it is tested against another library.
-- (Kotlin not compiled, tests not run.)
+- Rust against Kotlin was measured for the first time, and so was the JSON that carries records between them (`docs/NATIVE-LIBRARIES.md`). The JSON stays: replacing it would save 21 ms of a 290 ms read, on a bank of 20,000 memories only.
+- `:shared:benchAiveFfi` no longer runs every test first.
+- `shared` and its tests compile. Its desktop tests passed on this branch but one, which expected an older bank to keep its vectors; it is corrected and not run again. `providers:llm`, the apps and Android are not compiled, and the Rust tests are not run.
 
 ## Choose the model, and how much it thinks (2026-12-30)
 

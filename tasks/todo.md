@@ -5,7 +5,7 @@
 - [x] 3. World signals: read in Rust in one call; the readers in Kotlin deleted
 - [x] 5. Text leftovers: lengths, id order and stored hashes the Rust way
 - [x] 6. Encryption library: looked at again (stays); a guard for CPUs it cannot run on; a test against another library
-- [ ] 4, last and on its own: Kotlin against Rust, and JSON over FFI, measured; convert only what costs
+- [x] 4, last and on its own: Kotlin against Rust, and JSON over FFI, measured. Nothing costs enough to convert
 - [ ] See all of it compile and pass on main
 
 # Model and thinking for every Source (2026-12-30, PR 2021; merged, compiles on main)
