@@ -196,55 +196,43 @@ class SettingsWorkflowPersistence(
         }
 
     override suspend fun importProjectFile(encoded: String, choice: ProjectFileChoice?): Project {
-        val decoded = decodeProjectFile(encoded, json)
-
-        settingsWorkflowPersistenceMutex.withLock {
-            val current = readUnlocked()
-            val imported = decoded.partsToImport(choice, current, json)
-            val importedRunIds = imported.runs.mapTo(linkedSetOf()) { it.id }
-            val importedTaskRunIds = imported.runs
-                .flatMap { it.taskRuns.values }
-                .mapTo(linkedSetOf()) { it.id }
-
-            val merged = current.copy(
-                version = CURRENT_SCHEMA_VERSION,
-                projects = imported.projects.fold(current.projects) { values, value ->
-                    values.upsert(value) { it.id == value.id }
-                },
-                definitions = imported.definitions.fold(current.definitions) { values, value ->
-                    values.upsert(value) { it.id == value.id }
-                },
-                runs = imported.runs.fold(current.runs) { values, value ->
-                    values.upsert(value) { it.id == value.id }
-                },
-                events = current.events.filterNot { it.workflowRunId in importedRunIds } + imported.events,
-                roles = imported.roles.fold(current.roles) { values, value ->
-                    values.upsert(value) { it.id == value.id }
-                },
-                artifacts = current.artifacts.filterNot { it.taskRunId in importedTaskRunIds } + imported.artifacts,
-                approvalGates = current.approvalGates.filterNot { it.workflowRunId in importedRunIds } +
-                    imported.approvalGates,
-            )
-            // Write the new snapshot first: if it fails the existing journals are still intact. Imported
-            // runs then replace their own journal so repeated loads are idempotent.
-            writeSnapshotUnlocked(merged)
-            importedRunIds.forEach { runId ->
-                val prefix = eventRunPrefix(runId)
-                settings.keys.filter { it.startsWith(prefix) }.forEach(settings::remove)
-            }
+        val file = openProjectFile(encoded, json)
+        val project = file.arriving.projects.single()
+        val landed = settingsWorkflowPersistenceMutex.withLock {
+            val additions = file.additions(choice, fullSnapshotUnlocked(), json)
+            addUnlocked(additions.records)
+            additions.landed(project.id)
         }
-        return decoded.projects.single()
+        return project.copy(id = landed)
     }
 
     override suspend fun importJson(encoded: String) {
         val imported = decodeImportSnapshot(encoded, json)
         settingsWorkflowPersistenceMutex.withLock {
-            // Restore first, then clear the old per-run journals (prevents event mixing without risking
-            // the only copy of the events if the restore write fails).
-            writeSnapshotUnlocked(imported)
-            settings.keys
-                .filter { it.startsWith(eventJournalRoot()) }
-                .forEach(settings::remove)
+            addUnlocked(additionsBeside(imported, fullSnapshotUnlocked(), json = json).records)
+        }
+    }
+
+    /** Writes what an import adds. Every id in [added] is new here, so nothing held is written over. */
+    private fun addUnlocked(added: PersistenceSnapshot) {
+        val current = readUnlocked()
+        val merged = current.copy(
+            version = CURRENT_SCHEMA_VERSION,
+            projects = current.projects + added.projects,
+            definitions = current.definitions + added.definitions,
+            runs = current.runs + added.runs,
+            events = current.events + added.events,
+            roles = current.roles + added.roles,
+            artifacts = current.artifacts + added.artifacts,
+            approvalGates = current.approvalGates + added.approvalGates,
+        )
+        if (merged == current) return
+        // Write the new snapshot first: if it fails the existing journals are still intact. A journal left behind by a swarm that
+        // is no longer in the snapshot is then dropped, so it does not mix into the one that came in.
+        writeSnapshotUnlocked(merged)
+        added.runs.forEach { run ->
+            val prefix = eventRunPrefix(run.id)
+            settings.keys.filter { it.startsWith(prefix) }.forEach(settings::remove)
         }
     }
 

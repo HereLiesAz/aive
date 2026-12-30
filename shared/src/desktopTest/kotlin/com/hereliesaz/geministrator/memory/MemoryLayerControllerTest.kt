@@ -147,9 +147,12 @@ class MemoryLayerControllerTest {
 
     @Test
     fun anEpisodeBankedWhileImportingIsNotLost() = runBlocking {
+        val source = rustMemoryStore()
+        source.bank("b", "A memory from somewhere else.")
+        val exported = controller(source).also { it.drain() }.exportJson()
         val inner = rustMemoryStore()
         inner.bank("a", "The gradle build fails on Windows because of path length.")
-        val exported = controller(inner).also { it.drain() }.exportJson()
+        controller(inner).drain()
         val depositing = DepositingStore(inner) { inner.bank("late", "A late deposit that must survive importing.") }
         val controller = controller(depositing)
         controller.selectBank(WORKFLOW)
@@ -158,33 +161,34 @@ class MemoryLayerControllerTest {
         val after = inner.read()
         assertTrue(after.episodes.any { it.sourceSessionId == "late" }, "the deposit made during importing was lost")
         assertTrue(after.episodes.any { it.sourceSessionId == "a" })
+        assertTrue(after.episodes.any { it.sourceSessionId == "b" })
         assertEquals(3, after.episodes.size)
     }
 
     @Test
-    fun exportImportAddsTheExportBesideWhatIsHeld() = runBlocking {
+    fun anImportAddsWhatIsNewOnceAndDiscardsWhatMatches() = runBlocking {
         val store = rustMemoryStore()
-        store.bank("a", "Memory export must come back as new records.")
+        store.bank("a", "An export brought back over itself adds nothing.")
         val controller = controller(store)
         controller.drain()
         val held = store.read()
-        val exported = controller.exportJson()
 
-        controller.importJson(exported)
+        controller.importJson(controller.exportJson())
+        assertEquals(held.episodes, store.read().episodes)
+        assertEquals(held.nodes.size, store.read().nodes.size)
+        assertEquals(held.edges.size, store.read().edges.size)
+
+        val other = rustMemoryStore()
+        other.bank("b", "Something this bank has never heard.")
+        val theirs = controller(other).also { it.drain() }.exportJson()
+        controller.importJson(theirs)
         val once = store.read()
         assertEquals(2, once.episodes.size)
-        // Everything held before is still held, exactly as it was.
         assertTrue(once.episodes.containsAll(held.episodes))
-        assertTrue(once.nodes.containsAll(held.nodes))
-        assertTrue(once.edges.containsAll(held.edges))
-        // A tag is one record however many memories it is on.
-        val tags = held.nodes.count { it.id.isTag }
-        assertEquals(held.nodes.size * 2 - tags, once.nodes.size)
-
-        // The same export brought in again is held again: no repeat is detected or dropped.
-        controller.importJson(exported)
-        assertEquals(3, store.read().episodes.size)
-        assertEquals(held.nodes.size * 3 - tags * 2, store.read().nodes.size)
+        controller.importJson(theirs)
+        assertEquals(once.episodes, store.read().episodes)
+        assertEquals(once.nodes.size, store.read().nodes.size)
+        assertEquals(once.edges.size, store.read().edges.size)
     }
 
     @Test

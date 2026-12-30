@@ -404,7 +404,7 @@
     <string name="project_import">Import a neighborhood</string>
     <string name="project_import_about">Choose what to bring in. What you already have stays as it is.</string>
     <string name="project_import_hive_new">New here. Past swarms to bring: %1$s.</string>
-    <string name="project_import_hive_here">You have this hive, and yours stays. Past swarms to bring: %1$s.</string>
+    <string name="project_import_hive_here">You have this hive, and yours stays. Anything different in the file is added beside it. Past swarms to bring: %1$s.</string>
     <string name="project_import_runs">Past swarms</string>
     <string name="project_import_runs_detail">The history of the hives chosen above. Nothing in it starts again.</string>
     <string name="project_import_roles">Every role in the file</string>
@@ -648,7 +648,7 @@
     <string name="mempanel_import_into">Import into %1$s</string>
     <string name="mempanel_import_target">%1$s (receives the import)</string>
     <string name="mempanel_import_choose">Choose a file to import</string>
-    <string name="mempanel_import_confirm">This adds the contents of %2$s to what %1$s remembers on its own. Nothing is removed, and the same file imported twice is held twice.</string>
+    <string name="mempanel_import_confirm">This adds to %1$s whatever it does not already hold of %2$s. Nothing is replaced or removed.</string>
     <string name="mempanel_import_yes">Add it</string>
     <string name="mempanel_import_cancel">Cancel</string>
     <string name="mempanel_import_done">Imported.</string>
@@ -1238,6 +1238,7 @@
     <string name="setup_note_remote_relay">Remote access relay: %1$s</string>
     <string name="setup_note_compute_relay_moved">Compute relay: %1$s -&gt; %2$s</string>
     <string name="setup_note_model_endpoint_added">Language model endpoint added: %1$s -&gt; %2$s</string>
+    <string name="setup_note_kept_here">Settings you already had were kept, not the file's: %1$s.</string>
     <string name="hive_deleted_name">Deleted swarm</string>
     <string name="hive_deleted_description">This swarm was deleted. Its past swarms stay in history and can be viewed, not resumed.</string>
     <string name="log_not_in_shape">The answer was not in a shape the app could use. Try again, or turn another Source on.</string>

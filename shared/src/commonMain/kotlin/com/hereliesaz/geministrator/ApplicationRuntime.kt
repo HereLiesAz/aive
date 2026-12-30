@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.workflow.launchStamp
 import com.hereliesaz.geministrator.domain.keeperName
 import com.hereliesaz.geministrator.domain.QuarantineStatus
 import com.hereliesaz.geministrator.domain.TaskDefinition
@@ -137,7 +138,6 @@ import com.hereliesaz.geministrator.workflow.WorkflowRunNestedWorkflowClient
 import com.hereliesaz.geministrator.workflow.hasUnsettledFailure
 import com.hereliesaz.geministrator.workflow.nestedDecision
 import com.hereliesaz.geministrator.workflow.WorkflowRuntimeState
-import com.hereliesaz.geministrator.workflow.uniqueLaunchStamp
 import com.hereliesaz.geministrator.workflow.awaitsNestedHumanApproval
 import com.hereliesaz.geministrator.workflow.humanReadable
 import kotlinx.coroutines.CancellationException
@@ -635,23 +635,6 @@ class ApplicationRuntime private constructor(
     internal suspend fun deleteCollectiveConversation(id: String) {
         collectiveBackgroundJob.value?.cancel()
         collectiveChatMutex.withLock { collectiveConversations.delete(id) }
-    }
-    internal suspend fun clearCollectiveConversations() {
-        collectiveBackgroundJob.value?.cancel()
-        collectiveChatMutex.withLock {
-            collectiveConversations.clear()
-            collectiveEvidence.clear()
-            collectiveProfiles.clear()
-            providerRegistry.dissentStore.clear()
-            providerRegistry.facilitationStore.clear()
-            providerRegistry.conversationAliases.clear()
-            providerRegistry.persuasionStore.clear()
-            providerRegistry.delegationProposals.clear()
-            providerRegistry.replicationStore.clear()
-            providerRegistry.decisionRules.clearEndings()
-            providerRegistry.cognitiveEvents.clear()
-            providerRegistry.peerMailbox.clearWakes()
-        }
     }
 
     /**
@@ -1214,8 +1197,8 @@ class ApplicationRuntime private constructor(
                 ?: stored.values.filter { it.first.archivedAtEpochMillis == null }.maxByOrNull { (_, run) -> run.updatedAtEpochMillis }
             if (target == null) {
                 restored = true
+                val open = projects.filter { it.archivedAtEpochMillis == null }
                 showNothing(
-                    val open = projects.filter { it.archivedAtEpochMillis == null }
                     if (open.isEmpty()) {
                         ApplicationRuntimeState.NoProject(roles)
                     } else {
@@ -1445,7 +1428,7 @@ class ApplicationRuntime private constructor(
 
             val normalizedRepository = repository?.normalized()
             val now = nowEpochMillis()
-            val stamp = persistence.uniqueLaunchStamp(now, newProject = existingProject == null)
+            val stamp = launchStamp(now)
             val project = existingProject?.copy(
                 name = cleanProjectName,
                 repository = normalizedRepository ?: existingProject.repository,
@@ -1525,7 +1508,7 @@ class ApplicationRuntime private constructor(
             val source = persistence.runs.get(sourceRunId)
                 ?: error("Run ${sourceRunId.value} was not found")
             val now = nowEpochMillis()
-            val stamp = persistence.uniqueLaunchStamp(now, newProject = false)
+            val stamp = launchStamp(now)
             val fork = TaskRerunPlanner.fork(
                 definition = definition,
                 source = source,
@@ -1556,7 +1539,7 @@ class ApplicationRuntime private constructor(
                 ?: error("Workflow definition ${source.workflowDefinitionId.value} was not found")
             val events = persistence.events.forRun(sourceRunId)
             val now = nowEpochMillis()
-            val stamp = persistence.uniqueLaunchStamp(now, newProject = false)
+            val stamp = launchStamp(now)
             val fork = TimelineFork.fork(
                 definition = definition,
                 source = source,
@@ -2531,7 +2514,7 @@ class ApplicationRuntime private constructor(
             appLog("Habit", "Habit ${launch.ref} was not started: the run the event belonged to is not stored.")
             return
         }
-        val stamp = persistence.uniqueLaunchStamp(now, newProject = false)
+        val stamp = launchStamp(now)
         val plan = habitLaunching.plan(launch, WorkflowDefinitionId("workflow-$stamp"))
         if (plan !is com.hereliesaz.geministrator.workflow.HabitLaunching.Plan.Ready) {
             appLog("Habit", "Habit ${launch.ref} was not started: ${(plan as com.hereliesaz.geministrator.workflow.HabitLaunching.Plan.Refused).reason}")
@@ -3550,8 +3533,6 @@ class ApplicationRuntime private constructor(
 
     suspend fun importJson(encoded: String) {
         val durable = persistence as? DurableWorkflowPersistence ?: return
-        providerRegistry.peerMailbox.clear()
-        clearCollectiveConversations()
         durable.importJson(encoded)
         load(reread = true)
     }

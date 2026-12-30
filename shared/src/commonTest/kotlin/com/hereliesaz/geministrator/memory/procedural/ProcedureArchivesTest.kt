@@ -71,7 +71,7 @@ class ProcedureArchivesTest {
     }
 
     @Test
-    fun everyImportedRecordIsAddedUnderItsOwnPrefixAndNothingHeldIsTouched() = runBlocking<Unit> {
+    fun whatMatchesIsDiscardedAndWhatDiffersIsAddedBesideTheHeldRecord() = runBlocking<Unit> {
         val (source, first) = sample()
         val trace = ProcedureTrace(
             workflowId = "workflow", projectId = "p", taskRunId = "run-1", taskDefinitionId = "t", attempt = 1,
@@ -82,25 +82,29 @@ class ProcedureArchivesTest {
             ProcedureEvidenceOutcome.Completed, 2L)
         val incoming = ProcedureSnapshot(definitions = listOf(first), evidence = listOf(evidence), traces = listOf(trace), artifacts = listOf(source))
         val store = InMemoryProcedureStore("workflow")
-        assertTrue(store.commit(0, incoming.addedWith("ia.", store.read())))
-        // The very same document again, under another import's prefix: held twice, the first copy untouched.
-        assertTrue(store.commit(1, incoming.addedWith("ib.", store.read())))
+        assertTrue(store.commit(0, incoming.addedWith(store.read())))
+        // The very same document again adds nothing.
+        assertEquals(ProcedureMutation(), incoming.addedWith(store.read()))
+
+        val altered = incoming.copy(definitions = listOf(first.copy(summary = "Altered")))
+        assertTrue(store.commit(1, altered.addedWith(store.read())))
         val held = store.read()
         assertEquals(2, held.definitions.size)
-        assertEquals(setOf("ia.verify-build", "ib.verify-build"), held.definitions.map { it.ref.name }.toSet())
-        assertEquals(2, held.evidence.size)
-        assertEquals(2, held.traces.size)
-        // Each copy's evidence points at its own copy's definition and receipt.
-        held.evidence.forEach { e ->
-            assertTrue(held.definitions.any { it.ref == e.procedure })
-            assertTrue(held.traces.any { it.receiptKey == e.receiptId })
-        }
-        // A source is addressed by the digest of its bytes: identical bytes are one source.
+        assertEquals(first, held.definitions.first())
+        // The altered procedure's copy of the evidence points at the altered procedure.
+        assertEquals(held.definitions.map { it.ref }.toSet(), held.evidence.map { it.procedure }.toSet())
+        assertEquals(1, held.traces.size)
         assertEquals(listOf(source), held.artifacts)
-        // The runs an evidence record names are the ones this import brought in, never another record's of the same name.
-        assertEquals(held.traces.map { it.taskRunId }.toSet(), held.evidence.map { it.taskRunId }.toSet())
-        assertEquals(2, held.evidence.map { it.taskRunId }.distinct().size)
-        // An empty file adds nothing.
-        assertEquals(ProcedureMutation(), ProcedureSnapshot().addedWith("ic.", held))
+        // And the altered document again adds nothing more.
+        assertEquals(ProcedureMutation(), altered.addedWith(held))
+        assertEquals(ProcedureMutation(), ProcedureSnapshot().addedWith(held))
+
+        // A receipt counts once: an altered record of one is added on a copy of its receipt, and only once.
+        val disputed = incoming.copy(evidence = listOf(evidence.copy(outcome = ProcedureEvidenceOutcome.Failed)))
+        assertTrue(store.commit(held.revision, disputed.addedWith(held)))
+        val after = store.read()
+        assertEquals(held.traces.size + 1, after.traces.size)
+        assertEquals(held.evidence.size + 1, after.evidence.size)
+        assertEquals(ProcedureMutation(), disputed.addedWith(after))
     }
 }

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.workflow.launchStamp
 import com.hereliesaz.geministrator.domain.ContextProvenance
 import com.hereliesaz.geministrator.domain.HallMonitorRole
 import com.hereliesaz.geministrator.domain.Project
@@ -24,7 +25,6 @@ import com.hereliesaz.geministrator.workflow.improvement.LoopIntegrity
 import com.hereliesaz.geministrator.workflow.improvement.RecallEvidence
 import com.hereliesaz.geministrator.workflow.improvement.SelfImprovementLoop
 import com.hereliesaz.geministrator.workflow.improvement.SwarmEvidence
-import com.hereliesaz.geministrator.workflow.uniqueLaunchStamp
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.Dispatchers
@@ -131,7 +131,7 @@ suspend fun ApplicationRuntime.launchSavedWorkflow(
     require(cleanObjective.isNotEmpty()) { "Objective is required" }
 
     val now = Clock.System.now().toEpochMilliseconds()
-    val stamp = persistence.uniqueLaunchStamp(now, newProject = existingProject == null)
+    val stamp = launchStamp(now)
     val project = existingProject?.copy(
         name = cleanProjectName,
         repository = repository?.normalized() ?: existingProject.repository,

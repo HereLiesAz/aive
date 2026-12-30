@@ -122,11 +122,11 @@ class RuntimeControlHostTest {
     fun createsAHiveOfAgentsAndAGateAndListsIt() = withHost { host, persistence, authored ->
         val made = host.makeHive("Ship it", agent("spec"), agent("build", "spec"), gate("sign-off", "build"))
         val id = made["id"]!!.jsonPrimitive.content
-        assertEquals("ship-it", id)
+        assertTrue(id.startsWith("ship-it-"), id)
         assertEquals(3, made["creatureList"]!!.jsonArray.size)
         assertTrue(WorkflowGraphValidator.validate(persistence.definitions.get(WorkflowDefinitionId(id))!!).isEmpty())
         assertTrue(WorkflowDefinitionId(id) in authored.all())
-        assertEquals("ship-it", host.listHives().jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
+        assertEquals(id, host.listHives().jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
         val kinds = host.getHive(id)["creatureList"]!!.jsonArray.map { it.jsonObject["kind"]!!.jsonPrimitive.content }
         assertEquals(listOf("agent", "agent", "approval"), kinds)
     }

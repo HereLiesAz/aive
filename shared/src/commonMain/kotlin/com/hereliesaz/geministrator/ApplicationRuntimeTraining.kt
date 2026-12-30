@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.idTail
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.HallMonitorRole
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
@@ -65,9 +66,9 @@ internal suspend fun ApplicationRuntime.launchTrainingSwarm(
     val limits = tightenLimits(defaultTrainingLimits(keeperSpendCapUsd), trainerLimit)
     val now = Clock.System.now().toEpochMilliseconds()
     val definition = trainingDefinition(
-        WorkflowDefinitionId("train-$now"), domain, parent, training, limits, round, findings,
+        WorkflowDefinitionId("train-$now-${idTail()}"), domain, parent, training, limits, round, findings,
     ) ?: return null
-    val runId = WorkflowRunId("train-run-$now")
+    val runId = WorkflowRunId("train-run-$now-${idTail()}")
     val draft = draftSpecialistRole(parent)
     val used = listOf(parent, draft, training.planner, training.researcher, training.trainer, training.reviewer, training.antagonist, training.nanny, training.queen)
         .distinctBy { it.id }

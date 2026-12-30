@@ -6,6 +6,9 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Several swarms, learning and remote hosts (2026-12-30)
 
+- **Changed** no import replaces anything (setup files, neighborhood files, memory and procedure imports, restores). What matches what you have is discarded, what is new is added, and what was altered is added beside yours. Settings, keys and the crash-report switch you already have stay; a built-in role the file edited arrives as a switched-off copy.
+- **Fixed** ids made from a clock reading or a name could be shared by two records; each now ends in a random tail.
+- **Fixed** with every hive archived, a start no longer brings a saved neighborhood file back in.
 - **Added** a hive can be archived from Past hives, with all its swarms, and brought back from Archived. Nothing in it is deleted.
 - **Changed** a claim between agents that you forget, or that drops off past 200, is no longer shown or used, and is no longer deleted.
 - **Added** Evolve's Decisions screen says when the self-improvement swarm skipped examining itself, or has not done so for three weeks.

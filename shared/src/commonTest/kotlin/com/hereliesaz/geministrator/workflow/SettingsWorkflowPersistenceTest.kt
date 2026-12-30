@@ -328,15 +328,18 @@ class SettingsWorkflowPersistenceTest {
         val mine = BuiltInRoles.ImplementationEngineer.copy(id = localId, instructions = "mine")
         destination.roles.put(mine)
         destination.importProjectFile(encoded)
+        destination.importProjectFile(encoded)
 
         assertEquals(mine, destination.roles.get(localId))
+        // The altered role came in beside it, switched off, and once however often the file is brought in.
+        assertEquals(listOf(false), destination.roles.all().filter { it.id.value.startsWith("my-role~") }.map { it.enabled })
         assertNull(destination.roles.get(BuiltInRoles.AdversarialReviewer.id))
         val fresh = assertNotNull(destination.roles.get(com.hereliesaz.geministrator.domain.RoleDefinitionId("fresh-role")))
         assertEquals(false, fresh.enabled)
     }
 
     @Test
-    fun aFailedImportKeepsTheEventJournalsItWouldHaveReplaced() = runBlocking {
+    fun aFailedImportLeavesTheEventJournalsAsTheyWere() = runBlocking {
         val project = Project(id = ProjectId("p-journal"), name = "J", createdAtEpochMillis = 1L, updatedAtEpochMillis = 2L)
         val definition = WorkflowDefinition(
             id = WorkflowDefinitionId("wf-journal"),
@@ -386,8 +389,12 @@ class SettingsWorkflowPersistenceTest {
         )
         assertEquals(1, destination.events.forRun(run.id).size)
 
+        // A later file with a swarm that is new here, so there is something to write.
+        source.runs.put(run.copy(id = WorkflowRunId("run-journal-2")))
+        val later = source.exportProjectFile(project.id, savedAtEpochMillis = 6L)
+
         failSnapshotWrites = true
-        assertFailsWith<IllegalStateException> { destination.importProjectFile(encoded) }
+        assertFailsWith<IllegalStateException> { destination.importProjectFile(later) }
         failSnapshotWrites = false
 
         assertEquals(1, SettingsWorkflowPersistence(backing).events.forRun(run.id).size)

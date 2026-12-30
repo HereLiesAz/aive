@@ -85,8 +85,14 @@ internal fun encodeProjectFile(
     )
 }
 
-/** Decodes a .ive file; the result holds exactly the file's one project. */
-internal fun decodeProjectFile(encoded: String, json: Json): PersistenceSnapshot {
+/** A .ive file's records twice over: as the file says them, and as they may be stored here (see [asUntrustedImport]). */
+internal class ProjectFileRecords(val written: PersistenceSnapshot, val arriving: PersistenceSnapshot)
+
+/** Decodes a .ive file; the result holds exactly the file's one project, as it may be stored here. */
+internal fun decodeProjectFile(encoded: String, json: Json): PersistenceSnapshot = openProjectFile(encoded, json).arriving
+
+/** Decodes and checks a .ive file, keeping what it says beside what may be stored of it. */
+internal fun openProjectFile(encoded: String, json: Json): ProjectFileRecords {
     val document = try {
         json.decodeFromString(IveProjectDocument.serializer(), encoded)
     } catch (failure: Exception) {
@@ -114,7 +120,7 @@ internal fun decodeProjectFile(encoded: String, json: Json): PersistenceSnapshot
     require(project.id.value == document.projectId) {
         "Project file metadata does not match the embedded project"
     }
-    return imported.asUntrustedImport(document.savedAtEpochMillis)
+    return ProjectFileRecords(imported, imported.asUntrustedImport(document.savedAtEpochMillis))
 }
 
 /**
@@ -135,49 +141,48 @@ internal fun PersistenceSnapshot.asUntrustedImport(importedAtEpochMillis: Long):
             }
         }
     }
+    return copy(
+        definitions = validDefinitions,
+        // The definitions above are the ones that were validated; a copy carried inside a run was not.
+        runs = runs.map { it.copy(definitionSnapshot = null).stoppedByImport() },
+        approvalGates = approvalGates.map { it.stoppedByImport(importedAtEpochMillis) },
+    )
+}
+
+/** An imported swarm arrives as history: one that had not finished is cancelled, its finished tasks kept. */
+internal fun WorkflowRun.stoppedByImport(): WorkflowRun {
+    if (status == WorkflowRunStatus.Completed || status == WorkflowRunStatus.Failed || status == WorkflowRunStatus.Cancelled) return this
     val stopped = BlockingReason(
         code = IMPORTED_RUN_STOPPED_CODE,
         message = "Imported from a project file. Start a new run to continue this work.",
     )
     return copy(
-        definitions = validDefinitions,
-        runs = runs.map { imported ->
-            // The definitions above are the ones that were validated; a copy carried inside a run was not.
-            val run = imported.copy(definitionSnapshot = null)
-            if (run.status == WorkflowRunStatus.Completed ||
-                run.status == WorkflowRunStatus.Failed ||
-                run.status == WorkflowRunStatus.Cancelled
-            ) {
-                run
+        status = WorkflowRunStatus.Cancelled,
+        taskRuns = taskRuns.mapValues { (_, taskRun) ->
+            if (taskRun.status == TaskRunStatus.Completed || taskRun.status == TaskRunStatus.Failed) {
+                taskRun
             } else {
-                run.copy(
-                    status = WorkflowRunStatus.Cancelled,
-                    taskRuns = run.taskRuns.mapValues { (_, taskRun) ->
-                        if (taskRun.status == TaskRunStatus.Completed || taskRun.status == TaskRunStatus.Failed) {
-                            taskRun
-                        } else {
-                            taskRun.copy(status = TaskRunStatus.Cancelled, blockingReason = stopped)
-                        }
-                    },
-                )
-            }
-        },
-        approvalGates = approvalGates.map { gate ->
-            if (gate.status == ApprovalGateStatus.Pending || gate.status == ApprovalGateStatus.Applying) {
-                gate.reject(
-                    decidedByRoleId = null,
-                    note = "Imported from a project file; approvals are never carried over.",
-                    nowEpochMillis = importedAtEpochMillis,
-                )
-            } else if (gate.status == ApprovalGateStatus.Approved && gate.decisionNote?.startsWith(IMPORTED_APPROVAL_NOTE) != true) {
-                // It arrives as history and starts nothing, but it was decided somewhere this device cannot check: the record says so.
-                gate.copy(decisionNote = listOfNotNull(IMPORTED_APPROVAL_NOTE, gate.decisionNote).joinToString(" "))
-            } else {
-                gate
+                taskRun.copy(status = TaskRunStatus.Cancelled, blockingReason = stopped)
             }
         },
     )
 }
+
+/** An imported gate never lets anything execute: an open one arrives rejected, an approved one says it was not checked here. */
+internal fun ApprovalGate.stoppedByImport(importedAtEpochMillis: Long): ApprovalGate = when {
+    status == ApprovalGateStatus.Pending || status == ApprovalGateStatus.Applying -> reject(
+        decidedByRoleId = null,
+        note = IMPORTED_REJECTION_NOTE,
+        nowEpochMillis = importedAtEpochMillis,
+    )
+    // It arrives as history and starts nothing, but it was decided somewhere this device cannot check: the record says so.
+    status == ApprovalGateStatus.Approved && decisionNote?.startsWith(IMPORTED_APPROVAL_NOTE) != true ->
+        copy(decisionNote = listOfNotNull(IMPORTED_APPROVAL_NOTE, decisionNote).joinToString(" "))
+    else -> this
+}
+
+/** What a gate that was still open in a project file says once it has arrived rejected. */
+internal const val IMPORTED_REJECTION_NOTE = "Imported from a project file; approvals are never carried over."
 
 /** What an approval that arrived in a project file says first in its note: it was not decided on this device. */
 internal const val IMPORTED_APPROVAL_NOTE = "Approved before this file was imported; not checked on this device."

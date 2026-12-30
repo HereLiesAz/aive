@@ -108,10 +108,14 @@ Rules learned from corrections. Quoted words are the owner's.
 - A custom Layout never indexes outside state by measurable position; the key rides on the measurable (`layoutId`).
 - The phone's HTTP engine is OkHttp and the desktop's is CIO, with different timeouts. A run on the desktop proves the desktop.
 
+- "Disallow that. If it matches, replacement is fine. If it's altered, it replaces nothing. In those cases, changes are added, matches are discarded." and "If they're complete different, then it should only be added". Every import of anything follows this; no import path clears or writes over a record, setting or key. Each one has a test that imports twice and one that imports an altered copy.
+- "Sharing an id should be impossible". A freshly made id never is only a clock reading, a counter or a name: give it `idTail()`.
+
 ## Git and merging
 
 - "merge to main when you present a PR. All the tests that need to happen should happen there." CI runs on that merge, not with every change: branch commits carry `[skip ci]`, the PR stays a draft until it is presented, and the squash message leaves the marker out.
 - Every merge to main starts a full run: batch fixes, then read the result.
+- Main is the first compile, so have a second reader hunt compile errors and failing tests in the diff before merging. #2046 merged a `val` declared inside a call's argument list and broke every build.
 - Resolve a conflict by keeping both sides only in `CHANGELOG.md` and `docs/*.md`. For code, read both versions.
 - Do not open a second PR that rewrites the same file while the first is unmerged.
 - Diff an agent's commit against its parent for deleted lines that were not meant to go. A scripted replace fails on any match count but the expected one.

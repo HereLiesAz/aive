@@ -179,30 +179,21 @@ class SqlWorkflowPersistence(
     }
 
     override suspend fun importProjectFile(encoded: String, choice: ProjectFileChoice?): Project {
-        val decoded = decodeProjectFile(encoded, json)
-        locked {
-            val imported = decoded.partsToImport(choice, snapshotUnlocked(), json)
-            database.transaction {
-                // Imported runs replace their own events, artifacts and gates so repeated loads are idempotent.
-                imported.runs.forEach { run ->
-                    queries.deleteEventsForRun(run.id.value)
-                    queries.deleteChainMeta(chainKey(run.id.value))
-                    queries.deleteGatesForRun(run.id.value)
-                    run.taskRuns.values.forEach { queries.deleteArtifactsForTaskRun(it.id.value) }
-                }
-                writeSnapshot(imported)
-            }
+        val file = openProjectFile(encoded, json)
+        val project = file.arriving.projects.single()
+        val landed = locked {
+            val additions = file.additions(choice, snapshotUnlocked(), json)
+            database.transaction { writeSnapshot(additions.records) }
+            additions.landed(project.id)
         }
-        return decoded.projects.single()
+        return project.copy(id = landed)
     }
 
     override suspend fun importJson(encoded: String) {
         val imported = decodeImportSnapshot(encoded, json)
         locked {
-            database.transaction {
-                clearUnlocked()
-                writeSnapshot(imported)
-            }
+            val additions = additionsBeside(imported, snapshotUnlocked(), json = json)
+            database.transaction { writeSnapshot(additions.records) }
         }
     }
 

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.memory.procedural
 
+import com.hereliesaz.geministrator.domain.contentMark
 import com.hereliesaz.geministrator.memory.MemoryEpisodeId
 import com.hereliesaz.geministrator.memory.characterCount
 import com.hereliesaz.geministrator.memory.takeCharacters
@@ -68,26 +69,78 @@ private suspend fun prefixed(prefix: String, id: String, max: Int): String {
 }
 
 /**
- * What importing this snapshot deposits into [held]: EVERY procedure version, evidence record and receipt it carries, as new records beside
- * what the bank holds, under ids made new by [prefix] (a procedure's name, an evidence id, receipt and task run, a trace's task run), so the same
- * document imported twice is held twice and weighs that way. Nothing held is replaced or removed. The one exception is a source (artifact):
- * it is addressed by the SHA-256 of its own bytes, so a source the bank already holds byte for byte is the same record and is not repeated.
+ * What importing this snapshot deposits into [held]: nothing it already holds. A procedure version, evidence record or receipt that differs
+ * from the held one of the same identity is added under an identity carrying a mark of its content (a procedure's name, an evidence id, a
+ * receipt's task run), so the same document brought in again finds it. Nothing held is replaced or removed. A source (artifact) is addressed
+ * by the SHA-256 of its own bytes, so one the bank already holds byte for byte is the same record.
  */
-internal suspend fun ProcedureSnapshot.addedWith(prefix: String, held: ProcedureSnapshot): ProcedureMutation {
-    val refs = definitions.associate { it.ref to it.ref.copy(name = prefixed(prefix, it.ref.name, 128)) }
-    val receipts = traces.associate { it.receiptKey to it.copy(taskRunId = prefixed(prefix, it.taskRunId, 256)) }
+internal suspend fun ProcedureSnapshot.addedWith(held: ProcedureSnapshot): ProcedureMutation {
+    fun mark(text: String): String = "i${contentMark(text)}."
+    val heldDefinitions = held.definitions.associateBy { it.ref }
+    val refs = HashMap<ProcedureReference, ProcedureReference>()
+    val addedDefinitions = mutableListOf<ProcedureDefinition>()
+    definitions.forEach { definition ->
+        val mine = heldDefinitions[definition.ref]
+        when (mine) {
+            null -> addedDefinitions += definition
+            definition -> Unit
+            else -> {
+                val ref = definition.ref.copy(name = prefixed(mark(definition.toString()), definition.ref.name, 128))
+                refs[definition.ref] = ref
+                if (ref !in heldDefinitions) addedDefinitions += definition.copy(ref = ref)
+            }
+        }
+    }
+    val heldTraces = held.traces.associateBy { it.receiptKey }
+    val receipts = HashMap<String, ProcedureTrace>()
+    val addedTraces = mutableListOf<ProcedureTrace>()
+    traces.forEach { trace ->
+        val mine = heldTraces[trace.receiptKey]
+        when (mine) {
+            null -> addedTraces += trace
+            trace -> Unit
+            else -> {
+                val moved = trace.copy(taskRunId = prefixed(mark(trace.toString()), trace.taskRunId, 256))
+                receipts[trace.receiptKey] = moved
+                if (moved.receiptKey !in heldTraces) addedTraces += moved
+            }
+        }
+    }
+    val heldEvidence = held.evidence.associateBy { it.id }
+    val imported = definitions.mapTo(hashSetOf()) { it.ref }
+    val used = held.evidence.associateBy { it.procedure to it.receiptId }
+    val addedEvidence = mutableListOf<ProcedureEvidence>()
+    for (record in evidence) {
+        if (record.procedure !in imported) continue
+        val trace = receipts[record.receiptId]
+        var moved = record.copy(
+            procedure = refs[record.procedure] ?: record.procedure,
+            taskRunId = trace?.taskRunId ?: record.taskRunId,
+            receiptId = trace?.receiptKey ?: record.receiptId,
+        )
+        val mine = used[moved.procedure to moved.receiptId]
+        if (mine != null) {
+            if (mine.copy(id = moved.id) == moved) continue
+            // A receipt counts once, so an altered record of one comes in on a copy of its receipt.
+            val source = traces.firstOrNull { it.receiptKey == record.receiptId } ?: continue
+            val copy = source.copy(taskRunId = prefixed(mark(moved.toString()), source.taskRunId, 256))
+            moved = moved.copy(taskRunId = copy.taskRunId, receiptId = copy.receiptKey)
+            if ((moved.procedure to moved.receiptId) in used) continue
+            if (copy.receiptKey !in heldTraces) addedTraces += copy
+        }
+        val taken = heldEvidence[moved.id]
+        if (taken == null) {
+            addedEvidence += moved
+        } else if (taken != moved) {
+            val id = prefixed(mark(moved.toString()), moved.id, 128)
+            if (id !in heldEvidence) addedEvidence += moved.copy(id = id)
+        }
+    }
     val heldDigests = held.artifacts.mapTo(hashSetOf()) { it.digest }
     return ProcedureMutation(
-        definitionsToAdd = definitions.map { it.copy(ref = refs.getValue(it.ref)) },
-        evidenceToAdd = evidence.filter { it.procedure in refs }.map {
-            it.copy(
-                id = prefixed(prefix, it.id, 128),
-                procedure = refs.getValue(it.procedure),
-                taskRunId = prefixed(prefix, it.taskRunId, 256),
-                receiptId = receipts[it.receiptId]?.receiptKey ?: it.receiptId,
-            )
-        },
-        tracesToAdd = receipts.values.toList(),
+        definitionsToAdd = addedDefinitions,
+        evidenceToAdd = addedEvidence,
+        tracesToAdd = addedTraces,
         artifactsToAdd = artifacts.filter { it.digest !in heldDigests },
     )
 }

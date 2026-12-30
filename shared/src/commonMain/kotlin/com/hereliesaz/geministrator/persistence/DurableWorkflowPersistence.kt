@@ -21,7 +21,7 @@ interface DurableWorkflowPersistence : WorkflowPersistence {
     suspend fun importJson(encoded: String)
     suspend fun exportProjectFile(projectId: ProjectId, savedAtEpochMillis: Long): String
 
-    /** Brings a `.ive` file in and returns its project: the whole file, or the parts in [choice] ([partsToImport]). */
+    /** Brings a `.ive` file in and returns its project: the whole file, or the parts in [choice] ([additionsBeside]). */
     suspend fun importProjectFile(encoded: String, choice: ProjectFileChoice? = null): Project
     suspend fun clearWorkflowData()
 

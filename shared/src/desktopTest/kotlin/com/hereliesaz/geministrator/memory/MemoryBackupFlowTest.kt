@@ -88,27 +88,30 @@ class MemoryBackupFlowTest {
         assertEquals(MemoryBackupOutcome.Failed(MemoryBackupFailure.WrongPassphrase), MemoryBackup.restore(memory, destination, "not it"))
         assertEquals(held, listOf(a.read().episodes, b.read().episodes))
 
-        // The right one adds the three episodes of two swarms beside the three already held, which stay exactly as they were.
+        // The right one, over the memory it came from, finds every record already held and adds nothing.
+        val before = a.read()
         assertEquals(MemoryBackupOutcome.Restored(2), MemoryBackup.restore(memory, destination, passphrase))
-        assertEquals(2, a.read().episodes.size)
-        assertEquals(4, b.read().episodes.size)
-        assertTrue(a.read().episodes.containsAll(held[0]))
-        assertTrue(b.read().episodes.containsAll(held[1]))
+        assertEquals(held, listOf(a.read().episodes, b.read().episodes))
+        assertEquals(before.nodes, a.read().nodes)
 
-        // Its sections, memories and links came too, the new ones joined to each other and not to the old.
-        val after = a.read()
-        val newEpisode = after.episodes.single { it.id != episode.id }.id
-        val newSection = after.sections.single { it.id != section.id }
-        assertEquals(newEpisode, newSection.episodeId)
-        assertEquals(section.text, newSection.text)
-        val newNodes = after.nodes.filter { it.sourceEpisodeIds == setOf(newEpisode) }
-        assertEquals(nodes.map { it.text }.toSet(), newNodes.map { it.text }.toSet())
-        assertTrue(newNodes.all { it.sourceSectionIds == setOf(newSection.id) })
-        assertTrue(newNodes.all { it.salience == 0.75f })
-        val newLink = after.edges.single { it.id != link.id }
-        assertEquals(0.25f, newLink.weight)
-        assertEquals(nodes[0].text, newNodes.single { it.id == newLink.from }.text)
-        assertEquals(nodes[1].text, newNodes.single { it.id == newLink.to }.text)
+        // Into banks that hold nothing it brings every swarm's records back as they were.
+        val freshA = rustMemoryStore(allowExternalReferences = true)
+        val freshB = rustMemoryStore(allowExternalReferences = true)
+        val fresh = MemoryLayerController(
+            banks = rustMemoryBanks(mapOf("wf-a" to freshA, "wf-b" to freshB)),
+            settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            nowEpochMillis = { 1_000L },
+        )
+        fresh.drainHeld = true
+        assertEquals(MemoryBackupOutcome.Restored(2), MemoryBackup.restore(fresh, destination, passphrase))
+        val after = freshA.read()
+        assertEquals(before.episodes.toSet(), after.episodes.toSet())
+        assertEquals(b.read().episodes.toSet(), freshB.read().episodes.toSet())
+        assertEquals(before.sections.toSet(), after.sections.toSet())
+        assertEquals(before.nodes.toSet(), after.nodes.toSet())
+        assertEquals(before.edges.toSet(), after.edges.toSet())
     }
 
     @Test

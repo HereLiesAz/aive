@@ -29,6 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Settings, Setup file, **Import a neighborhood**: what is read, what the keeper may choose, and what then comes in. */
 @OptIn(ExperimentalTestApi::class)
@@ -90,7 +91,7 @@ class ProjectImportControlTest {
     }
 
     @Test
-    fun whatIsHereStaysAndAnOldRunIsDrawnByTheHiveItRan(): Unit = runBlocking {
+    fun whatIsHereStaysAndAnAlteredHiveComesInBesideIt(): Unit = runBlocking {
         val here = SettingsWorkflowPersistence(MapSettings())
         val mine = hive("one", objective = "mine")
         val going = runOf(hive("two"), "run-two")
@@ -101,7 +102,11 @@ class ProjectImportControlTest {
         assertEquals("Mine", here.projects.get(project.id)?.name)
         assertEquals(mine, here.definitions.get(mine.id))
         assertEquals(going, here.runs.get(going.id))
-        assertEquals("o", here.runs.get(WorkflowRunId("run-one"))?.definitionSnapshot?.tasks?.single()?.objective)
+        // The altered hive came in beside yours, and its past swarm points at it.
+        val ran = assertNotNull(here.runs.get(WorkflowRunId("run-one")))
+        val copy = assertNotNull(here.definitions.get(ran.workflowDefinitionId))
+        assertTrue(copy.id != mine.id)
+        assertEquals("o", copy.tasks.single().objective)
     }
 
     @Test

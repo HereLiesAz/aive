@@ -253,7 +253,7 @@ class SqlWorkflowPersistenceTest {
         settings.projects.put(project)
         settings.definitions.put(definition)
         settings.runs.put(run)
-        settings.roles.put(BuiltInRoles.ImplementationEngineer)
+        settings.roles.put(BuiltInRoles.ImplementationEngineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("own-role")))
         settings.events.append(TaskStarted(run.id, TaskDefinitionId("task"), 1, 3L))
         settings.approvalGates.put(gate(run.id))
         settings.artifacts.put(artifact(TaskRunId("run-task"), "a", at = 5L))

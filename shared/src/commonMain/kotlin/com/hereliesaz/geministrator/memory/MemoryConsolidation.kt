@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.memory
 
+import com.hereliesaz.geministrator.domain.contentMark
 import com.hereliesaz.geministrator.net.retryAfterHintMillis
 import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.vector.TextEmbedder
@@ -691,7 +692,8 @@ private fun MemorySessionEnvelope.episodeId(): MemoryEpisodeId = MemoryEpisodeId
 )
 
 private fun MemoryBankRequest.episodeId(sequence: Long): MemoryEpisodeId = MemoryEpisodeId(
-    "episode-bank-$bankedAtEpochMillis-$sequence",
+    // The content is in it, so two devices banking in the same millisecond do not share an id, and banking again after a crash finds the same one.
+    "episode-bank-$bankedAtEpochMillis-$sequence-${contentMark(sourceSessionId + "\n" + text)}",
 )
 
 private fun MemorySessionEnvelope.toEpisode(

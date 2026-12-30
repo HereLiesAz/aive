@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.idTail
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
@@ -229,9 +230,9 @@ internal suspend fun ApplicationRuntime.launchDisputeTestSwarm(runId: String, di
     val planner = roles.firstOrNull { it.id == BuiltInRoles.Planner.id } ?: return null
     val reviewer = roles.firstOrNull { it.id == BuiltInRoles.Reviewer.id } ?: return null
     val now = Clock.System.now().toEpochMilliseconds()
-    val definitionId = WorkflowDefinitionId("dispute-test-$now")
+    val definitionId = WorkflowDefinitionId("dispute-test-$now-${idTail()}")
     val definition = disputeTestDefinition(definitionId, dispute, request, planner, reviewer) ?: return null
-    val testRunId = WorkflowRunId("dispute-test-run-$now")
+    val testRunId = WorkflowRunId("dispute-test-run-$now-${idTail()}")
     val testRoles = listOf(planner, reviewer)
     WorkflowLaunchService(
         preparer = WorkflowDefinitionPreparer(providerRegistry, testRoles),

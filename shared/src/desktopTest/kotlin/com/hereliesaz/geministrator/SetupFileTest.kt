@@ -47,7 +47,7 @@ class SetupFileTest {
 
         val target = InMemoryWorkflowPersistence()
         val targetSettings = InMemorySettings().apply {
-            putString("aive.workflows.authored.v1", "stale")
+            putString("aive.workflows.authored.v1", "mine")
             putString("unrelated.key", "kept")
         }
         val targetStore = FakeSecretStore()
@@ -58,8 +58,13 @@ class SetupFileTest {
         assertEquals(listOf(source.project), target.projects.all())
         assertEquals("feature/setup", target.projects.all().single().repository?.defaultBranch)
         assertEquals(listOf(source.definition), target.definitions.all())
-        assertEquals(source.persistence.roles.all().toSet(), target.roles.all().toSet())
-        SETUP_SETTINGS_KEYS.forEach { key ->
+        // The role the file alters is built in here, so it comes in beside it, switched off.
+        val role = target.roles.all().single()
+        assertTrue(role.id.value.startsWith(BuiltInRoles.Architect.id.value + "~"))
+        assertEquals("Chief Architect" to false, role.name to role.enabled)
+        // A list keeps what was in it.
+        assertEquals("mine\n\"value of aive.workflows.authored.v1\"", targetSettings.getStringOrNull("aive.workflows.authored.v1"))
+        (SETUP_SETTINGS_KEYS - "aive.workflows.authored.v1").forEach { key ->
             assertEquals(source.settings.getStringOrNull(key), targetSettings.getStringOrNull(key), key)
         }
         assertEquals("1.0,2.0", targetSettings.getStringOrNull(TERRARIUM_KEY))
@@ -77,23 +82,35 @@ class SetupFileTest {
     }
 
     @Test
-    fun aFileCannotRedirectTheComputeRelayWhileKeepingTheExistingSecret() = runBlocking {
-        val target = InMemoryWorkflowPersistence()
-        val targetSettings = InMemorySettings()
+    fun aFileNeverMovesTheComputeRelayHereAndNeedsItsOwnTokenForANewOne() = runBlocking {
         val mine = """{"relayUrl":"https://mine.example.test","poolId":"p","nodeId":"n"}"""
-        targetSettings.putString(COMPUTE_KEY, mine)
         val attacker = """{"relayUrl":"https://evil.example.test","poolId":"p","nodeId":"n"}"""
+        val contents = SetupFileContents(settings = mapOf(COMPUTE_KEY to attacker))
+        val targetSettings = InMemorySettings()
+        targetSettings.putString(COMPUTE_KEY, mine)
 
-        val summary = SetupFileTransfer(target, targetSettings)
-            .apply(SetupFileContents(settings = mapOf(COMPUTE_KEY to attacker)), SetupSecrets())
-
+        val summary = SetupFileTransfer(InMemoryWorkflowPersistence(), targetSettings)
+            .apply(contents, SetupSecrets(distributedComputeToken = "t"))
         assertEquals(mine, targetSettings.getStringOrNull(COMPUTE_KEY))
-        assertTrue(summary.skipped.any { "evil.example.test" in it.b }, summary.skipped.toString())
+        assertEquals(1, summary.skipped.size, summary.skipped.toString())
 
-        val withOwn = SetupFileTransfer(target, targetSettings)
-            .apply(SetupFileContents(settings = mapOf(COMPUTE_KEY to attacker)), SetupSecrets(distributedComputeToken = "t"))
-        assertEquals(attacker, targetSettings.getStringOrNull(COMPUTE_KEY))
-        assertTrue(withOwn.destinationChanges.any { "mine.example.test" in it.a && "https://evil.example.test" in it.b })
+        val fresh = InMemorySettings()
+        val refused = SetupFileTransfer(InMemoryWorkflowPersistence(), fresh).apply(contents, SetupSecrets())
+        assertNull(fresh.getStringOrNull(COMPUTE_KEY))
+        assertTrue(refused.skipped.any { "evil.example.test" in it.b }, refused.skipped.toString())
+    }
+
+    @Test
+    fun aKeyStoredHereIsNotWrittenOver() = runBlocking {
+        val encoded = exportFrom(SourceSetup.create())
+        val held = SetupSecrets(providerCredentials = mapOf(ProviderCatalog.OPENAI_ID to "mine"))
+        val store = FakeSecretStore(held)
+
+        val summary = importSetupFile(InMemoryWorkflowPersistence(), store, encoded, PASSPHRASE, memoryLayer = null)
+
+        assertEquals(emptyMap(), store.written?.providerCredentials)
+        assertEquals(0, summary.providers)
+        assertEquals(secrets.repositoryCredentials, store.written?.repositoryCredentials)
     }
 
     @Test
@@ -132,9 +149,9 @@ class SetupFileTest {
     @Test
     fun aHostWithoutAPairingStoreDoesNotReportOneImported() = runBlocking {
         val encoded = exportFrom(SourceSetup.create())
-        val withStore = importSetupFile(InMemoryWorkflowPersistence(), FakeSecretStore(), encoded, PASSPHRASE, onCrashReportingChange = null, memoryLayer = null)
+        val withStore = importSetupFile(InMemoryWorkflowPersistence(), FakeSecretStore(), encoded, PASSPHRASE, memoryLayer = null)
         val without = importSetupFile(
-            InMemoryWorkflowPersistence(), FakeSecretStore(pairing = false), encoded, PASSPHRASE, onCrashReportingChange = null, memoryLayer = null,
+            InMemoryWorkflowPersistence(), FakeSecretStore(pairing = false), encoded, PASSPHRASE, memoryLayer = null,
         )
         assertTrue(withStore.remoteRelay)
         assertFalse(without.remoteRelay)
@@ -148,7 +165,7 @@ class SetupFileTest {
         val targetStore = FakeSecretStore()
 
         val failure = assertFailsWith<SetupFileException> {
-            importSetupFile(target, targetStore, encoded, "not the passphrase", onCrashReportingChange = { error("written") }, memoryLayer = null)
+            importSetupFile(target, targetStore, encoded, "not the passphrase", memoryLayer = null)
         }
 
         assertEquals(SetupFileFailure.WrongPassphrase, failure.failure)
