@@ -58,7 +58,7 @@ class ModelPriceTable(private val prices: Map<String, ModelPrice> = emptyMap()) 
         /**
          * Entries are `provider id/model id`, as the provider catalog and the model setting spell them.
          *
-         * Every rate below was read from the provider's own price page on [CHECKED] and is the **highest**
+         * Every rate below was read from the provider's own price page on [CHECKED] (grok-4.3 on 2026-12-30) and is the **highest**
          * standard rate that page gives for the model (its long-context tier, its peak hours, its price after a
          * dated change), so a dollar cap trips early and never late. They are upper bounds, and wrong if the
          * provider changes a price. Sources, all fetched on [CHECKED]:
@@ -66,7 +66,7 @@ class ModelPriceTable(private val prices: Map<String, ModelPrice> = emptyMap()) 
          *   long-context tier; the page does not spell the API id of Sonnet 5, so the id the app already sends is used).
          * - `openai`: https://developers.openai.com/api/docs/pricing (gpt-6-astra, the over-272K-input tier).
          * - `gemini`: https://aistudio.google.com/docs/pricing (gemini-3.8-flash, the rate from 2027-01-01).
-         * - `xai`: https://docs.x.ai/docs/models (grok-4.6, the 200k-and-over prompt tier, applied to every token).
+         * - `xai`: https://docs.x.ai/docs/models (grok-4.6 and grok-4.3, the 200k-and-over prompt tier, applied to every token).
          * - `deepseek`: https://api-docs.deepseek.com/quick_start/pricing (deepseek-flash, peak hours).
          *
          * The cached rate is the cache-hit price of that same top tier, and applies only to the part of the
@@ -87,6 +87,7 @@ class ModelPriceTable(private val prices: Map<String, ModelPrice> = emptyMap()) 
                 key("openai", "gpt-6-astra") to ModelPrice(20.00, 75.00, cachedInputUsdPerMillion = 2.00),
                 key("gemini", "gemini-3.8-flash") to ModelPrice(1.50, 7.50, cachedInputUsdPerMillion = 0.15),
                 key("xai", "grok-4.6") to ModelPrice(4.00, 12.00, cachedInputUsdPerMillion = 1.00),
+                key("xai", "grok-4.3") to ModelPrice(2.50, 5.00, cachedInputUsdPerMillion = 0.40),
                 key("deepseek", "deepseek-flash") to ModelPrice(0.30, 1.20, cachedInputUsdPerMillion = 0.006),
             ),
         )

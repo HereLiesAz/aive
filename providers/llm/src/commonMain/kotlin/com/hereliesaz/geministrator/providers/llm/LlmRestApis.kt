@@ -243,7 +243,7 @@ class OpenAiResponsesApi(
 
     // The documented "maximum input tokens"; max_output_tokens counts reasoning too, and usage.output_tokens reports both.
     // https://developers.openai.com/api/docs/models/gpt-6-astra, https://developers.openai.com/api/docs/guides/reasoning
-    // Only this model on OpenAI's own address: another service behind this protocol may count otherwise (xAI's limit leaves reasoning out).
+    // Only this model on OpenAI's own address: another service behind this protocol may count otherwise ([XaiResponsesApi] has its own check).
     override val advisoryInputUpperBound: Long? get() =
         922_000L.takeIf { model == "gpt-6-astra" && baseUrl == "https://api.openai.com/v1" }
 
@@ -260,7 +260,7 @@ class OpenAiResponsesApi(
     private suspend fun generate(prompt: String, maxOutputTokens: Int?): TextGenerationResult =
         thinking.ask { amount -> generateOnce(prompt, maxOutputTokens, amount) }
 
-    private suspend fun generateOnce(prompt: String, maxOutputTokens: Int?, amount: ThinkingAmount?): TextGenerationResult {
+    internal suspend fun generateOnce(prompt: String, maxOutputTokens: Int?, amount: ThinkingAmount?): TextGenerationResult {
         val response = client.post("$baseUrl/responses") {
             bearer(apiKeyProvider)
             contentType(ContentType.Application.Json)
@@ -433,6 +433,19 @@ class XaiResponsesApi(
     override val promptCaching: PromptCacheCapabilities get() = delegate.promptCaching
 
     override val outputTokenCap: Int? get() = delegate.outputTokenCap
+
+    // xAI's max_output_tokens "only applies to visible output tokens (i.e. does not apply to tokens used for reasoning or function
+    // calls)", so it bounds the cost only where nothing is reasoned. grok-4.3 alone accepts the effort "none", which turns reasoning
+    // off; grok-4.5, 4.6 and 4.7 answer it with an error. No tools are sent. The bound is grok-4.3's whole documented context.
+    // https://docs.x.ai/developers/rest-api-reference/inference/responses
+    // https://docs.x.ai/developers/model-capabilities/text/reasoning, https://docs.x.ai/developers/models/grok-4.3
+    override val advisoryInputUpperBound: Long? get() =
+        1_000_000L.takeIf { model == "grok-4.3" && baseUrl == "https://api.x.ai/v1" }
+
+    override suspend fun generateRunAccounted(prompt: String, maxOutputTokens: Int): TextGenerationResult {
+        require(advisoryInputUpperBound != null && maxOutputTokens in 1..minOf(delegate.outputTokenCap, 512))
+        return delegate.generateOnce(prompt, maxOutputTokens, ThinkingAmount.Off)
+    }
 
     override suspend fun converse(
         prompt: String,

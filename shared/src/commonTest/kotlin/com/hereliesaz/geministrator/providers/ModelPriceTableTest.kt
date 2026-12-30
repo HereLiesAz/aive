@@ -23,6 +23,7 @@ class ModelPriceTableTest {
         assertEquals(95.00, cost("openai", "gpt-6-astra", million, million), 1e-9)
         assertEquals(9.00, cost("gemini", "gemini-3.8-flash", million, million), 1e-9)
         assertEquals(16.00, cost("xai", "grok-4.6", million, million), 1e-9)
+        assertEquals(7.50, cost("xai", "grok-4.3", million, million), 1e-9)
         assertEquals(1.50, cost("deepseek", "deepseek-flash", million, million), 1e-9)
     }
 
