@@ -376,7 +376,10 @@ class ProviderBackedManagedSessionGateway(
         if (narrowed != prepared.request.allowedTools && !provider.enforcesToolFilter) {
             error("This specialist is limited by the keeper, and this provider cannot enforce a tool limit.")
         }
-        val taskRequest = prepared.request.copy(allowedTools = narrowed)
+        val taskRequest = prepared.request.copy(
+            allowedTools = narrowed,
+            model = providerRegistry.chooseModel(provider, request.providerSelection.roleId ?: prepared.request.orchestrationContext.roleId),
+        )
         var startedProviderRunId: ProviderRunId? = null
         return try {
             providerOperation("Unable to start provider session") {
@@ -460,7 +463,8 @@ class ProviderBackedManagedSessionGateway(
         val provider = providerRegistry.provider(providerId)
             ?: throw ManagedSessionFailure.ProviderUnavailable("Provider ${providerId.value} is not registered")
         return providerOperation("Unable to draft a plan with ${providerId.value}") {
-            provider.draftPlanWithUsage(request.withRecalledMemory(planDraft = true))
+            val model = providerRegistry.chooseModel(provider, request.orchestrationContext.roleId)
+            provider.draftPlanWithUsage(request.withRecalledMemory(planDraft = true).copy(model = model))
                 ?.let { draft -> draft.copy(text = draft.text.trim()) }
                 ?.takeIf { it.text.isNotEmpty() }
         }

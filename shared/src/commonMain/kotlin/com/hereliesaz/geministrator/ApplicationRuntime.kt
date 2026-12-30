@@ -3822,6 +3822,21 @@ class ApplicationRuntime private constructor(
             val runtimeScope = runtimeScopeOf(scope, runtimeJob, runtimeDispatcher)
             // Refinement-ladder training data: attached here, recording only once capture is switched on.
             com.hereliesaz.geministrator.workflow.refinement.LadderDatasetBridge.attach(persistence.inferenceSettings)
+            // What the app picks by where it chooses for itself: a Source, a role, a model, a procedure, a habit. Read at every choice, so a
+            // result taken back stops counting; a record that cannot be read leaves each choice to its usual order.
+            val choiceRecord: suspend (com.hereliesaz.geministrator.workflow.improvement.ChoicePart) ->
+                com.hereliesaz.geministrator.workflow.improvement.ChoiceOutcomeLedger? = { part ->
+                try {
+                    queenScoreStore?.state()?.standingOutcomes(part)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.choiceRecord = {
+                choiceRecord(com.hereliesaz.geministrator.workflow.improvement.ChoicePart.Whole)
+            }
             val registry = providerRegistry ?: AgentProviderRegistry(
                 providers = providers + listOfNotNull(
                     habitReplay?.let { com.hereliesaz.geministrator.providers.HabitReplayAgentProvider(it) },
@@ -3831,17 +3846,7 @@ class ApplicationRuntime private constructor(
                 localModelLibrary = localModelLibrary,
                 // A Source that fails conclusively (a rejected key, a spent balance) is switched off, and the log says so.
                 bench = com.hereliesaz.geministrator.workflow.ProviderBench(onConclusive = ProviderEnablement::switchOffAfter),
-                // Work left to the app goes mostly to the Source that has done best in the role. Read at every choice, so a result
-                // taken back stops counting; a record that cannot be read leaves the choice to the turn.
-                choiceRecord = {
-                    try {
-                        queenScoreStore?.state()?.standingOutcomes()
-                    } catch (cancellation: CancellationException) {
-                        throw cancellation
-                    } catch (_: Exception) {
-                        null
-                    }
-                },
+                choiceRecord = choiceRecord,
             )
             val collectiveEvidence = com.hereliesaz.geministrator.queen.CollectiveEvidenceLedger(
                 persistence.inferenceSettings, ::nowEpochMillis,

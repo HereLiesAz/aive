@@ -36,6 +36,8 @@ object CentralizedMixtureOfAgentsExpander {
     fun expand(
         definition: WorkflowDefinition,
         roles: Collection<RoleDefinition>,
+        /** The role chosen by the app's record for a step only an authority is asked of ([AgentProviderRegistry.chosenRoles]). */
+        chosen: Map<RoleAuthority, RoleDefinitionId> = emptyMap(),
     ): WorkflowDefinition {
         val activeRoles = roles.filter(RoleDefinition::enabled)
         val rolesById = activeRoles.associateBy(RoleDefinition::id)
@@ -78,7 +80,7 @@ object CentralizedMixtureOfAgentsExpander {
                 val aggregatorRole = requireNotNull(rolesById[policy.aggregatorRoleId]) {
                     "Centralized MoA aggregator role ${policy.aggregatorRoleId.value} is not registered and enabled"
                 }
-                val verifierRole = task.verifierRole(activeRoles, rolesById)
+                val verifierRole = task.verifierRole(activeRoles, rolesById, chosen)
 
                 val proposerIds = proposerRoles.indices.map { index ->
                     TaskDefinitionId("${task.id.value}--moa-proposer-${index + 1}").also { id ->
@@ -237,6 +239,7 @@ object CentralizedMixtureOfAgentsExpander {
 private fun TaskDefinition.verifierRole(
     activeRoles: Collection<RoleDefinition>,
     rolesById: Map<RoleDefinitionId, RoleDefinition>,
+    chosen: Map<RoleAuthority, RoleDefinitionId>,
 ): RoleDefinition {
     val explicitVerifier = (verificationPolicy as? VerificationPolicy.Required)?.verifierRoleId
     if (explicitVerifier != null) {
@@ -249,8 +252,5 @@ private fun TaskDefinition.verifierRole(
         return role
     }
 
-    val eligible = activeRoles.filter { RoleAuthority.Verify in it.authorities }
-    return eligible.firstOrNull { it.id == BuiltInRoles.QaEngineer.id }
-        ?: eligible.firstOrNull()
-        ?: error("Centralized MoA requires an enabled role with Verify authority")
+    return activeRoles.preferredRole(RoleAuthority.Verify, BuiltInRoles.QaEngineer.id, "verification of Centralized MoA", chosen)
 }

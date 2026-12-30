@@ -62,6 +62,9 @@ internal class LocalWorkspaceAgentProvider(
     /** Entire: checkpoints read as context, and each run recorded as one (docs/Entire.md). */
     private val entire: EntireRecorder? = null,
 ) : AgentProvider {
+    override val configuredModelId: String? get() = api.modelId
+    override val choosableModels: List<String> get() = api.choosableModels
+
     private enum class Phase { AwaitingApproval, Ready, Cancelled }
     private enum class TaskMode { Specification, Mutate }
 
@@ -157,7 +160,7 @@ internal class LocalWorkspaceAgentProvider(
         val runId = ProviderRunId(
             "${id.value}/${request.taskRunId.value}/${UUID.randomUUID()}",
         )
-        val pinned = api.pinned()
+        val pinned = api.pinned(request.model)
         val session = Session(
             request = request,
             phase = MutableStateFlow(if (request.requirePlanApproval) Phase.AwaitingApproval else Phase.Ready),
@@ -275,6 +278,7 @@ internal class LocalWorkspaceAgentProvider(
                             runId,
                             inputTokens = generated.inputTokens,
                             outputTokens = generated.outputTokens,
+                            model = session.api.modelId,
                         ),
                     )
                 }
@@ -365,7 +369,7 @@ internal class LocalWorkspaceAgentProvider(
                 outcome.generationUsage?.outputTokens,
             ).sumOrNull()
             if (inputTokens != null || outputTokens != null || outcome.filesCut > 0) {
-                emit(AgentEvent.UsageReported(runId, inputTokens = inputTokens, outputTokens = outputTokens, leftOut = leftOutOf(LeftOutKind.Files, outcome.filesCut)))
+                emit(AgentEvent.UsageReported(runId, inputTokens = inputTokens, outputTokens = outputTokens, model = session.api.modelId, leftOut = leftOutOf(LeftOutKind.Files, outcome.filesCut)))
             }
 
             if (outcome.failureReason != null) {

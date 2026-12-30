@@ -28,6 +28,10 @@ class WorkflowDefinitionPreparer(
         definition: WorkflowDefinition,
         repository: RepositoryRef? = null,
     ): WorkflowDefinition {
+        // Who takes a step the app adds itself is the role that has done best at it, by the app's own record; the usual one until there is one.
+        val chosen = providerRegistry.chosenRoles(
+            activeRoles, setOf(RoleAuthority.AuthorTests, RoleAuthority.SelectEnvironment, RoleAuthority.Verify),
+        )
         // Test steps are added only when an agent can write tests here (a poem with no repository,
         // on a text-only agent, gets none): an added step no one can take would sink the run.
         val testsStaffable = activeRoles.any { role ->
@@ -37,24 +41,29 @@ class WorkflowDefinitionPreparer(
         val withTestDesign = WorkflowDefinitionExpander.expand(
             if (testsStaffable) definition else definition.copy(testDesignPolicy = TestDesignPolicy.None),
             activeRoles,
+            chosen,
         )
         val withSelectedInferenceTopology = ResourceAwareCompoundInferencePolicyResolver.resolve(
             definition = withTestDesign,
             roles = activeRoles,
             providerRegistry = providerRegistry,
             repository = repository,
+            chosen = chosen,
         )
         val withCentralizedInference = CentralizedMixtureOfAgentsExpander.expand(
             withSelectedInferenceTopology,
             activeRoles,
+            chosen,
         )
         val withSkeletonOfThought = SkeletonOfThoughtExpander.expand(
             withCentralizedInference,
             activeRoles,
+            chosen,
         )
         val withCompoundInference = RefinementLadderExpander.expand(
             withSkeletonOfThought,
             activeRoles,
+            chosen,
         )
         val withHostFiles = expandHostFileSteps(withCompoundInference, repository, rolesById)
         val originalIds = withHostFiles.tasks.mapTo(mutableSetOf()) { it.id }
@@ -93,7 +102,9 @@ class WorkflowDefinitionPreparer(
                     continue
                 }
 
-                val environmentPlanner = activeRoles.preferredEnvironmentPlanner()
+                val environmentPlanner = activeRoles.preferredRole(
+                    RoleAuthority.SelectEnvironment, BuiltInRoles.EpaRepresentative.id, "selecting execution environments", chosen,
+                )
                 val epaTaskId = TaskDefinitionId("${task.id.value}--environment-plan")
                 require(epaTaskId !in originalIds) {
                     "Cannot inject environment-planning task because ${epaTaskId.value} already exists"
@@ -130,11 +141,4 @@ class WorkflowDefinitionPreparer(
 
         return withHostFiles.copy(tasks = prepared).also(WorkflowGraphValidator::requireValid)
     }
-}
-
-private fun Collection<RoleDefinition>.preferredEnvironmentPlanner(): RoleDefinition {
-    val eligible = filter { it.enabled && RoleAuthority.SelectEnvironment in it.authorities }
-    return eligible.firstOrNull { it.id == BuiltInRoles.EpaRepresentative.id }
-        ?: eligible.firstOrNull()
-        ?: error("The active swarm has no role authorized to select execution environments")
 }

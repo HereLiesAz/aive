@@ -2029,8 +2029,10 @@ class MemoryLayerController(
     suspend fun habitStepTasks(workflowId: String, objective: String): List<com.hereliesaz.geministrator.domain.TaskDefinition> {
         if (MemoryRuntimeBridge.replayLedger == null) return emptyList()
         val refs = eligibleRefs(workflowId)
+        val record = MemoryRuntimeBridge.choiceRecord?.invoke()
         return com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.plan(
             formedHabits(workflowId), formedSequences(workflowId), objective, { it.ref in refs },
+            choose = { record?.choose(it, kotlin.random.Random.nextDouble()) },
         )
     }
 

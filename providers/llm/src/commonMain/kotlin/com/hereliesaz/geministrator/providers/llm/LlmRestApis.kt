@@ -91,6 +91,12 @@ interface TextGenerationApi {
      */
     fun pinned(): TextGenerationApi = this
 
+    /** The models the app may choose between, the usual one first; empty unless the keeper left the model as it comes. */
+    val choosableModels: List<String> get() = emptyList()
+
+    /** [pinned], and held to [model] when that is one of [choosableModels]. */
+    fun pinned(model: String?): TextGenerationApi = pinned()
+
     /**
      * False for an endpoint used without a key (the free tiers): it cannot bill, so its usage costs nothing.
      * True for every other API, whose usage is billed per token and must be priced to count against a dollar cap.

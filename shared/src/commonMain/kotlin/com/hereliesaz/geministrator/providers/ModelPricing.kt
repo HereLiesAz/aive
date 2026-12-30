@@ -51,6 +51,16 @@ class ModelPriceTable(private val prices: Map<String, ModelPrice> = emptyMap()) 
         return prices[key(providerId, name)]
     }
 
+    /** The other models listed for [providerId] that cost no more than [model], in or out; none when [model] has no known price. */
+    fun noDearerThan(providerId: String, model: String): List<String> {
+        val usual = priceFor(providerId, model) ?: return emptyList()
+        val prefix = key(providerId, "")
+        return prices.filter { (name, price) ->
+            name.startsWith(prefix) && name != key(providerId, model) &&
+                price.inputUsdPerMillion <= usual.inputUsdPerMillion && price.outputUsdPerMillion <= usual.outputUsdPerMillion
+        }.keys.map { it.removePrefix(prefix) }
+    }
+
     companion object {
         /** The day the entries of [Default] were last checked against the providers' price pages. */
         const val CHECKED: String = "2026-11-09"

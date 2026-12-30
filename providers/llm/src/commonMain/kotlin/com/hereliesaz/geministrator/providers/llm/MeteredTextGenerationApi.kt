@@ -46,6 +46,8 @@ class MeteredTextGenerationApi(
     /** Still metered: the delegate's own answer would be the bare API. */
     override fun pinned(): TextGenerationApi = MeteredTextGenerationApi(delegate.pinned(), providerId, pricing, sink)
 
+    override fun pinned(model: String?): TextGenerationApi = MeteredTextGenerationApi(delegate.pinned(model), providerId, pricing, sink)
+
     // This explicitly reserved path is charged by the run owner. Never also charge ambient spend.
     override suspend fun generateRunAccounted(prompt: String, maxOutputTokens: Int): TextGenerationResult =
         delegate.generateRunAccounted(prompt, maxOutputTokens)

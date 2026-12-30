@@ -43,6 +43,8 @@ object ResourceAwareCompoundInferencePolicyResolver {
         roles: Collection<RoleDefinition>,
         providerRegistry: AgentProviderRegistry,
         repository: RepositoryRef? = null,
+        /** The role chosen by the app's record for a step only an authority is asked of ([AgentProviderRegistry.chosenRoles]). */
+        chosen: Map<RoleAuthority, RoleDefinitionId> = emptyMap(),
     ): WorkflowDefinition {
         if (definition.tasks.none { it.compoundInferencePolicy is CompoundInferencePolicy.ResourceAware }) {
             return definition
@@ -68,6 +70,7 @@ object ResourceAwareCompoundInferencePolicyResolver {
                     providerRegistry = providerRegistry,
                     repository = repository,
                     profileCache = profileCache,
+                    chosen = chosen,
                 )
                 add(task.copy(compoundInferencePolicy = resolved))
             }
@@ -83,6 +86,7 @@ object ResourceAwareCompoundInferencePolicyResolver {
         providerRegistry: AgentProviderRegistry,
         repository: RepositoryRef?,
         profileCache: MutableMap<AgentProviderId, InferenceProviderResourceProfile>,
+        chosen: Map<RoleAuthority, RoleDefinitionId>,
     ): CompoundInferencePolicy {
         val responsibleRole = task.roleId?.let(rolesById::get)
         require(task.effectiveExecutor(responsibleRole) is TaskExecutor.RoleAgent) {
@@ -113,7 +117,7 @@ object ResourceAwareCompoundInferencePolicyResolver {
         val aggregatorRole = requireNotNull(rolesById[policy.aggregatorRoleId]) {
             "Resource-aware MoA aggregator role ${policy.aggregatorRoleId.value} is not registered and enabled"
         }
-        val verifierRole = task.verifierRole(activeRoles, rolesById)
+        val verifierRole = task.verifierRole(activeRoles, rolesById, chosen)
 
         val proposerProviders = mutableListOf<AgentProviderId>()
         for (role in proposerRoles) {
@@ -252,6 +256,7 @@ private suspend fun AgentProviderRegistry.resourceProfile(
 private fun TaskDefinition.verifierRole(
     activeRoles: Collection<RoleDefinition>,
     rolesById: Map<RoleDefinitionId, RoleDefinition>,
+    chosen: Map<RoleAuthority, RoleDefinitionId>,
 ): RoleDefinition {
     val explicitVerifier = (verificationPolicy as? VerificationPolicy.Required)?.verifierRoleId
     if (explicitVerifier != null) {
@@ -264,8 +269,5 @@ private fun TaskDefinition.verifierRole(
         return role
     }
 
-    val eligible = activeRoles.filter { RoleAuthority.Verify in it.authorities }
-    return eligible.firstOrNull { it.id == BuiltInRoles.QaEngineer.id }
-        ?: eligible.firstOrNull()
-        ?: error("Resource-aware MoA requires an enabled role with Verify authority")
+    return activeRoles.preferredRole(RoleAuthority.Verify, BuiltInRoles.QaEngineer.id, "verification of Resource-aware MoA", chosen)
 }

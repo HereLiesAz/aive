@@ -6,6 +6,8 @@ import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ProviderConstraints
 import com.hereliesaz.geministrator.domain.RepositoryRef
+import com.hereliesaz.geministrator.domain.RoleAuthority
+import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.displayName
 import com.hereliesaz.geministrator.inference.CompoundInferenceFabric
@@ -29,6 +31,7 @@ import com.hereliesaz.geministrator.providers.ProviderBilling
 import com.hereliesaz.geministrator.providers.HabitReplayAgentProvider
 import com.hereliesaz.geministrator.providers.OnDeviceTextAgentProvider
 import com.hereliesaz.geministrator.workflow.improvement.ChoiceOutcomeLedger
+import com.hereliesaz.geministrator.workflow.improvement.ChoicePart
 import com.hereliesaz.geministrator.workflow.improvement.workerChoiceKey
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.sync.withLock
@@ -93,8 +96,8 @@ class AgentProviderRegistry(
     private val preference: () -> com.hereliesaz.geministrator.providers.SourcePreference = { com.hereliesaz.geministrator.providers.SourcePreferenceStore.current },
     /** Keeps keyless Sources inside the request limits their catalog text states. */
     private val keylessPacer: KeylessPacer = KeylessPacer(),
-    /** What became of the app's own choices, as believed now (docs/architecture/REWARD_LEARNING.md); null when there is no record. */
-    private val choiceRecord: suspend () -> ChoiceOutcomeLedger? = { null },
+    /** What became of the app's own choices, as believed now and read by the part asked for (docs/architecture/REWARD_LEARNING.md); null when there is no record. */
+    private val choiceRecord: suspend (ChoicePart) -> ChoiceOutcomeLedger? = { null },
     /** A number from 0 up to 1 for each choice: a low one tries an alternative to the best so far. */
     private val exploreRoll: () -> Double = { kotlin.random.Random.nextDouble() },
 ) {
@@ -257,22 +260,47 @@ class AgentProviderRegistry(
     }
 
     /**
+     * The one of [candidates] (keys of the record, the usual one first) the app's own record picks: mostly the one that has done best,
+     * sometimes another. Null when nothing is recorded for any of them, and the caller's own order then stands. Every choice the app
+     * makes by its record is made here.
+     */
+    internal suspend fun chooseByRecord(part: ChoicePart, candidates: List<String>): String? =
+        if (candidates.size < 2) null else choiceRecord(part)?.choose(candidates, exploreRoll())
+
+    /**
+     * For each of [authorities], the role of [roles] that has done best among those that hold it. An authority is absent when the record
+     * says nothing of its roles; the usual role is then given the step. Only for a step that exact code gives a role to: a role the queen or
+     * the keeper named stands.
+     */
+    internal suspend fun chosenRoles(roles: Collection<RoleDefinition>, authorities: Set<RoleAuthority>): Map<RoleAuthority, RoleDefinitionId> =
+        buildMap {
+            for (authority in authorities) {
+                val byKey = roles.filter { it.enabled && authority in it.authorities }.associateBy { workerChoiceKey(it.id.value, null) }
+                byKey[chooseByRecord(ChoicePart.Role, byKey.keys.toList())]?.let { put(authority, it.id) }
+            }
+        }
+
+    /** The model of [provider] that has done best in [roleId]; null leaves the usual one. Only where the keeper left the model open ([AgentProvider.choosableModels]). */
+    internal suspend fun chooseModel(provider: AgentProvider, roleId: RoleDefinitionId?): String? {
+        if (roleId == null) return null
+        val byKey = provider.choosableModels.associateBy { workerChoiceKey(roleId.value, provider.id.value, it) }
+        return byKey[chooseByRecord(ChoicePart.Whole, byKey.keys.toList())]
+    }
+
+    /**
      * [spread] with the Source the record picks for [roleId] moved to the front of the remote ones: mostly the one that has done
      * best in the role, sometimes another. With nothing recorded for any of them, the turn decides as before.
      */
     private suspend fun <T> learnedFirst(spread: List<Pair<AgentProvider, T>>, roleId: RoleDefinitionId): List<Pair<AgentProvider, T>> {
         val (front, rest) = spread.partition { (provider, _) -> provider is OnDeviceTextAgentProvider }
-        if (rest.size < 2) return spread
-        val record = choiceRecord() ?: return spread
         val byKey = rest.associateBy { (provider, _) -> workerChoiceKey(roleId.value, provider.id.value) }
-        if (byKey.keys.none { record.count(it) > 0 }) return spread
-        val picked = byKey[record.selectCandidate(byKey.keys.toList(), exploreRoll())] ?: return spread
+        val picked = byKey[chooseByRecord(ChoicePart.Source, byKey.keys.toList())] ?: return spread
         return front + picked + (rest - picked)
     }
 
     /** What is expected (0 to 1) of each of [roleIds] on [providerId], from its closed results; a role with too few is absent, because it is unknown. */
     internal suspend fun reliabilityOf(roleIds: Collection<String>, providerId: AgentProviderId): Map<String, Double> {
-        val ranking = choiceRecord()?.reliabilityRanking().orEmpty().associateBy { it.choiceKey }
+        val ranking = choiceRecord(ChoicePart.Source)?.reliabilityRanking().orEmpty().associateBy { it.choiceKey }
         return roleIds.mapNotNull { role -> ranking[workerChoiceKey(role, providerId.value)]?.let { role to it.expected } }.toMap()
     }
 

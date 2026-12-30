@@ -77,6 +77,7 @@ open class TextLlmProvider(
     /** Tools are offered only through [toolboxFor], which cuts them to the request's allowed set. */
     override val enforcesToolFilter: Boolean get() = true
     override val configuredModelId: String? get() = api.modelId
+    override val choosableModels: List<String> get() = api.choosableModels
 
     private data class Session(
         val request: AgentTaskRequest,
@@ -132,7 +133,7 @@ open class TextLlmProvider(
                 "PLAN ONLY\nReply with a short numbered plan for this task: the steps you will take and what each " +
                 "produces. Do not perform the task yet; it starts once the plan is approved.\n",
         )
-        val drafter = api.pinned()
+        val drafter = api.pinned(request.model)
         val draft = try {
             drafter.generate(prompt)
         } catch (cancelled: CancellationException) {
@@ -161,7 +162,7 @@ open class TextLlmProvider(
     }
 
     override suspend fun start(request: AgentTaskRequest): AgentRunHandle {
-        val pinned = api.pinned()
+        val pinned = api.pinned(request.model)
         val runId = mutex.withLock {
             val sequence = nextSequence++
             ProviderRunId("${id.value}/${request.taskRunId.value}/$sequence").also { providerRunId ->

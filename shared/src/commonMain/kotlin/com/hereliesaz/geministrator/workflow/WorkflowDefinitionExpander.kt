@@ -17,6 +17,8 @@ object WorkflowDefinitionExpander {
     fun expand(
         definition: WorkflowDefinition,
         roles: Collection<RoleDefinition> = BuiltInRoles.all,
+        /** The role chosen by the app's record for a step only an authority is asked of ([AgentProviderRegistry.chosenRoles]). */
+        chosen: Map<RoleAuthority, RoleDefinitionId> = emptyMap(),
     ): WorkflowDefinition {
         WorkflowGraphValidator.requireValid(definition)
 
@@ -37,6 +39,7 @@ object WorkflowDefinitionExpander {
             authority = RoleAuthority.AuthorTests,
             preferredId = BuiltInRoles.CrashTestDummy.id,
             purpose = "test authoring",
+            chosen = chosen,
         )
 
         val originalIds = definition.tasks.map { it.id }.toSet()
@@ -152,13 +155,16 @@ object WorkflowDefinitionExpander {
     }
 }
 
-private fun Collection<RoleDefinition>.preferredRole(
+/** The role that takes a step any holder of [authority] may take: the one [chosen] for it, else [preferredId], else the first there is. */
+internal fun Collection<RoleDefinition>.preferredRole(
     authority: RoleAuthority,
     preferredId: RoleDefinitionId,
     purpose: String,
+    chosen: Map<RoleAuthority, RoleDefinitionId>,
 ): RoleDefinition {
     val eligible = filter { it.enabled && authority in it.authorities }
-    return eligible.firstOrNull { it.id == preferredId }
+    return eligible.firstOrNull { it.id == chosen[authority] }
+        ?: eligible.firstOrNull { it.id == preferredId }
         ?: eligible.firstOrNull()
         ?: error("The active swarm has no role authorized for $purpose (${authority.name})")
 }

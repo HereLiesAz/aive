@@ -103,6 +103,8 @@ data class AgentTaskRequest(
      */
     val allowedTools: List<String>? = null,
     val isolationHint: IsolationHint = IsolationHint.ProviderDefault,
+    /** The one of [AgentProvider.choosableModels] the app chose for this task by its own record; null for the usual one. */
+    val model: String? = null,
     val requirePlanApproval: Boolean = false,
     val promptContext: PromptContext = PromptContext(),
     /** What the queen assigned this task to work from; empty means the context it always got. */
@@ -282,6 +284,12 @@ interface AgentProvider {
 
     /** Exact currently configured model, when exposed by the provider; not inference attestation. */
     val configuredModelId: String? get() = null
+
+    /**
+     * The models the app may give a task to when the keeper left this Source's model as it comes, the usual one first; empty when the
+     * model is not the app's to choose. The one it chose comes back in [AgentTaskRequest.model].
+     */
+    val choosableModels: List<String> get() = emptyList()
 
     /**
      * True for providers that must never be picked automatically: they run only where a role

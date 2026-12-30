@@ -2,6 +2,8 @@ package com.hereliesaz.geministrator.memory.procedural
 
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.workflow.improvement.habitChoiceKey
+import com.hereliesaz.geministrator.workflow.improvement.procedureChoiceKey
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -282,25 +284,36 @@ object HabitStepReplay {
         objective: String,
         state: ReplayLedgerState,
         idPrefix: String = "habit",
-    ): List<TaskDefinition> = plan(habits, sequences, objective, { eligible(it, state) }, idPrefix)
+        choose: (List<String>) -> String? = { null },
+    ): List<TaskDefinition> = plan(habits, sequences, objective, { eligible(it, state) }, idPrefix, choose)
 
-    /** [plan] with eligibility decided by the caller (the app asks the native core, [eligibleHabitRefsNatively]). */
+    /**
+     * [plan] with eligibility decided by the caller (the app asks the native core, [eligibleHabitRefsNatively]). [choose] is given the keys
+     * ([procedureChoiceKey], [habitChoiceKey]) of those that answer the task equally well, the usual one first, and picks by the app's own
+     * record; null leaves the usual one. A habit that shares fewer of the task's words is no answer to it, however well it has done.
+     */
     fun plan(
         habits: List<FormedHabit>,
         sequences: List<FormedSequence>,
         objective: String,
         isEligible: (FormedHabit) -> Boolean,
         idPrefix: String = "habit",
+        choose: (List<String>) -> String? = { null },
     ): List<TaskDefinition> {
         val usable = habits.filter(isEligible)
         if (usable.isEmpty()) return emptyList()
-        HabitOffers.selectSequences(sequences, objective)
-            .firstOrNull { sequence -> sequence.operations.all { op -> usable.any { it.operation == op } } }
+        val ready = HabitOffers.selectSequences(sequences, objective)
+            .filter { sequence -> sequence.operations.all { op -> usable.any { it.operation == op } } }
+        val procedure = choose(ready.map { procedureChoiceKey(it.operations) })
+        (ready.firstOrNull { procedureChoiceKey(it.operations) == procedure } ?: ready.firstOrNull())
             ?.let { sequence ->
                 val result = HabitInvocation.proposeSequence(sequence, usable, idPrefix)
                 if (result is HabitInvocation.SequenceResult.Proposed) return result.tasks
             }
-        val top = HabitOffers.select(usable, objective).firstOrNull() ?: return emptyList()
+        val offers = HabitOffers.select(usable, objective)
+        val best = offers.filter { it.matchedCues.size == offers.first().matchedCues.size }
+        val chosen = choose(best.map { habitChoiceKey(it.habit.operation) })
+        val top = best.firstOrNull { habitChoiceKey(it.habit.operation) == chosen } ?: best.firstOrNull() ?: return emptyList()
         return when (val result = HabitInvocation.propose(top.habit, TaskDefinitionId("$idPrefix-1"))) {
             is HabitInvocation.Result.Proposed -> listOf(result.task)
             is HabitInvocation.Result.Refused -> emptyList()
