@@ -107,12 +107,17 @@ class TrophicTest {
     }
 
     @Test
-    fun aMarkMovesTheReserveAndReplacesThePoorRunsCost() {
+    fun aMarkIsAddedToWhatTheRunAlreadyCost() {
         val approved = run(reviewText = "VERDICT: approve")
-        val poor = TrophicHistory().advance(
+        // The keeper's poor verdict keeps its own cost.
+        val keeper = TrophicHistory().advance(
             approved, reports(approved, fullDelivery), poor = true, marks = mapOf(engineer.id to -5),
         )
-        assertEquals(4_500, poor.balances[engineer.id])
+        assertEquals(3_500, keeper.balances[engineer.id])
+        val queen = TrophicHistory().advance(
+            approved, reports(approved, fullDelivery), marks = mapOf(engineer.id to -5), queenPoor = true,
+        )
+        assertEquals(4_500, queen.balances[engineer.id])
         val good = TrophicHistory().advance(approved, reports(approved, fullDelivery), marks = mapOf(engineer.id to 2))
         assertEquals(5_000 + 400 + 800 + 200, good.balances[engineer.id])
     }

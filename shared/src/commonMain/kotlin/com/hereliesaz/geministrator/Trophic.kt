@@ -187,10 +187,9 @@ internal const val TROPHIC_HUNGRY = 2_000
 
 /**
  * Cumulative reserve per role, rebuilt from retained runs and their journals. Replaying a run is a
- * no-op. A role with no downstream evidence and no mark has no entry: unreported, not zero and not the start. A run whose
- * result was judged poor fed nobody, whatever passed between its steps. The queen's marks on a run (SwarmReview.kt) move
- * each role by [TROPHIC_MARK] a point, so what a poor run takes off a marked role is what its place in her review says; a
- * poor run from before reviews, which marks nobody, costs each role with evidence a barren run.
+ * no-op. A role with no downstream evidence and no mark has no entry: unreported, not zero and not the start. A run the
+ * keeper judged poor fed nobody and costs each role with evidence a barren run; one only the queen judged poor feeds nobody.
+ * Her marks on a run (SwarmReview.kt) then move each role by [TROPHIC_MARK] a point, added to whatever else the run did.
  */
 internal data class TrophicHistory(
     val balances: Map<RoleDefinitionId, Int> = emptyMap(),
@@ -198,7 +197,7 @@ internal data class TrophicHistory(
 ) {
     fun advance(
         run: WorkflowRun, reports: List<ProviderUsageRecorded>, poor: Boolean = false,
-        marks: Map<RoleDefinitionId, Int> = emptyMap(),
+        marks: Map<RoleDefinitionId, Int> = emptyMap(), queenPoor: Boolean = false,
     ): TrophicHistory {
         if (run.id in seen) return this
         val next = balances.toMutableMap()
@@ -206,9 +205,9 @@ internal data class TrophicHistory(
         for (role in evidence.keys + marks.keys) {
             val seenOf = evidence[role]
             val fed = when {
-                // In a poor run, what a marked role loses is its mark.
-                seenOf == null || (poor && role in marks) -> 0
+                seenOf == null -> 0
                 seenOf.barren || poor -> -TROPHIC_BARREN_RUN
+                queenPoor -> 0
                 else -> seenOf.credit
             }
             next[role] = ((next[role] ?: TROPHIC_START) + fed + (marks[role] ?: 0) * TROPHIC_MARK).coerceIn(0, TROPHIC_MAX)

@@ -221,7 +221,7 @@ internal fun creatureCardFacts(
     return CreatureCardFacts(
         measures, roleLines, stepLines, edit, collaboration, inDispute,
         sourceFever = readSourceFever(run, reports, usualPace)[taskId], leftOut = reportedLeftOut(run, reports)[taskId].orEmpty(),
-        bornOfPoor = role?.hatchedFromRunId?.let { it in swarmMarks.poor } == true,
+        bornOfPoor = role?.hatchedFromRunId?.let { it in swarmMarks.keeperPoor } == true,
     )
 }
 
