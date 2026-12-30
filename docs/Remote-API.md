@@ -188,7 +188,23 @@ Limits: a swarm that was working when its screen was destroyed stands still unti
 
 #### On the desktop
 
-**Settings › This device › Connections › Remote access** in the desktop app is the same switch, off by default, with the same relay address, pairing code, **Copy** and **Pair again** (`DesktopRelayHost.kt`). The pairing is kept in the OS keychain; if it cannot be kept there, the switch stays off and says why. The link lasts while the app is open and comes back with it. Closing the window ends the app, so nothing starts after that; `aive serve` is the host that needs no window.
+**Settings › This device › Connections › Remote access** in the desktop app is the same switch, off by default, with the same relay address, pairing code, **Copy** and **Pair again** (`DesktopRelayHost.kt`). The pairing is kept in the OS keychain; if it cannot be kept there, the switch stays off and says why. The link lasts while the app runs and comes back with it.
+
+##### With the window closed
+
+Closing the window keeps the app in the system tray while Remote access or the [A2A server](A2A.md) is on, or a swarm is working. The runtime, the relay link, the servers and the swarms go on, and launches start as with the window open. The tray icon's menu has **Open The Aive** and **Quit The Aive**. Quitting ends the app, after any memory work that is left ([Sleep](architecture/SLEEP.md#deep-rems-process)). The app stays in the tray until you quit it, also when the swarm it stayed for has ended.
+
+Nothing is answered for the keeper. A reviewed plan, a gate or an agent's MCP question that comes up while the window is closed waits as it does on the screen, and a tray notification says so. An MCP question is refused after ten minutes, as always. While a reviewed plan waits, later launches wait behind it, and one that has waited an hour expires.
+
+Closing the window quits the app, as it did before, when:
+
+- neither is on and no swarm is working (a swarm that is paused, or only waits for you, is not working, and neither is a hive that is still being planned);
+- the system has no tray (`isTraySupported` is false, common on GNOME without a tray extension);
+- the app is still starting, before its runtime is up.
+
+`aive serve` is the host that needs neither a window nor a tray.
+
+How it works: the window is hidden, not disposed (`Main.kt`, `ClosedWindow.kt`), because `App()` holds the runtime. A hidden window gets no frames, so nothing in it recomposes, but its effects and scopes go on. The loop that takes outside launches was already written for a stopped Android screen, which behaves the same. Effects that start on a recomposition, such as the hatching of a finished swarm's child, wait until the window opens.
 
 #### On the headless engine
 

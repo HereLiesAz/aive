@@ -9,15 +9,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Notification
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.isTraySupported
+import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.distributed.ComputeNodeDescriptor
 import com.hereliesaz.geministrator.distributed.DistributedComputeUiState
 import com.hereliesaz.geministrator.distributed.SettingsDistributedComputeConfigurationStore
+import com.hereliesaz.geministrator.log.AppLog
 import com.hereliesaz.geministrator.memory.OrtLoraAdapter
 import com.hereliesaz.geministrator.providers.AgentProvider
 import com.hereliesaz.geministrator.providers.onDeviceTextProviderOrNull
@@ -56,7 +60,9 @@ import java.awt.datatransfer.StringSelection
 import java.util.UUID
 import javax.swing.JFileChooser
 import javax.swing.UIManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import com.hereliesaz.geministrator.orchestration.OrchestrationQuestion
@@ -324,36 +330,105 @@ fun main() {
     DesktopIcons.applyToTaskbar()
     try {
         application {
-            // Deep REM (docs/architecture/SLEEP.md): closing the window with processing left does not end the process. The window hides, a tray icon
+            // Deep REM (docs/architecture/SLEEP.md): quitting with processing left does not end the process. The window hides, a tray icon
             // stays, and the memory layer finishes the work as if the app were closed; then the process exits. "Quit now" in the tray ends it at once.
             var finishingUp by remember { mutableStateOf(false) }
+            // The window is closed and the app goes on in the tray, for Remote access, the agent server or a swarm at work. The window is
+            // hidden, not disposed: App holds the runtime, and its loops go on. A hidden window gets no frames, so nothing in it recomposes:
+            // what must follow a change while it is hidden belongs in a loop, as for a stopped Android screen, or in the effect below.
+            var inTray by remember { mutableStateOf(false) }
+            val windowState = rememberWindowState(width = 1180.dp, height = 760.dp)
             val closeScope = rememberCoroutineScope()
+            val quit: () -> Unit = {
+                closeScope.launch {
+                    val pending = runCatching { memoryLayer.pendingSleepWork() }.getOrNull()
+                    if (pending == null || !pending.any) {
+                        exitApplication()
+                    } else {
+                        finishingUp = true
+                        memoryLayer.setAppRunning(false)
+                        runCatching { memoryLayer.drain() }
+                        exitApplication()
+                    }
+                }
+            }
+            val openAgain: () -> Unit = {
+                windowState.isMinimized = false
+                inTray = false
+            }
+            // A tray icon must have a picture; without the app's own, a plain one, so the hidden window never leaves a process nobody can see.
+            val trayIcon = DesktopIcons.painter ?: androidx.compose.ui.graphics.painter.ColorPainter(androidx.compose.ui.graphics.Color.Black)
+            val words = trayWords()
+            val trayState = rememberTrayState()
             if (finishingUp) {
                 Tray(
-                    // A tray icon must have a picture; without the app's own, a plain one, so the hidden window never leaves a process nobody can see.
-                    icon = DesktopIcons.painter ?: androidx.compose.ui.graphics.painter.ColorPainter(androidx.compose.ui.graphics.Color.Black),
-                    tooltip = "The Aive is finishing what it was learning",
-                    menu = { Item("Quit now", onClick = ::exitApplication) },
+                    icon = trayIcon,
+                    tooltip = words.finishing,
+                    menu = { Item(words.quitNow, onClick = ::exitApplication) },
                 )
+            } else if (inTray) {
+                Tray(
+                    icon = trayIcon,
+                    state = trayState,
+                    tooltip = words.stillOn,
+                    // Also a press on a notification, where the system reports one.
+                    onAction = openAgain,
+                    menu = {
+                        Item(words.open, onClick = openAgain)
+                        Item(words.quit, onClick = quit)
+                    },
+                )
+                // Nothing is answered while nobody looks: a plan and a gate wait as they do on the screen, and a notification says so.
+                LaunchedEffect(Unit) {
+                    val planStore = appPlanStore()
+                    suspend fun waits(): List<ClosedWindowWait> {
+                        val plan = withContext(Dispatchers.IO) { planStore.pending(System.currentTimeMillis()) }
+                        return closedWindowWaits(
+                            toolQuestions = listOfNotNull(mcpConsent.pending.value, mcpElicitation.pending.value),
+                            plan = plan,
+                            runs = controlRuntime.get()?.unfinishedRuns().orEmpty(),
+                        )
+                    }
+                    val news = ClosedWindowNews(waits())
+                    while (true) {
+                        delay(TRAY_LOOK_MILLIS)
+                        news.next(waits())?.let { trayState.sendNotification(Notification(it.title(), it.text())) }
+                    }
+                }
+                // A paired app that starts to watch now: App is handed its observer in a recomposition, which a hidden window does not get.
+                LaunchedEffect(Unit) {
+                    val active = controlRuntime.get() ?: return@LaunchedEffect
+                    combine(active.state, relayHost.bridge.eventWatchers) { state, watchers -> state to watchers }.collect { (state, watchers) ->
+                        if (state !is ApplicationRuntimeState.Live || watchers == 0) return@collect
+                        try {
+                            relayHost.bridge.publishTimeline(active.loadRunTimeline())
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            AppLog.record("ClosedWindow", "The run timeline could not be loaded: ${failure.message ?: failure::class.simpleName}")
+                        }
+                    }
+                }
             }
             Window(
-                visible = !finishingUp,
+                visible = !finishingUp && !inTray,
                 onCloseRequest = {
-                    closeScope.launch {
-                        val pending = runCatching { memoryLayer.pendingSleepWork() }.getOrNull()
-                        if (pending == null || !pending.any) {
-                            exitApplication()
-                        } else {
-                            finishingUp = true
-                            memoryLayer.setAppRunning(false)
-                            runCatching { memoryLayer.drain() }
-                            exitApplication()
-                        }
+                    if (
+                        closingKeepsApp(
+                            traySupported = isTraySupported,
+                            remoteAccessOn = relayHost.state.value.enabled,
+                            agentServerOn = a2aServer.enabledPreference,
+                            unfinishedRuns = controlRuntime.get()?.unfinishedRuns(),
+                        )
+                    ) {
+                        inTray = true
+                    } else {
+                        quit()
                     }
                 },
                 title = "The Aive",
                 icon = DesktopIcons.painter,
-                state = rememberWindowState(width = 1180.dp, height = 760.dp),
+                state = windowState,
             ) {
                 // Every size, so the title bar, the taskbar and alt-tab each take the one that suits them.
                 LaunchedEffect(Unit) { window.iconImages = DesktopIcons.images }
@@ -973,6 +1048,9 @@ fun main() {
         downloadClient.close()
     }
 }
+
+/** How often the tray looks for something new that waits for the person. */
+private const val TRAY_LOOK_MILLIS = 5_000L
 
 internal fun configuredDesktopProviders(
     credentials: Map<String, String>,
