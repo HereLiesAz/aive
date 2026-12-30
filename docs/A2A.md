@@ -3,7 +3,7 @@
 The Aive speaks Google's [Agent2Agent protocol](https://a2a-protocol.org) over its JSON-RPC binding, in both directions:
 
 - **Client:** a role can delegate its task to a remote A2A agent. Evolve › **Remote agents** › **Add an agent** lets one in: give its address (and a token if it asks for one); the Agent Card is read first, and only a card that can be spoken to is kept (see below).
-- **Server (the desktop app and `aive serve`, off until the keeper turns it on, this computer only):** other agents on the same computer that hold its token can start runs in The Aive. **Open to this network** (off by default) lets allowed computers on the local network do the same. The switches are in **Settings** (the last item of the rail) under **This device**, as **Agent server**.
+- **Server (the desktop app, the Android GitHub build and `aive serve`, off until the keeper turns it on, this computer only):** other agents on the same computer that hold its token can start runs in The Aive. On the desktop, **Open to this network** (off by default) lets allowed computers on the local network do the same. The switches are in **Settings** (the last item of the rail) under **This device**, as **Agent server**.
 
 The Aive writes the current specification (1.0): `SendMessage`/`GetTask`/`CancelTask`, ProtoJSON enums such as `TASK_STATE_COMPLETED`, and parts without `kind`. It reads both 1.0 and the widely deployed 0.3 (`message/send`, `tasks/get`, `tasks/cancel`, lowercase states, `kind` members). The codec is `shared/.../a2a/A2aProtocol.kt`.
 
@@ -103,7 +103,7 @@ Under the Agent server row, **Open to this network** is off by default, separate
 
 ### Describing sources
 
-The card can also say which sources the swarm can use, so another agent can see what a multi-source swarm is made of. **Settings › This device › Connections › Agent server › Describe my Sources in the card** controls it (desktop only; Android has no server). The switch is drawn while the server is on.
+The card can also say which sources the swarm can use, so another agent can see what a multi-source swarm is made of. **Settings › This device › Connections › Agent server › Describe my Sources in the card** controls it (desktop only; on Android the card never describes them). The switch is drawn while the server is on.
 
 - **What is added.** One skill `provider:<id>` per provider that is linked here (the live provider registry holds only those), up to 24, sorted by id. Each has the name the app shows, the description "Linked provider. Reports: plan generation, research." built from its capability names, and tags `provider` plus the capability names. Each `role:<id>` skill gains the tag `provider:<id>` of its preferred provider (while that provider is linked) or `provider:auto`, and a clause "Provider: ..." in its description. A remote A2A agent shows as `provider:a2a-<hash>` named "Remote A2A agent", never by host.
 - **What is never added.** Keys, tokens, base URLs, account names or emails, model names, balances, anything from the secret stores. Only id, shown name and capabilities are read.
@@ -128,8 +128,16 @@ The record (`params`): `format: "aive-hive-card"`, `version: 1`, `hive.name`, `i
 
 `aive serve` runs the same server with `AIVE_A2A_SERVER=on` ([CLI](CLI.md#runs-asked-for-from-outside)). It uses port 41247 (`AIVE_HEADLESS_A2A_PORT`), listens on loopback only and has no network switch. Its token is in `control/a2a-token` in the headless state directory. The card describes the linked providers, as on the desktop while loopback only. If the port is held by another program, `aive serve` stops and says so. A reviewed plan waits in `aive desk` before the run starts.
 
-**Android.** There is no A2A server on Android. The client protocol works on every platform.
+## Server on Android
+
+The GitHub build has the same server, off until the keeper turns it on with **Settings › This device › Connections › Agent server**. The Google Play build does not: it needs a foreground service, which has to be declared to Play first ([Remote API](Remote-API.md#release-steps)). The client protocol works on every platform.
+
+- **Where it runs.** In `AiveRelayHostService`, the foreground service that also holds the [relay link](Remote-API.md#relay). Its notification says which of the two is on, and **Turn off** there turns off both. It comes back when The Aive is next opened, if the switch is still on.
+- **Address.** `http://127.0.0.1:41241`, loopback only. There is no network switch, so other devices cannot reach it. Every app on the phone can reach loopback: any of them can read the public Agent Card (the swarm's roles), and only one that holds the token can do more.
+- **HTTP.** Android has no HTTP server of its own, so `LoopbackA2aHttp.kt` speaks the little that A2A needs: one request on each connection, with a `Content-Length`. A chunked body gets `411`.
+- **Token.** Encrypted under the Android Keystore and left out of backups. **Copy token** clears the clipboard after a minute.
+- **With the app closed.** The service plans and starts the run itself: see [Workflows while the app is closed](Remote-API.md#workflows-while-the-app-is-closed).
 
 ## Tests
 
-`shared/src/commonTest/.../a2a/`, `workflow/ContextTaintTest.kt` (an `a2a:` provider's output is external whatever its role), `desktopApp/src/test/.../DesktopA2aServerTest.kt`, `cliApp/src/test/.../HeadlessOutsideRunsTest.kt` and `providers/llm/src/commonTest/.../A2aAgentProviderTest.kt` (the client against a mock agent).
+`shared/src/commonTest/.../a2a/`, `workflow/ContextTaintTest.kt` (an `a2a:` provider's output is external whatever its role), `shared/src/desktopTest/.../a2a/LoopbackA2aHttpTest.kt` (Android's HTTP), `desktopApp/src/test/.../DesktopA2aServerTest.kt`, `cliApp/src/test/.../HeadlessOutsideRunsTest.kt` and `providers/llm/src/commonTest/.../A2aAgentProviderTest.kt` (the client against a mock agent).
