@@ -33,6 +33,7 @@ data class ReviewedCreature(val roleId: String, val why: String)
 @Serializable
 data class SwarmReview(
     val runId: String,
+    /** When the swarm ended; reviews are read in this order, whenever they were written. */
     val atEpochMillis: Long,
     /** The swarm as it ended ([endedSignature]); a review of another ending does not count. */
     val ended: String = "",

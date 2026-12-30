@@ -320,22 +320,43 @@ class ApplicationRuntime private constructor(
 
     /**
      * Sends the queen to review [run] once it has ended and the Antagonist is done with it, so its review is one she sees: once
-     * for each ending while the app is open.
+     * for each ending while the app is open. False while it waits for the Antagonist, when the run is not to be let go.
      */
-    private suspend fun queenReviewLocked(run: WorkflowRun) {
-        if (queenScoreStore == null || !run.status.isTerminal() || antagonistWatch.hasWork(run.id.value)) return
+    private suspend fun queenReviewLocked(run: WorkflowRun): Boolean {
+        if (queenScoreStore == null || !run.status.isTerminal()) return true
+        if (antagonistWatch.hasWork(run.id.value)) return false
         val id = run.id.value
-        val ending = "$id|${com.hereliesaz.geministrator.workflow.improvement.endedSignature(run)}"
+        val ending = endingKey(run)
         val first = withPlatformLock(reviewsSent) { reviewsSent.add(ending).also { if (it) reviewsUnderWay.add(id) } }
-        if (!first) return
+        if (!first) return true
         launchQueenWork(id) {
             try {
                 reviewEndedSwarms(run)
             } finally {
                 withPlatformLock(reviewsSent) { reviewsUnderWay.remove(id) }
+                swarmMarksChanged()
             }
         }
+        return true
     }
+
+    private fun endingKey(run: WorkflowRun): String =
+        "${run.id.value}|${com.hereliesaz.geministrator.workflow.improvement.endedSignature(run)}"
+
+    /**
+     * Whether an ended swarm's review is still being written or still to be sent for. Until then its creatures carry the
+     * unreviewed penalty: nothing is retired on it, and a host with no screen stays for the review.
+     */
+    fun reviewsPending(): Boolean {
+        if (queenScoreStore == null) return false
+        val ended = liveRuns.value.map { it.current.state.run }
+            .filter { it.reviewOwed && it.definitionSnapshot != null && it.status.isTerminal() }
+            .map(::endingKey)
+        return withPlatformLock(reviewsSent) { reviewsUnderWay.isNotEmpty() || ended.any { it !in reviewsSent } }
+    }
+
+    /** Moves with each verdict and review. */
+    internal fun swarmRevisions(): kotlinx.coroutines.flow.StateFlow<Int> = verdictRevision
 
     /**
      * The keeper's verdict on an ended run, given or changed; true when it was written. Call it from the keeper's own control
@@ -3418,9 +3439,9 @@ class ApplicationRuntime private constructor(
                 return
             }
         }
-        queenReviewLocked(run.current.state.run)
+        val reviewSent = queenReviewLocked(run.current.state.run)
         // A review stays "due" when no model can give one, so what holds the run is work in hand, not work owed.
-        if (run !== shown && !reviewUnderWay(ended.id.value) && quarantineReviews.none { it.startsWith("${ended.id.value}:") } &&
+        if (run !== shown && reviewSent && !reviewUnderWay(ended.id.value) && quarantineReviews.none { it.startsWith("${ended.id.value}:") } &&
             !takeoverPleas.containsKey(ended.id.value) && !antagonistWatch.hasWork(ended.id.value)) {
             letGo(run)
         }
@@ -3747,8 +3768,7 @@ class ApplicationRuntime private constructor(
      * mid-flight. Returns the roles retired. Called only when the keeper has switched pruning on.
      */
     internal suspend fun pruneStarvedRoles(): List<RoleDefinitionId> {
-        // While a review is being written its swarm still carries the unreviewed penalty; nothing is retired on that.
-        if (liveRuns.value.any { it.unfinished } || withPlatformLock(reviewsSent) { reviewsUnderWay.isNotEmpty() }) return emptyList()
+        if (liveRuns.value.any { it.unfinished } || reviewsPending()) return emptyList()
         val balances = trophicBalances(null)
         val named = persistence.definitions.all().flatMap { it.tasks }.mapNotNull { it.roleId }.toSet()
         val retired = starvedRoles(persistence.roles.all(), balances).filter { it.id !in named }

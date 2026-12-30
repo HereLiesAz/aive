@@ -11,8 +11,6 @@ import com.hereliesaz.geministrator.workflow.improvement.owedReview
 import com.hereliesaz.geministrator.workflow.improvement.parseSwarmReview
 import com.hereliesaz.geministrator.workflow.improvement.swarmReviewPrompt
 import com.hereliesaz.geministrator.workflow.improvement.verdictOn
-import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 /** How long her whole answer may take. */
 private const val SWARM_REVIEW_TIMEOUT_MILLIS = 90_000L
@@ -43,7 +41,6 @@ internal suspend fun ApplicationRuntime.reviewEndedSwarms(run: WorkflowRun) {
 }
 
 /** The queen's review of one ended swarm (workflow/improvement/SwarmReview.kt). */
-@OptIn(ExperimentalTime::class)
 private suspend fun ApplicationRuntime.reviewEndedSwarm(run: WorkflowRun) {
     val store = queenScoreStore ?: return
     if (!owesReview(run)) return
@@ -63,7 +60,7 @@ private suspend fun ApplicationRuntime.reviewEndedSwarm(run: WorkflowRun) {
             val again = if (ask == 0) "" else "\nYour last answer did not give every creature one place. Answer again in the shape above."
             val reply = askWithin(queen, prompt + again, SWARM_REVIEW_TIMEOUT_MILLIS, models.mayCall) ?: return
             val (poor, order) = parseSwarmReview(reply, owed.creatures) ?: return@repeat
-            store.append { QueenScoreBatch(review = owed.copy(atEpochMillis = Clock.System.now().toEpochMilliseconds(), order = order, poor = poor)) }
+            store.append { QueenScoreBatch(review = owed.copy(order = order, poor = poor)) }
             swarmMarksChanged()
             return
         }

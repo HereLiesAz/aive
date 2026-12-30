@@ -420,7 +420,10 @@ fun App(
     // (disabled, never deleted) once a run settles. Off until the keeper turns it on under Evolve, Decisions.
     val pruneSetting = rememberDurableBooleanState("trophic.prune")
     val pruneStarved = pruneSetting.value
-    LaunchedEffect(liveRun?.run?.id, liveRun?.run?.status, pruneStarved) {
+    // A review lifts the unreviewed penalty, so retirement is looked at again after each.
+    val swarmRevision = remember(runtime) { runtime?.swarmRevisions() ?: kotlinx.coroutines.flow.MutableStateFlow(0) }
+        .collectAsState().value
+    LaunchedEffect(liveRun?.run?.id, liveRun?.run?.status, pruneStarved, swarmRevision) {
         val presentation = liveRun ?: return@LaunchedEffect
         if (!pruneStarved || presentation.run.status !in setOf(
                 com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed,
