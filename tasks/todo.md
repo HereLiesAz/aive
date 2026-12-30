@@ -110,7 +110,7 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
       Kotlin signatures stay, so the existing Kotlin tests check the port.
 - [x] 0. `aive-queen`, the export, `askQueenRules`, her text rules.
 - [x] 1. planning: PlanningGate, NeedsKeeper, Missing, PlanningRecord, DisputeWiring, QueenCallContext.
-- [ ] 2. plan: PlanReview, Requirements, PlanSizing, PlanParents, PlanningStage, QueenStaffing, ResearchInvestigation, QueenRevisionProposer.
+- [x] 2. plan: PlanReview, Requirements, PlanSizing, PlanParents, PlanningStage, QueenStaffing, ResearchInvestigation, QueenRevisionProposer.
 - [x] 3. nanny: NannyRelay, NannyFindings, NannyTemplateFindings, QuarantineReview, the queen's part of HallMonitorGovernanceService.
 - [x] 4. lifecycle: Blockers, Guidance, HiveLifecycle, TutorialNotes, TutorialFailures, RevisionAdvisoryNotes, SwarmQueen.
 - [ ] 5. signals: QueenSignals, QueenSuggestions, QueenUpdate.
@@ -148,3 +148,5 @@ memory planning the engine also uses) are the queen.
 - [ ] A training domain with no ASCII letter or digit gives an empty slug: that specialist can never be adopted.
 - [ ] A later unreadable `LIMIT` line from the trainer wipes an earlier valid one of its kind.
 - [ ] `LIMIT SPEND: Infinity` is accepted.
+- [ ] A bisociation record that starts with "none" counts as `none`, so an anchor like "nonequilibrium" is refused.
+- [ ] `R-structure` says steps depend only on earlier ones; only unknown ids and self-dependency are rejected.
