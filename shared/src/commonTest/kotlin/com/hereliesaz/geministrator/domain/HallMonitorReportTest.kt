@@ -1,6 +1,9 @@
 package com.hereliesaz.geministrator.domain
 
+import com.hereliesaz.geministrator.decodeHallMonitorReportPayload
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -76,6 +79,22 @@ class HallMonitorReportTest {
                 summary = "One model may be plateauing.",
             )
         }
+    }
+
+    @Test
+    fun aRepeatedFindingIdIsNumberedSoEachKeepsItsOwnSolutions() {
+        val test = HallMonitorTestDesign(
+            name = "control", hypothesis = "h", fixture = "f",
+            controls = listOf("c"), measurements = listOf("m"), expectedFailureModes = listOf("e"),
+        )
+        val finding = validFinding()
+        val report = HallMonitorReport(
+            reportId = "r1", title = "t", measuredFromEpochMillis = 1L, measuredToEpochMillis = 2L,
+            findings = listOf(finding, finding.copy(subject = "other"), finding.copy(id = "f1-2")),
+            orchestrationTests = listOf(test), memoryTests = listOf(test), summary = "s",
+        )
+        val read = decodeHallMonitorReportPayload(Json.encodeToString(HallMonitorReport.serializer(), report))
+        assertEquals(listOf("f1", "f1-3", "f1-2"), read.findings.map { it.id })
     }
 
     private fun validFinding(): HallMonitorFinding {

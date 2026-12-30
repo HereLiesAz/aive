@@ -141,7 +141,7 @@ memory planning the engine also uses) are the queen.
 - [x] The Nanny gate accepts `VERDICT:` anywhere on the first line ("I cannot say VERDICT: APPROVE" approves).
 - [x] The gate matches `VERDICT:` case-sensitively and the relay does not: `verdict: approve` is refused, then reported unreadable.
 - [x] An Antagonist `pass` naming no report counts for the relay but not for the pause: she says nothing and no pause opens.
-- [ ] Two Nanny findings with one id carry two rows with that id; a template draft uses the first one's solutions for both.
+- [x] Two Nanny findings with one id carry two rows with that id; a template draft uses the first one's solutions for both.
 - [x] The revision gate accepts a proposal that drops a step's dependency on a human approval, turns off `holdOutput`, changes
       a `condition` so an approval or check may never run, swaps the verifier role, criteria, `validatorId` or role-approval
       authority within one policy kind, or adds a `Distributed` placement. Fixed: each is now refused, or put to the keeper (condition, placement).

@@ -32,6 +32,26 @@ private fun parseHallMonitorTrialRequest(value: String, prefix: String): HallMon
     return HallMonitorTrialLaunchRequest(findingId, solutionIndex)
 }
 
+/**
+ * Findings are told apart by id everywhere (rows, carried findings, template drafts), and the report is a model's, so a
+ * repeated id is given a number instead of being dropped with its solutions.
+ */
+private fun HallMonitorReport.withDistinctFindingIds(): HallMonitorReport {
+    val taken = findings.mapTo(mutableSetOf()) { it.id }
+    val seen = mutableSetOf<String>()
+    return copy(
+        findings = findings.map { finding ->
+            if (seen.add(finding.id)) {
+                finding
+            } else {
+                val id = generateSequence(2) { it + 1 }.map { "${finding.id}-$it" }.first { it !in taken }
+                taken += id
+                finding.copy(id = id)
+            }
+        },
+    )
+}
+
 /** Tolerates old fenced Hall Monitor output while new prompts require raw JSON. */
 internal fun decodeHallMonitorReportPayload(raw: String): HallMonitorReport {
     require(raw.isNotBlank()) { "Nanny report has no machine-readable payload" }
@@ -57,7 +77,7 @@ internal fun decodeHallMonitorReportPayload(raw: String): HallMonitorReport {
     candidates.forEach { candidate ->
         runCatching { HallMonitorReportJson.decodeFromString(HallMonitorReport.serializer(), candidate) }
             .getOrNull()
-            ?.let { return it }
+            ?.let { return it.withDistinctFindingIds() }
     }
     error(
         "Nanny report is not machine-readable HallMonitorReport JSON. " +
