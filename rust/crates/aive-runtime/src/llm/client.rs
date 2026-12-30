@@ -293,13 +293,17 @@ fn chain(e: reqwest::Error) -> String {
 fn is_tls_failure(e: &reqwest::Error) -> bool {
     let mut cause = std::error::Error::source(e);
     while let Some(c) = cause {
-        let inner = c
-            .downcast_ref::<std::io::Error>()
-            .and_then(std::io::Error::get_ref);
-        if c.is::<rustls::Error>() || inner.is_some_and(|i| i.is::<rustls::Error>()) {
+        if c.is::<rustls::Error>() {
             return true;
         }
-        cause = c.source();
+        // An I/O error's `source` skips the error it wraps, and the connector wraps one I/O error in another.
+        cause = match c
+            .downcast_ref::<std::io::Error>()
+            .and_then(std::io::Error::get_ref)
+        {
+            Some(inner) => Some(inner),
+            None => c.source(),
+        };
     }
     false
 }
