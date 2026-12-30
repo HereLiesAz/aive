@@ -283,6 +283,7 @@ class StoreSectionTest {
     @Test
     fun eachListingIsRemovedByItsOwnInstaller() {
         assertEquals(StoreRemovalKind.Llm, storeRemovalKind("llm", textAsset = false))
+        assertEquals(StoreRemovalKind.Mcp, storeRemovalKind("mcp", textAsset = false))
         assertEquals(StoreRemovalKind.Text, storeRemovalKind("asset", textAsset = true))
         assertEquals(StoreRemovalKind.Model, storeRemovalKind("asset", textAsset = false))
         assertEquals(StoreRemovalKind.Workflow, storeRemovalKind("role", textAsset = false))
@@ -295,6 +296,7 @@ class StoreSectionTest {
         assertEquals(StoreGroup.Models, storeGroupOf("asset", textAsset = false))
         assertEquals(StoreGroup.Data, storeGroupOf("asset", textAsset = true))
         assertEquals(StoreGroup.Llms, storeGroupOf("llm", textAsset = false))
+        assertEquals(StoreGroup.Servers, storeGroupOf("mcp", textAsset = false))
     }
 
     /** Regression: with the list uncapped inside a scrolling sheet, "Working…" and a failure sat under every listing, out of sight. */

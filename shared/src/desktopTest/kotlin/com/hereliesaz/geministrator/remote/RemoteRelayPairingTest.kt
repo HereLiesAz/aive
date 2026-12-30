@@ -1,4 +1,4 @@
-package com.hereliesaz.aive.remote
+package com.hereliesaz.geministrator.remote
 
 import java.util.Base64
 import javax.crypto.Cipher

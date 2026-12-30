@@ -72,7 +72,10 @@ An agent that needs a password or key names it and never holds it. `KeptSecrets`
 - **Local servers.** A secret given to a whole local server is also in that program's environment under its own name when it starts, so it need not stand in its command. Changing that starts the server again. A secret never replaces a variable the program is given anyway, such as `PATH`.
 - **On the way back.** Results, failures and tool descriptions from a server have the secrets it was given put back as references before the model, the story or memory sees them: the value as it is, and as JSON, a URL and base64 write it.
 - **Memory and habits** hold the reference, because that is what the agent wrote. A habit whose call names a secret counts as handling something sensitive, so it asks until its continued use is approved; its replay goes through the same gate.
-- **Not covered.** Only calls the host makes. A vendor's own CLI agent, a remote agent and a browser agent use their own tools and sign-ins; none of them is offered a secret, and the question form ([Agent questions](../Agent-UI.md)) tells them not to ask for one, because an answer reaches them as plain text. The headless command line connects no MCP servers and has no secrets.
+- **A vendor's command-line agent** (`AgentSecrets`) gets the secrets its task names, and no other: write `{{secret:GITHUB_TOKEN}}` in the task, the role's instructions or a criterion. A reference in context from elsewhere asks for nothing. The same card asks first (**Approve** for this swarm, **Always** for that agent); a switch per agent on the secret's screen answers it ahead. The value goes into the program's environment under its own name. The prompt holds the name alone, and what comes back is masked as a server's results are. A change that writes the value into a file is discarded. A secret whose name decides how programs start (`PATH`, `LD_PRELOAD`, `NODE_OPTIONS`, `GIT_*`) is not handed over. The app cannot stop the agent's own tools from reading its environment, so a value it reads there reaches its vendor's model: give it only what you would type into that program yourself.
+- **A remote agent** ([A2A](../A2A.md)) gets one secret at most, as the bearer token of its connection, in place of the token saved with it. The switch on the secret's screen gives it. It is sent in the request's header to that agent's own address, never in the task's text, and is masked in what the agent answers. Giving an agent two is an error it reports. Removing the agent removes its grants.
+- **The headless command line** uses the same secrets for its command-line and remote agents, and for its own keys. `aive secrets` keeps and gives them at a terminal ([CLI](../CLI.md#secrets)).
+- **Not covered.** A browser agent and a chat session under your own account use their own sign-ins and are offered no secret. The question form ([Agent questions](../Agent-UI.md)) tells agents not to ask for one there, because an answer reaches them as plain text. The headless command line connects no MCP servers.
 
 ## Searching the public catalog
 
@@ -81,6 +84,15 @@ Evolve › Tools › **Add an MCP server** has **Search catalog**. The query is 
 `mcp/McpRegistryDirectory.kt` accepts only `schema:1`, `source:mcp-registry-v0.1`, `kind:mcp-server`, `installable:false`, `verification:registry_metadata_only` entries with a public HTTPS Streamable HTTP endpoint. It rejects private or credential-bearing URLs, forged verification and other transports. Versions are opaque strings. A result is a lead only: **Use address** fills the name and address and **clears any token or command already entered**, so a credential meant for one place cannot follow the selection to another. **Add** is still needed to connect, and the per-swarm consent is unchanged.
 
 **Other registries and gateways.** The Azphalt storefront's `MCP_REGISTRY_BASE_URL` can point at any public HTTPS registry with the v0.1 read API, for example [agentregistry](https://github.com/agentregistry-dev/agentregistry) with `AGENT_REGISTRY_MCP_REGISTRY_COMPAT_ENABLED=true` (off by default there). Its `/v0/agents`, `/v0/skills` and `/v0/prompts` are not MCP servers, and the localhost endpoints it may list are discarded. A server behind [agentgateway](https://github.com/agentgateway/agentgateway) is connected by its HTTPS address like any other; the gateway's own policy decisions grant nothing in The Aive. Neither is required, and neither is a control plane for The Aive.
+
+## Servers from the Store
+
+On Android the Store installs an Azphalt `kind:"mcp"` package (`azphalt/AzphaltMcp.kt`; the format is Azphalt's own `spec/mcp-server.md`). The package goes through the same checks as any other: digests, signature, trust, revocation and no downgrade. The screen then shows who signed it and every address it would connect to, and asks for the tokens it declares. Only then are its servers added, through `McpHost.addPackageServers`.
+
+- Each server records the package it came from (`packageId`, `packageVersion`), which Evolve › Tools shows. Removing the package removes its servers, tokens and grants.
+- A new version replaces the servers of the old one and asks again: "always allow" does not carry over.
+- Only `remote` servers of type `http`, over HTTPS, are added, with no header but `Authorization: Bearer ${input:…}`. Anything else is refused with the reason.
+- The Store lists an MCP package only when it belongs to a pack, as for every tool.
 
 ## The loop
 
@@ -127,7 +139,7 @@ Instead of calling tools turn by turn, a model can write one short script that c
 
 - Sampling and roots. They need their own consent design first.
 - Task ids that survive a restart, and `notifications/tasks` over `subscriptions/listen`.
-- Azphalt `kind:"mcp"` packages. The manifest's `mcp` block is untyped and the Store refuses it in `llm` packages; transport, address or command, install inputs and the signing of a command must be specified before `McpHost` can take servers from a package.
+- Programs from a package. A `kind:"mcp"` package's `local` servers (a WASI module, a desktop command, an Android component) are refused in words; only its `remote` Streamable HTTP servers are added (see "Servers from the Store").
 - Choosing servers per role.
 
 ## Verification

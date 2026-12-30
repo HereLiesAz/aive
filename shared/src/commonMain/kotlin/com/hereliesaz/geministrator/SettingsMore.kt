@@ -160,7 +160,6 @@ import com.hereliesaz.geministrator.resources.entire_clone_hint
 import com.hereliesaz.geministrator.resources.entire_clone_shape
 import com.hereliesaz.geministrator.resources.entire_clone_title
 import com.hereliesaz.geministrator.resources.entire_clone_working
-import kotlinx.coroutines.CancellationException
 import com.hereliesaz.geministrator.resources.confirm_cancel
 import com.hereliesaz.geministrator.resources.mcp_remove_title
 import com.hereliesaz.geministrator.resources.hostdesk_title
@@ -361,10 +360,13 @@ internal class AgentsActions(
     val connectFree: (String) -> Unit,
     val saveKey: (String, String) -> Boolean,
     val disconnect: (String) -> Unit,
+    /** An agent that is removed keeps no secret it was given. */
+    val forgetSecrets: suspend (String) -> Unit = {},
 )
 
 @Composable
 internal fun AgentsSection(agents: AgentsActions) {
+    val scope = rememberLoggedScope()
     val connected by A2aAgentConnections.connections.collectAsState()
     var removing by remember { mutableStateOf<String?>(null) }
     val openScreen = remember { mutableStateOf<String?>(null) }
@@ -391,6 +393,7 @@ internal fun AgentsSection(agents: AgentsActions) {
                         removing = null
                         agents.disconnect(connection.providerId)
                         A2aAgentConnections.remove(connection.providerId)
+                        scope.launch { agents.forgetSecrets(connection.providerId) }
                     }, tag = "agent-remove-confirm-${connection.slug}")
                     HudAction(stringResource(Res.string.confirm_cancel), { removing = null }, tag = "agent-remove-cancel-${connection.slug}")
                 }

@@ -17,10 +17,13 @@ Requires JDK 21.
 export OPENAI_API_KEY=...           # or GEMINI_API_KEY, ANTHROPIC_API_KEY, XAI_API_KEY, etc.
 aive run --objective "Audit the documentation" --project Docs
 aive run --hive my-hive --objective "Prepare release notes"
+aive run --objective "Fix the failing build" --repository .
 aive resume
 ~~~
 
 `run` plans a fresh objective with a connected LLM, or executes a saved hive. It stays alive while the coordinator dispatches agents, polls work, retries, verifies artifacts, and persists state. `resume` reopens the last run after interruption. Planning a new objective requires an attached interactive terminal; human decisions are confirmed there. Without a terminal, workflows waiting on a person remain pending and exit with code `4` rather than auto-approving.
+
+A run has no repository unless you name one. `--repository` links it to the run's project, and takes a folder on this computer (`.`, `~/work/app` or a full path; the top folder of a Git repository), a `github.com` or `gitlab.com` address, or `owner/name` on GitHub. A saved hive runs in it too. The control API and MCP cannot name one: only this command, typed on this computer, does.
 
 ## Long-running daemon and API
 
@@ -46,7 +49,7 @@ aive runs stop <run-id> --yes
 
 When the *daemon itself* has a real terminal, its in-process keeper console supports `status`, `approvals`, `approve <task-id>`, `quit`. Human approval requires an exact second confirmation after showing the task details. No approval decision can be sent via the HTTP control API, MCP, or remote commands, with one opt-in exception: where the daemon was started with `AIVE_ALLOW_REMOTE_APPROVAL=1`, the control API's `POST /approvals/{run}/{creature}/approve` approves a creature that waits for a person (it never rejects; [Remote API](Remote-API.md)). A service without a terminal leaves gates pending; stop it and use `aive resume` in a keeper terminal.
 
-`aive serve` does not host a compute relay, run the A2A server or hold a Remote access link. See [Platform parity](Platform-Parity.md).
+`aive serve` does not host a compute relay. See [Platform parity](Platform-Parity.md).
 
 ## Compute pool
 
@@ -67,7 +70,24 @@ When the *daemon itself* has a real terminal, its in-process keeper console supp
 
 The engine is its own node: its node ID is kept in `compute.json` in the headless state directory and its signing key in the system store, apart from the desktop app's. With no system store (no `secret-tool`, for example) it refuses to join unless `AIVE_ALLOW_PLAINTEXT_SECRETS=1`, because a key lost at exit would have the relay refuse the next start.
 
-It takes only repository operations, and one that changes a repository only with an approval signed by the paired device that sent it ([approvals](architecture/COMPUTE_RELAY_E2E.md#approvals)). It needs `GITHUB_TOKEN` or `GITLAB_TOKEN`, and runs them only for repositories linked to a project in the headless store. **No CLI command links a repository**, so an engine whose store has none says so and takes no work.
+It takes only repository operations, and one that changes a repository only with an approval signed by the paired device that sent it ([approvals](architecture/COMPUTE_RELAY_E2E.md#approvals)). It needs `GITHUB_TOKEN` or `GITLAB_TOKEN`, and runs them only for repositories linked to a project in the headless store. `aive run --repository` links one; an engine whose store has none says so and takes no work.
+
+## Runs asked for from outside
+
+Two switches let something other than this computer's own terminal start runs in `aive serve`. Both are off unless the environment switches them on.
+
+| Variable | Meaning |
+|---|---|
+| `AIVE_A2A_SERVER=on` | Run the [A2A server](A2A.md) for other agents on this computer. It listens on loopback only; there is no switch that opens it to the network. |
+| `AIVE_HEADLESS_A2A_PORT` | Its port (default 41247). |
+| `AIVE_REMOTE_ACCESS=on` | Hold the [relay link](Remote-API.md#relay), so your own paired app can reach this engine. It opens no port here. |
+| `AIVE_REMOTE_RELAY_URL` | Your own relay (`https://`). A change makes a new pairing. |
+
+- **The A2A token** is made on first use and kept in `control/a2a-token` in the headless state directory, readable only by you. Give it to the agents you trust. Delete the file and restart `aive serve` to change it.
+- **The pairing** is kept in the system store, one for each state directory. With no system store the link refuses to start unless `AIVE_ALLOW_PLAINTEXT_SECRETS=1`. `aive remote code` shows the pairing code, at a terminal only. Stop `aive serve` before `aive remote pair-again` (a new pairing; the old code stops working) or `aive remote off` (forget it).
+- **Starting a run** needs a planning provider. One run at a time: a request is refused while another run is unfinished. When a reviewer read the plan, it waits in `aive desk` for your yes. With no desk attached it is declined after `AIVE_DESK_DECLINE_AFTER_SECONDS`, like any other request there. The objective counts as outside content, and the run waits at every approval.
+- **No repository.** A run asked for from outside has none. Only `aive run --repository` links one, and a relay request that names one is refused.
+- **Nothing outside approves.** Neither the A2A token nor the pairing code can answer the desk or an approval. A paired app can also run a prompt on your linked Sources, on your quota.
 
 ## Local-only management of Sources and CLI agents
 
@@ -82,11 +102,31 @@ These run **inside the CLI process** and are deliberately not control API comman
 
 The headless engine uses the vendor CLIs you enabled as providers (`configuredCliProviders()`; they run only after a person-approved plan, [Local CLI agents](Local-CLI-Agents.md)). It honours the Source switches (`ProviderEnablement`) as the desktop app does: a Source switched off is left out of its providers, planner and queen. Providers are built when the engine starts, so switching one while `serve` is running applies at its next start. Its `aive agents` and `aive sources` listings are real: `aive serve` answers from the same views as the desktop app (`ControlViews`).
 
+## Secrets
+
+Passwords and keys your agents use by name and never see ([how it works](architecture/MCP_HOST.md#secrets)). They are the desktop app's own: the names in the user's settings, the values in the system's protected store (macOS Keychain, Secret Service, Windows DPAPI). With no such store, keeping one fails.
+
+~~~sh
+aive secrets list                                   # names, notes and who may have each; never a value
+aive secrets keep GITHUB_TOKEN "read the issues"    # the value is typed, not shown
+aive secrets allow GITHUB_TOKEN cli-claude          # no question from now on
+aive secrets deny GITHUB_TOKEN cli-claude
+aive secrets remove GITHUB_TOKEN
+~~~
+
+These run inside the CLI process, like the commands above. No HTTP route, MCP tool or token reaches them. Everything but `list` needs a person at a terminal; `allow` and `remove` ask for the name to be typed back.
+
+- **A command-line agent** gets a secret when its task names it: `aive run --objective "Fetch the issues with {{secret:GITHUB_TOKEN}}"`. `aive run` and `aive resume` ask at the terminal (`YES`, `ALWAYS`, or Enter to refuse). `aive serve` has nobody to ask, so there it gets only what you allowed before.
+- **A remote agent** you connected in the desktop app works here once you allow it a secret: `aive secrets allow AGENT_TOKEN a2a:agent.example`. The secret is its token.
+- **A key in the environment** may be a secret's name: `OPENAI_API_KEY='{{secret:OPENAI_KEY}}'`, after `aive secrets allow OPENAI_KEY openai`. This holds for the provider keys, `GITHUB_TOKEN` (`github`) and `GITLAB_TOKEN` (`gitlab`).
+
+Secrets and who may have them are read when an engine starts, so restart `aive serve` after a change.
+
 ## State, secrets, and isolation
 
-The headless engine defaults to `~/.aive/headless/` (override with `AIVE_HEADLESS_HOME`). It stores `workflows.db` (SQLite workflow history and events), `engine.lock` (one live engine per state directory) and `control/control-token` plus `control/control.json` (token file and nonsecret discovery). The desktop database `~/.aive/workflows.db` and desktop control port 41242 remain separate. Only `serve` exposes a local HTTP listener; `run` and `resume` work without one. Two engine processes may not run against the same database simultaneously.
+The headless engine defaults to `~/.aive/headless/` (override with `AIVE_HEADLESS_HOME`). It stores `workflows.db` (SQLite workflow history and events), `engine.lock` (one live engine per state directory) `control/control-token` plus `control/control.json` (token file and nonsecret discovery), and `control/a2a-token` once the A2A server has run. The desktop database `~/.aive/workflows.db` and desktop control port 41242 remain separate. Only `serve` exposes local HTTP listeners; `run` and `resume` work without one. Two engine processes may not run against the same database simultaneously.
 
-API credentials come from the environment: `OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `XAI_API_KEY`, and the supported hosted-provider keys. `GITHUB_TOKEN` adds the GitHub Actions/OpenCode and repository-operation integrations; `GITLAB_TOKEN` adds GitLab repository operations. Secrets are not stored in the workflow database or passed as command-line flags. Platform-only features (local model installers, desktop file chooser, native rendering) are not launched.
+API credentials come from the environment, as values or as [secrets](#secrets) by name: `OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `XAI_API_KEY`, and the supported hosted-provider keys. `GITHUB_TOKEN` adds the GitHub Actions/OpenCode and repository-operation integrations; `GITLAB_TOKEN` adds GitLab repository operations. Secrets are not stored in the workflow database or passed as command-line flags. Platform-only features (local model installers, desktop file chooser, native rendering) are not launched.
 
 CLI results exit `0` on success, `1` on workflow failure/API refusal, `2` on invalid usage, `3` on transport/runtime failure, and `4` for pending human approval without a terminal. See [MCP](MCP.md), [Threat model](THREAT_MODEL.md), [Architecture](architecture/ARCHITECTURE.md).
 

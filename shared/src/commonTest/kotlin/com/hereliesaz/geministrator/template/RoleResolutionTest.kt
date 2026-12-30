@@ -1,6 +1,18 @@
 package com.hereliesaz.geministrator.template
 
 import com.hereliesaz.geministrator.domain.BuiltInRoles
+import com.hereliesaz.geministrator.domain.Project
+import com.hereliesaz.geministrator.domain.ProjectId
+import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.launchDisputeTestSwarm
+import com.hereliesaz.geministrator.launchTrainingSwarm
+import com.hereliesaz.geministrator.queen.Dispute
+import com.hereliesaz.geministrator.queen.DisputeOption
+import com.hereliesaz.geministrator.queen.InvestigationKind
+import com.hereliesaz.geministrator.queen.InvestigationRequest
 import kotlin.test.assertTrue
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.SupervisorJob
@@ -90,6 +102,37 @@ class RoleResolutionTest {
             runtime.trainingModels()
             assertEquals("Plan in five steps.", heard.single { it.id == planner.id }.instructions)
             assertTrue(persistence.roles.all().none { it.instructions == "Plan in five steps." })
+        } finally {
+            runtime.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun trainingAndDisputeSwarmsUseTheSelectedGenerationAndTheStoredRolesStay() = runTest {
+        val store = InMemoryTemplateStore()
+        store.adopt(revision(planner, 2, "Plan in five steps."))
+        DeviceTemplates.store = store
+        val scope = CoroutineScope(SupervisorJob())
+        val persistence = InMemoryWorkflowPersistence()
+        val projectId = ProjectId("p")
+        persistence.projects.put(Project(projectId, "P", createdAtEpochMillis = 1, updatedAtEpochMillis = 1))
+        persistence.runs.put(
+            WorkflowRun(
+                id = WorkflowRunId("source"), projectId = projectId, workflowDefinitionId = WorkflowDefinitionId("d"), objective = "o",
+                status = WorkflowRunStatus.Completed, taskRuns = emptyMap(), createdAtEpochMillis = 1, updatedAtEpochMillis = 1,
+            ),
+        )
+        val runtime = ApplicationRuntime.create(providers = emptyList(), scope = scope, persistence = persistence)
+        try {
+            val dispute = Dispute("Which?", listOf(DisputeOption("a", "One", safe = true), DisputeOption("b", "Two", safe = true)), emptyMap())
+            val tested = runtime.launchDisputeTestSwarm("source", dispute, InvestigationRequest(InvestigationKind.Test, "speed", listOf("a", "b")))
+            val trained = runtime.launchTrainingSwarm("source", "release notes", planner.id.value)
+            listOf(tested, trained).forEach { id ->
+                val run = checkNotNull(persistence.runs.get(WorkflowRunId(checkNotNull(id))))
+                assertEquals("Plan in five steps.", run.roleSnapshot.single { it.id == planner.id }.instructions)
+            }
+            assertEquals(planner.instructions, persistence.roles.get(planner.id)?.instructions)
         } finally {
             runtime.close()
             scope.cancel()

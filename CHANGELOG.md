@@ -4,6 +4,18 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The command line and other programs (2026-12-30)
+
+- **Added** the OpenAI-compatible endpoint sends the answer as it is written and reports token counts. It still answers only on this computer.
+- **Added** the Store adds the MCP servers a package brings, and each server remembers its package.
+- **Added** command-line agents, remote agents and the headless command line can use a kept secret by name. The prompt never holds its value. `aive secrets` lists, keeps, allows, denies and removes them.
+- **Added** `aive run --repository <folder|address|owner/name>` links a repository.
+- **Added** role kits for Copilot CLI and Crush, inside the phone's Linux runtime, and for one swarm. You can browse a marketplace, use plugin commands, and approve a plugin's hooks and servers one by one.
+- **Added** `aive-mcp --http` can answer on a public address of your own once you set a token of 32 characters or more. ChatGPT connects through a sign-in page.
+- **Added** `aive serve` can host an A2A server (`AIVE_A2A_SERVER=on`) and the relay link (`AIVE_REMOTE_ACCESS=on`). Both are off.
+- **Fixed** training and dispute swarms use the role generation you selected.
+- **Changed** the desktop, the phone and the command line build an agent's prompt with the same code.
+
 ## Models on your own device, and desktop updates (2026-12-30)
 
 - **Added** the Store lists language models that run on your own phone or computer and says which fit in memory. The desktop app can install and run them.

@@ -6,6 +6,7 @@ import com.hereliesaz.geministrator.ProviderCatalog
 import com.hereliesaz.geministrator.a2a.A2aAgentConnections
 import com.hereliesaz.geministrator.azphalt.StoreLlmProviders
 import com.hereliesaz.geministrator.domain.AgentProviderId
+import com.hereliesaz.geministrator.mcp.AgentSecrets
 import com.hereliesaz.geministrator.mcp.McpToolSource
 import com.hereliesaz.geministrator.providers.AgentProvider
 import com.hereliesaz.geministrator.providers.lfm.InstalledLocalLlms
@@ -336,6 +337,8 @@ object HostedLlmProviders {
         model: String? = null,
         /** MCP tools for runs on this provider (docs/architecture/MCP_HOST.md); null offers none. */
         tools: McpToolSource? = null,
+        /** The keeper's secrets a remote agent may be given; null gives none. */
+        secrets: AgentSecrets? = null,
     ): AgentProvider = when {
         A2A_PROTOCOL in spec.protocols -> A2aAgentProvider(
             id = AgentProviderId(spec.id),
@@ -344,6 +347,7 @@ object HostedLlmProviders {
             bearerToken = credential.trim().takeUnless {
                 it.isEmpty() || it == ProviderCatalog.ANONYMOUS_CREDENTIAL
             },
+            secrets = secrets,
         )
         LOCAL_MODEL_PROTOCOL in spec.protocols -> TextLlmProvider(
             id = AgentProviderId(spec.id),
@@ -474,10 +478,11 @@ object HostedLlmProviders {
     fun configured(
         credentials: Map<String, String>,
         tools: McpToolSource? = null,
+        secrets: AgentSecrets? = null,
     ): List<AgentProvider> = entries.mapNotNull { spec ->
         val connected = credentials[spec.id]?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
         // The Antigravity agent has no key of its own: once connected it runs on Gemini's.
         val credential = if (spec.id == ProviderCatalog.ANTIGRAVITY_AGENT_ID) credentials[ProviderCatalog.GEMINI_ID]?.trim()?.takeIf(String::isNotEmpty) ?: connected else connected
-        runCatching { create(spec, credential, tools = tools) }.getOrNull()
+        runCatching { create(spec, credential, tools = tools, secrets = secrets) }.getOrNull()
     }
 }

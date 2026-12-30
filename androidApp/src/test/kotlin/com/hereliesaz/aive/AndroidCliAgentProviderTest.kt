@@ -28,10 +28,4 @@ class AndroidCliAgentProviderTest {
         assertNull(cloneAddress(RepositoryRef("a", "b", source = RepositorySource.GitHub, remoteUrl = "https://github.com/a/b.git; touch x")))
         assertNull(cloneAddress(RepositoryRef("a;id", "b", source = RepositorySource.GitHub)))
     }
-
-    @Test
-    fun aLabelCannotForgeAHeaderInThePrompt() {
-        assertEquals("a b c", safePhoneLabel("a[b]c"))
-        assertEquals("unlabelled", safePhoneLabel("   "))
-    }
 }

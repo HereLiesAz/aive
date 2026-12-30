@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import com.hereliesaz.aive.MainActivity
 import com.hereliesaz.aive.R
 import com.hereliesaz.geministrator.loggingExceptionHandler
+import com.hereliesaz.geministrator.remote.RelayHostLink
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.websocket.WebSockets
@@ -63,7 +64,7 @@ class AiveRelayHostService : Service() {
             val client = HttpClient(CIO) { install(WebSockets) }
             httpClient = client
             val handler = AiveRemoteHandler(this)
-            link = scope.launch { RelayHostLink(pairing, handler, client, ::publishStatus).run() }
+            link = scope.launch { RelayHostLink(pairing, handler, client, AiveRemoteBridge, ::publishStatus).run() }
         }
         return START_STICKY
     }

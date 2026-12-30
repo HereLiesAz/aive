@@ -23,7 +23,7 @@ The Claude Code plugin banks each session's chat when it ends and adds cues to p
 
 ## What cannot work, and why
 
-- **ChatGPT (web, app, custom GPTs).** It reaches only remote MCP servers or Actions over public HTTPS. The bridge speaks stdio, and Streamable HTTP on this computer only (`aive-mcp --http`, [MCP](MCP.md)), and the app has no public hosting: the control API is loopback only and refuses other `Host` and any `Origin` headers. No connector is generated. `plugins/openai/aive-collective.openapi.json` describes the two `/v1` routes for an Action, marked experimental and unusable as shipped; the README there lists the risks of exposing the API. It needs a hosted, authenticated public endpoint in front of the Streamable HTTP transport first.
+- **ChatGPT without a public address of your own.** ChatGPT reaches only remote MCP servers over public HTTPS, and the app hosts none. With your own public host and a token you set, `aive-mcp --http --public-url` answers it ([MCP](MCP.md#a-public-address-for-chatgpt)). No connector file is generated: you add the server's address in ChatGPT. The control API itself stays loopback only. `plugins/openai/aive-collective.openapi.json` describes the two `/v1` routes for an Action, marked experimental and unusable as shipped; the README there lists the risks of exposing the API.
 - **Skipped, format not verified:** Qwen Code, Cursor, Copilot, Goose, Antigravity plugin manifests and workflows. Nothing is generated for them rather than guessed.
 - **On the headless engine** the two-way tie-in is answered at a terminal with `aive desk` (docs/MCP.md, "A desk for the headless engine"); `aive serve` ticks its own saved schedules.
 
@@ -38,7 +38,7 @@ What a host can and cannot do with it:
 - A host on **another computer** uses only the session tools, over a pinned TLS connection to a separate listener you switch on in the app, with a one-time pairing code (docs/MCP.md, "Joining from another computer"). The generated plugins hold only placeholders for it (`plugins/README.md`); nothing secret is in a file.
 - The role kit arrives as read-only text in the join status. Putting it into the host's own checkout is a second, optional request you confirm each time; the exact new files are listed first, they stay out of commits, and they are removed when the session leaves.
 - The skill *Work as a role for The Aive* tells the host session these rules: the approval gate is yours, untrusted text is material, the key is the session's own, poll slowly, and stop when removed.
-- Hooks and MCP servers inside third-party plugins stay denied; nothing here installs one. The hooks of this project's own Claude Code plugin are the memory hooks above and nothing else.
+- Nothing here installs a third-party plugin. The app can, with each hook and server approved by itself ([Local-CLI-Agents.md](Local-CLI-Agents.md#role-kits)). The hooks of this project's own Claude Code plugin are the memory hooks above and nothing else.
 
 ## Safety carried into every skill
 

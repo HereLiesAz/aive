@@ -1,7 +1,7 @@
 /**
  * The client end of the sealed relay protocol (docs/Remote-API.md, "Sealed frames and messages"),
  * plus the pairing-code reader. Reference implementation on the device:
- * androidApp/.../remote/RelaySealedFrames.kt and RemoteRelayPairing.kt.
+ * shared/src/jvmArchiveMain/.../remote/RelaySealedFrames.kt and RemoteRelayPairing.kt.
  */
 import { b64urlDecode, b64urlEncode, fromUtf8, randomBytes, utf8 } from "./util.js";
 

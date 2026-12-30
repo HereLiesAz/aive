@@ -40,6 +40,11 @@ data class CliRunRequest(
      */
     val signedIn: Boolean = false,
     /**
+     * The keeper's secrets the host sets on this process for the CLI, each as [CliRunScript.SECRET_VARIABLE_PREFIX] and its name: the script
+     * forwards it under its name. A value is never in the script.
+     */
+    val secretNames: Set<String> = emptySet(),
+    /**
      * Whether the clone may use the one-shot variable `AIVE_GIT_TOKEN` (set by the host for this process only, never in a
      * command line or on disk) as an HTTP header for this https host alone. Ignored for a non-https address.
      */
@@ -90,6 +95,9 @@ object CliRunScript {
 
     /** Name of the one-shot variable the host may set for the clone; see [CliRunRequest.useRepositoryToken]. */
     const val TOKEN_VARIABLE = "AIVE_GIT_TOKEN"
+
+    /** What the host puts before a secret's name on this process, so no secret can stand for one of the script's own variables. */
+    const val SECRET_VARIABLE_PREFIX = "AIVE_SECRET_"
 
     /** Proxy and certificate variables passed on from the runtime's own environment when set; nothing else is, apart from the spec's own. */
     val PASSED_ENVIRONMENT: List<String> = listOf(
@@ -152,6 +160,8 @@ object CliRunScript {
         val environmentNames = (PASSED_ENVIRONMENT + spec.authEnvironment + keyNames + signInNames).distinct()
         if (environmentNames.any { !variableShape.matches(it) }) return CliRunBuild.Refused("${spec.displayName} names an environment variable that is not a plain name.")
 
+        if (request.secretNames.any { !variableShape.matches(it) || it in environmentNames }) return CliRunBuild.Refused("A secret's name is not one ${spec.displayName} can be given.")
+
         val folder = runFolder(request.runId)
         val tree = "$folder/tree"
         val fixed = spec.fixedArguments(request.mode, tree) + if (request.signedIn) CliPhoneSignIn.of(spec)?.arguments.orEmpty() else emptyList()
@@ -193,6 +203,8 @@ object CliRunScript {
         array("BINS", binaries)
         array("ARGS", fixed)
         array("ENVNAMES", environmentNames)
+        assign("SECRETPREFIX", SECRET_VARIABLE_PREFIX)
+        array("SECRETNAMES", request.secretNames.toList())
         array("CFGPATS", spec.projectConfig.map { it.lowercase().replace("\n", "") })
         header.append("IFS= read -r -d '' PROMPT <<'").append(delimiter).append("' || true\n")
         header.append(prompt).append('\n').append(delimiter).append('\n')
@@ -385,6 +397,10 @@ printf '%s' "§PROMPT" > "§RUN/prompt"
 E=("PATH=§PATHVALUE" "HOME=§HOME" "TMPDIR=§RUN/tmp" "LANG=C.UTF-8" "NO_COLOR=1" "TERM=dumb" "PREFIX=$RUNTIME_PREFIX" "TERMUX_VERSION=$TERMUX_VERSION")
 for v in "§{ENVNAMES[@]}"; do
   if [ -n "§{!v:-}" ]; then E+=("§v=§{!v}"); fi
+done
+for v in "§{SECRETNAMES[@]}"; do
+  w="§SECRETPREFIX§v"
+  if [ -n "§{!w:-}" ]; then E+=("§v=§{!w}"); fi
 done
 ARGV=("§{ARGS[@]}")
 if [ "§STDINPROMPT" = 1 ]; then INFILE="§RUN/prompt"; else INFILE=/dev/null; ARGV+=("§(cat "§RUN/prompt")"); fi

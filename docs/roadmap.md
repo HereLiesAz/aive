@@ -42,14 +42,10 @@ New controls need the keeper's agreement first.
 - **Owner.** Set the relay secret `REPORTS_OWNER_TOKEN`. Until then the reports people share cannot be read.
 - **Owner.** Google sign-in in the app, on the owner's Google Cloud client. GitHub sign-in is done.
 - **Owner.** Publish the Bisociation seed pack and a lexicon package to the Store, signed. The app can read both, and neither has been published.
-- **Open.** Role kits, from [local agents](Local-CLI-Agents.md): install in the Android runtime's home; a verified user folder for Copilot CLI and Crush; use of a Store kit or plugin for one run; browsing a vendor's `marketplace.json`; approving a plugin's hooks and MCP servers one by one; plugin commands; other CLIs' plugin formats; an Azphalt package kind for kits.
-- **Open.** The OpenAI-compatible endpoint sends no token counts and does not stream token by token (`OpenAiCompat.kt`). It answers on loopback only.
-- **Open.** ChatGPT cannot use the plugin without a public, authenticated MCP host. `aive-mcp --http` is loopback only.
-- **Open.** An MCP server installed from an Azphalt package does not record which package it came from (`packageId`, `mcp/McpServers.kt`).
-- **Open.** Remote access in the Play build needs a foreground service declaration. A desktop or CLI relay host, an A2A server on Android and the CLI, and starting workflows over the relay while the app is closed are not built ([platform parity](Platform-Parity.md)).
-- **Open.** Secrets reach only the tools The Aive calls ([secrets](architecture/MCP_HOST.md#secrets)). A vendor's command-line agent, a remote agent and the headless command line cannot use one.
-- **Open.** The CLI cannot link a repository, and builds its prompts with its own copy of the prompt code.
-- **Open.** Training and dispute swarms ignore a role's generation.
+- **Partly.** Role kits ([local agents](Local-CLI-Agents.md)). Left: plugins on a phone; plugin commands for Codex and Copilot; Gemini's own extensions folder; hooks and servers of any plugin but Claude Code's. No kit or plugin has been loaded in a real vendor CLI.
+- **Owner.** ChatGPT can use the plugin through `aive-mcp --http` on a public https address of your own, with a token you set ([how](MCP.md#a-public-address-for-chatgpt)). Its sign-in was built from OpenAI's documentation and not tried against ChatGPT.
+- **Owner.** Remote access in the Play build needs a foreground service declaration in the Play Console, with a video.
+- **Open.** The desktop app cannot host the relay link, Android has no A2A server, and swarms cannot start over the relay while the app is closed ([platform parity](Platform-Parity.md)). `aive serve` can do the first two.
 
 ## 5. Security
 - **Partly.** Shared compute: a signed approval proves that the paired device recorded it, not that a person pressed the button. Steps that start GitHub Actions stay on the device they came from ([design](architecture/COMPUTE_RELAY_E2E.md)).

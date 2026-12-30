@@ -1,7 +1,8 @@
-package com.hereliesaz.aive.remote
+package com.hereliesaz.geministrator.remote
 
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.webSocketSession
+import io.ktor.client.request.delete
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -27,10 +28,11 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
+private const val DELETE_TIMEOUT_MILLIS = 15_000L
 private const val ROOM_OWNED_MESSAGE = "The relay says this room belongs to another host; reset the pairing"
 
 /** The relay answered 403 to creating the room: another host token owns it, so retrying cannot succeed. */
-internal class RoomOwnedByAnotherHost : IllegalStateException(ROOM_OWNED_MESSAGE)
+class RoomOwnedByAnotherHost : IllegalStateException(ROOM_OWNED_MESSAGE)
 
 /**
  * The host WebSocket to the relay for one pairing. [run] creates the room on first use, then
@@ -38,10 +40,11 @@ internal class RoomOwnedByAnotherHost : IllegalStateException(ROOM_OWNED_MESSAGE
  * exponential backoff until cancelled (or until the relay says another host owns the room). It deletes nothing: a dropped link or a stopped service
  * leaves the room (and its pairing) in place.
  */
-internal class RelayHostLink(
+class RelayHostLink(
     private val pairing: RemoteRelayPairing,
     private val actions: RemoteActions,
     private val httpClient: HttpClient,
+    private val bridge: RemoteBridge,
     private val onStatus: (String) -> Unit,
 ) {
     /**
@@ -120,11 +123,11 @@ internal class RelayHostLink(
                 actions = actions,
                 scope = scope,
                 send = { clientId, data -> socket.outgoing.send(Frame.Text(relayFrameJson(clientId, data))) },
-                runStatus = AiveRemoteBridge.runStatus,
-                outcomes = AiveRemoteBridge.outcomes,
+                runStatus = bridge.runStatus,
+                outcomes = bridge.outcomes,
                 guard = replayGuard,
-                runEvents = AiveRemoteBridge.runEvents,
-                holdEventWatch = AiveRemoteBridge::holdEventWatch,
+                runEvents = bridge.runEvents,
+                holdEventWatch = bridge::holdEventWatch,
             )
             router.start()
             for (frame in socket.incoming) {
@@ -151,20 +154,37 @@ internal class RelayHostLink(
     }
 }
 
+/**
+ * Asks the relay to delete the room of [pairing], so its code stops working at once. True when the relay did, or had no such room. A
+ * failure is not an error for the caller: the room expires on its own, and nobody can use it without the host token.
+ */
+suspend fun deleteRelayRoom(httpClient: HttpClient, pairing: RemoteRelayPairing): Boolean = try {
+    withTimeoutOrNull(DELETE_TIMEOUT_MILLIS) {
+        val status = httpClient.delete("${pairing.relay}/v1/rooms/${pairing.room}") {
+            header(HttpHeaders.Authorization, "Bearer ${pairing.hostToken}")
+        }.status.value
+        status in 200..299 || status == 404
+    } ?: false
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    false
+}
+
 /** `wss://` (or `ws://` for loopback) URL of the host socket for [pairing]. */
-internal fun hostWebSocketUrl(pairing: RemoteRelayPairing): String =
+fun hostWebSocketUrl(pairing: RemoteRelayPairing): String =
     pairing.relay.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") +
         "/v1/rooms/${pairing.room}?role=host"
 
 /** The relay frame that carries [data] to the client with relay id [clientId]. */
-internal fun relayFrameJson(clientId: String, data: String): String =
+fun relayFrameJson(clientId: String, data: String): String =
     buildJsonObject {
         put("to", clientId)
         put("data", data)
     }.toString()
 
 /** `(from, data)` of a frame the relay forwarded from a client, or null for anything else. */
-internal fun parseRelayFrame(text: String): Pair<String, String>? {
+fun parseRelayFrame(text: String): Pair<String, String>? {
     val frame = try {
         Json.parseToJsonElement(text).jsonObject
     } catch (_: IllegalArgumentException) {
@@ -176,7 +196,7 @@ internal fun parseRelayFrame(text: String): Pair<String, String>? {
 }
 
 /** True when [failure] is the relay answering 404 to the host socket: the room does not exist. */
-internal fun isMissingRoom(failure: Throwable): Boolean =
+fun isMissingRoom(failure: Throwable): Boolean =
     generateSequence(failure) { it.cause }.take(5).any { cause ->
         cause.message?.let { Regex("""\b404\b""").containsMatchIn(it) || "No such room" in it } == true
     }

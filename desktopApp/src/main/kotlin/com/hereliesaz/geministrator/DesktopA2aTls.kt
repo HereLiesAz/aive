@@ -43,7 +43,7 @@ internal class DesktopA2aTls(
         check(keytool.isFile) { "This runtime has no keytool, so it cannot make a certificate" }
         directory.mkdirs()
         keystoreFile.delete()
-        val password = DesktopA2aServer.newToken()
+        val password = A2aHttpServing.newToken()
         val san = (listOf("dns:localhost", "ip:127.0.0.1") + addresses.map { "ip:$it" }).joinToString(",")
         // Drain keytool output to a file instead of a pipe: readText() before waitFor() can block forever
         // if keytool prompts or stalls on a platform runner, bypassing the intended process timeout.

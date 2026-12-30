@@ -11,6 +11,7 @@ import com.hereliesaz.geministrator.queen.Dispute
 import com.hereliesaz.geministrator.queen.InvestigationRequest
 import com.hereliesaz.geministrator.queen.disputeTestDefinition
 import com.hereliesaz.geministrator.research.ResearchInvestigation
+import com.hereliesaz.geministrator.template.LaunchRoles
 import com.hereliesaz.geministrator.workflow.WorkflowDefinitionPreparer
 import com.hereliesaz.geministrator.workflow.WorkflowLaunchService
 import kotlinx.coroutines.flow.update
@@ -222,7 +223,9 @@ class DisputeModels(
 internal suspend fun ApplicationRuntime.launchDisputeTestSwarm(runId: String, dispute: Dispute, request: InvestigationRequest): String? {
     val source = persistence.runs.get(WorkflowRunId(runId)) ?: return null
     val project = persistence.projects.get(source.projectId) ?: return null
-    val roles = activeRoles(resolveRoleCollection(persistence.roles.all())).filter { it.enabled }
+    // As in every launch: the run uses the generation the keeper selected, and the stored roles stay as they are.
+    val storedRoles = activeRoles(resolveRoleCollection(persistence.roles.all()))
+    val roles = LaunchRoles.resolve(storedRoles).filter { it.enabled }
     val planner = roles.firstOrNull { it.id == BuiltInRoles.Planner.id } ?: return null
     val reviewer = roles.firstOrNull { it.id == BuiltInRoles.Reviewer.id } ?: return null
     val now = Clock.System.now().toEpochMilliseconds()
@@ -235,6 +238,7 @@ internal suspend fun ApplicationRuntime.launchDisputeTestSwarm(runId: String, di
         persistence = persistence,
         eventSink = RepositoryWorkflowEventSink(persistence.events),
         roles = testRoles,
+        rolesToPersist = storedRoles.filter { it.id == planner.id || it.id == reviewer.id },
     ).launch(
         project = project,
         definition = definition,

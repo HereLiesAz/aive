@@ -91,7 +91,7 @@ internal class DesktopWebCallListener(
     @Synchronized
     fun currentToken(): String = token ?: run {
         val stored = tokenStore.read()
-        val value = stored ?: DesktopA2aServer.newToken()
+        val value = stored ?: A2aHttpServing.newToken()
         tokenIsTemporary = stored == null && !tokenStore.write(value)
         token = value
         value
@@ -100,7 +100,7 @@ internal class DesktopWebCallListener(
     /** A new token: callers holding the old one are refused from now on. */
     @Synchronized
     fun resetToken() {
-        val fresh = DesktopA2aServer.newToken()
+        val fresh = A2aHttpServing.newToken()
         tokenIsTemporary = !tokenStore.write(fresh)
         token = fresh
     }

@@ -164,12 +164,14 @@ internal fun AzphaltPackageSummary.isModelAssetPackage(): Boolean =
             types.any { type -> AZPHALT_MODEL_ASSET_TYPES.any { it.equals(type, ignoreCase = true) } }
         )
 
-/** A non-model `asset` package of plain text data (the Bisociation seed pack and lexicon), installed by `AzphaltTextAssetInstaller`. */
+/**
+ * A package of plain text installed by `AzphaltTextAssetInstaller`: a non-model `asset` (the Bisociation seed pack and lexicon), or a `skill`
+ * package (azphalt spec/skill.md), whose skills become role kits (docs/Local-CLI-Agents.md, "Role kits").
+ */
 internal fun AzphaltPackageSummary.isTextAssetPackage(): Boolean =
-    kind == "asset" && !isModelAssetPackage() && types.any { type -> type.lowercase() in AZPHALT_TEXT_ASSET_TYPES }
+    kind == "skill" || kind == "asset" && !isModelAssetPackage() && types.any { type -> type.lowercase() in AZPHALT_TEXT_ASSET_TYPES }
 
-/** `skill-kit`: markdown role kits (docs/Local-CLI-Agents.md, "Role kits"), turned into each vendor CLI's own files by the app, never written as shipped. */
-internal val AZPHALT_TEXT_ASSET_TYPES: Set<String> = setOf("seed", "text", "tsv", "data", "skill-kit")
+internal val AZPHALT_TEXT_ASSET_TYPES: Set<String> = setOf("seed", "text", "tsv", "data")
 
 /** Package kinds the Shop never shows in Aive (decision D30): companion apps, scripts, composables, fonts and editors. */
 private val AZPHALT_SHOP_HIDDEN_KINDS: Set<String> = setOf("app", "script", "composable", "font", "editor")
@@ -202,7 +204,7 @@ fun AzphaltPackageSummary.isShownInShop(): Boolean = when {
     kind == "pack" -> false
     kind == "asset" && !isModelAssetPackage() &&
         types.any { type -> AZPHALT_SHOP_HIDDEN_ASSET_TYPES.any { it.equals(type, ignoreCase = true) } } -> false
-    kind == "workflow" || kind == "role" -> true
+    kind == "workflow" || kind == "role" || kind == "skill" -> true
     isModelAssetPackage() || isDirectLlmPackage() -> true
     else -> isPackMember()
 }

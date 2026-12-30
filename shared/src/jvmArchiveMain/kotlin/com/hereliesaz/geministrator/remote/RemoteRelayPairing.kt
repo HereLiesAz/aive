@@ -1,4 +1,4 @@
-package com.hereliesaz.aive.remote
+package com.hereliesaz.geministrator.remote
 
 import java.net.URI
 import java.security.SecureRandom
@@ -16,7 +16,7 @@ import kotlinx.serialization.json.put
  * key that seals every frame. [code] is the part IDEaz gets (no host token); the host token never
  * leaves this device. See docs/Remote-API.md, "Relay".
  */
-internal class RemoteRelayPairing(
+class RemoteRelayPairing(
     val relay: String,
     val room: String,
     val hostToken: String,
@@ -45,7 +45,7 @@ internal class RemoteRelayPairing(
             }.toString().encodeToByteArray(),
         )
 
-    /** The persisted form: everything, including the host token. Only ever written to the Keystore store. */
+    /** The persisted form: everything, including the host token. Only ever written to the device's or system's secret store. */
     fun toStorage(): String = buildJsonObject {
         put("relay", relay)
         put("room", room)
@@ -118,10 +118,10 @@ internal class RemoteRelayPairing(
     }
 }
 
-internal class PairingCodeContents(val relay: String, val room: String, val clientToken: String, val key: ByteArray)
+class PairingCodeContents(val relay: String, val room: String, val clientToken: String, val key: ByteArray)
 
 /** The relay's own token rule (relay/src/protocol.js): 43 to 128 base64url characters, 16 distinct. */
-internal fun isStrongRelayToken(token: String): Boolean =
+fun isStrongRelayToken(token: String): Boolean =
     Regex("^[A-Za-z0-9_-]{43,128}$").matches(token) && token.toSet().size >= 16
 
 /**
@@ -129,7 +129,7 @@ internal fun isStrongRelayToken(token: String): Boolean =
  * `wrangler dev`), with no credentials, path, query or fragment. Throws [IllegalArgumentException]
  * with a user-facing message otherwise.
  */
-internal fun normalizeRelayUrl(input: String): String {
+fun normalizeRelayUrl(input: String): String {
     val text = input.trim().trimEnd('/')
     val uri = try {
         URI(text)

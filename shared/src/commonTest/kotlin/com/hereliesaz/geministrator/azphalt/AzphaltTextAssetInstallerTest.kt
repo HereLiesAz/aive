@@ -59,6 +59,27 @@ class AzphaltTextAssetInstallerTest {
         assertFailsWith<IllegalArgumentException> { installer(entries(path = "seed/model.gguf"), store).install(byteArrayOf(1), allowUntrusted = true) }
     }
 
+    private fun skillEntries(declared: String = "notes", extraBlock: String = ""): Map<String, ByteArray> {
+        val payload = mapOf("LICENSE" to "MIT", "skills/notes/SKILL.md" to "# Notes", "skills/notes/scripts/run.sh" to "echo hi").mapValues { it.value.encodeToByteArray() }
+        val files = payload.entries.joinToString(",") { "\"${it.key}\":\"sha256-${Sha256.hex(it.value)}\"" }
+        val manifest = """{"azphalt":"1.0","id":"skill.pack","name":"n","version":"1.0.0","kind":"skill","license":"MIT","compat":">=0.1","files":{$files}$extraBlock,"skill":{"skills":[{"id":"$declared"}]}}"""
+        return payload + ("manifest.json" to manifest.encodeToByteArray())
+    }
+
+    @Test fun aSkillPackageKeepsOnlyTheTextOfItsDeclaredSkills() = runBlocking<Unit> {
+        val store = SettingsAzphaltTextAssetStore(MapSettings())
+        installer(skillEntries(), store).install(byteArrayOf(1), allowUntrusted = true)
+        assertEquals(mapOf("skills/notes/SKILL.md" to "# Notes"), store.files("skill.pack"))
+    }
+
+    @Test fun aSkillPackageThatDeclaresAMissingSkillAnUnsafeIdOrACapabilityIsRefused() = runBlocking<Unit> {
+        val store = SettingsAzphaltTextAssetStore(MapSettings())
+        listOf(skillEntries(declared = "absent"), skillEntries(declared = "../notes"), skillEntries(extraBlock = ""","capabilities":{"net":[]}""")).forEach { entries ->
+            assertFailsWith<IllegalArgumentException> { installer(entries, store).install(byteArrayOf(1), allowUntrusted = true) }
+        }
+        assertNull(store.version("skill.pack"))
+    }
+
     @Test fun anOlderVersionNeverReplacesANewerOne() = runBlocking<Unit> {
         val store = SettingsAzphaltTextAssetStore(MapSettings())
         installer(entries(version = "0.2.0"), store).install(byteArrayOf(1), allowUntrusted = true)

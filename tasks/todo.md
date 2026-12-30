@@ -15,7 +15,7 @@ One branch each, reviewed and merged to `main` as it finishes; the tests run the
 - [x] Memory in Kotlin: passive memory in direct chats and the rest of section 2
 - [x] World controls, part one (section 3)
 - [x] World controls, part two (section 3)
-- [ ] Providers, the command line, role kits (section 4)
+- [x] Providers, the command line, role kits (section 4)
 - [x] Security (section 5)
 - [x] What the swarm learns (section 6)
 - [x] Local models, desktop updates, platforms (sections 3 and 7)

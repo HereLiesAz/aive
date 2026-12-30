@@ -2,7 +2,6 @@ package com.hereliesaz.aive
 
 import com.hereliesaz.aive.remote.AiveRelayHostState
 import com.hereliesaz.aive.remote.AiveRemoteBridge
-import com.hereliesaz.aive.remote.RelayProtocol
 import com.hereliesaz.aive.remote.RemoteAccessController
 import android.Manifest
 import android.content.pm.PackageManager
@@ -32,6 +31,7 @@ import com.hereliesaz.geministrator.App
 import com.hereliesaz.geministrator.PlatformAsk
 import com.hereliesaz.geministrator.PlatformAskAction
 import com.hereliesaz.geministrator.AzphaltMotion
+import com.hereliesaz.geministrator.remote.RelayProtocol
 import com.hereliesaz.geministrator.shouldReduceMotion
 import com.hereliesaz.geministrator.CrashReportingSetting
 import com.hereliesaz.geministrator.KeylessDefaults
@@ -122,6 +122,8 @@ class MainActivity : ComponentActivity() {
             elicitation = mcpElicitation,
         )
     }
+    // The same secrets and questions, for vendor CLIs and remote agents.
+    private val agentSecrets by lazy { com.hereliesaz.geministrator.mcp.AgentSecrets(mcpHost.secrets, mcpConsent) }
     // Code execution with MCP: the desktop's script sandbox over the same tools and consent, off until
     // the keeper turns it on; null runtime (not offered) below Android 13 (docs/architecture/MCP_HOST.md).
     private val codeExecution by lazy {
@@ -133,7 +135,7 @@ class MainActivity : ComponentActivity() {
     }
     /** Local Git folders, imported into app storage and worked on through JGit. */
     private val localRepositories by lazy { AndroidLocalRepositoryStore(applicationContext) }
-    private val azphaltHost by lazy { AndroidAzphaltHost(this, repositoryHttpClient) }
+    private val azphaltHost by lazy { AndroidAzphaltHost(this, repositoryHttpClient, mcpHost) }
     private val orchestrationSpecialistInstaller by lazy {
         AndroidOrchestrationSpecialistInstaller(this, repositoryHttpClient)
     }
@@ -403,10 +405,11 @@ class MainActivity : ComponentActivity() {
                         repositoryHttpClient = repositoryHttpClient,
                         installedGeminiApi = installedGeminiApi,
                         mcpTools = codeExecution,
+                        secrets = agentSecrets,
                     ) + listOfNotNull(
                         // Small text tasks on the memory clerks' installed model, when the keeper turns it on.
                         onDeviceTextProviderOrNull(onDeviceSmallTasksEnabled, memoryRuntime.onDeviceTextGenerator),
-                    ) + if (cliRuntime == null || cliAgents == null) emptyList() else configuredAndroidCliProviders(cliAgentSettings, cliRuntime, cliAgents) { source ->
+                    ) + if (cliRuntime == null || cliAgents == null) emptyList() else configuredAndroidCliProviders(cliAgentSettings, cliRuntime, cliAgents, agentSecrets, linux.oneRunKits) { source ->
                         // The repository token reaches a clone only when the keeper turned on Passing keys for that CLI.
                         when (source) {
                             com.hereliesaz.geministrator.domain.RepositorySource.GitHub -> repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITHUB_ID)
@@ -623,6 +626,7 @@ class MainActivity : ComponentActivity() {
 
                 androidx.compose.runtime.CompositionLocalProvider(
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
+                        com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost provides androidx.compose.runtime.remember(linux) { linux.roleKits(azphaltHost.service.textAssetStore) },
                         // Only the Play build has the Report link on AI output (Play's AI-generated content policy); see AiOutputReporting.
                         com.hereliesaz.geministrator.LocalAiOutputReport provides AiOutputReporting.handler(this@MainActivity),
                         com.hereliesaz.geministrator.LocalShareText provides { text: String -> this@MainActivity.shareText(text, getString(R.string.share_text_title)) },
@@ -948,10 +952,12 @@ internal fun configuredAndroidProviders(
     installedGeminiApi: TextGenerationApi? = null,
     /** MCP tools for the text providers; workspace agents get none. */
     mcpTools: com.hereliesaz.geministrator.mcp.McpToolSource? = null,
+    /** The keeper's secrets, for remote agents. */
+    secrets: com.hereliesaz.geministrator.mcp.AgentSecrets? = null,
 ): List<AgentProvider> = buildList {
     val gitlabToken = repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITLAB_ID)
     val githubToken = repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITHUB_ID)
-    addAll(HostedLlmProviders.configured(credentials, mcpTools))
+    addAll(HostedLlmProviders.configured(credentials, mcpTools, secrets))
     // OpenCode on GitHub Actions: the automatic coding agent for GitHub repositories. Free Zen
     // model, no key; needs only the linked GitHub token.
     if (githubToken != null && repositoryHttpClient != null) {

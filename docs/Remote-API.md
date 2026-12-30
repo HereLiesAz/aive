@@ -113,7 +113,7 @@ The relay forwards `data` without reading it. The apps seal it end to end with a
 {"v": 1, "relay": "https://aive-relay.hereliesaz.workers.dev", "room": "<roomId>", "clientToken": "<token>", "key": "<base64url of 32 random bytes>"}
 ~~~
 
-The host token is not in the code; The Aive keeps it. IDEaz connects with `clientToken` as `role=client` to `relay` and `room`, and seals with `key`. The default relay is `https://aive-relay.hereliesaz.workers.dev`; the user can enter another before turning Remote access on, and the code carries whichever was used. The reference implementation is `RemoteRelayPairing` in `androidApp/.../remote/RemoteRelayPairing.kt`.
+The host token is not in the code; The Aive keeps it. IDEaz connects with `clientToken` as `role=client` to `relay` and `room`, and seals with `key`. The default relay is `https://aive-relay.hereliesaz.workers.dev`; the user can enter another before turning Remote access on, and the code carries whichever was used. The reference implementation is `RemoteRelayPairing` in `shared/src/jvmArchiveMain/.../remote/RemoteRelayPairing.kt`.
 
 **Frame `data`.** `<seq>.<base64url(nonce12 || ciphertext || tag16)>` (no padding):
 
@@ -160,7 +160,7 @@ The messages mean the same as the Messenger ones above, and run through the same
 
 ### Opt-in and the foreground service
 
-> **Availability.** The Android GitHub build has it: `REMOTE_ACCESS_AVAILABLE` is `true` in `androidApp/src/github`, whose manifest declares `AiveRelayHostService`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` and `POST_NOTIFICATIONS`. The Google Play build has it off (`false` in `androidApp/src/play`), declares none of those, and shows a plain one-line reason under Settings › This device instead of the switch; it needs the Play Console declaration below first. The default relay (`https://aive-relay.hereliesaz.workers.dev`) is the deployed Worker in `relay/`; a keeper can enter their own in the **Relay address** field. The desktop app offers no Remote access. See [Platform parity](Platform-Parity.md).
+> **Availability.** The Android GitHub build has it: `REMOTE_ACCESS_AVAILABLE` is `true` in `androidApp/src/github`, whose manifest declares `AiveRelayHostService`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` and `POST_NOTIFICATIONS`. The Google Play build has it off (`false` in `androidApp/src/play`), declares none of those, and shows a plain one-line reason under Settings › This device instead of the switch; it needs the Play Console declaration below first. The default relay (`https://aive-relay.hereliesaz.workers.dev`) is the deployed Worker in `relay/`; a keeper can enter their own in the **Relay address** field. `aive serve` can be the host too (below). The desktop app offers no Remote access. See [Platform parity](Platform-Parity.md).
 
 Remote access is off by default. **Settings › This device › Connections › Remote access** turns it on, with a **Relay address** field (HTTPS only; plain HTTP is accepted only for loopback) that can be edited while it is off. Turning it on creates the pairing, stores it (host token included) encrypted under the Android Keystore (`aive.remote-relay.pairing`, excluded from backup), shows the pairing code with **Copy**, **Share** and **Pair again**, and starts `AiveRelayHostService`. The pairing code works like a password: anyone holding it can run prompts on the user's linked AI providers and start workflows.
 
@@ -169,6 +169,12 @@ Remote access is off by default. **Settings › This device › Connections › 
 Android 13 and later ask for the notification permission when Remote access is turned on; the link works if it is refused, but the notification is hidden.
 
 **Limitation: workflows over the relay start later.** Prompts run headless, as with the Messenger API. Workflows run on the runtime that belongs to The Aive's UI, so `launch` only queues the request in memory (`launched` confirms that) and the workflow starts when The Aive is next opened on that device; a `watch`ing client then receives its `launch_outcome` and `run_status`. A request still queued an hour after it arrived expires, as described under Behavior.
+
+**On the headless engine.** `aive serve` is a host with `AIVE_REMOTE_ACCESS=on` ([CLI](CLI.md#runs-asked-for-from-outside)). The protocol, pairing code and relay are the same. Three things differ:
+
+- A `launch` is taken at once, one at a time. A reviewed plan waits in `aive desk` on that computer. The `launch_outcome` comes when the run started or failed.
+- A `launch` that names a repository is refused: headless repositories are linked only by a person, with `aive run --repository`.
+- The pairing is in the system store. `aive remote code | pair-again | off` shows, replaces and forgets it.
 
 ### Release steps
 

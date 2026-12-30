@@ -9,9 +9,6 @@ import com.sun.net.httpserver.HttpServer
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
-import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
@@ -94,8 +91,8 @@ class DesktopControlApi(
     @Synchronized
     fun start() {
         if (http != null) return
-        token.set(loadOrCreateToken(tokenFile))
-        if (deskEnabled) deskToken.set(loadOrCreateToken(deskTokenFile))
+        token.set(OwnerOnlyText.loadOrCreateToken(tokenFile))
+        if (deskEnabled) deskToken.set(OwnerOnlyText.loadOrCreateToken(deskTokenFile))
         HttpRequestGuard.applyRequestTimeout()
         val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0)
         val pool = Executors.newFixedThreadPool(4) { r -> Thread(r, "aive-control").apply { isDaemon = true } }
@@ -116,56 +113,21 @@ class DesktopControlApi(
         runCatching { discoveryFile.delete() }
     }
 
-    private fun loadOrCreateToken(tokenFile: File): String {
-        secureDir()
-        runCatching { tokenFile.readText().trim() }.getOrNull()?.takeIf { it.length >= 32 }?.let { return it }
-        return createAndWriteToken(tokenFile)
-    }
-
-    private fun createAndWriteToken(target: File): String {
-        val fresh = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
-            ByteArray(32).also { java.security.SecureRandom().nextBytes(it) },
-        )
-        writePrivate(target, fresh)
-        return fresh
-    }
-
     /** Generates a fresh control-API token, persists it privately, and activates it immediately. */
     @Synchronized
     fun rotateToken(): String {
-        secureDir()
-        val fresh = createAndWriteToken(tokenFile)
+        val fresh = OwnerOnlyText.createToken(tokenFile)
         token.set(fresh)
         return fresh
     }
 
     private fun writeDiscovery() {
         // The address and where the token lives; never the token.
-        writePrivate(
+        OwnerOnlyText.write(
             discoveryFile,
             if (deskEnabled) """{"url":"$baseUrl","tokenFile":${jsonString(tokenFile.absolutePath)},"deskTokenFile":${jsonString(deskTokenFile.absolutePath)}}"""
             else """{"url":"$baseUrl","tokenFile":${jsonString(tokenFile.absolutePath)}}""",
         )
-    }
-
-    private fun secureDir() {
-        dir.mkdirs()
-        runCatching { Files.setPosixFilePermissions(dir.toPath(), PosixFilePermissions.fromString("rwx------")) }
-    }
-
-    private fun writePrivate(file: File, text: String) {
-        val tmp = File(dir, file.name + ".tmp")
-        runCatching { Files.deleteIfExists(tmp.toPath()) }
-        val posix = runCatching {
-            Files.createFile(tmp.toPath(), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
-        }.isSuccess
-        if (!posix) {
-            tmp.createNewFile()
-            tmp.setReadable(false, false); tmp.setWritable(false, false)
-            tmp.setReadable(true, true); tmp.setWritable(true, true)
-        }
-        tmp.writeText(text)
-        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 
     private fun serve(exchange: HttpExchange) {
@@ -266,7 +228,8 @@ internal abstract class ControlHostDelegate : ControlHost {
     override suspend fun setRoleProvider(roleId: String, providerId: String?) = target().setRoleProvider(roleId, providerId)
     override suspend fun startRun(spec: kotlinx.serialization.json.JsonObject) = target().startRun(spec)
     override suspend fun stopRun(runId: String) = target().stopRun(runId)
-    override suspend fun collectiveChat(conversationId: String?, question: String) = target().collectiveChat(conversationId, question)
+    override suspend fun collectiveChat(conversationId: String?, question: String, onAnswerSoFar: (suspend (String) -> Unit)?) =
+        target().collectiveChat(conversationId, question, onAnswerSoFar)
     override suspend fun listSources() = target().listSources()
     override suspend fun listAgents() = target().listAgents()
     override val hostBridge: com.hereliesaz.geministrator.control.HostBridge get() = target().hostBridge

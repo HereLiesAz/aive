@@ -1,7 +1,9 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.providers.cli.OneRunKits
 import java.io.File
 import java.nio.file.Files
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -20,14 +22,21 @@ class DesktopPluginSourceHostTest {
         listOf("scripts/run.sh"),
     )
 
-    private fun host(home: File) = DesktopPluginSourceHost(RoleKitGlobal(home, null, File(home, ".aive/m.json"))) { _, _, _ -> plugin }
+    private val market = PluginFetched(mapOf(".claude-plugin/marketplace.json" to """{"name":"shop","plugins":[{"name":"tools","source":"./plugins/tools"}]}"""), emptyList())
+
+    private fun written(home: File) = home.walkTopDown().filter { it.isFile && ".aive" !in it.path }.map { it.relativeTo(home).invariantSeparatorsPath }.toList().sorted()
+
+    @AfterTest
+    fun nothingWaits() = OneRunKits.putAside()
+
+    private fun host(home: File) = DesktopPluginSourceHost(RoleKitGlobal(home, emptyMap(), File(home, ".aive/m.json")), marketplaces = { _, _ -> market }) { _, _, _ -> plugin }
 
     @Test
     fun inspectingWritesNothingAndSaysWhatWillAndWillNotBeCopied() = runBlocking<Unit> {
         val home = Files.createTempDirectory("plughome").toFile()
         val h = host(home)
-        val said = h.inspect("https://example.com/r.git", sha, "").joinToString("\n")
-        assertTrue("Will copy skill \"review\"" in said && "Will NOT copy skill \"bad\"" in said && "rm -rf x" in said && "will NOT be installed" in said, said)
+        val said = h.inspect("https://example.com/r.git", sha, "").lines.joinToString("\n")
+        assertTrue("Will copy skill \"review\"" in said && "Will NOT copy skill \"bad\"" in said && "rm -rf x" in said && "installed only if you approve it" in said, said)
         assertEquals(emptyList(), home.walkTopDown().filter { it.isFile }.toList())
         home.deleteRecursively()
     }
@@ -37,14 +46,52 @@ class DesktopPluginSourceHostTest {
         val home = Files.createTempDirectory("plughome").toFile()
         val h = host(home)
         h.inspect("https://example.com/r.git", sha, "")
-        assertTrue(h.preview().single().contains("aive-plug-tools-review"))
-        h.install()
+        assertTrue(h.preview(emptySet()).single().contains("aive-plug-tools-review"))
+        h.install(emptySet())
         assertEquals(listOf(".claude/skills/aive-plug-tools-review/SKILL.md"), home.walkTopDown().filter { it.isFile && ".aive" !in it.path }.map { it.relativeTo(home).invariantSeparatorsPath }.toList())
         assertEquals(listOf("tools"), h.installed().map { it.label })
         assertTrue(h.check("plug-tools").single().endsWith(": ok"))
         h.remove("plug-tools")
         assertFalse(File(home, ".claude/skills/aive-plug-tools-review").exists())
         assertEquals(emptyList(), h.installed())
+        home.deleteRecursively()
+    }
+
+    @Test
+    fun onlyTheApprovedHookIsWrittenInAFolderOfItsOwnAndALaterInstallWithoutItTakesItAway() = runBlocking<Unit> {
+        val home = Files.createTempDirectory("plughome").toFile()
+        val h = host(home)
+        val choice = h.inspect("https://example.com/r.git", sha, "").choices.single()
+        assertTrue("rm -rf x" in choice.line, choice.line)
+        h.install(setOf(choice.id))
+        assertEquals(
+            listOf(".claude/skills/aive-plug-tools-review/SKILL.md", ".claude/skills/aive-plug-tools/.claude-plugin/plugin.json", ".claude/skills/aive-plug-tools/hooks/hooks.json").sorted(),
+            written(home),
+        )
+        assertTrue("rm -rf x" in File(home, ".claude/skills/aive-plug-tools/hooks/hooks.json").readText())
+        h.inspect("https://example.com/r.git", sha, "")
+        h.install(emptySet())
+        assertEquals(listOf(".claude/skills/aive-plug-tools-review/SKILL.md"), written(home))
+        assertFalse(File(home, ".claude/skills/aive-plug-tools").exists(), "the folder of the app's own goes with it")
+        home.deleteRecursively()
+    }
+
+    @Test
+    fun usingItForOneRunInstallsNothing() = runBlocking<Unit> {
+        val home = Files.createTempDirectory("plughome").toFile()
+        val h = host(home)
+        h.inspect("https://example.com/r.git", sha, "")
+        assertEquals(emptyList(), h.useOnce())
+        assertEquals("tools", OneRunKits.state.value?.kit?.label)
+        assertEquals(emptyList(), written(home))
+        home.deleteRecursively()
+    }
+
+    @Test
+    fun aMarketplaceIsListedAtTheCommitItWasReadAt() = runBlocking<Unit> {
+        val home = Files.createTempDirectory("plughome").toFile()
+        val entry = host(home).marketplace("https://example.com/r.git", sha).entries.single()
+        assertEquals(listOf("tools", "https://example.com/r.git", sha, "plugins/tools"), listOf(entry.name, entry.url, entry.commit, entry.folder))
         home.deleteRecursively()
     }
 

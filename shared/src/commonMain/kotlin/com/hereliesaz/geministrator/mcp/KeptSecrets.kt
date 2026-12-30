@@ -25,7 +25,7 @@ data class KeptSecret(
     val note: String = "",
     /**
      * Who may have it with no further question: a server's id (every tool of that server, and the environment of a local one when it
-     * starts), or `<server id>/<tool>` for one tool.
+     * starts), `<server id>/<tool>` for one tool, or the provider id of a command-line or remote agent ([AgentSecrets]).
      */
     val grants: Set<String> = emptySet(),
 ) {
@@ -111,6 +111,12 @@ class KeptSecrets(
         _all.value.filter { it.goesTo(serverId) }.mapNotNull { secret -> valueOf(secret.name)?.let { secret.name to it } }.toMap()
     }
 
+    /** The values of [names], which [holderId] has from now on. A name that cannot be read is left out. */
+    internal suspend fun handTo(holderId: String, names: Set<String>): Map<String, String> = mutex.withLock {
+        names.mapNotNull { name -> valueOf(name)?.let { name to it } }.toMap()
+            .also { if (it.isNotEmpty()) sent.getOrPut(holderId) { mutableSetOf() } += it.keys }
+    }
+
     /** [arguments] with each reference replaced by its value, for [serverId], which now has them. Throws [McpProtocolException] when one cannot be read. */
     internal suspend fun fill(arguments: JsonObject, serverId: String): JsonObject {
         val names = namesIn(arguments)
@@ -131,11 +137,7 @@ class KeptSecrets(
             _all.value.filter { secret -> secret.grants.any { it.belongsTo(serverId) } || secret.name in sent[serverId].orEmpty() }
                 .mapNotNull { secret -> valueOf(secret.name)?.let { secret.name to it } }
         }
-        if (held.isEmpty()) return text
-        // The longest first, so a secret that is part of another does not break it up, and in one pass, so a reference just written is left whole.
-        val nameOf = held.flatMap { (name, value) -> formsOf(value).map { it to name } }.toMap()
-        val forms = Regex(nameOf.keys.sortedByDescending(String::length).joinToString("|") { Regex.escape(it) })
-        return forms.replace(text) { found -> reference(nameOf.getValue(found.value)) }
+        return masked(text, held.toMap())
     }
 
     /** What an agent is told of the secrets, for its prompt; empty when none is kept. Names and notes, never a value. */
@@ -166,6 +168,15 @@ class KeptSecrets(
         private val REFERENCE = Regex("""\{\{secret:([A-Z][A-Z0-9_]{0,${MAX_NAME - 1}})\}\}""")
 
         fun validName(name: String): Boolean = NAME.matches(name)
+
+        /** [text] with each of [values] (by name), in any form [formsOf] knows, put back as its reference. */
+        internal fun masked(text: String, values: Map<String, String>): String {
+            if (values.isEmpty()) return text
+            // The longest first, so a secret that is part of another does not break it up, and in one pass, so a reference just written is left whole.
+            val nameOf = values.flatMap { (name, value) -> formsOf(value).map { it to name } }.toMap()
+            val forms = Regex(nameOf.keys.sortedByDescending(String::length).joinToString("|") { Regex.escape(it) })
+            return forms.replace(text) { found -> reference(nameOf.getValue(found.value)) }
+        }
 
         fun reference(name: String): String = "{{secret:$name}}"
 
