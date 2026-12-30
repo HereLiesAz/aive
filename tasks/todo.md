@@ -28,6 +28,6 @@ One branch each, reviewed and merged to `main` as it finishes; the tests run the
 - [ ] Memory banks in git for the other plugins; the embedder's reference files
 - [ ] Relay host on the desktop, A2A server on Android, starting over the relay while the app is closed
 - [x] Role kits for the rest: plugins on a phone, commands, hooks and servers
-- [ ] The ecology ledger: fever and crowded prompts
+- [x] The ecology ledger: fever and crowded prompts
 - [ ] Rust tests that have not run on `main` since the memory rebuild, read against the code
 - [ ] Roadmap, changelog and to-do page brought up to date
