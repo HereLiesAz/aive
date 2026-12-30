@@ -32,6 +32,8 @@ internal data class TissueScene(
     val echo: Map<String, EchoState> = emptyMap(),
     /** Creatures whose output is held from consumers: quarantined, ringed in white. */
     val held: Set<String> = emptySet(),
+    /** Creatures whose work failed. One that was cancelled did not fail. */
+    val failed: Set<String> = emptySet(),
     /** Creatures gathered for a circuit while grouping in Build. */
     val gathered: Set<String> = emptySet(),
     /** Creatures not simply born (CreatureBirth.kt): eggs, withered eggs, hidden. Absent means born; empty shows all. */
@@ -176,6 +178,7 @@ internal fun projectTissue(
         conditional = conditional,
         atSurface = atSurface,
         held = definition.tasks.filter { it.holdOutput || run.taskRuns[it.id]?.isQuarantined == true }.mapTo(mutableSetOf()) { it.id.value },
+        failed = run.taskRuns.filterValues { it.status == TaskRunStatus.Failed }.keys.mapTo(mutableSetOf()) { it.value },
         echo = definition.tasks.mapNotNull { task ->
             creatureNeeds(task.id, definition, run, roles, modelReports, cumulativeEcho)
                 ?.echoState

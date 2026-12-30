@@ -2322,7 +2322,7 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
 
     /**
      * What the old hive drew on a creature, as rings in the world: a held output is ringed in white; a fevered Echo wears a dashed warm
-     * ring (it has stopped listening). A sick Echo and a creature waiting on the keeper are light, not geometry (`aive_core::lights::build_lights`, once a frame through `NativeLiveSwarm`; tested in Rust).
+     * ring (it has stopped listening); one whose work failed is barred by two crossed dull red rings. A sick Echo and a creature waiting on the keeper are light, not geometry (`aive_core::lights::build_lights`, once a frame through `NativeLiveSwarm`; tested in Rust).
      */
     private fun marks(b: SpatialRenderBody) {
         val saved = surfaceMaterial
@@ -2339,6 +2339,7 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
                 tube(circle(b.radius * 1.5f, 1.1f, start, start + pi / 8f).take(8), b.radius * .065f, rgb(.85f,.46f,.16f), 6)
             }
         }
+        if (SPATIAL_MARK_FAILED in b.marks) for (tilt in listOf(.8f, pi - .8f)) tube(circle(b.radius * 1.45f, tilt), b.radius * .07f, rgb(.62f,.05f,.04f), 6)
         surfaceMaterial = saved
     }
 

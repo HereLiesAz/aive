@@ -5,6 +5,7 @@ import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.memory.procedural.HabitInvocation
 import com.hereliesaz.geministrator.memory.procedural.RoleInstructionProposalLedger
 import com.hereliesaz.geministrator.memory.procedural.RoleInstructionProposalStatus
 import com.hereliesaz.geministrator.memory.procedural.RoleObservation
@@ -93,6 +94,29 @@ class ImprovementAdoptionTest {
         assertEquals(original, host.entries().first { it.definition.id == hive.id }.definition.tasks.first { it.id.value == task }.objective)
         assertEquals(ProposalStatus.Reverted, statusOf("p1").status)
         assertEquals(AdoptionResult.AlreadyDecided, adoption.revert("p1"), "a revert is decided once, too")
+    }
+
+    @Test
+    fun adoptingAHabitAddsItsStepToTheChosenHiveAndRevertTakesItOut() = runTest {
+        val (hive, _) = installBugFix()
+        waiting(proposal("h1", ImprovementKind.HabitTask, "github-action:ci.yml", "", ImprovementSource.Habit))
+        suspend fun tasks() = host.entries().first { it.definition.id == hive.id }.definition.tasks.map { it.id }
+        val before = tasks()
+        val step = com.hereliesaz.geministrator.domain.TaskDefinition(
+            id = com.hereliesaz.geministrator.domain.TaskDefinitionId("habit-ci"), name = "Habit: github-action:ci.yml", objective = "Run it",
+            executor = com.hereliesaz.geministrator.domain.TaskExecutor.GitHubAction("ci.yml"),
+        )
+
+        assertIs<AdoptionResult.Cannot>(adoption.adopt("h1"), "without a hive nothing is added, so nothing is adopted")
+        assertIs<AdoptionResult.Cannot>(adoption.adoptHabit("h1", hive.id.value) { HabitInvocation.Result.Refused("no") })
+        assertEquals(ProposalStatus.Proposed, statusOf("h1").status)
+
+        assertEquals(AdoptionResult.Done, adoption.adoptHabit("h1", hive.id.value) { HabitInvocation.Result.Proposed(step) })
+        assertTrue(step.id in tasks())
+        assertEquals(ProposalStatus.Adopted, statusOf("h1").status)
+
+        assertEquals(AdoptionResult.Done, adoption.revert("h1"))
+        assertEquals(before, tasks())
     }
 
     @Test

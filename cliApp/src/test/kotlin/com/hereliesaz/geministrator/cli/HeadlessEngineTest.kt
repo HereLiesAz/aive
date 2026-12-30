@@ -205,4 +205,8 @@ class HeadlessEngineTest {
             assertTrue("anthropic" in built, "left on: $built")
         }
     }
+
+    @Test fun theDefaultPortIsNoneOfTheOnesTheDesktopUses() {
+        assertTrue(HeadlessControlServer.DEFAULT_PORT !in 41241..41245)
+    }
 }

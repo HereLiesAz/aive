@@ -59,21 +59,10 @@ data class HallMonitorPauseReviewState(
         get() = this == ApprovalGateStatus.Approved || this == ApprovalGateStatus.Rejected
 }
 
-/** Applies one of the keeper's explicit review steps from the pause screen. */
-internal suspend fun ApplicationRuntime.applyHallMonitorReviewStep(step: HallMonitorReviewStep, approved: Boolean) {
-    when (step) {
-        HallMonitorReviewStep.HumanReview -> decideHallMonitorUserReview(
-            approved = approved,
-            note = if (approved) "Recommendations approved in application" else "Recommendations rejected in application",
-        )
-        HallMonitorReviewStep.Resume -> resumeHallMonitorPause()
-    }
-}
-
 /**
  * Manual entry point retained for diagnostics. The pause opens by itself: the runtime's cycle pauses a
  * run once a Hall Monitor report has a passing Antagonist review and starts its Orchestrator review
- * (ApplicationRuntime.governHallMonitorLocked); the keeper's review and the resume are explicit.
+ * (ApplicationRuntime.governHallMonitorLocked); the keeper's review is a card ([nannyFreezeAsk]), and the resume follows it.
  */
 suspend fun ApplicationRuntime.pauseForHallMonitorReview(
     reportArtifactId: ArtifactId,
@@ -229,20 +218,3 @@ suspend fun ApplicationRuntime.decideHallMonitorUserReview(
     note = note,
     nowEpochMillis = Clock.System.now().toEpochMilliseconds(),
 )
-
-/**
- * Resume the snapshotted workflow after both the Orchestrator and user have reviewed the report.
- * A rejection means the recommendations remain unapplied; it does not trap the original workflow.
- */
-suspend fun ApplicationRuntime.resumeHallMonitorPause(nowEpochMillis: Long) {
-    val live = state.value as? ApplicationRuntimeState.Live ?: error("No active workflow is loaded")
-    HallMonitorGovernanceService(persistence).resumeAfterReviews(
-        run = live.presentation.run,
-        nowEpochMillis = nowEpochMillis,
-    )
-    refresh()
-}
-
-@OptIn(ExperimentalTime::class)
-suspend fun ApplicationRuntime.resumeHallMonitorPause() =
-    resumeHallMonitorPause(Clock.System.now().toEpochMilliseconds())

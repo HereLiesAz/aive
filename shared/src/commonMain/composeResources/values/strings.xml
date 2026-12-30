@@ -243,6 +243,9 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="queen_say_queen_rejects">I read it too and I am not convinced.</string>
     <string name="queen_say_queen_could_not_read">I could not finish my own read. The decision is yours.</string>
     <string name="queen_say_nanny_you_decide">You decide. Nothing changes until you do.</string>
+    <string name="nanny_ask_text">Does her finding hold? The swarm stays frozen until you answer. Either way it goes on from where it was once I have read her report too, and nothing she recommends is done for you.</string>
+    <string name="nanny_ask_agree">It holds</string>
+    <string name="nanny_ask_disagree">Set it aside</string>
     <string name="queen_say_antagonist_asks">The Antagonist asks to take over %1$s for the rest of this swarm. This is yours to decide. Nothing changes until you do.</string>
     <string name="queen_title_takeover">The Antagonist asks</string>
     <string name="queen_takeover_approve">Let it take over</string>

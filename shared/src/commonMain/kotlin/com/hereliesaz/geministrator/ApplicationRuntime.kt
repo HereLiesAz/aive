@@ -2426,7 +2426,7 @@ class ApplicationRuntime private constructor(
      * The Hall Monitor escalation path, advanced once per cycle: a run already globally paused has its
      * Orchestrator review reconciled (the review session is started, followed and decided here); a run
      * that is not yet paused is paused once a Hall Monitor report has a passing Antagonist review. The
-     * keeper's own review and the resume stay explicit ([decideHallMonitorUserReview], [resumeHallMonitorPause]).
+     * keeper's own review is a card in the world ([nannyFreezeAsk]); once both reviews are decided the run goes on by itself.
      * A governance failure never stops the cycle: the run stays as persisted and is tried again.
      */
     private suspend fun governHallMonitorLocked(project: Project, state: WorkflowRuntimeState): WorkflowRuntimeState {
@@ -2435,8 +2435,8 @@ class ApplicationRuntime private constructor(
             val governance = HallMonitorGovernanceService(persistence)
             val now = nowEpochMillis()
             if (state.run.globalPause != null) {
-                val reconciled = governance.reconcileOrchestratorReview(project, state.run, sessionGateway, now)
-                if (reconciled === state.run) state else state.copy(run = reconciled)
+                val advanced = governance.advance(project, state.run, sessionGateway, sessionsLeft = state.handles.isNotEmpty(), nowEpochMillis = now)
+                if (advanced === state.run) state else state.copy(run = advanced)
             } else {
                 governance.pauseIfApprovedReportReady(state, sessionGateway, now) ?: state
             }

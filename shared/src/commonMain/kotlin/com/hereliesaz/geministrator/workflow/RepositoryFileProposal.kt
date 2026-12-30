@@ -99,7 +99,8 @@ data class RepositoryFileProposal(val baseCommit: String, val files: List<Reposi
         fun isAutomationPath(path: String): Boolean {
             val lower = path.lowercase()
             val name = lower.substringAfterLast('/')
-            return AUTOMATION_PREFIXES.any { lower.startsWith(it) || "/$it" in "/$lower" } || name in AUTOMATION_FILES
+            return AUTOMATION_PREFIXES.any { lower.startsWith(it) || "/$it" in "/$lower" } || name in AUTOMATION_FILES ||
+                GITLAB_CI_ENDINGS.any(name::endsWith)
         }
 
         /**
@@ -110,10 +111,13 @@ data class RepositoryFileProposal(val baseCommit: String, val files: List<Reposi
             fun esc(text: String) = text.replace(".", "\\.")
             val prefixes = AUTOMATION_PREFIXES.joinToString("|") { esc(it) }
             val files = AUTOMATION_FILES.joinToString("|") { esc(it) }
-            return "(^|[ /])($prefixes)|(^|[ /])($files)$"
+            val endings = GITLAB_CI_ENDINGS.joinToString("|") { esc(it) }
+            return "(^|[ /])($prefixes)|(^|[ /])($files)$|($endings)$"
         }
 
         private val AUTOMATION_PREFIXES = listOf(".github/workflows/", ".github/actions/", ".gitlab/", ".circleci/", ".buildkite/", ".azure-pipelines/", ".woodpecker/")
+        /** GitLab's own naming for the files a pipeline includes (`build.gitlab-ci.yml`), wherever they are. */
+        private val GITLAB_CI_ENDINGS = listOf(".gitlab-ci.yml", ".gitlab-ci.yaml")
         private val AUTOMATION_FILES = setOf(
             ".gitlab-ci.yml", ".gitlab-ci.yaml", ".travis.yml", "jenkinsfile", "azure-pipelines.yml", "azure-pipelines.yaml",
             "bitbucket-pipelines.yml", "cloudbuild.yaml", "cloudbuild.yml", ".drone.yml", "appveyor.yml", "codecov.yml",

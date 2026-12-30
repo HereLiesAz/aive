@@ -66,7 +66,7 @@ This is separate from [A2A](A2A.md), which lets agents hand The Aive a workflow 
 
 ## The Aive CLI
 
-`aive serve` hosts the same control API without the desktop app, on its own port (41243) and database. Point the bridge at it with `AIVE_CONTROL_URL` and `AIVE_CONTROL_TOKEN_FILE`. Approvals there are given in the headless process's own terminal or in `aive desk` (below). See [CLI.md](CLI.md).
+`aive serve` hosts the same control API without the desktop app, on its own port (41246) and database. Point the bridge at it with `AIVE_CONTROL_URL` and `AIVE_CONTROL_TOKEN_FILE`. Approvals there are given in the headless process's own terminal or in `aive desk` (below). See [CLI.md](CLI.md).
 
 ## What is exposed
 

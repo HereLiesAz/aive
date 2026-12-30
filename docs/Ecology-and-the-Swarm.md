@@ -163,7 +163,7 @@ A task with no planned dependents is exempt: its output goes to the keeper. A ro
 
 3 Hz is the cap because it is the most a flashing light should do. Reduced motion draws no beat and no pulse.
 
-**Marks.** A held output is ringed in white; a fevered Echo wears a dashed warm ring; an insane Echo spreads a green glow to whatever is near it; a creature waiting on the keeper has a warm glow behind it. A strand that waits for failure, or for any outcome, is dashed (red, or yellow). Echo's two quiet states draw nothing. None of it judges a creature's work, and the world draws no text.
+**Marks.** A held output is ringed in white; a creature whose work failed is barred by two crossed dull red rings; a fevered Echo wears a dashed warm ring; an insane Echo spreads a green glow to whatever is near it; a creature waiting on the keeper has a warm glow behind it. A strand that waits for failure, or for any outcome, is dashed (red, or yellow). Echo's two quiet states draw nothing. None of it judges a creature's work, and the world draws no text.
 
 **The clerks.** Memory's tardigrades (`MemoryFlights.kt`) are a pure function of the recorded bursts, the network and the clock. When a task bursts, up to 12 of its spores fly to their places in the web, 4 s each, and a clerk goes to the creature and back in 8 s. The rest walk the strands, 45 s from end to end: about one clerk for every ten spores, one to four, none where there is no network. They depict what the memory layer did and record nothing. Reduced motion keeps them still.
 
