@@ -57,6 +57,8 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.websocket.WebSockets
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
+import java.awt.desktop.AppReopenedListener
+import java.awt.desktop.QuitResponse
 import java.util.UUID
 import javax.swing.JFileChooser
 import javax.swing.UIManager
@@ -88,9 +90,16 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 
 fun main() {
+    // Before anything opens a credential store, a database or a port: a copy already open on this data shows its window, and this one ends.
+    val instance = DesktopInstance()
+    val start = instance.start()
+    if (start is DesktopInstance.Start.AlreadyOpen) return
     com.hereliesaz.geministrator.telemetry.TraceHeaderVaults.installed = DesktopTraceHeaderVault(DesktopChatBotCredentialStore())
     // A crash leaves a note on this computer (~/.aive/crash.log); it is sent only if the keeper adds it to a report they share.
     DesktopCrashLog.install()
+    if (start is DesktopInstance.Start.NoLock) {
+        AppLog.record("DesktopInstance", "Started without the lock that keeps a second copy off this data: ${DesktopCrashLog.redactPaths(start.reason)}")
+    }
     // File choosers are Swing; without this they draw in Swing's own Metal theme instead of the
     // operating system's, which clashes with both the app and the desktop.
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
@@ -339,22 +348,56 @@ fun main() {
             var inTray by remember { mutableStateOf(false) }
             val windowState = rememberWindowState(width = 1180.dp, height = 760.dp)
             val closeScope = rememberCoroutineScope()
-            val quit: () -> Unit = {
+            // Quitting takes a moment, or as long as the memory work does; opening the app again in that time calls it off.
+            var quitting by remember { mutableStateOf(false) }
+            // [mac] is the system's own request to quit (Cmd-Q, the Dock, logging out), which must be answered.
+            val quit: (mac: QuitResponse?) -> Unit = { mac ->
+                quitting = true
                 closeScope.launch {
-                    val pending = runCatching { memoryLayer.pendingSleepWork() }.getOrNull()
-                    if (pending == null || !pending.any) {
-                        exitApplication()
+                    // Asked again while it finishes up: now, as "Quit now" in the tray.
+                    val pending = if (finishingUp) null else runCatching { memoryLayer.pendingSleepWork() }.getOrNull()
+                    if (!quitting) {
+                        mac?.cancelQuit()
+                    } else if (pending == null || !pending.any) {
+                        if (mac != null) mac.performQuit() else exitApplication()
                     } else {
+                        mac?.cancelQuit()
                         finishingUp = true
                         memoryLayer.setAppRunning(false)
                         runCatching { memoryLayer.drain() }
-                        exitApplication()
+                        if (quitting) exitApplication()
                     }
                 }
             }
+            val appWindow = remember { java.util.concurrent.atomic.AtomicReference<java.awt.Window?>(null) }
             val openAgain: () -> Unit = {
+                quitting = false
+                if (finishingUp) {
+                    finishingUp = false
+                    memoryLayer.setAppRunning(true)
+                }
                 windowState.isMinimized = false
                 inTray = false
+                // A window that was open all along, behind others. A hidden one comes to the front as it is shown.
+                appWindow.get()?.toFront()
+            }
+            // Another copy was started on this data and ended: it asked for this window.
+            LaunchedEffect(Unit) {
+                while (true) {
+                    if (withContext(Dispatchers.IO) { instance.askedToShow() }) openAgain()
+                    delay(DesktopInstance.SHOW_LOOK_MILLIS)
+                }
+            }
+            // macOS starts no second copy: a press on the Dock icon asks the open one. Cmd-Q is the tray's Quit. No other system has either.
+            LaunchedEffect(Unit) {
+                if (!java.awt.Desktop.isDesktopSupported()) return@LaunchedEffect
+                val desktop = java.awt.Desktop.getDesktop()
+                if (desktop.isSupported(java.awt.Desktop.Action.APP_EVENT_REOPENED)) {
+                    desktop.addAppEventListener(AppReopenedListener { openAgain() })
+                }
+                if (desktop.isSupported(java.awt.Desktop.Action.APP_QUIT_HANDLER)) {
+                    desktop.setQuitHandler { _, response -> quit(response) }
+                }
             }
             // A tray icon must have a picture; without the app's own, a plain one, so the hidden window never leaves a process nobody can see.
             val trayIcon = DesktopIcons.painter ?: androidx.compose.ui.graphics.painter.ColorPainter(androidx.compose.ui.graphics.Color.Black)
@@ -375,7 +418,7 @@ fun main() {
                     onAction = openAgain,
                     menu = {
                         Item(words.open, onClick = openAgain)
-                        Item(words.quit, onClick = quit)
+                        Item(words.quit, onClick = { quit(null) })
                     },
                 )
                 // Nothing is answered while nobody looks: a plan and a gate wait as they do on the screen, and a notification says so.
@@ -423,7 +466,7 @@ fun main() {
                     ) {
                         inTray = true
                     } else {
-                        quit()
+                        quit(null)
                     }
                 },
                 title = "The Aive",
@@ -431,7 +474,10 @@ fun main() {
                 state = windowState,
             ) {
                 // Every size, so the title bar, the taskbar and alt-tab each take the one that suits them.
-                LaunchedEffect(Unit) { window.iconImages = DesktopIcons.images }
+                LaunchedEffect(Unit) {
+                    window.iconImages = DesktopIcons.images
+                    appWindow.set(window)
+                }
                 // A newer build on GitHub is said once in the message box, looked for every six hours; it is downloaded and opened on the keeper's press only.
                 val update by updates.state.collectAsState()
                 var updateChecked by remember { mutableStateOf(false) }

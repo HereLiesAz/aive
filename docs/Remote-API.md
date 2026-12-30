@@ -204,6 +204,14 @@ Closing the window quits the app, as it did before, when:
 
 `aive serve` is the host that needs neither a window nor a tray.
 
+**Opening the app again.** One desktop app runs per user and data folder (`DesktopInstance.kt`). Starting it again shows the window that is already open or in the tray, and starts nothing. It also calls off a quit that is still finishing its memory work. On macOS a press on the Dock icon does the same, and Cmd-Q does what **Quit The Aive** does.
+
+- The open copy holds a lock on `~/.aive/desktop.lock` before it opens a key, a database or a port. The operating system drops the lock when the process ends, so a crash leaves nothing to clean up.
+- The second copy makes an empty file, `~/.aive/desktop.show`, and ends. The open copy looks for it twice a second, deletes it and shows its window. The file is never read and no port is involved.
+- If the open copy is just ending, the second one waits for the lock and starts in its place. If it does not answer within ten seconds, the second one ends anyway.
+- If no lock can be had (a read-only folder, a file system without locks), the app starts without one and says so in its log.
+- `aive serve`, the command line and `aive-mcp` do not use this lock. The headless engine has its own data folder, `engine.lock` and ports, and may run beside the app.
+
 How it works: the window is hidden, not disposed (`Main.kt`, `ClosedWindow.kt`), because `App()` holds the runtime. A hidden window gets no frames, so nothing in it recomposes, but its effects and scopes go on. The loop that takes outside launches was already written for a stopped Android screen, which behaves the same. Effects that start on a recomposition, such as the hatching of a finished swarm's child, wait until the window opens.
 
 #### On the headless engine

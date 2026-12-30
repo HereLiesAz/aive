@@ -16,6 +16,9 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - **Changed** "Keep training examples" also keeps steps that a test or a reviewer accepted or turned back. It is off unless you turn it on, and examples leave the device only in a file you save.
 - **Added** training and packaging steps for a small model made from those examples (`tools/refinement_training`). No model has been trained.
 - **Added** the desktop app can be reached from your own paired app: Settings › This device › Remote access. Off until you turn it on, and only while the app is open.
+- **Added** closing the desktop app's window while Remote access or the Agent server is on, or a swarm is working, keeps The Aive in the system tray. Swarms go on and new ones can start. The tray menu opens the window or quits, and a notification says when a plan or a swarm waits for you. Where the system has no tray (common on GNOME), closing the window still quits. Not yet tried on a real desktop.
+- **Changed** starting the desktop app again shows the window that is already open, or in the tray, instead of opening a second copy on the same data. On macOS the Dock icon does this too.
+- **Fixed** Cmd-Q on macOS ended the app without finishing the memory work that was left. It now quits as the tray's Quit does.
 - **Added** Android, GitHub version: other agents on the phone can call The Aive once Agent server is on. With it or Remote access on, a swarm asked for from outside starts even when the app is closed, and a notification tells you when its plan needs your yes.
 - **Fixed** the Rust client called a server with an untrusted certificate "refused or unreachable". It now says that a secure connection could not be made.
 - **Fixed** the name of a kept secret (`{{secret:NAME}}`) in an agent's answer was blanked out as if it were the secret.
