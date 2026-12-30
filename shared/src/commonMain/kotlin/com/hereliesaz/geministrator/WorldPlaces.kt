@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.workflow.improvement.ProposalStatus
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementSource
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementProposal
+import com.hereliesaz.geministrator.workflow.improvement.LoopObligation
 import com.hereliesaz.geministrator.resources.adopt_already_decided
 import com.hereliesaz.geministrator.resources.adopt_breaks_loop
 import com.hereliesaz.geministrator.resources.adopt_cannot
@@ -35,6 +36,8 @@ import com.hereliesaz.geministrator.resources.places_suggestions_available
 import com.hereliesaz.geministrator.resources.places_suggestions_new_empty
 import com.hereliesaz.geministrator.resources.places_suggestions_new
 import com.hereliesaz.geministrator.resources.places_queen_score
+import com.hereliesaz.geministrator.resources.places_loop_overdue
+import com.hereliesaz.geministrator.resources.places_loop_skipped
 import com.hereliesaz.geministrator.resources.standing_title
 import com.hereliesaz.geministrator.resources.standing_summary
 import com.hereliesaz.geministrator.resources.places_queen_score_summary
@@ -55,6 +58,11 @@ import com.hereliesaz.geministrator.resources.places_no_hives_to_start
 import com.hereliesaz.geministrator.resources.places_merge_lead
 import com.hereliesaz.geministrator.resources.places_past_hives
 import com.hereliesaz.geministrator.resources.places_past_hives_count
+import com.hereliesaz.geministrator.resources.places_archive_hive
+import com.hereliesaz.geministrator.resources.places_archive_refused
+import com.hereliesaz.geministrator.resources.places_archived_hives
+import com.hereliesaz.geministrator.resources.places_archived_lead
+import com.hereliesaz.geministrator.resources.places_restore_hive
 import com.hereliesaz.geministrator.resources.places_no_past_hives
 import com.hereliesaz.geministrator.resources.places_no_match
 import com.hereliesaz.geministrator.resources.places_missing_and_replan
@@ -99,6 +107,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.domain.keeperDescription
 import com.hereliesaz.geministrator.domain.Project
+import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.keeperName
 import com.hereliesaz.geministrator.domain.WorkflowRun
@@ -153,6 +162,8 @@ internal class WorldPlaceActions(
     /** Every project with its runs, newest first. */
     val runs: suspend () -> List<Pair<Project, List<WorkflowRun>>>,
     val openRun: (WorkflowRunId) -> Unit,
+    /** Puts a hive away (true) or brings it back; false when it could not be. Null where hives cannot be archived. */
+    val archive: (suspend (ProjectId, Boolean) -> Boolean)? = null,
     /** Start a training swarm for the role and the few words naming what to get good at; false when it cannot start. */
     val train: suspend (roleId: String, domain: String) -> Boolean,
     /** Feed the hive in [project] with [objective], continuing from every run in [continues] (two or more merge their lines of work). */
@@ -166,6 +177,8 @@ internal class WorldPlaceActions(
     val children: suspend () -> List<EvolveChild> = { emptyList() },
     /** What the improvement loop, the role history and the habits layer propose (the queen's own suggestions are Asks): waiting, and adopted (so it can be put back). */
     val proposals: suspend () -> List<ProposalRow> = { emptyList() },
+    /** Whether the improvement loop has examined itself lately ([LoopObligation]). */
+    val loopStanding: suspend () -> LoopObligation.Standing = { LoopObligation.Standing.NeverRan },
     /** Changes whenever [proposals] may answer differently. */
     val proposalChanges: StateFlow<Int> = MutableStateFlow(0),
     /** Decides a proposal: adopt, dismiss or put an adopted one back. Null when it went; else a few words on why it did not. */
@@ -360,8 +373,9 @@ private fun WorkPanel(
     actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onClose: () -> Unit,
     modifier: Modifier, onEditHive: (HiveEditorSeed) -> Unit, startInOrchestrate: Boolean, settings: SettingsActions?,
 ) {
-    // Null while they are still being read.
-    val kept by produceState<List<Pair<Project, WorkflowRun>>?>(null, liveRunId) {
+    // Null while they are still being read. Read again after a hive is archived or brought back.
+    var archived by remember { mutableIntStateOf(0) }
+    val every by produceState<List<Pair<Project, WorkflowRun>>?>(null, liveRunId, archived) {
         value = try {
             actions.runs().flatMap { (project, runs) -> runs.map { project to it } }
                 // The ones still going first: there can be several, and this list is where the keeper goes from one to another.
@@ -372,6 +386,8 @@ private fun WorkPanel(
             emptyList()
         }
     }
+    val kept = every?.filter { it.first.archivedAtEpochMillis == null }
+    val putAway = every?.filter { it.first.archivedAtEpochMillis != null }.orEmpty()
     val hives by produceState<List<HiveChoice>?>(null, actions) {
         value = try {
             actions.hives()
@@ -406,7 +422,11 @@ private fun WorkPanel(
         stringResource(Res.string.places_past_hives),
         kept?.let { if (it.isEmpty()) stringResource(Res.string.places_no_past_hives) else stringResource(Res.string.places_past_hives_count, it.size) } ?: loading,
         "work-past",
-    ) { PastHives(actions, kept, liveRunId, onClose) }
+    ) { PastHives(actions, kept, liveRunId, onClose) { archived++ } }
+    // Listed only while something is in it.
+    val archive = if (putAway.isEmpty() || actions.archive == null) null else MenuScreen(
+        stringResource(Res.string.places_archived_hives), stringResource(Res.string.places_archived_lead), "work-archived",
+    ) { ArchivedHives(actions, putAway) { archived++ } }
     val missing = if (liveRunId == null) null else MenuScreen(
         stringResource(Res.string.places_missing_and_replan),
         unmet?.let { if (it.isEmpty()) stringResource(Res.string.places_nothing_missing) else stringResource(Res.string.places_missing_count, it.size) } ?: loading,
@@ -425,7 +445,7 @@ private fun WorkPanel(
     }.orEmpty()
     val chosen = remember { mutableStateOf("work-orchestrate".takeIf { startInOrchestrate }) }
     PlaceCard(modifier, stringResource(Res.string.hud_place_swarm), onClose) {
-        TabScreens(listOfNotNull(orchestrate, merge, past, fileScreen, missing) + sections, chosen)
+        TabScreens(listOfNotNull(orchestrate, merge, past, archive, fileScreen, missing) + sections, chosen)
     }
 }
 
@@ -505,7 +525,9 @@ private fun RunSearch(kept: List<Pair<Project, WorkflowRun>>?, query: String, on
 
 /** The hives this keeper has run, those still going first, then newest first: the one on show is in full ink, and tapping another opens it. One that ended without a verdict takes it here. */
 @Composable
-private fun PastHives(actions: WorldPlaceActions, kept: List<Pair<Project, WorkflowRun>>?, liveRunId: WorkflowRunId?, onClose: () -> Unit) {
+private fun PastHives(
+    actions: WorldPlaceActions, kept: List<Pair<Project, WorkflowRun>>?, liveRunId: WorkflowRunId?, onClose: () -> Unit, onArchived: () -> Unit,
+) {
     var query by remember { mutableStateOf("") }
     RunSearch(kept, query) { query = it }
     val shown = shownRuns(kept.orEmpty(), query)
@@ -517,6 +539,9 @@ private fun PastHives(actions: WorldPlaceActions, kept: List<Pair<Project, Workf
     }
     var judging by remember { mutableStateOf<WorkflowRunId?>(null) }
     val scope = rememberLoggedScope()
+    // A hive is archived whole, so the control stands once, under the first swarm of it that is listed.
+    val archiveAt = shown.distinctBy { it.first.id }.map { it.second.id }.toSet()
+    var refused by remember { mutableStateOf<ProjectId?>(null) }
     Column {
         for ((project, run) in shown) {
             TapItem({ actions.openRun(run.id); onClose() }, project.name, tag = "work-run-${run.id.value}") { RunLines(project, run, run.id == liveRunId) }
@@ -525,6 +550,29 @@ private fun PastHives(actions: WorldPlaceActions, kept: List<Pair<Project, Workf
                 if (judging != run.id) HudAction(stringResource(Res.string.run_verdict_title), { judging = run.id }, tag = "work-judge-${run.id.value}")
                 else RunVerdictWords("work-verdict-${run.id.value}") { approved -> scope.launch { verdict.give(run.id, approved); judging = null; given++ } }
             }
+            val archive = actions.archive
+            if (archive != null && run.id in archiveAt) {
+                HudAction(stringResource(Res.string.places_archive_hive), {
+                    scope.launch {
+                        if (archive(project.id, true)) { refused = null; onArchived() } else refused = project.id
+                    }
+                }, tag = "work-archive-${project.id.value}")
+                if (refused == project.id) Text(stringResource(Res.string.places_archive_refused), style = hudCaps(9))
+            }
+        }
+    }
+}
+
+/** The hives the keeper put away, each once, with the way back. */
+@Composable
+private fun ArchivedHives(actions: WorldPlaceActions, putAway: List<Pair<Project, WorkflowRun>>, onRestored: () -> Unit) {
+    val scope = rememberLoggedScope()
+    Column {
+        for ((project, run) in putAway.distinctBy { it.first.id }) SectionItem {
+            RunLines(project, run, lit = false)
+            HudAction(stringResource(Res.string.places_restore_hive), {
+                scope.launch { if (actions.archive?.invoke(project.id, false) == true) onRestored() }
+            }, tag = "work-restore-${project.id.value}")
         }
     }
 }
@@ -763,6 +811,15 @@ private fun EvolvePanel(
             null
         }
     }
+    val loop by produceState(LoopObligation.Standing.NeverRan, reload, proposalChanges) {
+        value = try {
+            actions.loopStanding()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            LoopObligation.Standing.NeverRan
+        }
+    }
     val couldNotDecide = stringResource(Res.string.places_not_decided)
     val couldNotAdopt = stringResource(Res.string.places_not_adopted)
     val scope = rememberLoggedScope()
@@ -773,6 +830,12 @@ private fun EvolvePanel(
         val decisions = stringResource(Res.string.places_decisions) + if (waiting > 0) " $waiting" else ""
         ways(MenuScreen(decisions, null, "evolve-open-decisions") {
             if (waiting == 0) Text(stringResource(Res.string.places_decisions_empty), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+            // Said only where it is owed: a loop that has never run has nothing to have examined.
+            when (loop) {
+                LoopObligation.Standing.Overdue -> Res.string.places_loop_overdue
+                LoopObligation.Standing.LastCycleSkippedItself -> Res.string.places_loop_skipped
+                LoopObligation.Standing.Examined, LoopObligation.Standing.NeverRan -> null
+            }?.let { Text(stringResource(it), style = deviceDim) }
             val openScreen = remember { mutableStateOf<String?>(null) }
             val score = scoreSummary?.let { words ->
                 MenuScreen(stringResource(Res.string.places_queen_score), stringResource(Res.string.places_queen_score_summary), "evolve-open-score") {

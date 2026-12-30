@@ -128,3 +128,9 @@ Rules learned from corrections. Quoted words are the owner's.
 - A sync named by hand also starts missed push workflows, on purpose.
 - A central run that has not appeared may be held, not lost. Look at the controller's queued runs before calling it missing, and never sync or dispatch while one is held: it would start twice.
 - Catch-up looks only at the newest commit on main. A release pushes a version commit, so its own status is then on an older one and a sync starts that release again. Sync before a release or after it finishes, and check what started.
+
+## Scope and records
+
+- "the \"after 1.0\" items are pre-1.0 items, as is the procedural ecosystem." Never sort open work into after-1.0 on your own reading; only the owner puts something after a release.
+- "evidence shouldn't be deleted. It should exist for as long as the hive does, even inert." Forgetting hides; nothing expires. This replaced a 24-hour expiry asked for minutes earlier.
+- "My idea was to use GitHub login to create a private repo for produced files, back ups, and archives." Where anything of the user's is kept off the device, this is the place; no server of ours.

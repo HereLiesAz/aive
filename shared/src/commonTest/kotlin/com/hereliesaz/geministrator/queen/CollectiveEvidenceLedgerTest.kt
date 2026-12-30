@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.queen
 
+import com.hereliesaz.geministrator.persistence.ChunkedStringSettings
 import com.hereliesaz.geministrator.research.LocalResearchSource
 import com.hereliesaz.geministrator.research.ResearchBudget
 import com.hereliesaz.geministrator.research.ResearchContext
@@ -277,6 +278,9 @@ class CollectiveEvidenceLedgerTest {
         assertEquals("I ran it; fine.", book.entries.first { it.id == a.id }.text)
         ledger.forget(a.id)
         assertTrue(ledger.links(b.id).isEmpty())
+        // Forgotten, not deleted: no reader sees it, and the store still holds it.
+        assertTrue(ledger.snapshot().entries.none { it.id == a.id })
+        assertTrue("I ran it; fine." in ChunkedStringSettings.unbounded(settings).getStringOrNull("aive.collective.evidence.v1").orEmpty())
         ledger.clear()
         assertTrue(ledger.snapshot().entries.isEmpty())
     }

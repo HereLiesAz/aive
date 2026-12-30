@@ -1,6 +1,6 @@
 # The procedural ecosystem
 
-**Status: design.** The generator, the dish, places, claims, a confidence score and the risk from close parents are not built. Lines about today's code say what is. Part 1 says what The Aive is for and why it is an ecology. Part 2 is the blueprint: the generator, the procedure, and the changes the code needs.
+**Status: design, part of 1.0 (the owner, 2026-12-30; [roadmap](roadmap.md)).** The generator, the dish, places, claims, a confidence score and the risk from close parents are not built. Lines about today's code say what is. Part 1 says what The Aive is for and why it is an ecology. Part 2 is the blueprint: the generator, the procedure, and the changes the code needs.
 
 Source: a conversation with the owner (Az), 2026-12-30.
 

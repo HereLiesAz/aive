@@ -196,7 +196,7 @@ Live acceptance is still to do: end-to-end tests on each supported platform, int
 The engine for these exists, but the app draws no control for them ([Architecture](ARCHITECTURE.md#the-world) says what the world shows):
 
 - the conversation with The Aive (Ask The Aive), its history and its time budget: only the control server and joined sessions reach it
-- the evidence ledger: recording, linking, verifying and retracting, and the two evidence permissions, so both stay off. The Memory place only lists what agents claimed and can forget a claim
+- the evidence ledger: recording, linking, verifying and retracting, and the two evidence permissions, so both stay off. The Memory place only lists what agents claimed and can forget a claim: it stops being shown and used and is kept, inert, as are claims past the newest 200
 - granting cross-run routes and dormant or paid activation, so `WAKE`, `WAKE-PAID` and cross-run mail cannot happen
 
 Not built at all: several specialists per role, independent background thought beyond the reconsideration above, consent to exchange across providers or projects, and model-family independence checks.

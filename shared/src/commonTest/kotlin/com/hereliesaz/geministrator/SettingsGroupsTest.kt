@@ -37,7 +37,7 @@ class SettingsGroupsTest {
     fun settingsKeepsOnlyWhatIsAboutTheDeviceAndTheApp() {
         val kept = inGroup(SettingsGroup.Settings).toSet()
         assertEquals(
-            setOf(SettingsSection.Device, SettingsSection.Compute, SettingsSection.Chat, SettingsSection.Telemetry, SettingsSection.Entire, SettingsSection.Setup, SettingsSection.Log),
+            setOf(SettingsSection.Device, SettingsSection.Compute, SettingsSection.Chat, SettingsSection.Telemetry, SettingsSection.Entire, SettingsSection.Setup, SettingsSection.Log, SettingsSection.Licences),
             kept,
         )
         assertTrue(kept.size <= 7)

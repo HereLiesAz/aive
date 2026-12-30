@@ -106,6 +106,30 @@ class ParallelRunsTest {
         return Fixture(persistence, provider, scope, ApplicationRuntime.create(providers = listOf(provider), scope = scope, persistence = persistence))
     }
 
+    @Test
+    fun anArchivedHiveKeepsItsSwarmsAndComesBack() = runBlocking {
+        val persistence = InMemoryWorkflowPersistence()
+        persistence.projects.put(project)
+        persistence.definitions.put(hive)
+        persistence.runs.put(run(a, updatedAt = 100L).copy(status = WorkflowRunStatus.Completed, taskRuns = emptyMap()))
+        val fixture = open(persistence)
+        try {
+            assertTrue(fixture.runtime.setHiveArchived(project.id, true))
+            assertTrue(persistence.projects.get(project.id)?.archivedAtEpochMillis != null)
+            assertEquals(listOf(a), persistence.runs.byProject(project.id).map { it.id }, "nothing is deleted")
+            assertTrue(fixture.runtime.setHiveArchived(project.id, false))
+            assertEquals(null, persistence.projects.get(project.id)?.archivedAtEpochMillis)
+        } finally {
+            fixture.scope.cancel()
+        }
+    }
+
+    @Test
+    fun aHiveWithASwarmStillGoingIsNotArchived() = withTwoRuns { fixture ->
+        assertTrue(!fixture.runtime.setHiveArchived(project.id, true))
+        assertEquals(null, fixture.persistence.projects.get(project.id)?.archivedAtEpochMillis)
+    }
+
     /** Runs a (on show) and b, both with an open session. */
     private fun withTwoRuns(block: suspend (Fixture) -> Unit): Unit = runBlocking {
         val persistence = InMemoryWorkflowPersistence()
