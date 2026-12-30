@@ -1,0 +1,20 @@
+{
+  "interface": {
+    "displayName": "The Aive"
+  },
+  "name": "aive-hosts",
+  "plugins": [
+    {
+      "category": "Productivity",
+      "name": "aive",
+      "policy": {
+        "authentication": "ON_INSTALL",
+        "installation": "AVAILABLE"
+      },
+      "source": {
+        "path": "./plugins/codex",
+        "source": "local"
+      }
+    }
+  ]
+}

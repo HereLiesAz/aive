@@ -1,6 +1,6 @@
 # Memory banks in git
 
-Built for the LLM plugin on desktop, as `aive memory git` and `aive memory hook` in the CLI and the generated Claude Code plugin; see [What is built](#what-is-built). None of it has run against a live Claude Code session or a real GitHub repository yet. It is for the LLM plugin: git-committed banks, the workflow and the standalone process. The app keeps its own in-process memory layer and takes up any of this only if it truly benefits the app. The app and the plugin should be able to use each other's results; today they can through the bank file format of the [headless engine](HEADLESS_MEMORY_ENGINE.md). [`Memory-Layer-Owner-Design.md`](../Memory-Layer-Owner-Design.md) governs where the two disagree.
+Built for the LLM plugin on desktop, as `aive memory git` and `aive memory hook` in the CLI and the generated Claude Code, Codex and Gemini CLI plugins; see [What is built](#what-is-built). None of it has run against a live session of any of them or a real GitHub repository yet. It is for the LLM plugin: git-committed banks, the workflow and the standalone process. The app keeps its own in-process memory layer and takes up any of this only if it truly benefits the app. The app and the plugin should be able to use each other's results; today they can through the bank file format of the [headless engine](HEADLESS_MEMORY_ENGINE.md). [`Memory-Layer-Owner-Design.md`](../Memory-Layer-Owner-Design.md) governs where the two disagree.
 
 ## What the owner proposed
 
@@ -33,7 +33,7 @@ Built for the LLM plugin on desktop, as `aive memory git` and `aive memory hook`
 
 ## What is built
 
-The memory work is the [headless engine](HEADLESS_MEMORY_ENGINE.md)'s. What is added is sealing, git and the host's hooks (`cliApp`: `GitBankStore.kt`, `GitBankCommand.kt`, `ClaudeCodeHooks.kt`, `ClaudeTranscript.kt`; `shared`: `memory/MemoryBankSeal.kt`).
+The memory work is the [headless engine](HEADLESS_MEMORY_ENGINE.md)'s. What is added is sealing, git and the host's hooks (`cliApp`: `GitBankStore.kt`, `GitBankCommand.kt`, `HostHooks.kt`, `HostTranscript.kt` and a reader for each host's transcript; `shared`: `memory/MemoryBankSeal.kt`).
 
 ### On the device
 
@@ -78,7 +78,31 @@ Nothing leaves the device until `aive memory git remote --use <name or address>`
 
 ### The host
 
-The Claude Code plugin's hooks bank a session and its subagents when it ends, in a process of its own; a session that was killed is banked by a later one after 12 quiet hours. A session that goes on is banked further from where it stopped. A subagent's run continues its session's run. Cues are added to each prompt without a word on how to treat them. The one command is a bare `/remindme`.
+The Claude Code, Codex and Gemini CLI plugins share one hook script (`tools/hosts/banks.sh`) and one command, `aive memory hook <host> <event>`. The hooks bank a session and its subagents when it ends, in a process of its own; a session that was killed is banked by a later one after 12 quiet hours. A session that goes on is banked further from where it stopped. A subagent's run continues its session's run. Cues are added to each prompt without a word on how to treat them. The one command is a bare `/remindme`. What differs between the hosts is in `MemoryHost` and its transcript reader, and in the table of hooks in `tools/hosts/generate.py`:
+
+| | Claude Code | Codex | Gemini CLI |
+|---|---|---|---|
+| A session starts | `SessionStart` | `SessionStart` | `SessionStart` |
+| A prompt | `UserPromptSubmit` | `UserPromptSubmit` | `BeforeAgent` |
+| A turn ends | `Stop` | `Stop` | `AfterAgent` |
+| A subagent ends | `SubagentStop` | `SubagentStop` | no event; its transcript is in `chats/<session>/` beside the session's |
+| The context was cut down | `SessionStart`, source `compact` | `SessionStart`, source `compact` | `PreCompress` |
+| A session ends | `SessionEnd` | `SessionEnd`, three seconds at most; also after 30 idle minutes | `SessionEnd`, not waited for |
+| The user's `/remindme` | the plugin's `/aive:remindme` | a prompt of only `/remindme`, typed with a space before it | the extension's `/remindme` |
+
+A run is named after its host (`claude:`, `codex:`, `gemini:` and the session's id), so the hosts of one project share its memory and never each other's names. A killed session is banked by the next session of any host.
+
+#### What was read for each host
+
+Read on 30 December 2026. No live session was run.
+
+- **Codex.** Events, fields and limits: [hooks](https://learn.chatgpt.com/docs/hooks). Manifest, marketplace, `PLUGIN_ROOT` and the trust a plugin's hooks need before they run: [build plugins](https://developers.openai.com/plugins/build/plugins). The documentation gives hooks the transcript's path and says that its format is not a stable interface, so the format was read from the source, [`openai/codex` at `cfbdbdc`](https://github.com/openai/codex/tree/cfbdbdcc4a6308425c91e70d30fca332f1bdd530): `protocol/src/protocol.rs` and `models.rs` (the lines), `core/src/hook_runtime.rs` (a subagent's prompt fires the same hook with an `agent_id`; it gets no cues), `hooks/src/engine/command_runner.rs` (whatever a hook leaves in its process group is ended, so the script gives its work a group of its own) and `tui/src/bottom_pane/chat_composer/slash_input.rs` (an unknown command is refused unless a space comes before it). Codex later packs old transcripts as `.jsonl.zst`; one that was packed before it was banked is not read.
+- **Gemini CLI.** Events and fields: [hooks reference](https://geminicli.com/docs/hooks/reference/). Where an extension keeps hooks and commands: [extensions reference](https://geminicli.com/docs/extensions/reference/). The transcript's format is not documented and was read from the source, [`google-gemini/gemini-cli` at `d27a931`](https://github.com/google-gemini/gemini-cli/tree/d27a9316881a8e3d9d63bdfc8576422b0cd0a9d1): `packages/core/src/services/chatRecordingService.ts` and `chatRecordingTypes.ts`. A message is written again whole when it grows, and the last one counts; one that grows after it was banked is banked again with the next piece. What the user takes back with a rewind stays banked.
+- **Antigravity: not wired.** It has [hooks](https://antigravity.google/docs/hooks), and they name the session's transcript, `transcript.jsonl`. The format of its lines is documented nowhere that could be found: not on antigravity.google, not in the [CLI's repository](https://github.com/google-antigravity/antigravity-cli) (a changelog; the program is closed) and not in the SDK's. That changelog also says that compaction rewrites the file, so a place in it does not stay the same place. There is also no event for a session's end. Nothing is guessed: its plugin keeps no memory until the format is published.
+
+### The delay of a prompt
+
+A prompt waits for the hook: the script, the start of the `aive` program and the search. `python3 scripts/measure-prompt-hook.py` measures it on a throwaway home folder, repository and seed. It banks made-up sessions through the hooks, then times the same prompt again and again, beside the start of the program alone. It needs `aive` on the PATH or `--aive <file>`. It has not been run where the numbers could be written here.
 
 ### The workflow
 
@@ -87,5 +111,6 @@ The Claude Code plugin's hooks bank a session and its subagents when it ends, in
 ## Still open
 
 - **A published CLI archive.** The workflow downloads the CLI from the address in the repository variable `AIVE_CLI_URL` and checks it against `AIVE_CLI_SHA256`. No release publishes that archive yet; `./gradlew :cliApp:distTar` builds it.
-- **Other hosts.** Codex, Gemini CLI and Antigravity get no memory hooks: their hook and transcript formats were not verified.
+- **Antigravity.** No memory hooks until the format of its transcript is published; see [What was read for each host](#what-was-read-for-each-host).
+- **The delay of a prompt.** The measurement is there; its numbers are not.
 - **Android.** Out of scope. In-app git there is JGit 5.13.5 (newer needs API 33), and local agents that would load the plugin are desktop only.

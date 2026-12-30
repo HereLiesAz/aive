@@ -8,8 +8,9 @@ rendered; "planned" ones are listed in the READMEs and nothing else.
 
 Writes (relative to DIR):
   .claude-plugin/marketplace.json
+  .agents/plugins/marketplace.json
   plugins/**            (see plugins/README.md)
-The Claude Code plugin's hook script, command and workflow are copied from tools/hosts/claude/.
+The memory hooks' script is tools/hosts/banks.sh, one for every host; the hosts' commands and the workflow are in tools/hosts/<host>/.
 """
 import argparse
 import json
@@ -19,7 +20,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-MANAGED = [".claude-plugin", "plugins"]
+MANAGED = [".claude-plugin", ".agents/plugins", "plugins"]
 
 
 def load():
@@ -104,37 +105,65 @@ BRIDGE = ("## The bridge\n\n"
           "Optional: `AIVE_CONTROL_URL` and `AIVE_CONTROL_TOKEN_FILE`. Never paste a token into any file here.\n\n")
 
 
-# What Claude Code runs, and when: (hook event, the word `aive memory hook claude` takes, seconds the session waits at most).
-CLAUDE_HOOKS = [
-    ("SessionStart", "start", 30), ("SessionStart", "sync", 10), ("UserPromptSubmit", "prompt", 60),
-    ("Stop", "stop", 10), ("SubagentStop", "agent", 10), ("SessionEnd", "end", 10),
-]
+# What each host runs, and when: (hook event, the word `aive memory hook <host>` takes, seconds the session waits at most).
+HOOKS = {
+    "claude": [
+        ("SessionStart", "start", 30), ("SessionStart", "sync", 10), ("UserPromptSubmit", "prompt", 60),
+        ("Stop", "stop", 10), ("SubagentStop", "agent", 10), ("SessionEnd", "end", 10),
+    ],
+    # Codex gives SessionEnd three seconds and no more.
+    "codex": [
+        ("SessionStart", "start", 30), ("SessionStart", "sync", 10), ("UserPromptSubmit", "prompt", 60),
+        ("Stop", "stop", 10), ("SubagentStop", "agent", 10), ("SessionEnd", "end", 3),
+    ],
+    # Gemini CLI has no event for the end of a subagent; its transcripts are found beside the session's.
+    "gemini": [
+        ("SessionStart", "start", 30), ("SessionStart", "sync", 10), ("PreCompress", "compact", 10), ("BeforeAgent", "prompt", 60),
+        ("AfterAgent", "stop", 10), ("SessionEnd", "end", 10),
+    ],
+}
 
 
-def claude_hooks():
+def hook(host, word, seconds):
+    if host == "claude":
+        return {"type": "command", "command": "sh", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh", host, word], "timeout": seconds}
+    if host == "codex":
+        made = {"type": "command", "command": 'sh "${PLUGIN_ROOT}/hooks/banks.sh" codex ' + word, "timeout": seconds}
+        # Without it Codex puts a long answer in a file and shows the model its beginning. The cues are limited where they are made.
+        return dict(made, additionalContextLimit=0) if word == "prompt" else made
+    # Gemini CLI counts milliseconds.
+    return {"type": "command", "name": "aive-" + word, "command": 'sh "${extensionPath}/hooks/banks.sh" gemini ' + word, "timeout": seconds * 1000}
+
+
+def hooks_into(out, base, host):
     events = {}
-    for event, word, seconds in CLAUDE_HOOKS:
-        events.setdefault(event, [{"hooks": []}])[0]["hooks"].append(
-            {"type": "command", "command": "sh", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh", word], "timeout": seconds})
-    return {"description": "Banks each session's chat when it ends and adds memory cues to prompts, through `aive memory hook`.", "hooks": events}
+    for event, word, seconds in HOOKS[host]:
+        events.setdefault(event, [{"hooks": []}])[0]["hooks"].append(hook(host, word, seconds))
+    w(out, base + "/hooks/hooks.json", jdump({"description": "Banks each session's chat when it ends and adds memory cues to prompts, through `aive memory hook`.", "hooks": events}))
+    w(out, base + "/hooks/banks.sh", source("banks.sh"))
 
 
-CLAUDE_BANKS = (
-    "## Memory\n\nWith the `aive` command on your PATH (`./gradlew :cliApp:installDist`; it is at `cliApp/build/install/aive/bin/aive`) the plugin keeps each project's chats. Without it, the plugin says so when a session starts and does the rest.\n\n"
-    "- When a session ends, however it ends, its whole chat and its subagents' chats are banked and consolidated on this computer. A session that was killed is banked by a later one.\n"
-    "- What you write brings up cues from earlier sessions of the project. They arrive beside your prompt; nothing has to be asked for, and there are no memory tools.\n"
-    "- There is one command: `/aive:remindme`, or a line holding only `/remindme` from the agent. It sends the session so far to memory now.\n\n"
-    "Everything is encrypted before it is written to git, on a branch `aive-banks` that shares no history with your code and has its own worktree in `~/.aive/memory-git`. Your files, index and branches are not touched. **Nothing is pushed until you choose a remote.** "
-    "The seed is in your computer's credential store; without it nobody can read the banks, you included, so save it: `aive memory git key save --file <a new file outside any repository>`.\n\n"
-    "~~~bash\naive memory git status                    # where the memory is and whether it is pushed\naive memory git remote --use origin       # push from now on; says what is sent and where\naive memory git remote --off              # stop\n"
-    "aive memory git reach --back 3            # how many generations back recall reaches\naive memory git neighbour add ../other    # also search another repository's memory\naive memory git key import                # on a second device: read the seed from stdin\n~~~\n\n"
+WORKFLOW = (
     "To consolidate on GitHub instead of this computer: `aive memory git workflow --install plugins/claude/aive/workflow/aive-banks.yml`, then `aive memory git key secret`, set the repository variables `AIVE_CLI_URL` and `AIVE_CLI_SHA256` (the head of that file says what they are) and `aive memory git sync`. "
-    "Git asks for the `workflow` permission to push that file. The workflow lives on the memory branch only.\n\n"
-    "The hooks are a POSIX shell script; on Windows they need Git Bash's `sh` on the PATH. What goes wrong is in `~/.aive/memory-git/hooks.log`.\n\n")
+    "Git asks for the `workflow` permission to push that file. The workflow lives on the memory branch only.\n\n")
+
+
+def banks_md(command, workflow, more=""):
+    return (
+        "## Memory\n\nWith the `aive` command on your PATH (`./gradlew :cliApp:installDist`; it is at `cliApp/build/install/aive/bin/aive`) the plugin keeps each project's chats. Without it, the plugin says so when a session starts and does the rest.\n\n"
+        "- When a session ends, however it ends, its whole chat and its subagents' chats are banked and consolidated on this computer. A session that was killed is banked by a later one.\n"
+        "- What you write brings up cues from earlier sessions of the project. They arrive beside your prompt; nothing has to be asked for, and there are no memory tools.\n"
+        "- There is one command: " + command + ", or a line holding only `/remindme` from the agent. It sends the session so far to memory now.\n" + more + "\n"
+        "Everything is encrypted before it is written to git, on a branch `aive-banks` that shares no history with your code and has its own worktree in `~/.aive/memory-git`. Your files, index and branches are not touched. **Nothing is pushed until you choose a remote.** "
+        "The seed is in your computer's credential store; without it nobody can read the banks, you included, so save it: `aive memory git key save --file <a new file outside any repository>`.\n\n"
+        "~~~bash\naive memory git status                    # where the memory is and whether it is pushed\naive memory git remote --use origin       # push from now on; says what is sent and where\naive memory git remote --off              # stop\n"
+        "aive memory git reach --back 3            # how many generations back recall reaches\naive memory git neighbour add ../other    # also search another repository's memory\naive memory git key import                # on a second device: read the seed from stdin\n~~~\n\n"
+        + (WORKFLOW if workflow else "") +
+        "The hooks are a POSIX shell script; on Windows they need Git Bash's `sh` on the PATH. What goes wrong is in `~/.aive/memory-git/hooks.log`.\n\n")
 
 
 def source(name):
-    with open(os.path.join(HERE, "claude", name), encoding="utf8") as f:
+    with open(os.path.join(HERE, name), encoding="utf8") as f:
         return f.read()
 
 
@@ -149,28 +178,41 @@ def host_claude(cat, out):
     w(out, base + "/.claude-plugin/plugin.json", jdump(pj))
     w(out, base + "/.mcp.json", jdump({"mcpServers": mcp_servers(cat)}))
     skills_into(out, base + "/skills", cat)
-    w(out, base + "/hooks/hooks.json", jdump(claude_hooks()))
-    w(out, base + "/hooks/banks.sh", source("banks.sh"))
-    w(out, base + "/commands/remindme.md", source("remindme.md"))
-    w(out, base + "/workflow/aive-banks.yml", source("aive-banks.yml"))
+    hooks_into(out, base, "claude")
+    w(out, base + "/commands/remindme.md", source("claude/remindme.md"))
+    w(out, base + "/workflow/aive-banks.yml", source("claude/aive-banks.yml"))
     w(out, base + "/README.md", "# The Aive for Claude Code\n\nA Claude Code plugin: an MCP server (`aive`, the local bridge), %d skills, and memory that keeps itself. Generated; do not edit by hand.\n\n" % len(avail(cat)) + BRIDGE +
       "## Install\n\nFrom a clone of this repository:\n\n~~~bash\nclaude plugin marketplace add ./\nclaude plugin install aive@%s\n~~~\n\nOr try it without installing: `claude --plugin-dir plugins/claude/aive`. Check with `claude plugin validate plugins/claude/aive`.\n\n" % p["marketplace"] +
-      CLAUDE_BANKS + "## Skills\n\n" + "".join("- `%s`: %s\n" % (c["id"], c["title"]) for c in avail(cat)) + "\n" + planned_section(cat) +
+      banks_md("`/aive:remindme`", True) + "## Skills\n\n" + "".join("- `%s`: %s\n" % (c["id"], c["title"]) for c in avail(cat)) + "\n" + planned_section(cat) +
       "\nPublishing this to a marketplace is the owner's decision and has not been done. Not run: no Claude Code session loaded it.\n")
 
 
 def host_codex(cat, out):
+    p = cat["plugin"]
     base = "plugins/codex"
+    w(out, ".agents/plugins/marketplace.json", jdump({"name": p["marketplace"], "interface": {"displayName": "The Aive"}, "plugins": [
+        {"name": p["name"], "source": {"source": "local", "path": "./" + base}, "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"}, "category": "Productivity"}]}))
+    w(out, base + "/plugin.json", jdump({
+        "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", "name": p["name"], "version": p["version"], "description": p["description"],
+        "author": {"name": p["author"]}, "homepage": p["homepage"], "repository": p["repository"], "license": p["license"],
+        "extensions": {"com.openai": {"hooks": "./hooks/hooks.json", "interface": {"displayName": "The Aive", "category": "Productivity"}}}}))
+    w(out, base + "/mcp.json", jdump({"$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+                                      "mcpServers": {n: dict(v, type="stdio") for n, v in mcp_servers(cat).items()}}))
+    hooks_into(out, base, "codex")
     toml = ("# Add to ~/.codex/config.toml (or a trusted project's .codex/config.toml).\n"
             "# Same effect as: codex mcp add aive -- %s\n[mcp_servers.aive]\ncommand = \"%s\"\nargs = []\n" % (cat["bridge"]["command"], cat["bridge"]["command"]))
     w(out, base + "/config.toml.snippet", toml)
     w(out, base + "/AGENTS.md", context_md(cat, "The Aive (for Codex)") + "\n")
     skills_into(out, base + "/skills", cat)
     w(out, base + "/README.md", "# The Aive for Codex (CLI, and the ChatGPT desktop app's Codex)\n\nGenerated; do not edit by hand.\n\n" + BRIDGE +
-      "## Install\n\n1. Register the MCP server: `codex mcp add aive -- aive-mcp` (or paste `config.toml.snippet` into `~/.codex/config.toml`).\n"
+      "## Install\n\nFrom a clone of this repository, the plugin (MCP server, skills and memory):\n\n~~~bash\ncodex plugin marketplace add ./\ncodex plugin add %s@%s\n~~~\n\n"
+      "Then open `/hooks` in Codex, read the plugin's hooks and trust them: Codex runs none of a plugin's hooks before you have.\n\n" % (p["name"], p["marketplace"]) +
+      "Or by hand, without memory:\n\n1. Register the MCP server: `codex mcp add aive -- aive-mcp` (or paste `config.toml.snippet` into `~/.codex/config.toml`).\n"
       "2. Skills: copy the folders in `skills/` into `~/.agents/skills/` (all projects) or `<repo>/.agents/skills/` (one repository).\n"
-      "3. Optional: append `AGENTS.md` to your repository's own `AGENTS.md`.\n\n"
-      "Verified against OpenAI's Codex docs (MCP `config.toml` tables, `.agents/skills`). One older OpenAI page names `~/.codex/skills`; the current docs say `.agents/skills`. Not run: no Codex session loaded these.\n" + planned_section(cat))
+      "3. Optional: append `AGENTS.md` to your repository's own `AGENTS.md`.\n\n" +
+      banks_md("a prompt that holds only `/remindme`, with a space before it (Codex takes a line that starts with a slash for one of its own commands)", False,
+               "- Codex also ends a session that was idle for 30 minutes; if you go on, the rest is banked at its next end. A subagent gets no cues.\n") +
+      "Verified against OpenAI's Codex docs (MCP `config.toml` tables, `.agents/skills`, plugin manifest, marketplace and hooks); what was read is in `docs/architecture/MEMORY_GIT_BANKS.md`. One older OpenAI page names `~/.codex/skills`; the current docs say `.agents/skills`. Not run: no Codex session loaded these.\n" + planned_section(cat))
 
 
 def host_antigravity(cat, out):
@@ -180,7 +222,7 @@ def host_antigravity(cat, out):
     w(out, base + "/README.md", "# The Aive for Antigravity (agy CLI, app, IDE)\n\nGenerated; do not edit by hand.\n\n" + BRIDGE +
       "## Install\n\n1. MCP: merge `mcp_config.json` into `~/.gemini/config/mcp_config.json` (all projects) or `<workspace>/.agents/mcp_config.json` (one workspace). Or run `agy mcp add`. Open `/mcp` to check.\n"
       "2. Skills: copy the folders in `skills/` into `~/.gemini/config/skills/` (global) or `<workspace>/.agents/skills/`. Check with `/skills list`.\n\n"
-      "Antigravity does not document variable substitution in `mcp_config.json`, so none is used; the file holds no token. Antigravity's plugin manifest format was not documented where it could be read, so **no plugin package is generated**; skills and MCP are. Workflows: format not found, nothing generated. Not run: no Antigravity session loaded these.\n" + planned_section(cat))
+      "Antigravity does not document variable substitution in `mcp_config.json`, so none is used; the file holds no token. **No plugin package and no memory hooks are generated**: Antigravity documents hooks and names the session's transcript, but documents its line format nowhere, so there is nothing to bank from (`docs/architecture/MEMORY_GIT_BANKS.md`). Skills and MCP are generated. Workflows: format not found, nothing generated. Not run: no Antigravity session loaded these.\n" + planned_section(cat))
 
 
 def host_gemini(cat, out):
@@ -190,9 +232,12 @@ def host_gemini(cat, out):
     w(out, base + "/gemini-extension.json", jdump(ext))
     w(out, base + "/GEMINI.md", context_md(cat, "The Aive") + "\n")
     skills_into(out, base + "/skills", cat)
+    hooks_into(out, base, "gemini")
+    w(out, base + "/commands/remindme.toml", source("gemini/remindme.toml"))
     w(out, "plugins/gemini/README.md", "# The Aive for Gemini CLI (extension)\n\nGenerated; do not edit by hand.\n\n" + BRIDGE +
-      "## Install\n\n~~~bash\ngemini extensions link plugins/gemini/aive     # development, follows edits\ngemini extensions install ./plugins/gemini/aive   # a copy\n~~~\n\nRestart the CLI session afterwards.\n\n"
-      "Format verified against geminicli.com's extensions reference (`gemini-extension.json` with `name`, `version`, `mcpServers`, `contextFileName`; `skills/` folders). That page says Gemini CLI was replaced by Antigravity CLI on 2026-06-18, so prefer `plugins/antigravity` if you have moved. Qwen Code: no extension format was verified, so nothing is generated for it. Not run: no Gemini CLI session loaded this.\n" + planned_section(cat))
+      "## Install\n\n~~~bash\ngemini extensions link plugins/gemini/aive     # development, follows edits\ngemini extensions install ./plugins/gemini/aive   # a copy\n~~~\n\nRestart the CLI session afterwards.\n\n" +
+      banks_md("`/remindme`", False) +
+      "Format verified against geminicli.com's extensions reference (`gemini-extension.json` with `name`, `version`, `mcpServers`, `contextFileName`; `skills/` folders, `hooks/hooks.json`, `commands/*.toml`). That page says Gemini CLI was replaced by Antigravity CLI on 2026-06-18, so prefer `plugins/antigravity` if you have moved. Qwen Code: no extension format was verified, so nothing is generated for it. Not run: no Gemini CLI session loaded this.\n" + planned_section(cat))
 
 
 def host_openai(cat, out):
@@ -232,9 +277,9 @@ def host_index(cat, out):
     w(out, "plugins/README.md", "# Host plugins for The Aive\n\nGenerated by `python3 -I tools/hosts/generate.py` from `tools/hosts/capabilities.json`; checked by `python3 -I tools/hosts/check.py`. Do not edit by hand. See `docs/Host-Plugins.md`.\n\n"
       "| Host | Folder | What it holds |\n|---|---|---|\n"
       "| Claude Code | `plugins/claude/aive` (marketplace at `.claude-plugin/marketplace.json`) | plugin, MCP server, skills, memory hooks, `/remindme`, a workflow to install |\n"
-      "| Codex / OpenAI | `plugins/codex` | `config.toml` snippet, AGENTS.md, skills |\n"
+      "| Codex / OpenAI | `plugins/codex` (marketplace at `.agents/plugins/marketplace.json`) | plugin, MCP server, skills, memory hooks; `config.toml` snippet and AGENTS.md for an install by hand |\n"
       "| Antigravity | `plugins/antigravity` | `mcp_config.json`, skills |\n"
-      "| Gemini CLI | `plugins/gemini/aive` | extension (manifest, GEMINI.md, MCP, skills) |\n"
+      "| Gemini CLI | `plugins/gemini/aive` | extension (manifest, GEMINI.md, MCP, skills, memory hooks, `/remindme`) |\n"
       "| ChatGPT | `plugins/openai` | explanation and an experimental OpenAPI schema; no connector |\n\n"
       "Skipped because a format could not be verified: Qwen Code, Cursor, Copilot, Goose, Antigravity plugin manifests and workflows.\n\n"
       "## A host on another computer\n\n"
