@@ -25,6 +25,17 @@ class DissentPanelModelTest {
     }
 
     @Test
+    fun theHistoryKeepsEverySettledObjectionAndSaysHowItEnded() {
+        val groups = settledDissentGroups(listOf(
+            "d1" to listOf(Dissent(0, "a", "open", true), Dissent(1, "b", "closed", true, DissentStatus.Resolved)),
+            "d2" to listOf(Dissent(0, "a", "gone", false, DissentStatus.Withdrawn)),
+            "d3" to listOf(Dissent(0, "a", "open", false)),
+        ))
+        assertEquals(listOf("d1", "d2"), groups.map { it.disputeKey })
+        assertEquals(listOf(2 to false, 1 to true), groups.flatMap { it.rows }.map { it.filedOrder to it.withdrawn })
+    }
+
+    @Test
     fun keeperResolutionPersistsAndOnlyClosesThatEntry() = runTest {
         val settings = MapSettings()
         val store = DissentStore(settings)

@@ -1,5 +1,5 @@
-//! `aive_core::mesh::antagonist` against Kotlin's `SpatialMeshBuilder.antagonist`, transcribed into Java
-//! (`scripts/gen-jvm-antagonist-fixture.java`). The vertex count must be equal, and every sampled vertex within the
+//! `aive_core::mesh::antagonist` against the frozen reference the Kotlin builder left (it is gone, so the data is
+//! never regenerated). The vertex count must be equal, and every sampled vertex within the
 //! tolerance of `docs/RUST-FLOAT-PARITY.md` (relative `2e-5`, floor 1).
 
 use aive_core::mesh::antagonist::{build, Body};

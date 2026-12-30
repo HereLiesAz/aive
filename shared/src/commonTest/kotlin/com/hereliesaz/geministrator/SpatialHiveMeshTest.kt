@@ -57,7 +57,7 @@ class SpatialHiveMeshTest {
         }.toSet()
         assertTrue(Triple(.09f,.16f,0f) in neuronMaterials)
         // A creature glows only where its anatomy does (the iris, the catchlight, the dew on the hair), the same whatever it is doing.
-        // (On the skin the third value is not light: it is the teal a stalk keeps from the amber under-light, 0 to 1; see spatialSkin.)
+        // (On the skin the third value is not light: it is the teal a stalk keeps from the amber under-light, 0 to 1; see `skin_material` in Rust.)
         assertTrue(neuronMaterials.all { it.third in setOf(0f,.35f,.55f,.83f,1.6f) || (it.first==SpatialMaterials.NeuronSkin.roughness && it.third in 0f..1f) })
         assertTrue(Triple(.17f,.86f,0f) in neuronMaterials)
         assertTrue(Triple(SPATIAL_HAIR_ROUGHNESS,0f,.83f) in neuronMaterials)

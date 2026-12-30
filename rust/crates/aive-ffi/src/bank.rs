@@ -8,8 +8,8 @@
 //! the rows returned. Nothing is written and nothing is created: a missing file is an error.
 //!
 //! Slice 4 adds [`NativeBank`]: the Rust-owned store. Rust holds the one connection to the bank file; Kotlin holds only the object, and does not
-//! open the file itself. The file is in the Rust-native layout (schema 4: typed columns, binary `postcard` bodies, WAL; docs/RUST-DE-JAVA.md,
-//! "Rust-native bank layout"); a bank in the retired Kotlin layout is refused with a re-import message, nothing is migrated. The records still
+//! open the file itself. The file is in the Rust-native layout (typed columns, binary `postcard` bodies, WAL; docs/RUST-DE-JAVA.md,
+//! "Rust-native bank layout"); a bank of an older schema is set aside under another name and an empty one started, nothing is migrated. The records still
 //! cross this boundary as JSON, which Rust re-encodes from the binary bodies on a whole-bank read.
 
 use crate::FfiError;
@@ -787,9 +787,9 @@ pub(crate) mod tests {
         // A blob that cannot be decoded is a cache miss: left out of its page, which still moves the cursor past it.
         rusqlite::Connection::open(&file)
             .unwrap()
-            .execute(
-                "INSERT INTO memory_vector(node_id, space, text_hash, bytes) SELECT -1, n, 1, x'0102' FROM memory_text WHERE text = 's@1/3'",
-                [],
+            .execute_batch(
+                "INSERT INTO memory_vector_bytes(v, space, bytes) SELECT 1000, n, x'0102' FROM memory_text WHERE text = 's@1/3'; \
+                 INSERT INTO memory_vector(node_id, space, text_hash, v) SELECT -1, n, 1, 1000 FROM memory_text WHERE text = 's@1/3'",
             )
             .unwrap();
         let mut after = String::new();

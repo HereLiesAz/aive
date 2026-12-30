@@ -91,6 +91,7 @@ import com.hereliesaz.geministrator.resources.hud_hint_pan
 import com.hereliesaz.geministrator.resources.hud_hint_zoom
 import com.hereliesaz.geministrator.resources.hud_memory_label
 import com.hereliesaz.geministrator.resources.hud_memory_notes
+import com.hereliesaz.geministrator.resources.hud_memory_notes_drawn
 import com.hereliesaz.geministrator.resources.hud_needs_you
 import com.hereliesaz.geministrator.resources.hud_place_swarm
 import com.hereliesaz.geministrator.resources.hud_place_evolve
@@ -166,6 +167,10 @@ internal data class HudCard(
     val canRerun: Boolean = false,
     /** The step's session is live, so the card offers Assign work: the keeper's words go to it. */
     val canMessage: Boolean = false,
+    /** The step has started, so the run can be forked from the moment before it did. */
+    val canFork: Boolean = false,
+    /** What the creature's place in the hive allows: empty for a creature that is not one of the hive's steps. */
+    val verbs: List<HiveVerb> = emptyList(),
     /** The memory notes the creature is linked to; the card's Memory tab is there only when there are some. */
     val notes: List<MemoryNoteRef> = emptyList(),
     /** Whether the keeper holds the step's output from the steps after it; null where the card has nothing to hold ([keeperHoldOf]). */
@@ -208,6 +213,10 @@ internal class HudCommands(
     val message: ((String) -> Unit)? = null,
     /** Holds the selected creature's output from the steps after it, or releases it; null where the world has no way to. */
     val hold: ((Boolean) -> Unit)? = null,
+    /** Opens the fork form at the moment before the selected creature's step started; null where the world has no way to. */
+    val fork: (() -> Unit)? = null,
+    /** Opens a copy of the hive with the verb done to the selected creature's step; null where the world has no way to. */
+    val reshape: ((HiveVerb) -> Unit)? = null,
     /** Selects a memory note by its id in the world (the note panel opens and the camera goes to it). */
     val openNote: (String) -> Unit = {},
     /** Puts the selected creature's card away (the world forgets the selection); null where there is nothing to go back to. */
@@ -697,4 +706,5 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
 
 /** The label the memory network wears in the world. */
 @Composable
-internal fun hudMemoryLabel(notes: Int): Pair<String, String> = stringResource(Res.string.hud_memory_label) to stringResource(Res.string.hud_memory_notes, notes)
+internal fun hudMemoryLabel(notes: Int, drawn: Int): Pair<String, String> = stringResource(Res.string.hud_memory_label) to
+    if (drawn < notes) stringResource(Res.string.hud_memory_notes_drawn, notes, drawn) else stringResource(Res.string.hud_memory_notes, notes)

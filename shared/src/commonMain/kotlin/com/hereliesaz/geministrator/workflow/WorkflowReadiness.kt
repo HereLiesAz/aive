@@ -23,7 +23,7 @@ internal data class DependencySettlement(
  * On Android and the desktop this is one call into Rust (`aive_core::workflow::readiness` through `rust/crates/aive-ffi`): the
  * run and the definition go in as flat facts, once per dispatch cycle, and the settlements come back. If the native library
  * cannot be loaded it throws `NativeCoreUnavailable` and does not fall back. `NativeCoreParityTest` pins
- * the two together, and `jvm_readiness_parity.rs` pins Rust to a Java transcription of the Kotlin rule.
+ * the two together, and `jvm_readiness_parity.rs` pins Rust to the Kotlin rule through its fixture (`RustFixtureTest`).
  */
 internal expect fun settleDependencies(
     definition: WorkflowDefinition,

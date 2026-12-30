@@ -14,6 +14,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import com.hereliesaz.geministrator.orchestration.cutOffReply
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
@@ -98,6 +99,7 @@ class OpenAiCompatibleChatApiTest {
             }
             assertContains(failure.message.orEmpty(), "truncated")
             assertContains(failure.message.orEmpty(), "output-token limit")
+            assertEquals("partial answer", failure.cutOffReply())
         } finally {
             client.close()
         }
@@ -190,7 +192,7 @@ class OpenAiCompatibleChatApiTest {
             com.hereliesaz.geministrator.providers.lfm.InstalledLocalLlm("com.example.lfm", "LFM3 1.7B", "/m/lfm.litertlm"),
         )
         val spec = HostedLlmProviders.entry("local:com.example.lfm")!!
-        assertEquals(listOf(HostedLlmProviders.LOCAL_LFM3_PROTOCOL), spec.protocols)
+        assertEquals(listOf(HostedLlmProviders.LOCAL_MODEL_PROTOCOL), spec.protocols)
         assertEquals("/m/lfm.litertlm", spec.baseUrl)
         assertEquals(true, spec.keyOptional)
         com.hereliesaz.geministrator.providers.lfm.InstalledLocalLlms.remove("com.example.lfm")

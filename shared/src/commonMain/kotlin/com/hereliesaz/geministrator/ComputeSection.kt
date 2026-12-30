@@ -22,6 +22,11 @@ import com.hereliesaz.geministrator.resources.compute_token_kept
 import com.hereliesaz.geministrator.resources.compute_pool_token
 import com.hereliesaz.geministrator.resources.compute_owner_token_kept
 import com.hereliesaz.geministrator.resources.compute_owner_token
+import com.hereliesaz.geministrator.resources.compute_invite
+import com.hereliesaz.geministrator.resources.compute_invite_code
+import com.hereliesaz.geministrator.resources.compute_invite_lead
+import com.hereliesaz.geministrator.resources.compute_invite_needed
+import com.hereliesaz.geministrator.resources.compute_invite_show
 import com.hereliesaz.geministrator.resources.compute_this_device
 import com.hereliesaz.geministrator.resources.compute_leave_the_pool
 import com.hereliesaz.geministrator.resources.compute_this_device_forgets_the_pool
@@ -71,6 +76,7 @@ internal fun ComputeSection(compute: ComputeActions) {
         Text(
             when {
                 state.revoked -> stringResource(Res.string.compute_revoked)
+                state.needsInvite -> stringResource(Res.string.compute_invite_needed)
                 state.connected -> stringResource(Res.string.compute_online_in_pool, state.onlineNodes.size)
                 state.ready -> stringResource(Res.string.compute_ready_offline)
                 else -> stringResource(Res.string.compute_not_set_up)
@@ -91,16 +97,22 @@ internal fun ComputeSection(compute: ComputeActions) {
         if (state.ownerTokenSettable) {
             HudField(owner, { owner = it }, stringResource(if (state.ownerTokenConfigured) Res.string.compute_owner_token_kept else Res.string.compute_owner_token), stringResource(Res.string.compute_owner_token), hidden = true)
         }
-        val changed = relay != config.relayUrl || pool != config.poolId || name != config.displayName || token.isNotBlank() || owner.isNotBlank()
+        // Until this device is in the pool, it needs a code from one that is, or the owner's token.
+        var invite by remember { mutableStateOf("") }
+        if (!state.connected) {
+            HudField(invite, { invite = it }, stringResource(Res.string.compute_invite_code), stringResource(Res.string.compute_invite_code))
+        }
+        val changed = invite.isNotBlank() || relay != config.relayUrl || pool != config.poolId || name != config.displayName || token.isNotBlank() || owner.isNotBlank()
         val complete = relay.isNotBlank() && pool.isNotBlank() && name.isNotBlank() && (token.isNotBlank() || state.tokenConfigured)
         // Saving is offered only when there is something to save and it is whole; a half-filled form shows no dead verb.
         if (changed && complete) {
             HudAction(stringResource(Res.string.compute_save), {
                 val nodeId = config.nodeId.ifBlank { name.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-') }
-                compute.onSave(config.copy(relayUrl = relay.trim(), poolId = pool.trim(), displayName = name.trim(), nodeId = nodeId), token.trim().ifBlank { null })
+                compute.onSave(config.copy(relayUrl = relay.trim(), poolId = pool.trim(), displayName = name.trim(), nodeId = nodeId, invite = invite.trim()), token.trim().ifBlank { null })
                 owner.trim().takeIf(String::isNotEmpty)?.let(state.onSaveOwnerToken)
                 token = ""
                 owner = ""
+                invite = ""
             }, glyph = HudGlyph.Check, tag = "compute-save")
         }
         if (state.ready) {
@@ -108,6 +120,13 @@ internal fun ComputeSection(compute: ComputeActions) {
             if (config.sharingEnabled) {
                 ComputeSwitch(stringResource(Res.string.compute_metered), config.allowMeteredNetwork, "compute-metered") { compute.onSave(config.copy(allowMeteredNetwork = it), null) }
                 ComputeSwitch(stringResource(Res.string.compute_external_power), config.requireExternalPower, "compute-power") { compute.onSave(config.copy(requireExternalPower = it), null) }
+            }
+        }
+        if (state.connected) {
+            HudAction(stringResource(Res.string.compute_invite), state.onCreateInvite, tag = "compute-invite")
+            state.createdInvite?.let { code ->
+                SectionItem { Text(stringResource(Res.string.compute_invite_show, code), style = dim) }
+                SectionItem { Text(stringResource(Res.string.compute_invite_lead), style = dim) }
             }
         }
         // Pairing (docs/architecture/COMPUTE_RELAY_E2E.md): the relay hands out keys, so the user confirms each device's on both ends.

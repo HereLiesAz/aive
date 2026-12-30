@@ -52,6 +52,7 @@ fun defaultsToApply(
 object KeylessDefaults {
     private const val APPLIED_KEY = "sources.keyless.defaults-applied"
     private const val ALL_OFF_KEY = "sources.keyless.all-off"
+    private const val WARNED_KEY = "sources.keyless.warned"
 
     internal var store: DurableUiStateStore = DurableUiState.store
 
@@ -63,6 +64,19 @@ object KeylessDefaults {
 
     fun setAllOff(off: Boolean) {
         store.putBoolean(ALL_OFF_KEY, off)
+    }
+
+    /** The keyless Sources whose warning (what they are sent leaves the device and may be logged) the keeper has read. */
+    private fun warnedIds(): Set<String> =
+        store.getString(WARNED_KEY)?.split(',')?.filter(String::isNotBlank)?.toSet().orEmpty()
+
+    /** The keeper read the warning about [id]: it is not shown for that one again. */
+    fun noteWarned(id: String) = store.putString(WARNED_KEY, (warnedIds() + id).sorted().joinToString(","))
+
+    /** Of [ids], the keyless Sources whose warning is still to be read. */
+    internal fun unwarned(ids: Collection<String>): List<String> {
+        val keyless = keylessSources().map { it.id }.filter { it in ids }
+        return if (keyless.isEmpty()) keyless else keyless - warnedIds()
     }
 
     /** The keyless Sources to connect at this launch ([connected] is what is connected now); then [commit] it. */

@@ -3,7 +3,7 @@
 A role is the semantic identity and governance boundary. Its **execution source** is the mechanism
 which performs the role's task. They are deliberately separate.
 
-A role definition carries an execution source (`RoleDefinition.executionSource`) and its attached surfaces (`RoleDefinition.surfaces`). They come from the role catalog, a setup file or an imported project. **The world has no editor for either.** The Role tab of a creature's card edits only an agent role's standing instructions and preferred Source.
+A role definition carries an execution source (`RoleDefinition.executionSource`) and its attached surfaces (`RoleDefinition.surfaces`). They come from the role catalog, a setup file or an imported project, and the keeper edits both on the Role tab of a creature's card (`RoleWorkbench.kt`): **How its work is done** and **What it can read and write**. A change is for runs that start after. The Orchestrator is always an agent, so its work has no such page.
 
 The execution sources are:
 
@@ -28,7 +28,7 @@ GitHub Actions defaults to the input name `aive_context`. Script runners additio
 - `aive_script`: the user's source text.
 - `aive_language`: `javascript` or `python`.
 
-All three input names are fields of the role's execution source.
+All three input names are fields of the role's execution source (**Change the names of the inputs**).
 
 ## Local JavaScript contract
 

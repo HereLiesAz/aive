@@ -1,4 +1,4 @@
-//! The Antagonist: Kotlin `SpatialMeshBuilder.antagonist` (`SpatialHiveMesh.kt`), a black ribbed worm with a toothed
+//! The Antagonist: a black ribbed worm with a toothed
 //! mouth. One call builds the whole body; the vertices are opaque.
 
 use super::mycelium::blur_scale;

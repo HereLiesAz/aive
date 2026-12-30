@@ -376,8 +376,8 @@ class MemoryConsolidator(
     private var mirror: NativeBankMirror? = null
 
     /**
-     * The file of the one bank this consolidator works on: the first of [MemoryStore.physicalBanks], which is the workflow's own. Its ancestors'
-     * banks are not consolidated here ([ShortTermView]). A bank with no file is given a Rust-owned mirror, brought up to date
+     * The file of the workflow's own bank, the first of [MemoryStore.physicalBanks]. Its ancestors' banks are read only by
+     * [consolidateLineage]. A bank with no file is given a Rust-owned mirror, brought up to date
      * ([NativeBankMirror]). The contrast step and the consolidation of similar memories are Rust's over that file; a native core that is missing or refuses the call throws
      * [com.hereliesaz.geministrator.NativeCoreUnavailable], and there is no fallback.
      */
@@ -407,9 +407,36 @@ class MemoryConsolidator(
         fun pass(vectors: Map<String, FloatArray>?): SimilarConsolidated =
             checkNotNull(consolidateSimilarNatively(path, unfinished, projectId, policy, nowEpochMillis, vectors)) { "The native core consolidates" }
 
+        return consolidated(::pass)
+    }
+
+    /**
+     * One memory for those of different banks that can be said as one (`consolidate_lineage`), written to the workflow's own bank and linked to
+     * what it was made of, which stays where it is. [views] are the places, among the banks of the lineage, of those each ancestor sees: what an
+     * ancestor sees both of is merged in the ancestor's own pass. Returns whether anything was merged.
+     */
+    suspend fun consolidateLineage(views: List<List<Int>>, nowEpochMillis: Long): Boolean {
+        runCatchingCancellable { MemoryLanguage.load() }
+        while (true) {
+            // Read before the banks are: a commit between the two is refused below, and the banks are read again.
+            val revision = store.revision()
+            val lineage = store.physicalBanks().map { it.store }
+            val unfinished = lineage.flatMap { it.unfinishedQueue() }.mapTo(linkedSetOf()) { it.episodeId }
+            val paths = listOf(nativePath()) + lineage.drop(1).map { it.bankFilePath ?: NativeBankMirror(it).path() }
+            val seen = views.map { view -> view.map { paths[it] } }
+            val made = consolidated { vectors ->
+                checkNotNull(consolidateLineageNatively(paths, seen, unfinished, policy, nowEpochMillis, vectors)) { "The native core consolidates" }
+            }
+            if (made.nodesToAdd.isEmpty()) return false
+            if (store.commit(revision, MemoryStoreMutation(nodesToAdd = made.nodesToAdd, edgesToAdd = made.edgesToAdd))) return true
+        }
+    }
+
+    /** What [pass] makes once it lacks no vector it asked for; without an embedder, what it makes without them. */
+    private suspend fun consolidated(pass: (Map<String, FloatArray>?) -> SimilarConsolidated): MemoryMutationBatch {
         val embedder = embedder ?: return pass(null).batch
         lateinit var batch: MemoryMutationBatch
-        embedder.whileLoaded { batch = consolidateByMeaning(embedder, ::pass) }
+        embedder.whileLoaded { batch = consolidateByMeaning(embedder, pass) }
         return batch
     }
 
@@ -848,7 +875,7 @@ private fun instructionFor(stage: MemoryConsolidationStage): String = when (stag
     MemoryConsolidationStage.Phrases ->
         "Pair each action with what the text says it of, as a short Phrase in the text's own words. Tag the phrase with the action (VerbTag) and with the thing (NounTag), with an Indexes link from each tag to the phrase."
     MemoryConsolidationStage.Summaries ->
-        "Make summaries out of the text of these memories: each uses text from every memory it summarizes, and every memory is summarized. The words are theirs; they may be trimmed, reworded and put in another order. Add nothing of your own."
+        "Make summaries out of the text of these memories: each uses text from every memory it summarizes, and every memory is summarized. The words are theirs; they may be trimmed and put in another order. Add no word of your own."
     MemoryConsolidationStage.Categories ->
         "Group these summaries by the words they share. A category's text is such a word."
     MemoryConsolidationStage.Consolidation, MemoryConsolidationStage.Complete -> error("This stage has no clerk")

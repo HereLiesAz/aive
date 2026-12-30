@@ -86,6 +86,9 @@ class MemoryLayerSettingsStore(
     /** What recall delivered, one record each; measurement only (MemoryDeliveryLedger). */
     val deliveries by lazy { MemoryDeliveryLedger(settings) }
 
+    /** Which lineages deep REM has consolidated, and as they were when it did ([LineageSleepLedger]). */
+    internal val lineageSleep by lazy { LineageSleepLedger(settings) }
+
     /** Durable advisory attention, stored separately from conversation text and memory graphs. */
     internal val directAttention by lazy { DirectAttentionStore(settings) }
     /** Separate ledger for exact managed provider-session checkpoints. */

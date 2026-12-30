@@ -47,6 +47,9 @@ internal class DirectChatMemory(
         "session:direct:" + (1..2).joinToString("") { Random.nextLong().toULong().toString(16).padStart(16, '0') }
     } else null
 
+    /** The bank a standalone exchange's replies are kept in; null when they go to a run's own, or nowhere. */
+    val chatBank: String? = this.captureWorkflowId.takeIf { captureStandalone }
+
     private val captureMutex = Mutex()
     private val captureTurn = Random.nextLong().toString()
     private var replySequence = 0L
@@ -93,6 +96,7 @@ internal class DirectChatMemory(
             }
         }
     }
+
     private suspend fun tags(session: DirectChatCueSession, text: String): List<String> =
         runCatchingCancellable {
             session.tags(text.take(12_000))
@@ -105,13 +109,26 @@ internal class DirectChatMemory(
         runCatchingCancellable { session.observeReply(text) }
     }
 
-    /** Runs one planning or review [call] and banks the model's own words for it; [stated] is what it returned, for a model that reports none. */
-    private suspend fun <T> captured(roleId: String, what: String, source: (T) -> String?, stated: (T) -> String, call: suspend () -> T): T {
-        val reply = ModelReply()
-        val result = withContext(reply) { call() }
-        if (captureWorkflowId != null) {
-            captureReply(roleId, reply.text ?: stated(result), "$what (unverified); reported Source=${source(result) ?: "unknown"}; model=unknown")
+    /**
+     * Runs one model [call] and banks the model's own words for it: every reply it gave, a cut off one and one that came to nothing too.
+     * [stated] is what the call returned, for a model that reports none of its words (null when what it returned is banked by the caller).
+     */
+    private suspend fun <T> captured(roleId: String, what: String, source: (T) -> String?, stated: ((T) -> String)?, call: suspend () -> T): T {
+        if (captureWorkflowId == null) return call()
+        val heard = ModelReply()
+        suspend fun bank(replies: List<ModelReply.Reply>, sourceId: String?) = replies.forEach {
+            captureReply(roleId, it.text, "$what${if (it.cutOff) ", cut off" else ""} (unverified); reported Source=${sourceId ?: "unknown"}; model=unknown")
         }
+        val result = try {
+            withContext(heard) { call() }
+        } catch (failure: Throwable) {
+            bank(heard.replies, null)
+            throw failure
+        }
+        // Only the last whole reply is known to be the reported Source's: an earlier one may be from a model the call moved on from.
+        val answer = if (stated == null) null else heard.replies.lastOrNull()?.takeUnless { it.cutOff } ?: ModelReply.Reply(stated(result), cutOff = false)
+        bank(if (answer != null && heard.replies.lastOrNull() === answer) heard.replies.dropLast(1) else heard.replies, null)
+        if (answer != null) bank(listOf(answer), source(result))
         return result
     }
 
@@ -190,9 +207,8 @@ internal class DirectChatMemory(
         override val uses: List<ModelUse> get() = base.uses
         override suspend fun answer(prompt: String): String {
             val cues = tags(session, prompt)
-            return base.answer(if (cues.isEmpty()) prompt else prompt +
-                "\n\nAssociative memory tags: " +
-                cues.joinToString(" ")).also {
+            val asked = if (cues.isEmpty()) prompt else prompt + "\n\nAssociative memory tags: " + cues.joinToString(" ")
+            return captured(roleId, "Direct agent reply", { null }, stated = null) { base.answer(asked) }.also {
                     val source = base.uses.singleOrNull()
                     captureReply(roleId, it, "Direct agent reply (unverified); " +
                         "configured Source=${source?.sourceId ?: "unknown or multiple"}; model=${source?.modelId ?: "unknown"}")

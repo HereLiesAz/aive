@@ -192,6 +192,37 @@ class MemoryDeliveryLedgerTest {
     }
 
     @Test
+    fun recordsPastTheirTimeAreAddedUpAndEveryDeliveryIsStillCounted(): Unit = runBlocking {
+        val settings = MapSettings()
+        val day = 86_400_000L
+        fun delivery(at: Long, node: String) = MemoryDelivery(at, "run", "task", node, MemoryOrigin.Lineage, MemoryDeliveryLevel.Phrase)
+        val ledger = MemoryDeliveryLedger(settings, segmentSize = 2)
+        val ids = ledger.append(listOf(delivery(1 * day, "a"), delivery(2 * day, "b")))
+        ledger.update(listOf(ids[0]), outcome = MemoryDeliveryOutcome.Failed)
+        ledger.append(listOf(delivery(3 * day, "c"), delivery(60 * day, "d")))
+        ledger.append(listOf(delivery(61 * day, "e")))
+
+        assertEquals(listOf("c", "d", "e"), ledger.all().map { it.nodeId }, "a segment goes when its newest record is old")
+        assertTrue(!settings.hasKey("aive.memory.deliveries.v1.0"))
+        ledger.update(listOf(ids[1]), uptake = MemoryUptake.Followed)
+        for (seen in listOf(ledger, MemoryDeliveryLedger(settings, segmentSize = 2).also { it.load() })) {
+            assertEquals(5L, seen.counts.value.total)
+            assertEquals(0, seen.counts.value.unreadableSegments)
+            assertEquals(5L, seen.recallCounts(0L, 61 * day).sumOf { it.count })
+            assertEquals(1L, seen.recallCounts(0L, 2 * day).single { it.outcome == "failed" }.count)
+            assertEquals(2L, seen.recallCounts(3 * day, 61 * day).sumOf { it.count })
+        }
+
+        // The app ended after the sum was written and before the segment went: it is not counted twice.
+        settings.putString("aive.memory.deliveries.v1.0", settings.getStringOrNull("aive.memory.deliveries.v1.1")!!)
+        settings.remove("aive.memory.deliveries.v1.segments")
+        val reopened = MemoryDeliveryLedger(settings, segmentSize = 2)
+        reopened.append(listOf(delivery(62 * day, "f")))
+        assertEquals(6L, reopened.counts.value.total)
+        assertEquals(listOf("c", "d", "e", "f"), reopened.all().map { it.nodeId })
+    }
+
+    @Test
     fun aLostSegmentCountDoesNotStartTheLedgerOverOnWhatItHolds(): Unit = runBlocking {
         for (count in listOf(null, "not a number")) {
             val settings = MapSettings()

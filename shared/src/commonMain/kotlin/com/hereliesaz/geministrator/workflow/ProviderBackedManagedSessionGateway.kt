@@ -23,6 +23,7 @@ import com.hereliesaz.geministrator.memory.MemoryBankScope
 import com.hereliesaz.geministrator.memory.MemorySourceKind
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import com.hereliesaz.geministrator.net.backoffMillis
 import com.hereliesaz.geministrator.orchestration.ContextEvidence
 import com.hereliesaz.geministrator.orchestration.ContextPackingInput
 import com.hereliesaz.geministrator.orchestration.DeterministicLocalOrchestrationUtilities
@@ -83,7 +84,11 @@ class ProviderBackedManagedSessionGateway(
     private val peerClaimSink: (suspend (String, String, String, String, List<String>) -> Unit)? = null,
     /** Wall clock for [PeerWakePolicy] admission; injectable so tests need no real waiting. */
     private val wakeClock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /** The runs' event journals, where what each provider answered is kept and checked ([ProviderResponseRecord]); null keeps nothing. */
+    responseJournal: com.hereliesaz.geministrator.persistence.WorkflowEventRepository? = null,
 ) : ManagedSessionGateway {
+    private val responseRecord = responseJournal?.let { ProviderResponseRecord(it, wakeClock) }
+
     private val inferenceFabric: CompoundInferenceFabric =
         if (inferenceFabric is GovernedCompoundInferenceFabric) {
             inferenceFabric
@@ -99,6 +104,7 @@ class ProviderBackedManagedSessionGateway(
         const val RETRIEVAL_TOKENS = 1_500
         const val APPROXIMATE_CHARS_PER_TOKEN = 4
         const val OBSERVER_RETRY_MILLIS = 1_000L
+        const val OBSERVER_RETRY_MAX_MILLIS = 32_000L
         const val MAX_OBSERVER_FAILURES = 10
         const val MAX_FAILURE_MESSAGE_CHARS = 500
         const val MAX_RECORDED_FAILURES = 32
@@ -123,7 +129,6 @@ class ProviderBackedManagedSessionGateway(
     private val mutex = Mutex()
     private val snapshots = mutableMapOf<ManagedSessionHandle, SessionSnapshot>()
     private val observedEventKeys = mutableMapOf<ManagedSessionHandle, MutableSet<String>>()
-    private val responseDigests = mutableMapOf<ManagedSessionHandle, ResponseDigestChain>()
     private val progressCounts = mutableMapOf<ManagedSessionHandle, Long>()
     private val consultationContexts = mutableMapOf<ManagedSessionHandle, PeerConsultationContext>()
     private val consultationCounts = mutableMapOf<ManagedSessionHandle, Int>()
@@ -363,6 +368,7 @@ class ProviderBackedManagedSessionGateway(
                 val identified = handle.copy(specialistId = specialistId)
                 recordMemory { memoryObserver.onSessionStarted(identified, taskRequest) }
                 rememberConsultationContext(identified, taskRequest)
+                openResponseRecord(identified, taskRequest, resumed = false)
                 registerAndObserve(
                     handle = identified,
                     initialStatus = if (taskRequest.requirePlanApproval) {
@@ -578,6 +584,7 @@ class ProviderBackedManagedSessionGateway(
             val identified = handle.copy(specialistId = specialistIdentity(handle))
             recordMemory { memoryObserver.onSessionReconnected(identified, request) }
             rememberConsultationContext(identified, request)
+            openResponseRecord(identified, request, resumed = true)
             registerAndObserve(identified, initialStatus)
         }
     }
@@ -591,6 +598,7 @@ class ProviderBackedManagedSessionGateway(
         providerOperation("Unable to reconnect provider session ${handle.providerRunId.value}") {
             val identified = handle.copy(specialistId = specialistIdentity(handle))
             recordMemory { memoryObserver.onSessionReconnected(identified, memoryContext) }
+            openResponseRecord(identified, memoryContext, resumed = true)
             registerAndObserve(identified, initialStatus)
         }
     }
@@ -718,7 +726,6 @@ class ProviderBackedManagedSessionGateway(
         val observer = mutex.withLock {
             snapshots.remove(handle)
             observedEventKeys.remove(handle)
-            responseDigests.remove(handle)
             progressCounts.remove(handle)
             consultationContexts.remove(handle)
             consultationCounts.remove(handle)
@@ -728,11 +735,35 @@ class ProviderBackedManagedSessionGateway(
             observerJobs.remove(handle)
         }
         observer?.cancel()
+        responseRecord?.forget(handle)
     }
 
-    /** Current SHA-256 chain head of provider responses observed for [handle], or null if none recorded. */
-    internal suspend fun responseDigestHead(handle: ManagedSessionHandle): String? =
-        mutex.withLock { responseDigests[handle]?.headDigest }
+    /** Opens [handle]'s response chain in the run [request] belongs to; a session outside a run (a plan review) keeps none. */
+    private suspend fun openResponseRecord(handle: ManagedSessionHandle, request: AgentTaskRequest, resumed: Boolean) {
+        val run = request.orchestrationContext.workflowRunId ?: return
+        val task = request.orchestrationContext.taskDefinitionId ?: return
+        val redelivers = providerRegistry.provider(handle.providerId)?.redeliversAnswers == true
+        keepingResponses { responseRecord?.open(handle, run, task, resumed, redelivers) }
+    }
+
+    /** Checks what [run] keeps of its providers' answers; a difference is written to the run's journal ([ProviderResponseRecord.checkRun]). */
+    internal suspend fun checkResponseRecord(
+        run: com.hereliesaz.geministrator.domain.WorkflowRun,
+        journal: com.hereliesaz.geministrator.events.ChainStatus,
+    ) = keepingResponses { responseRecord?.checkRun(run, journal) }
+
+    /** The record of answers never fails or changes the session it is about; a fault in keeping it is said in the log. */
+    private suspend fun keepingResponses(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            com.hereliesaz.geministrator.log.AppLog.record(
+                "answers", "Could not keep the record of a provider's answer: ${failure::class.simpleName}",
+            )
+        }
+    }
 
     override suspend fun usageReport(handle: ManagedSessionHandle): ManagedSessionUsage? =
         mutex.withLock {
@@ -808,7 +839,7 @@ class ProviderBackedManagedSessionGateway(
                         }
                         return@launch
                     }
-                    val backoffBase = OBSERVER_RETRY_MILLIS * (1L shl minOf(consecutiveFailures - 1, 5))
+                    val backoffBase = backoffMillis(consecutiveFailures, baseMillis = OBSERVER_RETRY_MILLIS, capMillis = OBSERVER_RETRY_MAX_MILLIS)
                     val jitter = (backoffBase * 0.25 * kotlin.random.Random.nextDouble()).toLong()
                     delay(backoffBase + jitter)
                 }
@@ -984,8 +1015,6 @@ class ProviderBackedManagedSessionGateway(
                 )
                 // A message that asks the keeper something becomes the session's open question.
                 is AgentEvent.Message -> {
-                    responseDigests.getOrPut(handle) { ResponseDigestChain(handle.providerRunId.value) }
-                        .record("msg|${effectiveEvent.content}")
                     if (effectiveEvent.asksKeeper || AgentUi.isRequest(effectiveEvent.content)) {
                         current.copy(
                             keeperQuestion = effectiveEvent.content.take(AgentUi.MAX_MESSAGE_CHARS + 1),
@@ -1000,8 +1029,6 @@ class ProviderBackedManagedSessionGateway(
                 is AgentEvent.ActionPerformed -> current
                 is AgentEvent.ArtifactProduced -> {
                     val artifact = effectiveEvent.artifact
-                    responseDigests.getOrPut(handle) { ResponseDigestChain(handle.providerRunId.value) }
-                        .record("artifact|${artifact.label}|${artifact.uri.orEmpty()}|${artifact.textContent.orEmpty()}")
                     current.copy(
                         artifacts = current.artifacts.upsertArtifact(artifact),
                     )
@@ -1058,6 +1085,15 @@ class ProviderBackedManagedSessionGateway(
         // Nothing but usage is recorded about a session that had already ended.
         if (alreadyTerminal) return
         activity.record(handle, effectiveEvent)
+        when (effectiveEvent) {
+            is AgentEvent.Message -> keepingResponses {
+                responseRecord?.record(handle, ResponseDigest.ofMessage(effectiveEvent.content), label = null)
+            }
+            is AgentEvent.ArtifactProduced -> keepingResponses {
+                responseRecord?.record(handle, ResponseDigest.of(effectiveEvent.artifact), effectiveEvent.artifact.label)
+            }
+            else -> Unit
+        }
         if (effectiveEvent is AgentEvent.PlanApproved) schedulePeerDelivery(handle)
         if (effectiveEvent is AgentEvent.Message) {
             acknowledgePeerNotes(handle)
@@ -1257,6 +1293,15 @@ class ProviderBackedManagedSessionGateway(
                     } finally {
                         withContext(NonCancellable) {
                             mailbox.finish(claim, outcome, specialist)
+                            // An accepted activation is both: the specialist had the note, and its answer reached the asker.
+                            when (outcome) {
+                                PeerDelivery.Accepted -> {
+                                    recordCognitiveEvent(claim, CognitiveEventKind.NoteSent, null)
+                                    recordCognitiveEvent(claim, CognitiveEventKind.NoteAcknowledged, null)
+                                }
+                                PeerDelivery.Rejected -> recordCognitiveEvent(claim, CognitiveEventKind.NoteRejected, null)
+                                else -> recordCognitiveEvent(claim, CognitiveEventKind.NoteUncertain, null)
+                            }
                             activity.record(sender.activityKey(), SessionActivityKind.Consultation,
                                 "Advisory activation: ${outcome.name.lowercase()}")
                         }
@@ -1275,6 +1320,36 @@ class ProviderBackedManagedSessionGateway(
             activationJobs[sender] = worker
             worker.start()
         }
+    }
+
+    /**
+     * Those of [pool] the directory knows to have spoken of [expertise], by [known]: in this run if any has, else in the project's other
+     * runs. The directory gives who and how often, never what was said, and it neither adds anyone to the pool nor grants anything.
+     */
+    private suspend fun <T> experiencedAmong(
+        pool: List<T>, origin: PeerConsultationContext, expertise: String,
+        known: suspend (T, List<com.hereliesaz.geministrator.memory.CollectiveExpertiseMatch>) -> Boolean,
+    ): List<T> {
+        val here = runCatchingCancellable { memoryContext.managedExpertise(origin.projectId, origin.runId, expertise) }.getOrDefault(emptyList())
+        pool.filter { known(it, here) }.takeIf { it.isNotEmpty() }?.let { return it }
+        val elsewhere = runCatchingCancellable { memoryContext.projectExpertise(origin.projectId, origin.runId, expertise) }.getOrDefault(emptyList())
+        return if (elsewhere.isEmpty()) emptyList() else pool.filter { known(it, elsewhere) }
+    }
+
+    /**
+     * How the finished work of each of [roles] on [provider] has turned out, from -1 to 1: its closed results where there are enough, else
+     * its passed checks (which only ever help). A role with neither is absent.
+     */
+    private suspend fun provenWork(roles: Collection<RoleDefinition>, provider: AgentProviderId): Map<String, Double> {
+        val reliability = providerRegistry.reliabilityOf(roles.map { it.id.value }, provider)
+        val skills = runCatchingCancellable { providerRegistry.specialistProfiles.skills() }.getOrDefault(emptyList())
+        return roles.mapNotNull { role ->
+            val closed = reliability[role.id.value]?.let { it * 2.0 - 1.0 }
+            val passed = com.hereliesaz.geministrator.queen.verifiedSkillCount(skills,
+                com.hereliesaz.geministrator.queen.specialistInstanceId(role,
+                    listOf(com.hereliesaz.geministrator.queen.ModelUse(provider.value, null, false)), "managed-v1"), role.id.value)
+            (closed ?: if (passed > 0) passed / (passed + 3.0) else null)?.let { role.id.value to it }
+        }.toMap()
     }
 
     /**
@@ -1312,10 +1387,7 @@ class ProviderBackedManagedSessionGateway(
                 )
             }
         if (candidates.isEmpty()) return recruitCrossRun(sender, origin, request) ?: recruitDormant(sender, origin, request)
-        val experience = runCatchingCancellable {
-            memoryContext.managedExpertise(origin.projectId, origin.runId, expertise)
-        }.getOrDefault(emptyList())
-        val experienced = candidates.filter { candidate ->
+        val experienced = experiencedAmong(candidates, origin, expertise) { candidate, experience ->
             val role = roster.single { it.id.value == candidate.id }
             val current = com.hereliesaz.geministrator.queen.specialistInstanceId(role,
                 listOf(com.hereliesaz.geministrator.queen.ModelUse(sender.providerId.value, null, false)), "managed-v1")
@@ -1378,16 +1450,22 @@ class ProviderBackedManagedSessionGateway(
                 })
                 if (ranked.size == tied.size && ranked.first().let { top -> ranked.count { it.score == top.score } == 1 }) ranked.first().id
                 else {
-                    // Last, additive tie-break: a unique highest verified-skill count for the role. Never gates addressing.
-                    val skills = runCatchingCancellable { providerRegistry.specialistProfiles.skills() }.getOrDefault(emptyList())
-                    val counts = tied.map { candidate ->
-                        val role = roster.single { it.id.value == candidate.id }
-                        val current = com.hereliesaz.geministrator.queen.specialistInstanceId(role,
-                            listOf(com.hereliesaz.geministrator.queen.ModelUse(sender.providerId.value, null, false)), "managed-v1")
-                        candidate.id to com.hereliesaz.geministrator.queen.verifiedSkillCount(skills, current, candidate.id)
+                    // Next, closed results, only when each tied peer has enough of them: a newcomer is unknown, not unreliable.
+                    val reliability = providerRegistry.reliabilityOf(tied.map { it.id }, sender.providerId)
+                    val mostReliable = reliability.values.maxOrNull()?.takeIf { reliability.size == tied.size }
+                        ?.let { best -> reliability.entries.singleOrNull { it.value == best }?.key }
+                    if (mostReliable != null) mostReliable else {
+                        // Last, additive tie-break: a unique highest verified-skill count for the role. Never gates addressing.
+                        val skills = runCatchingCancellable { providerRegistry.specialistProfiles.skills() }.getOrDefault(emptyList())
+                        val counts = tied.map { candidate ->
+                            val role = roster.single { it.id.value == candidate.id }
+                            val current = com.hereliesaz.geministrator.queen.specialistInstanceId(role,
+                                listOf(com.hereliesaz.geministrator.queen.ModelUse(sender.providerId.value, null, false)), "managed-v1")
+                            candidate.id to com.hereliesaz.geministrator.queen.verifiedSkillCount(skills, current, candidate.id)
+                        }
+                        val best = counts.maxOf { it.second }
+                        counts.singleOrNull { it.second == best }?.takeIf { best > 0 }?.first ?: baseline
                     }
-                    val best = counts.maxOf { it.second }
-                    counts.singleOrNull { it.second == best }?.takeIf { best > 0 }?.first ?: baseline
                 }
             } else scores.sortedWith(compareByDescending<Pair<String, Int>> { it.second }
                 .thenBy { it.first != baseline }.thenBy { it.first }).first().first
@@ -1445,10 +1523,7 @@ class ProviderBackedManagedSessionGateway(
             )
         }
         if (candidates.isEmpty()) return null
-        val experience = runCatchingCancellable {
-            memoryContext.managedExpertise(origin.projectId, origin.runId, expertise)
-        }.getOrDefault(emptyList())
-        val experienced = candidates.filter { (context, _) ->
+        val experienced = experiencedAmong(candidates, origin, expertise) { (context, _), experience ->
             val role = roster.getValue(context.roleId)
             val current = com.hereliesaz.geministrator.queen.specialistInstanceId(role,
                 listOf(com.hereliesaz.geministrator.queen.ModelUse(sender.providerId.value, null, false)), "managed-v1")
@@ -1484,8 +1559,9 @@ class ProviderBackedManagedSessionGateway(
 
     /**
      * A fallback only when live recruitment has no candidate. Rank unused exact activation grants
-     * by retained same-run experience of the current managed role revision, then description
-     * relevance. The host still decides whether a non-billed advisory model is admissible.
+     * by retained experience of the current managed role revision (in this run, else in the project's
+     * other runs), then description relevance and how the role's finished work has turned out. The
+     * host still decides whether a non-billed advisory model is admissible.
      */
     private suspend fun recruitDormant(
         sender: ManagedSessionHandle,
@@ -1510,10 +1586,7 @@ class ProviderBackedManagedSessionGateway(
                         (if (grant.route.paidActivation) role.effectiveTokenBudget() != null else role.effectiveTokenBudget() == null) }
             }
         if (roster.isEmpty()) return null
-        val experience = runCatchingCancellable {
-            memoryContext.managedExpertise(origin.projectId, origin.runId, expertise)
-        }.getOrDefault(emptyList())
-        val experienced = roster.filter { role ->
+        val experienced = experiencedAmong(roster, origin, expertise) { role, experience ->
             val current = com.hereliesaz.geministrator.queen.specialistInstanceId(role,
                 listOf(com.hereliesaz.geministrator.queen.ModelUse(sender.providerId.value, null, false)), "managed-v1")
             experience.any { it.roleId == role.id.value && it.specialistId == current && it.matchedEpisodes > 0 }
@@ -1529,7 +1602,8 @@ class ProviderBackedManagedSessionGateway(
         val ranked = PeerAttention.rank(expertise, pool.values.map { role ->
             PeerAttentionCandidate(role.id.value, "${role.name} ${role.description}".take(1024),
                 pendingNotes = providerRegistry.peerMailbox.pendingCount(origin.copy(roleId = role.id.value), sender.providerId.value))
-        }, uncertainty = partnerUncertainty, explorationBudget = PeerAttention.EXPLORATION_BUDGET)
+        }, uncertainty = partnerUncertainty, explorationBudget = PeerAttention.EXPLORATION_BUDGET,
+            proven = provenWork(pool.values, sender.providerId))
         val selected = ranked.firstOrNull()?.let { pool[it.id] } ?: return null
         if (peerRoster().singleOrNull { it.id == selected.id } != selected) return null
         val grant = grants.single { it.route.targetRole == selected.id.value &&
@@ -1591,7 +1665,7 @@ class ProviderBackedManagedSessionGateway(
             try {
                 if (providerRegistry.peerMailbox.acknowledge(mail.id, handle.providerRunId.value)) {
                     recordRelationship(mail, RelationshipEvent.Acknowledged)
-                    recordCognitiveEvent(mail, CognitiveEventKind.NoteAcknowledged)
+                    recordCognitiveEvent(mail, CognitiveEventKind.NoteAcknowledged, handle.taskRunId.value)
                 }
             } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
         }
@@ -1599,7 +1673,7 @@ class ProviderBackedManagedSessionGateway(
 
     /** Durable sender-to-recipient tally between the two specialist instances, when the host attributed both. */
     @OptIn(ExperimentalTime::class)
-    private suspend fun recordCognitiveEvent(mail: PeerMail, kind: CognitiveEventKind) {
+    private suspend fun recordCognitiveEvent(mail: PeerMail, kind: CognitiveEventKind, toTask: String?) {
         try {
             providerRegistry.cognitiveEvents.append(CognitiveEvent(
                 at = Clock.System.now().toEpochMilliseconds(), kind = kind,
@@ -1608,7 +1682,7 @@ class ProviderBackedManagedSessionGateway(
                 noteId = mail.id, replyTo = mail.replyTo, alsoCauses = mail.alsoCauses, intent = mail.intent,
                 text = if (kind == CognitiveEventKind.NoteSent || kind == CognitiveEventKind.NoteRejected || kind == CognitiveEventKind.NoteUncertain)
                     com.hereliesaz.geministrator.control.ControlRedaction.scrub(mail.text).trim() else "",
-                run = mail.run, fromTaskRun = mail.senderTask,
+                run = mail.run, fromTask = mail.senderTask, toTask = toTask, recruited = mail.recruitmentKey != null,
             ))
         } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
     }
@@ -1685,7 +1759,7 @@ class ProviderBackedManagedSessionGateway(
                     PeerDelivery.Accepted -> CognitiveEventKind.NoteSent
                     PeerDelivery.Rejected -> CognitiveEventKind.NoteRejected
                     else -> CognitiveEventKind.NoteUncertain
-                })
+                }, handle.taskRunId.value)
                 if (outcome == PeerDelivery.Accepted && mail.basis != null) try {
                     peerClaimSink?.invoke(mail.run, mail.senderRole, mail.text, mail.basis.name, mail.evidence)
                 } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }

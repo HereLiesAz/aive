@@ -44,8 +44,10 @@ import com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationship
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.memory.BridgeGap
 import com.hereliesaz.geministrator.memory.MemoryLayerController
+import com.hereliesaz.geministrator.memory.MemoryNodeId
 import com.hereliesaz.geministrator.memory.webBridgesNatively
 import com.hereliesaz.geministrator.memory.webLayoutNatively
+import com.hereliesaz.geministrator.memory.WebGraph
 import com.hereliesaz.geministrator.memory.WebNote
 import com.hereliesaz.geministrator.resources.Res
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -75,10 +77,8 @@ private data class SpatialMemoryRead(
     /** What the burst of a finished task is made from: the episodes the run's tasks made, and the notes made from those. */
     val episodes: List<com.hereliesaz.geministrator.memory.HiveEpisode> = emptyList(),
     val made: List<com.hereliesaz.geministrator.memory.WebHead> = emptyList(),
-    /** The gaps between dense clusters of the web the world draws, from the same crossing's graph (`BridgeCards.kt`). */
-    val bridges: List<BridgeGap> = emptyList(),
-    /** The titles of the notes the bridges stand between, by id. */
-    val bridgeTitles: Map<String, String> = emptyMap(),
+    /** The graph the world draws: what the bridge cards' gaps are found in (`BridgeCards.kt`). */
+    val graph: WebGraph,
 )
 
 /** The run's own journal (the task completions and usage it recorded), for the light of a finished task. Empty until it loads. */
@@ -130,12 +130,9 @@ internal fun SpatialHiveField(
                             webLayoutNatively(memoryWeb, iterations = spatialLayoutIterations(memoryWeb.nodes.size))
                                 .also { source.saveMycelialLayout(run.id.value, it) }
                         }
-                    val bridges = webBridgesNatively(prepared, emptyList())
-                    val between = bridges.flatMapTo(hashSetOf()) { it.a.nodeIds + it.a.hub + it.b.nodeIds + it.b.hub }
                     SpatialMemoryRead(
                         projectSpatialMemory(prepared, finished?.let { layoutPin.apply(it, currentEpochMillis()) }), web.size,
-                        web.episodes, web.made, bridges,
-                        prepared.nodes.filter { it.id in between }.associate { it.id to it.title },
+                        web.episodes, web.made, prepared,
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -178,6 +175,17 @@ internal fun SpatialHiveField(
             runSignalsOrNativeFailure(run, reports, runEvents, memory?.let { RunMemory(it.episodes, it.made) })
         }
         val signals = signalsOrFailure.getOrNull() ?: RunSignals.None
+        // The gaps a card is drawn across: between the web's dense clusters, and between two specialists whose handoff goes round and round
+        // (BridgeHandoffs.kt). Found again when the web changes or a handoff does.
+        val peerNotes = LocalPeerEvents.current
+        val handoffs = remember(run, peerNotes, runEvents, signals) { handoffSignals(run, peerNotes, runEvents, signals) }
+        val bridges by produceState(emptyList<BridgeGap>(), memory, handoffs) {
+            value = memory?.graph?.let { graph -> noteRead { webBridgesNatively(graph, handoffs) } }.orEmpty()
+        }
+        val bridgeTitles = remember(memory, bridges) {
+            val between = bridges.flatMapTo(HashSet()) { it.a.nodeIds + it.a.hub + it.b.nodeIds + it.b.hub }
+            memory?.graph?.nodes.orEmpty().filter { it.id in between }.associate { it.id to it.title }
+        }
         val motionScale = AzphaltMotion.motionScale
         var clock by remember { mutableStateOf(currentEpochMillis()) }
         // The swarm's per-frame render state (SpatialLiveSwarm.kt): the clocks live in Rust and advance in one call a frame; this is the last answer.
@@ -185,6 +193,8 @@ internal fun SpatialHiveField(
         DisposableEffect(swarm) { onDispose { swarm.close() } }
         var snapshot by remember { mutableStateOf(SwarmSnapshot.Rest) }
         var swarmFailure by remember { mutableStateOf<String?>(null) }
+        // Where a note stands, drawn or not: one looked at from a list may be among those the drawing budget left out until the world looks there.
+        fun standingAt(note: String): SpatialPoint? = memory?.geometry?.spores?.firstOrNull { it.id == note }?.position
         // The memory clerks (tardigrades) have two animations: collecting a finished creature's spores, and walking up and down the network
         // otherwise. The renderer places each every frame from the clock; the world is rebuilt only when the set of clerks changes.
         // Reduced motion shows none.
@@ -203,6 +213,13 @@ internal fun SpatialHiveField(
             val id = memoryId
             val source = controller
             value = if (id == null || source == null) null else noteRead { source.webNoteForRun(run.id.value, id) }
+        }
+        // What the open note said before it was reworded; only a memory has a history, not a habit, a chat or a tag's group.
+        val openHistory by produceState<Pair<String, List<String>>?>(null, controller, memoryId, memory) {
+            val note = memoryId?.takeIf { it.startsWith(MEMORY_NOTE) } ?: return@produceState
+            val source = controller ?: return@produceState
+            val id = MemoryNodeId(note.removePrefix(MEMORY_NOTE))
+            value = note to noteRead { source.history(run.id.value, id).filter { it.id != id }.map { it.text } }.orEmpty()
         }
         // The titles of the notes the run's models were given.
         val givenIds = remember(signals) { signals.uses.map { it.sporeId }.distinct().sorted() }
@@ -351,7 +368,11 @@ internal fun SpatialHiveField(
             LaunchedEffect(lightFailure) { reportLight(lightFailure) }
             return
         }
-        val lights = snapshot.lights
+        // Notes between creatures and disputes being settled are no part of the workflow, so they come from their own records.
+        val disputes = LocalDisputesInProgress.current
+        val notes = remember(run, peerNotes, editingCopy) { if (editingCopy) emptyList() else noteFlights(run, peerNotes) }
+        val inDispute = remember(run, scene, disputes, editingCopy) { if (editingCopy) emptySet() else bodiesInDispute(run, scene.nucleus.id, disputes) }
+        val lights = mergedLights(snapshot.lights, collectiveLights(clock, frame.bodies, notes, inDispute, reduced))
         Column(modifier.fillMaxSize()) {
             var surfaceOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
             val renderCamera = camera.renderCamera(if (reduced) 0f else snapshot.motionPhase, if (reduced) focusGoal else focusPosition).copy(highlight = marked?.position, focalMm = focalMm, tanHalf = tanHalf, density = density)
@@ -424,7 +445,7 @@ internal fun SpatialHiveField(
                 val sporeSpots = frame.spores.map { it.position }
                 if (sporeSpots.isNotEmpty()) {
                     val centre = SpatialPoint(sporeSpots.map { it.x }.average().toFloat(), sporeSpots.map { it.y }.average().toFloat(), sporeSpots.map { it.z }.average().toFloat())
-                    val (memoryTitle, memorySubtitle) = hudMemoryLabel(memory?.geometry?.spores?.size ?: sporeSpots.size)
+                    val (memoryTitle, memorySubtitle) = hudMemoryLabel(memory?.size ?: sporeSpots.size, drawn = sporeSpots.size)
                     renderCamera.screenOf(centre, aspect)?.takeIf { it.first in .03f..0.97f && it.second in .06f..0.94f }?.let { (x, y) -> labels += HudLabel("memory", x, y, memoryTitle, memorySubtitle) }
                 }
                 val waitingNow = creatureActionsFor(marked?.let { run.taskRuns[TaskDefinitionId(it.id)] })
@@ -441,7 +462,7 @@ internal fun SpatialHiveField(
                         facts = creatureCardFacts(
                             run, cr.id, run.roleSnapshot.ifEmpty { BuiltInRoles.all }, LocalModelUsageReports.current,
                             LocalCumulativeEcho.current, LocalCumulativeTrophic.current, LocalOperationalTraits.current,
-                            LocalPeerEvents.current,
+                            peerNotes, inDispute = cr.id in inDispute,
                         ),
                         title = cr.label.ifBlank { cr.id }, subtitle = cr.taskLabel.orEmpty().replace('_', ' '),
                         // The role's own description; a step with no role says nothing here rather than repeat its name.
@@ -449,6 +470,8 @@ internal fun SpatialHiveField(
                         stateColor = hudStateColor(facts.status?.name ?: cr.state.name), focus = if (facts.status == TaskRunStatus.Failed && facts.focus.isNotEmpty()) plainFailureLine(facts.focus) else facts.focus,
                         linked = scene.connections.count { it.from == cr.id || it.to == cr.id }, actions = waitingNow,
                         notes = memory?.let { memoryNoteRefs(cr.id, signals, it.made, givenTitles) }.orEmpty(),
+                        canFork = LocalSpatialCreatureActions.current?.canFork?.invoke(cr.id) == true,
+                        verbs = hiveVerbs(run, cr.id),
                         canMessage = canMessageTask(run.taskRuns[TaskDefinitionId(cr.id)], run.status.isFinished()),
                         held = keeperHoldOf(run, cr.id),
                         canRerun = run.status.isFinished() && run.taskRuns[TaskDefinitionId(cr.id)]?.status.let { it == TaskRunStatus.Completed || it == TaskRunStatus.Failed },
@@ -483,13 +506,15 @@ internal fun SpatialHiveField(
                         zoomTo = { v -> camera = camera.zoom(HUD_NEAR * kotlin.math.exp((1f - v) * kotlin.math.ln(HUD_FAR / HUD_NEAR)) / camera.pose.distance, zoomAllowed) },
                         drag = { hudDrag = it },
                         rerun = creatureActionsNow?.rerunFrom?.let { go -> { marked?.id?.let(go) } },
+                        fork = creatureActionsNow?.fork?.let { go -> { marked?.id?.let(go) } },
+                        reshape = creatureActionsNow?.reshape?.let { go -> { verb -> marked?.id?.let { id -> go(id, verb) } } },
                         message = creatureActionsNow?.message?.let { go -> { text -> marked?.id?.let { id -> go(id, text) } } },
                         hold = creatureActionsNow?.hold?.let { go -> { on -> marked?.id?.let { id -> go(id, on) } } },
                         pick = ::selectAgent,
                         closeCard = { memoryId = null; swarmFocusId = null; queenSelection?.open = false; camera = camera.clearFocus(); onEmpty() },
                         openNote = { id ->
                             memoryId = id
-                            frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
+                            standingAt(id)?.let { camera = camera.focus(it, explicit = true) }
                         },
                         quality = { quality = if (quality == SpatialQuality.Cinematic) normalQuality else SpatialQuality.Cinematic },
                         act = { action ->
@@ -532,7 +557,7 @@ internal fun SpatialHiveField(
             // arrives, and ease to it a moment after the release (aive_memory::pin).
             var heldCards by remember { mutableStateOf(emptySet<String>()) }
             val pinIds: List<String>? = (heldCards.takeIf { camera.mode == SpatialCameraMode.Memory }?.firstOrNull()
-                ?.let { id -> memory?.bridges?.firstOrNull { it.id == id }?.let { it.a.nodeIds + it.b.nodeIds } })
+                ?.let { id -> bridges.firstOrNull { it.id == id }?.let { it.a.nodeIds + it.b.nodeIds } })
                 ?: memoryId?.let { listOf(it) }
             val pinKey = pinIds?.joinToString("|")
             androidx.compose.runtime.DisposableEffect(pinKey) {
@@ -554,12 +579,12 @@ internal fun SpatialHiveField(
                 val aspect = surfaceSize.width.toFloat() / surfaceSize.height
                 val sporePositions = remember(memory) { memory?.geometry?.spores.orEmpty().associate { it.id to it.position } }
                 BridgeCardLayer(
-                    gaps = memory?.bridges.orEmpty(),
+                    gaps = bridges,
                     positions = sporePositions,
                     surface = surfaceSize,
                     screenOf = { point -> renderCamera.screenOf(point, aspect) },
                     specialists = scene.creatures.map { it.id to it.label },
-                    titleOf = { id -> memory?.bridgeTitles?.get(id) ?: id },
+                    titleOf = { id -> bridgeTitles[id] ?: id },
                     onHeld = { heldCards = it },
                     hidden = searchYields,
                     synthesize = { gap, owner -> controller.synthesizeBridge(run.id.value, gap.a.hub, gap.b.hub, gap.linkWeight, owner) },
@@ -583,7 +608,7 @@ internal fun SpatialHiveField(
             if (camera.mode == SpatialCameraMode.Memory && controller != null && (memory?.size ?: 0) > 0 && !searchYields) {
                 val pickNote: (String) -> Unit = { id ->
                     memoryId = id
-                    frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
+                    standingAt(id)?.let { camera = camera.focus(it, explicit = true) }
                 }
                 // On a desktop window it is one of the popup windows in the left column (with the note, the places and the card); the phone's stands over its header.
                 val size = memory?.size ?: 0
@@ -601,13 +626,17 @@ internal fun SpatialHiveField(
             }
             openNote?.takeIf { it.node.id == memoryId }?.let { note ->
                 val onSelect = { id: String -> memoryId = id }
+                val earlier = openHistory?.takeIf { it.first == note.node.id }?.second.orEmpty()
                 // On a desktop window the dock is the left column (DesktopWindowStack): the note stands there with the other popup windows.
-                PresentDialog(DialogId.Note, { memoryId = null }) { NotePanel(note, onSelect = onSelect, onClose = { memoryId = null }) }
+                PresentDialog(DialogId.Note, { memoryId = null }) { NotePanel(note, onSelect = onSelect, onClose = { memoryId = null }, earlier = earlier) }
             }
             }
         }
     }
 }
+
+/** How the web names a memory's note: this, then the memory's id. */
+private const val MEMORY_NOTE = "node:"
 
 /** What [read] answers of the Memory Web's notes, off the main thread; null when the bank could not be read, which the log then says. */
 private suspend fun <T> noteRead(read: suspend () -> T): T? = try {
@@ -615,7 +644,7 @@ private suspend fun <T> noteRead(read: suspend () -> T): T? = try {
 } catch (cancelled: CancellationException) {
     throw cancelled
 } catch (failure: Exception) {
-    appLog("Memory web", "A note could not be read: ${failure::class.simpleName}: ${failure.message}".take(300))
+    appLog("Memory web", "The notes could not be read: ${failure::class.simpleName}: ${failure.message}".take(300))
     null
 }
 

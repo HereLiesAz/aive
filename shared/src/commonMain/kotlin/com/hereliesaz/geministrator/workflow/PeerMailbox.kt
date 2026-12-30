@@ -406,10 +406,12 @@ internal class PeerMailbox(settings: Settings, retentionMillis: Long = DEFAULT_R
                 Sha256.hex(Json.encodeToString(listOf(origin.projectId, origin.runId, provider, origin.roleId,
                     senderTask, ControlRedaction.scrub(it), ControlRedaction.scrub(note.body))).encodeToByteArray())
             }
-            // Extra causes: only messages of this project and run that this role sent or received, never the main cause twice; the rest are dropped.
+            // Extra causes: only messages of this project and Source that this role in this run sent or received, never the main cause twice; the
+            // rest are dropped. One end may be another run, because such a message only exists along a route the keeper granted.
             val extraCauses = note.alsoCauses.distinct().take(PeerConsultationNote.MAX_ALSO).filter { id ->
-                id != parent?.id && entries.any { it.id == id && it.project == origin.projectId && it.run == origin.runId &&
-                    it.destinationRun == origin.runId && (it.senderRole == origin.roleId || it.recipientRole == origin.roleId) }
+                id != parent?.id && entries.any { it.id == id && it.project == origin.projectId && it.provider == provider &&
+                    ((it.run == origin.runId && it.senderRole == origin.roleId) ||
+                        (it.destinationRun == origin.runId && it.recipientRole == origin.roleId)) }
             }
             val mail = PeerMail(origin.projectId, origin.runId, provider, origin.roleId, senderTask,
                 note.roleId, ControlRedaction.scrub(note.body), time, senderSession, senderInvocation,

@@ -209,7 +209,7 @@ class ProcedureBankCatalog(
 
     /**
      * Every named operation [workflowId]'s habits can form from, with the number of records stored for it
-     * across the banks in reach: its own, its ancestors', and, read-only, those of the other workflows of its
+     * across the banks in reach: its own, its ancestors', and, read-only, those of the runs that continue it and of the other workflows of its
      * project and of its repository ([MemoryLineage.readOnlyNeighboursOf]). A bank that cannot be read is an error: its receipts
      * are never taken for none. Every run counts,
      * folded or whole; the number is read from the bank's index, not by loading its receipts.

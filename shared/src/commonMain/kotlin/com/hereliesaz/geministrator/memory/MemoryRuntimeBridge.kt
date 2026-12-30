@@ -111,6 +111,12 @@ fun interface MemoryPromptContextProvider {
     suspend fun bankRunDirectReplies(workflowId: String, sourceIds: List<String>) {}
 
     /**
+     * Records that the standalone exchange kept in [chatBank] was about [projectId]: from then on the project's collective holds it, and
+     * its runs recall it by heredity. Does nothing for a bank that is not a standalone exchange's or holds nothing.
+     */
+    suspend fun placeDirectChat(chatBank: String, projectId: String) {}
+
+    /**
      * Explicit Keeper import of retained historical utterances into a never-before-registered
      * conversation bank. Null means refused/unavailable; the count is actual queued utterances.
      */
@@ -127,6 +133,12 @@ fun interface MemoryPromptContextProvider {
      * attributable matching sections contribute. No cross-run/project or role-bank discovery.
      */
     suspend fun managedExpertise(projectId: String, runId: String, question: String): List<CollectiveExpertiseMatch> = emptyList()
+
+    /**
+     * The same directory over the project's other retained runs: who has spoken of [question] and how often, never what was said. It is for
+     * choosing whom to ask; it is not recall, and nothing from those runs reaches a prompt through it.
+     */
+    suspend fun projectExpertise(projectId: String, exceptRunId: String, question: String): List<CollectiveExpertiseMatch> = emptyList()
 
     /** Entities, actions and code symbols in the request, with how many memories hold each word. */
     suspend fun queryHints(request: AgentTaskRequest): MemoryQueryHints = MemoryQueryHints()
@@ -186,7 +198,7 @@ object MemoryRuntimeBridge {
 
     /** The body of an action habit by its sidecar address, for the run's workflow; null while memory is not attached or there is none. */
     var actionBodyReader: (suspend (workflowId: String, address: String) -> com.hereliesaz.geministrator.memory.procedural.ActionBody?)? = null
-    /** Project and repository bank ids above [workflowId] (or [projectId] when planning a new run); empty while memory is not attached. */
+    /** The bank ids of the runs that continue [workflowId], then of its project and repository ([projectId] when planning a new run); empty while memory is not attached. */
     var heredityBanks: suspend (workflowId: String, projectId: String?) -> List<String> = { _, _ -> emptyList() }
     /**
      * What the uses of the action habit [operation] were: whether it asks before it replays, and whether it only reads. Null while

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import com.hereliesaz.geministrator.domain.BuiltInRoles
@@ -20,6 +21,7 @@ import com.hereliesaz.geministrator.persistence.ProjectFileChoice
 import com.hereliesaz.geministrator.persistence.ProjectFileHive
 import com.hereliesaz.geministrator.persistence.ProjectFilePreview
 import com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence
+import com.hereliesaz.geministrator.workflow.BundleTrust
 import com.hereliesaz.geministrator.workflow.WorkflowRunFactory
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.runBlocking
@@ -113,7 +115,7 @@ class ProjectImportControlTest {
     @Test
     fun theSwitchesMakeTheChoice() = runComposeUiTest {
         var chosen: ProjectFileChoice? = null
-        val preview = ProjectFilePreview("", "Old", listOf(ProjectFileHive("one", "One", 1, false), ProjectFileHive("two", "Two", 0, true)), newRoles = 1)
+        val preview = ProjectFilePreview("", "Old", listOf(ProjectFileHive("one", "One", 1, false), ProjectFileHive("two", "Two", 0, true)), newRoles = 1, trust = BundleTrust.ThisDevice)
         setContent { Column { ProjectFileParts(preview, busy = false, onCancel = {}) { chosen = it } } }
         onNodeWithTag("project-hive-two").performClick()
         onNodeWithTag("project-roles").performClick()
@@ -121,5 +123,12 @@ class ProjectImportControlTest {
         assertEquals(ProjectFileChoice(setOf("one"), pastRuns = true, everyRole = false), chosen)
         onNodeWithTag("project-hive-one").performClick()
         onNodeWithTag("project-import-go").assertIsNotEnabled()
+    }
+
+    @Test
+    fun aFileChangedAfterItWasSignedSaysSo() = runComposeUiTest {
+        val preview = ProjectFilePreview("", "Old", emptyList(), newRoles = 0, trust = BundleTrust.Altered)
+        setContent { Column { ProjectFileParts(preview, busy = false, onCancel = {}) {} } }
+        onNodeWithText("Old was changed after it was signed", substring = true).assertExists()
     }
 }

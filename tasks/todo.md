@@ -11,16 +11,16 @@ On `main`:
 
 One branch each, reviewed and merged to `main` as it finishes; the tests run there:
 
-- [ ] Memory in Rust: bank size, the vector graph, measurements
-- [ ] Memory in Kotlin: passive memory in direct chats and the rest of section 2
+- [x] Memory in Rust: bank size, the vector graph, measurements
+- [x] Memory in Kotlin: passive memory in direct chats and the rest of section 2
 - [x] World controls, part one (section 3)
-- [ ] World controls, part two (section 3)
+- [x] World controls, part two (section 3)
 - [ ] Providers, the command line, role kits (section 4)
-- [ ] Security (section 5)
-- [ ] What the swarm learns (section 6)
-- [ ] Local models, desktop updates, platforms (sections 3 and 7)
-- [ ] More of the app in Rust (section 8)
-- [ ] Encrypted memory banks in git, for the plugins
+- [x] Security (section 5)
+- [x] What the swarm learns (section 6)
+- [x] Local models, desktop updates, platforms (sections 3 and 7)
+- [x] More of the app in Rust (section 8)
+- [x] Encrypted memory banks in git, for the Claude Code plugin (the other plugins stay on the roadmap)
 - [x] Play bundle's manifest read; library reporting switched off
 - [ ] Several swarms live at once, after the others are in
 - [ ] Roadmap, changelog and to-do page brought up to date

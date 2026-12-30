@@ -1,11 +1,12 @@
 //! [`GraphRecall`]: recall by question, recall by tags, expanding a memory and counting a term, over a lineage of banks.
 //!
 //! Every question is answered from the banks' files ([`super::index`]). Between questions a recall holds the contexts of the lineage, one bit a
-//! number, and the vectors of memories it could not save; nothing else of a bank is in RAM.
+//! number (and keeps them in a file for the next run, [`super::kept`]), and the vectors of memories it could not save; nothing else of a bank is in RAM.
 
 use super::assoc::{fan_damping, weighted_traversal_score};
 use super::bm25::{self, Bm25Scoring, Fields, Lengths};
 use super::index::{keyword_forms, Key, Lineage};
+use super::kept::{vectors_of, Graph};
 use super::vectors::{dot, TextEmbedder};
 use crate::bank::codec::{normalized, text_hash};
 use crate::bank::model::*;
@@ -186,13 +187,6 @@ pub struct MemoryRecallBundle {
     pub hits: Vec<MemoryRecallHit>,
 }
 
-/// The contexts of the lineage, and how many vectors they were made from.
-#[derive(Default)]
-struct ContextState {
-    contexts: Arc<Contexts>,
-    vectors: usize,
-}
-
 /// A vector a bank could not be given, of a memory it holds.
 struct Unsaved {
     id: String,
@@ -214,7 +208,7 @@ pub struct GraphRecall {
     word_net: Option<Arc<dyn WordNetLexicon + Send + Sync>>,
     /// The space whose saved vectors contexts are made from; none without a vector model.
     context_space: Option<String>,
-    contexts: Mutex<ContextState>,
+    graph: Mutex<Graph>,
     /// How long the lineage's memories are together, and the banks' revisions when that was worked out.
     lengths: Mutex<Option<(Vec<i64>, Lengths)>>,
     unsaved: Mutex<UnsavedState>,
@@ -338,7 +332,7 @@ impl GraphRecall {
             second_embedder: None,
             word_net: None,
             context_space: None,
-            contexts: Mutex::default(),
+            graph: Mutex::default(),
             lengths: Mutex::default(),
             unsaved: Mutex::default(),
         }
@@ -374,9 +368,9 @@ impl GraphRecall {
 
     /// The bytes this recall holds between questions.
     pub fn held_bytes(&self) -> usize {
-        let contexts = self.contexts.lock().unwrap_or_else(|p| p.into_inner());
+        let graph = self.graph.lock().unwrap_or_else(|p| p.into_inner());
         let unsaved = self.unsaved.lock().unwrap_or_else(|p| p.into_inner());
-        contexts.contexts.bytes()
+        graph.contexts.bytes()
             + unsaved
                 .vectors
                 .iter()
@@ -540,26 +534,34 @@ impl GraphRecall {
 
     // ---- what is near without a link ----------------------------------------------------------------------------
 
-    /// The contexts of the lineage's memories, made again once a tenth more (or fewer) vectors are saved: a memory newer than that is
-    /// recalled in every other way until then.
+    /// The contexts of the lineage's memories: those held, or those an earlier run kept beside the own bank, for as long as they are of these
+    /// banks ([`Graph::is_of`]), and otherwise made now and kept.
     fn contexts(&self, lineage: &Lineage<'_, '_>) -> Result<Arc<Contexts>> {
         let Some(space) = &self.context_space else {
             return Ok(Arc::default());
         };
-        let mut vectors = 0;
-        for bank in lineage.banks {
-            vectors += bank.vector_count(space)?;
+        if vectors_of(lineage.banks, space)? == 0 {
+            return Ok(Arc::default());
         }
-        let mut state = self.contexts.lock().unwrap_or_else(|p| p.into_inner());
-        if vectors.abs_diff(state.vectors) * 10 <= state.vectors {
-            return Ok(state.contexts.clone());
+        let mut graph = self.graph.lock().unwrap_or_else(|p| p.into_inner());
+        if !graph.is_of(lineage, space)? {
+            let file = self.banks[0].beside(".graph");
+            let kept = match &file {
+                Some(file) => Graph::kept(file, lineage, space)?,
+                None => None,
+            };
+            *graph = match kept {
+                Some(kept) => kept,
+                None => {
+                    let made = Graph::made(lineage, space, || contexts_of(lineage, space))?;
+                    if let (Some(file), Some(bank)) = (&file, self.banks[0].path()) {
+                        made.keep(file, bank);
+                    }
+                    made
+                }
+            };
         }
-        let contexts = Arc::new(contexts_of(lineage, space)?);
-        *state = ContextState {
-            contexts: contexts.clone(),
-            vectors,
-        };
-        Ok(contexts)
+        Ok(graph.contexts.clone())
     }
 
     /// `bundle` with the few memories nearest to its best one in context that nothing links to it, after everything recall ranked: they take
@@ -1034,9 +1036,27 @@ fn lexical_score(
     bm25 * 0.8f32 + exact
 }
 
+/// Whether `phrase` (longer than one character) is of a script whose words the index does not hold whole: one written without spaces (Chinese,
+/// Japanese, Korean with its joined particles, Thai, Lao, Burmese, Khmer), or one with vowel signs, where the index parts a word.
+fn missed_by_words(phrase: &str) -> bool {
+    use unicode_general_category::{get_general_category, GeneralCategory as Gc};
+    phrase.chars().nth(1).is_some()
+        && phrase.chars().any(|c| {
+            matches!(c,
+                '\u{3005}'..='\u{3007}' | '\u{3040}'..='\u{30FF}' | '\u{31F0}'..='\u{31FF}' | '\u{3400}'..='\u{4DBF}'
+                | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{AC00}'..='\u{D7A3}' | '\u{0E00}'..='\u{0EFF}'
+                | '\u{1000}'..='\u{109F}' | '\u{1780}'..='\u{17FF}' | '\u{20000}'..='\u{323AF}')
+                || matches!(get_general_category(c), Gc::NonspacingMark | Gc::SpacingMark)
+        })
+}
+
 fn tag_address_score(phrases: &[String], terms: &HashSet<String>, node: &MemoryNode) -> f32 {
     let text = lower_text(node);
-    if phrases.contains(&text) {
+    // A phrase the word index cannot hold whole is said where it stands in the text.
+    if phrases
+        .iter()
+        .any(|p| *p == text || (missed_by_words(p) && text.contains(p.as_str())))
+    {
         return 1.0;
     }
     if terms.is_empty() {
@@ -1248,4 +1268,23 @@ fn project_to_kinds(
         frontier = next;
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_phrase_the_word_index_cannot_hold_whole_is_found_where_it_stands() {
+        for (phrase, whole) in [
+            ("\u{7F13}\u{5B58}", true),
+            ("\u{938}\u{930}\u{94D}\u{935}\u{930}", true),
+            ("\u{BE4C}\u{B4DC}", true),
+            ("cache", false),
+            ("\u{43A}\u{44D}\u{448}", false),
+            ("\u{7F13}", false),
+        ] {
+            assert_eq!(missed_by_words(phrase), whole, "{phrase}");
+        }
+    }
 }

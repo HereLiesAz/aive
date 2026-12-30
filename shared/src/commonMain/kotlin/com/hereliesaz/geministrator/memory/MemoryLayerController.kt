@@ -383,8 +383,9 @@ class MemoryLayerController(
             val levels = readers.map { lineage.heredityLevelsOf(it, projectId) }
             when {
                 readers.any { bank in lineage.ancestorsOf(it) } -> MemoryOrigin.Lineage
-                levels.any { bank in it.first } -> MemoryOrigin.Project
-                levels.any { bank in it.second } -> MemoryOrigin.Repository
+                levels.any { bank in it.descendants } -> MemoryOrigin.Lineage
+                levels.any { bank in it.project } -> MemoryOrigin.Project
+                levels.any { bank in it.repository } -> MemoryOrigin.Repository
                 else -> MemoryOrigin.Outside
             }
         }.getOrDefault(MemoryOrigin.Outside)
@@ -474,6 +475,15 @@ class MemoryLayerController(
         settingsStore.update { it.copy(attentionLevel = level) }
     }
 
+    /** The dials of the agents at work, for the keeper, in the order their sessions began. */
+    suspend fun runningAttention(): List<RunningAttention> {
+        val running = cueMutex.withLock { cueSessions.mapNotNull { (id, session) -> session.request?.takeIf { session.binding != null }?.let { id to it } } }
+        return running.map { (id, request) ->
+            val state = attention.forAgent(id).currentState()
+            RunningAttention(id, request.orchestrationContext.roleId?.value, request.objective, state.baselineLevel, state.effectiveLevel)
+        }
+    }
+
     /** Turns one running agent's dial persistently. */
     suspend fun setAttentionLevel(taskRunId: String, level: Float) {
         attention.setLevel(taskRunId, level)
@@ -553,6 +563,18 @@ class MemoryLayerController(
     suspend fun episodesAround(workflow: String, episodeId: MemoryEpisodeId, axis: MemoryTimeAxis = MemoryTimeAxis.Ingest): Set<MemoryEpisodeId> {
         if (workflow !in banks.known()) return emptySet()
         return runCatchingCancellable { layerFor(workflow).episodesAround(episodeId, axis) }.getOrDefault(emptySet())
+    }
+
+    /**
+     * The other sessions that were remembered around the same time as [node]'s own, oldest first and without their chats. They are looked for in
+     * the bank that holds [node]'s session: [workflow]'s, or one it inherits.
+     */
+    suspend fun sessionsAround(workflow: String, node: MemoryNode): List<MemoryEpisode> {
+        val from = node.sourceEpisodeIds.firstOrNull() ?: return emptyList()
+        val ids = (listOf(workflow) + lineage.ancestorsOf(workflow)).firstNotNullOfOrNull { bank -> episodesAround(bank, from).takeIf { it.isNotEmpty() } }.orEmpty()
+        val store = lineageStore(workflow)
+        // A page of chats is let go of before the next is read.
+        return ids.chunked(SESSIONS_PER_READ).flatMap { page -> store.episodesByIds(page).map { it.copy(chunks = emptyList()) } }.sortedBy { it.createdAtEpochMillis }
     }
 
     /** An approximate layout of [workflow]'s memory web from the one made in sleep (new memories set beside their neighbours); null when there is none or the web has grown past it. */
@@ -884,8 +906,8 @@ class MemoryLayerController(
     }
 
     /**
-     * The retained banks within [roots]' heredity: each root and its ancestors, then the banks of their projects and of their
-     * repositories ([MemoryLineage.heredityOf]). Recall that reaches a model before a prompt searches these and no other bank
+     * The retained banks within [roots]' heredity: each root and its ancestors, the runs that continue it, then the banks of their projects
+     * and of their repositories ([MemoryLineage.heredityOf]). Recall that reaches a model before a prompt searches these and no other bank
      * (the owner's ruling, 2026-12-25). Every bank is still retained; [recallFor], an explicit search, reads them all.
      */
     private suspend fun heredityReach(roots: List<String>): List<String> {
@@ -1164,7 +1186,9 @@ class MemoryLayerController(
         val second = secondEmbedder() ?: installedSecondEmbedder()
         var secondLeft = 0
         var noLayout = 0
+        var lineages = 0
         for (workflow in banks.known()) {
+            if (runCatchingCancellable { lineageWaits(workflow) }.getOrDefault(false)) lineages++
             val store = runCatchingCancellable { banks.store(workflow) }.getOrNull() ?: continue
             if (second != null) secondLeft += runCatchingCancellable { store.clerkNodesWithoutVectors(second.space, SECOND_STAGE_COUNT_CAP).size }.getOrDefault(0)
             val vectors = store.vectors ?: continue
@@ -1172,7 +1196,7 @@ class MemoryLayerController(
             val first = runCatchingCancellable { store.firstNodeId() }.getOrNull() ?: continue
             if (runCatchingCancellable { vectors.fetch(MycelialLayoutCache.SPACE, listOf(first.value)) }.getOrNull().isNullOrEmpty()) noLayout++
         }
-        return PendingSleepWork(packets, short.size, long.size, secondLeft, noLayout)
+        return PendingSleepWork(packets, short.size, long.size, secondLeft, noLayout, lineages)
     }
 
     /** Recomputes the state from what the drain just saw. */
@@ -1344,22 +1368,46 @@ class MemoryLayerController(
     }
 
     /**
-     * Deep REM long-term pass: runs upkeep once per non-empty bank when [SleepState.allowsLongTerm] holds,
-     * stopping between banks so any arriving packet still goes first.
+     * Deep REM long-term pass, when [SleepState.allowsLongTerm] holds: once per non-empty bank, what overlaps between the banks of its lineage is
+     * merged into its own, then its upkeep runs. It stops between banks so any arriving packet still goes first. An ancestor's turn comes before
+     * those of the runs that continue it, so they find what it merged.
      */
     private suspend fun runLongTermWhileDeepRem(done: MutableSet<String>): Boolean {
         if (!mutableSleep.value.allowsLongTerm) return false
-        for (workflow in banks.known()) {
-            if (workflow in done || isEmptyBank(workflow)) continue
-            done += workflow
-            runCatchingCancellable { upkeepOf(workflow) }.getOrElse { failure ->
-                journal.record(workflow, "Deep REM upkeep stopped: ${failure.message ?: failure::class.simpleName}".take(500))
-                true
-            }
-            return true
+        val waiting = banks.known().filterTo(linkedSetOf()) { it !in done && !isEmptyBank(it) }
+        val workflow = waiting.firstOrNull { bank -> lineage.ancestorsOf(bank).none { it in waiting } } ?: waiting.firstOrNull() ?: return false
+        done += workflow
+        packetHint = false
+        runCatchingCancellable { consolidateLineageOf(workflow) }.onFailure { failure ->
+            journal.record(workflow, "Consolidation across the lineage stopped: ${failure.message ?: failure::class.simpleName}".take(500))
         }
-        return false
+        runCatchingCancellable { upkeepOf(workflow) }.onFailure { failure ->
+            journal.record(workflow, "Deep REM upkeep stopped: ${failure.message ?: failure::class.simpleName}".take(500))
+        }
+        return true
     }
+
+    /**
+     * Merges what overlaps between the banks [workflow] reads into its own bank, until nothing more does or a packet arrives. Nothing is written
+     * to an ancestor's bank. A lineage that is as it was when this last ended is not read again.
+     */
+    private suspend fun consolidateLineageOf(workflow: String) {
+        if (!lineageWaits(workflow)) return
+        val members = listOf(workflow) + lineage.ancestorsOf(workflow)
+        val views = members.drop(1).map { ancestor -> (listOf(ancestor) + lineage.ancestorsOf(ancestor)).map { members.indexOf(it) } }
+        val layer = layerFor(workflow)
+        while (layer.consolidateLineage(views, nowEpochMillis())) {
+            if (packetHint) return
+        }
+        settingsStore.lineageSleep.record(workflow, lineageRevisions(workflow), banks.known())
+    }
+
+    private suspend fun lineageRevisions(workflow: String): List<Long> =
+        (listOf(workflow) + lineage.ancestorsOf(workflow)).map { banks.store(it).revision() }
+
+    /** Whether [workflow] reads other banks than its own and any of them has changed since deep REM last consolidated across them. */
+    private suspend fun lineageWaits(workflow: String): Boolean =
+        lineage.ancestorsOf(workflow).isNotEmpty() && settingsStore.lineageSleep.of(workflow) != lineageRevisions(workflow)
 
     // ---- queue ----------------------------------------------------------------------------------
 
@@ -2376,7 +2424,7 @@ class MemoryLayerController(
         /** Validate the host-owned bank and attribution for both capture and release. */
         private fun validateCollectiveRequests(conversationId: String, requests: List<MemoryBankRequest>) {
             require(conversationId.startsWith("collective:") && conversationId.length <= 128)
-            require(requests.isNotEmpty() && requests.count { it.sourceKind == MemorySourceKind.UserPrompt } <= 1)
+            require(requests.isNotEmpty() && requests.count { it.sourceKind != MemorySourceKind.AgentNote } <= 1)
             require(requests.map { it.sourceSessionId }.distinct().size == requests.size)
             require(requests.all { request ->
                 val scope = request.scope
@@ -2384,6 +2432,7 @@ class MemoryLayerController(
                     scope == MemoryBankScope(workflowRunId = conversationId, roleId = scope.roleId) &&
                     when (request.sourceKind) {
                         MemorySourceKind.UserPrompt -> scope.roleId == null && request.label == "Keeper question"
+                        MemorySourceKind.Message -> scope.roleId == null && request.label == com.hereliesaz.geministrator.queen.PROGRAM_QUESTION_LABEL
                         MemorySourceKind.AgentNote -> !scope.roleId.isNullOrBlank()
                         else -> false
                     }
@@ -2446,7 +2495,7 @@ class MemoryLayerController(
         override suspend fun stageRunDirectReply(workflowId: String, request: MemoryBankRequest) =
             collectiveCaptureMutex.withLock {
                 require(!workflowId.startsWith("collective:") && !workflowId.startsWith(ROLE_BANK_PREFIX))
-                val standalone = workflowId.matches(Regex("session:direct:[0-9a-f]{32}"))
+                val standalone = STANDALONE_CHAT.matches(workflowId)
                 if (!standalone && workflowId !in banks.known()) return@withLock
                 require(request.sourceSessionId.startsWith("direct-reply:") &&
                     request.sourceKind == MemorySourceKind.AgentNote && !request.scope.roleId.isNullOrBlank() &&
@@ -2500,6 +2549,10 @@ class MemoryLayerController(
             }
         }
 
+        override suspend fun placeDirectChat(chatBank: String, projectId: String) {
+            if (STANDALONE_CHAT.matches(chatBank) && chatBank in banks.known()) registerWorkflow(chatBank, projectId)
+        }
+
         override suspend fun importCollectiveHistory(conversationId: String, requests: List<MemoryBankRequest>): Int? {
             if (requests.isEmpty()) return null
             require(conversationId.startsWith("collective:") && conversationId.length <= 128)
@@ -2511,6 +2564,7 @@ class MemoryLayerController(
                     request.occurredAtEpochMillis == null &&
                     when (request.sourceKind) {
                         MemorySourceKind.UserPrompt -> scope.roleId == null && request.label == "Keeper question (retained transcript)"
+                        MemorySourceKind.Message -> scope.roleId == null && request.label == com.hereliesaz.geministrator.queen.PROGRAM_QUESTION_LABEL + " (retained transcript)"
                         MemorySourceKind.AgentNote -> !scope.roleId.isNullOrBlank()
                         else -> false
                     }
@@ -2569,40 +2623,53 @@ class MemoryLayerController(
         override suspend fun managedExpertise(projectId: String, runId: String, question: String): List<CollectiveExpertiseMatch> {
             if (projectId.isBlank() || runId.isBlank() || question.isBlank() ||
                 runId.startsWith("collective:") || runId !in banks.known()) return emptyList()
-            val query = com.hereliesaz.geministrator.control.ControlRedaction.scrub(question).take(160)
             // Only the exact physical run/project is eligible, never its lineage.
-            val matchingNodes = tagsNamed(runId, query)
-            // Keyed reads: the matching memories, their sections, and the episodes those sections belong to (an episode with no
-            // matching section yields no identity, so the others need not be read).
-            val store = banks.store(runId)
-            val sections = store.nodesByIds(matchingNodes).asSequence()
-                .filter { it.kind in AttentionGatedRecall.CUE_KINDS }
-                .flatMap { it.sourceSectionIds.asSequence() }.toSet()
-            val matchingByEpisode = store.sectionsByIds(sections).groupBy { it.episodeId }
+            return expertiseIn(listOf(runId), projectId, question)
+        }
+
+        override suspend fun projectExpertise(projectId: String, exceptRunId: String, question: String): List<CollectiveExpertiseMatch> {
+            if (projectId.isBlank() || question.isBlank()) return emptyList()
+            val runs = banks.known().filter { it != exceptRunId && !it.startsWith("collective:") && lineage.projectOf(it) == projectId }
+            return expertiseIn(runs, projectId, question)
+        }
+
+        /** Who, in the banks of [runs] of [projectId], has spoken of [question], and how often: attributed messages only, and none of what was said. */
+        private suspend fun expertiseIn(runs: List<String>, projectId: String, question: String): List<CollectiveExpertiseMatch> {
+            val query = com.hereliesaz.geministrator.control.ControlRedaction.scrub(question).take(160)
             val counts = mutableMapOf<Pair<String, String>, Int>()
             val latest = mutableMapOf<Pair<String, String>, Long>()
-            for (episode in store.episodesByIds(matchingByEpisode.keys)) {
-                val role = episode.roleId ?: continue
-                if (episode.workflowRunId != runId || episode.projectId != projectId ||
-                    !role.matches(Regex("[A-Za-z0-9._:-]{1,128}"))) continue
-                val chunks = episode.chunks.associateBy { it.id }
-                val identities = matchingByEpisode[episode.id].orEmpty().mapNotNull { section ->
-                    // Require a section exclusively backed by the actual host-attributed messages.
-                    // A tag sourced only from the question, instructions or Keeper text is not experience.
-                    if (section.sourceChunkIds.isEmpty()) return@mapNotNull null
-                    val ids = section.sourceChunkIds.map { id ->
-                        val chunk = chunks[id] ?: return@mapNotNull null
-                        if (chunk.kind != MemorySourceKind.Message || !chunk.label.startsWith("Agent message; managed specialist="))
-                            return@mapNotNull null
-                        chunk.label.removePrefix("Agent message; managed specialist=")
-                            .takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: return@mapNotNull null
+            for (runId in runs) {
+                val matchingNodes = tagsNamed(runId, query)
+                // Keyed reads: the matching memories, their sections, and the episodes those sections belong to (an episode with no
+                // matching section yields no identity, so the others need not be read).
+                val store = banks.store(runId)
+                val sections = store.nodesByIds(matchingNodes).asSequence()
+                    .filter { it.kind in AttentionGatedRecall.CUE_KINDS }
+                    .flatMap { it.sourceSectionIds.asSequence() }.toSet()
+                val matchingByEpisode = store.sectionsByIds(sections).groupBy { it.episodeId }
+                for (episode in store.episodesByIds(matchingByEpisode.keys)) {
+                    val role = episode.roleId ?: continue
+                    if (episode.workflowRunId != runId || episode.projectId != projectId ||
+                        !role.matches(Regex("[A-Za-z0-9._:-]{1,128}"))) continue
+                    val chunks = episode.chunks.associateBy { it.id }
+                    val identities = matchingByEpisode[episode.id].orEmpty().mapNotNull { section ->
+                        // Require a section exclusively backed by the actual host-attributed messages.
+                        // A tag sourced only from the question, instructions or Keeper text is not experience.
+                        if (section.sourceChunkIds.isEmpty()) return@mapNotNull null
+                        val ids = section.sourceChunkIds.map { id ->
+                            val chunk = chunks[id] ?: return@mapNotNull null
+                            if (chunk.kind != MemorySourceKind.Message || !chunk.label.startsWith("Agent message; managed specialist="))
+                                return@mapNotNull null
+                            chunk.label.removePrefix("Agent message; managed specialist=")
+                                .takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: return@mapNotNull null
+                        }.distinct()
+                        ids.singleOrNull()
                     }.distinct()
-                    ids.singleOrNull()
-                }.distinct()
-                val identity = identities.singleOrNull() ?: continue
-                val key = role to identity
-                counts[key] = (counts[key] ?: 0) + 1
-                latest[key] = maxOf(latest[key] ?: Long.MIN_VALUE, episode.createdAtEpochMillis)
+                    val identity = identities.singleOrNull() ?: continue
+                    val key = role to identity
+                    counts[key] = (counts[key] ?: 0) + 1
+                    latest[key] = maxOf(latest[key] ?: Long.MIN_VALUE, episode.createdAtEpochMillis)
+                }
             }
             return counts.map { (key, count) -> CollectiveExpertiseMatch(key.first, key.second, count, latest[key]) }
                 .sortedWith(compareByDescending<CollectiveExpertiseMatch> { it.matchedEpisodes }
@@ -2910,7 +2977,7 @@ class MemoryLayerController(
                     start += text.length + 2
                     if (from < MAX_RECALL_CHARS) held.memories else emptyList()
                 }
-                put(PromptContextBlock("Recalled on request", content))
+                put(PromptContextBlock(RECALLED_ON_REQUEST_LABEL, content))
             }
             // Habits already formed from earlier runs that this task names: counts and facts, offer only.
             habitsRead("The habits a task names") { habitOfferText(memoryWorkflowOf(request), request.objective) }
@@ -3266,8 +3333,7 @@ class MemoryLayerController(
         MemoryRuntimeBridge.observer = observer
         MemoryRuntimeBridge.promptContextProvider = promptContextProvider
         MemoryRuntimeBridge.heredityBanks = { workflowId, projectId ->
-            val (project, repository) = lineage.heredityLevelsOf(workflowId, projectId)
-            project + repository
+            lineage.heredityLevelsOf(workflowId, projectId).all
         }
         MemoryRuntimeBridge.procedureTraceSink = procedureTraceSink
         MemoryRuntimeBridge.procedureTraceReader = procedureTraceReader
@@ -3284,12 +3350,9 @@ class MemoryLayerController(
         MemoryRuntimeBridge.bisociationCandidates = { goal, runIds, projectId ->
             val known = banks.known()
             val continued = runIds.filter { it in known }
-            // These go into the planner's prompt, so they stop at heredity: the continued runs' lineages, then the banks of the
-            // project and repository. A goal that continues no run has the latter only, and without a project none.
-            val inherited = runIds.ifEmpty { listOf("") }.flatMap {
-                val (project, repository) = lineage.heredityLevelsOf(it, projectId)
-                project + repository
-            }.distinct().filter { it in known && it !in continued }
+            // These go into the planner's prompt, so they stop at heredity: the continued runs' lineages, the runs that already continue them, then the banks
+            // of the project and repository. A goal that continues no run has the latter only, and without a project none.
+            val inherited = runIds.ifEmpty { listOf("") }.flatMap { lineage.heredityLevelsOf(it, projectId).all }.distinct().filter { it in known && it !in continued }
             BisociateAction.plannerPairsOf(continued + inherited, goal, BisociationReachStore.device.reach) {
                 if (it in continued) lineageStore(it) else banks.store(it)
             }
@@ -3462,6 +3525,9 @@ internal fun List<String>.joinInShares(maxChars: Int, separator: String = "\n\n"
     }.joinToString(separator)
 }
 
+/** The bank of a direct exchange that belongs to no run ([DirectChatMemory]). */
+private val STANDALONE_CHAT = Regex("session:direct:[0-9a-f]{32}")
+
 private const val UNREADABLE_BANK_COOLDOWN_MILLIS = 60_000L
 private const val HOLD_POLL_MILLIS = 1_000L
 private const val DEFAULT_SESSION_MILLIS = 120_000L
@@ -3477,6 +3543,9 @@ private const val RESPONSIBILITY_UNITS_PER_PASS = 500
 private const val SORT_PAGE_SIZE = 25
 private const val SORT_PAGES = 4
 private const val SORT_POOL = 40
+
+/** Chats read at a time when only what they were asked is wanted. */
+private const val SESSIONS_PER_READ = 32
 
 /** Of two packets, the more urgent: the higher priority, then the one queued earlier. */
 internal fun mostUrgent(a: Pair<String, MemoryQueueEntry>?, b: Pair<String, MemoryQueueEntry>): Pair<String, MemoryQueueEntry> {

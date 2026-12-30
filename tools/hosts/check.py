@@ -8,6 +8,8 @@ Regenerates into a temp dir and compares with the repository, then validates:
   - every skill has name and description, and its name matches its folder
   - no bypass flags, no key-shaped text, no tokens in MCP configs
   - no memory tool, memory skill or memory command anywhere (memory is not a tool)
+  - the Claude Code plugin's hooks call events the CLI knows, its one command is /remindme, and its workflow is pinned,
+    runs for the memory branch only, has no more rights than it needs and names no owner
   - every tool's method and path is a real control API route (ControlApi.kt), and no tool is missing its route
   - every `aive <command>` and every endpoint a capability names exists in the headless CLI or the control API
 """
@@ -211,11 +213,44 @@ def validate(files):
                     err("%s: safety text lacks '%s'" % (f, must))
 
 
+def check_banks():
+    base = "plugins/claude/aive"
+    cli = cli_source()
+    known = re.search(r"val EVENTS = listOf\(([^)]*)\)", cli)
+    words = set(re.findall(r'"([a-z]+)"', known.group(1))) if known else set()
+    script = open(os.path.join(ROOT, base, "hooks/banks.sh"), encoding="utf8").read()
+    used = set()
+    for event, groups in jload(base + "/hooks/hooks.json").get("hooks", {}).items():
+        for hook in (h for g in groups for h in g["hooks"]):
+            args = hook.get("args", [])
+            if hook.get("command") != "sh" or len(args) != 2 or args[0] != "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh":
+                err("hooks.json %s does not run the plugin's own script" % event)
+                continue
+            used.add(args[1])
+            if not re.search(r"^\s*(?:[a-z]+ \| )*%s(?: \| [a-z]+)*\)$" % args[1], script, re.M):
+                err("banks.sh does not handle " + args[1])
+    if used != words:
+        err("hooks.json calls %s; the CLI's hook events are %s" % (sorted(used), sorted(words)))
+    if os.listdir(os.path.join(ROOT, base, "commands")) != ["remindme.md"]:
+        err("the Claude Code plugin has one command, remindme.md")
+    flow = open(os.path.join(ROOT, base, "workflow/aive-banks.yml"), encoding="utf8").read()
+    for line in re.findall(r"uses:\s*(.+)", flow):
+        if not re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40} # v[\d.]+", line):
+            err("workflow action is not pinned to a commit: " + line)
+    if "\non:\n  push:\n    branches:\n      - aive-banks\n\npermissions:\n  contents: write\n\n" not in flow:
+        err("the workflow must run for pushes to aive-banks only, with contents: write and no other right")
+    if "!contains(github.event.head_commit.message, '[aive-banks drained]')" not in flow or 'const val DRAINED = "[aive-banks drained]"' not in cli:
+        err("the workflow must not run for its own commits")
+    if generate.load()["plugin"]["author"].lower() in flow.lower():
+        err("the workflow names an owner")
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         generate.render(tmp)
         files = compare(tmp)
     validate(files)
+    check_banks()
     if errors:
         print("host plugins check FAILED:")
         for e in errors:

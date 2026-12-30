@@ -112,6 +112,10 @@ internal expect fun activityCore(facts: List<ReplayFacts>, buckets: Int): List<L
 /** How many ticks [events] can be scrubbed to: the run events written (tick 0 is before the first). */
 fun lastTick(events: List<WorkflowEvent>): Long = events.count { it !is UiEventRecorded }.toLong()
 
+/** The tick just before [task] first started in [events]: what a fork from that step keeps. Null for a step that has not started. */
+internal fun tickBeforeStart(events: List<WorkflowEvent>, task: com.hereliesaz.geministrator.domain.TaskDefinitionId): Long? =
+    events.filter { it !is UiEventRecorded }.indexOfFirst { it is TaskStarted && it.taskDefinitionId == task }.takeIf { it > 0 }?.toLong()
+
 /** [events]' run at [tick] (past the end is the end): statuses, spend, memory delivered, and the UI records shown by then. */
 fun replayRunAt(events: List<WorkflowEvent>, tick: Long): RunReplay {
     val ui = events.uiRecords()

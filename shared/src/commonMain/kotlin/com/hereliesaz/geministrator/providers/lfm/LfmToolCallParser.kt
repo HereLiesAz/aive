@@ -11,8 +11,11 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
-/** One call the model asked for: its [name] and its arguments as the model wrote them (text; see [LfmToolCallParser.argumentsJson]). */
-data class LfmToolCall(val name: String, val arguments: Map<String, String>)
+/**
+ * One call the model asked for: its [name] and its arguments as the model wrote them (text; see [LfmToolCallParser.argumentsJson]), or, from a
+ * model that writes them as one JSON object, that object as [json].
+ */
+data class LfmToolCall(val name: String, val arguments: Map<String, String>, val json: JsonObject? = null)
 
 /**
  * What an LFM3 model wrote, taken apart: what it [thought], what it [text] to the keeper, and the [toolCalls] it asked for.
@@ -43,7 +46,8 @@ data class LfmReply(
  * </tool_call>
  * ~~~
  *
- * (Liquid describes the format as a superset of Qwen3-Coder's.) The model, not a server, writes these: the LiteRT-LM files
+ * (Liquid describes the format as a superset of Qwen3-Coder's.) A call written as a JSON object, `{"name": …, "arguments": {…}}`, which is how
+ * Qwen3 writes one, is read too. The model, not a server, writes these: the LiteRT-LM files
  * declare a generic model type, so the runtime hands back plain text and the app reads it.
  *
  * It is deliberately forgiving, because small models are untidy. A parameter value is everything between its tags with
@@ -157,6 +161,7 @@ object LfmToolCallParser {
     }
 
     private fun parseCall(body: String, problems: MutableList<String>): LfmToolCall? {
+        if (body.trimStart().startsWith("{")) return parseJsonCall(body.trim(), problems)
         val functionAt = body.indexOf(FUNCTION_OPEN)
         if (functionAt < 0) {
             problems += "A tool call named no function."
@@ -204,6 +209,24 @@ object LfmToolCallParser {
         return LfmToolCall(name, arguments)
     }
 
+    private fun parseJsonCall(body: String, problems: MutableList<String>): LfmToolCall? {
+        val call = parseJsonOrNull(body) as? JsonObject
+        if (call == null) {
+            problems += "A tool call was not readable JSON."
+            return null
+        }
+        val name = (call["name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        if (name.isEmpty()) {
+            problems += "A tool call named no function."
+            return null
+        }
+        // Some models write the arguments as text that holds the object.
+        val written = call["arguments"]
+        val arguments = if (written is JsonPrimitive && written.isString) parseJsonOrNull(written.content) else written
+        if (arguments != null && arguments !is JsonNull && arguments !is JsonObject) problems += "The arguments of $name were not an object."
+        return LfmToolCall(name, emptyMap(), arguments as? JsonObject ?: JsonObject(emptyMap()))
+    }
+
     /** A value sits on its own line: take off the newline after the opening tag and the one before the closing tag, no more. */
     private fun trimOneNewline(value: String): String {
         var v = value
@@ -216,9 +239,10 @@ object LfmToolCallParser {
      * [call]'s arguments as JSON, typed by the tool's [schema] (its `parameters` JSON Schema). The model writes every value as
      * text, so a number, a boolean or an array is read according to what the schema says it is; a value that does not read as
      * its declared type stays a string (the tool then says what is wrong with it). Without a schema, or for a parameter the
-     * schema does not list, objects and arrays are read as JSON and everything else stays a string.
+     * schema does not list, objects and arrays are read as JSON and everything else stays a string. Arguments the model wrote as JSON are typed already.
      */
     fun argumentsJson(call: LfmToolCall, schema: JsonObject?): JsonObject {
+        call.json?.let { return it }
         val properties = schema?.get("properties") as? JsonObject
         return JsonObject(
             call.arguments.mapValues { (key, value) ->

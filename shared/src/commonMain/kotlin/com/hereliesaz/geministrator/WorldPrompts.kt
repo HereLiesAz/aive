@@ -3,6 +3,8 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.resources.hive_attach_photos
 import androidx.compose.ui.text.style.TextOverflow
 import com.hereliesaz.geministrator.resources.hive_attach_clear
+import com.hereliesaz.geministrator.resources.hive_require_review
+import com.hereliesaz.geministrator.resources.hive_require_review_detail
 import com.hereliesaz.geministrator.resources.hive_attach_folder
 import com.hereliesaz.geministrator.resources.hive_attach_files
 import com.hereliesaz.geministrator.resources.hive_attach
@@ -88,7 +90,9 @@ import com.hereliesaz.geministrator.resources.queen_suggest_accept
 import com.hereliesaz.geministrator.resources.run_verdict_good
 import com.hereliesaz.geministrator.resources.run_verdict_poor
 import com.hereliesaz.geministrator.resources.run_verdict_title
+import com.hereliesaz.geministrator.resources.update_action_download
 import com.hereliesaz.geministrator.resources.update_action_open_github
+import com.hereliesaz.geministrator.resources.update_action_open_installer
 import com.hereliesaz.geministrator.resources.update_action_open_play
 import com.hereliesaz.geministrator.resources.queen_suggest_dismiss
 import com.hereliesaz.geministrator.resources.queen_takeover_approve
@@ -156,7 +160,7 @@ internal fun WorldPrompts(
     SideEffect { log.words = LogWords(logNotInShape, logTryLater) }
     // What the platform says (a newer version): said once in the message box, with its one way in.
     val platformSaid = asks?.platformNotes.orEmpty().map { n ->
-        val label = n.action?.let { stringResource(if (it == PlatformNoteAction.OpenPlayStore) Res.string.update_action_open_play else Res.string.update_action_open_github) }
+        val label = n.action?.let { stringResource(it.label()) }
         Triple(n, queenSentence(n.note), label)
     }
     // An update notice that is no longer current (a newer version, the app updated, the error cleared) leaves the log: only once the update
@@ -168,7 +172,12 @@ internal fun WorldPrompts(
         platformSaid.forEach { (n, sentence, label) ->
             val kind = PLATFORM_UPDATE_KIND.takeIf { n.updateKind }
             // A line put back from the saved log is already there: it is not said twice.
-            if (kind != null && log.holds(kind, n.note.id)) { log.queenHeard.add(n.note.id); return@forEach }
+            if (kind != null && log.holds(kind, n.note.id)) {
+                log.queenHeard.add(n.note.id)
+                // A saved line keeps no way in, so it gets its own back.
+                label?.let { log.relink(kind, n.note.id, LogTarget.Action(n.note.id, it, n.onAction)) }
+                return@forEach
+            }
             if (log.queenHeard.add(n.note.id)) log.add(LogVoice.Queen, sentence, "Queen", target = label?.let { LogTarget.Action(n.note.id, it, n.onAction) }, kind = kind, kindId = kind?.let { n.note.id })
         }
     }
@@ -388,9 +397,7 @@ internal fun WorldPrompts(
                     modifier = Modifier.tourTarget(TourTargetId.GOAL_FIELD),
                     // The plus that opens what can be put on the goal, at the start of the input.
                     leading = {
-                        if (attach != null || (run == null && repositories != null)) {
-                            HudIconButton(HudGlyph.Plus, stringResource(Res.string.hive_attach), { draft.attachOpen = !draft.attachOpen }, tag = "world-attach")
-                        }
+                        HudIconButton(HudGlyph.Plus, stringResource(Res.string.hive_attach), { draft.attachOpen = !draft.attachOpen }, tag = "world-attach")
                     },
                     // Always there, so the field does not shift: it sends what was typed, or the suggestion while nothing is.
                     trailing = {
@@ -414,6 +421,8 @@ internal class FeedDraft {
     var repository by mutableStateOf<com.hereliesaz.geministrator.domain.RepositoryRef?>(null)
     var attachments by mutableStateOf(emptyList<PromptAttachment>())
     var attachOpen by mutableStateOf(false)
+    /** Every step that makes something is to be followed by a check of it, as if the goal had said so. */
+    var requireReview by mutableStateOf(false)
     private var spentBy: WorkflowRunId? = null
 
     /** A launch that went through shows a new run: the draft it came from is spent. */
@@ -423,6 +432,7 @@ internal class FeedDraft {
         objective = ""
         repository = null
         attachments = emptyList()
+        requireReview = false
     }
 }
 
@@ -435,7 +445,6 @@ private fun AttachBar(
     repository: com.hereliesaz.geministrator.domain.RepositoryRef?,
     onRepository: (com.hereliesaz.geministrator.domain.RepositoryRef?) -> Unit,
 ) {
-    if (attach == null && repositories == null) return
     val open = draft.attachOpen
     val scope = rememberLoggedScope()
     val pick = { kind: AttachmentKind ->
@@ -454,6 +463,10 @@ private fun AttachBar(
         }
     }
     if (repositories != null && (open || repository != null)) RepositoryChooser(repositories, repository, onRepository)
+    // Once on it stays in sight, so a goal is never sent with it forgotten.
+    if (open || draft.requireReview) DeviceSwitch(
+        stringResource(Res.string.hive_require_review), draft.requireReview, "world-require-review", stringResource(Res.string.hive_require_review_detail),
+    ) { draft.requireReview = it }
     val files = draft.attachments
     if (files.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
         val names = files.take(3).joinToString { it.name } + if (files.size > 3) " +${files.size - 3}" else ""
@@ -566,3 +579,11 @@ private fun com.hereliesaz.geministrator.queen.QueenVoice.isStatus(): Boolean = 
 
 /** One thing the queen said, for the log: its stable id, her sentence, and whether it is her one living status. */
 private data class QueenSaid(val id: String, val sentence: String, val status: Boolean)
+
+/** The words on a platform note's one link. */
+private fun PlatformNoteAction.label() = when (this) {
+    PlatformNoteAction.OpenGithubRelease -> Res.string.update_action_open_github
+    PlatformNoteAction.OpenPlayStore -> Res.string.update_action_open_play
+    PlatformNoteAction.DownloadUpdate -> Res.string.update_action_download
+    PlatformNoteAction.OpenInstaller -> Res.string.update_action_open_installer
+}

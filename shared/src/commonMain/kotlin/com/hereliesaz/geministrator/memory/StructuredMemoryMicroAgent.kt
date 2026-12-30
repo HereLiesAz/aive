@@ -66,6 +66,12 @@ class StructuredMemoryMicroAgent(
                     node.sourceSectionIds.firstNotNullOfOrNull { scores[it.value] }?.let { node.copy(salience = it) } ?: node
                 })
             }
+            MemoryMicroAgentRole.PhraseSynthesizer, MemoryMicroAgentRole.SummarySynthesizer -> {
+                val batch = proposal.toMutationBatch(packet, role, nowEpochMillis())
+                // A phrase is what the chat says, and a summary is made of the text of every memory it is asked to summarize: a model that
+                // wrote words of its own, or left a memory out, is not followed.
+                if (proposal.keepsToItsSources(packet, role)) batch else builtIn(packet)
+            }
             else -> proposal.toMutationBatch(packet, role, nowEpochMillis())
         }
     }
@@ -87,6 +93,15 @@ private fun MemoryMutationBatch.holds(packet: MemoryWorkPacket): Boolean {
     return packet.items.all { item ->
         bare(item.text) == bare(sectionsToAdd.filter { MemoryChunkId(item.id) in it.sourceChunkIds }.joinToString("") { it.text })
     } && sectionsToAdd.all { it.sourceChunkIds.size == 1 }
+}
+
+/** Whether every phrase and summary is in the words of its sources and, when the memories of [packet] are being summarized, each is a source. */
+private fun MicroAgentProposal.keepsToItsSources(packet: MemoryWorkPacket, role: MemoryMicroAgentRole): Boolean {
+    val items = (packet.items + packet.neighborhood).associateBy(MemoryWorkItem::id)
+    val written = nodes.filter { it.kind == MemoryNodeKind.Phrase.name || it.kind == MemoryNodeKind.Summary.name }
+    val summarized = written.filter { it.kind == MemoryNodeKind.Summary.name }.flatMapTo(hashSetOf()) { it.sourceIds }
+    return written.all { it.isLiteral(items) } &&
+        (role != MemoryMicroAgentRole.SummarySynthesizer || packet.items.all { it.id in summarized || it.text.isBlank() })
 }
 
 @Serializable
@@ -259,11 +274,12 @@ private fun MicroNodeDraft.isLiteral(items: Map<String, MemoryWorkItem>): Boolea
 
 private val WORD = Regex("[\\p{L}\\p{N}]+")
 
-/** Whether every word of [text] is a word of one of [sources]: a tag or a category a model writes is the chat's own words, or it is not one. */
-fun isInTheWordsOf(text: String, sources: Collection<String>): Boolean {
-    fun words(of: String) = WORD.findAll(of.lowercase()).map { it.value }.toSet()
+/** Whether every word of [text] is a word of one of [sources]: what a model writes for the chat is the chat's own words, or it is not kept. */
+private fun isInTheWordsOf(text: String, sources: Collection<String>): Boolean {
+    fun words(of: String) = MemoryWords.of(of.lowercase(), WORD).map { it.text }
     val said = sources.flatMapTo(hashSetOf(), ::words)
-    return words(text).all { it in said }
+    // A run too short to be cut into pieces, in a script without spaces, is a word of a longer run that holds it.
+    return words(text).all { word -> word in said || (MemoryWords.hasUnspaced(word) && sources.any { word in it.lowercase() }) }
 }
 
 private fun String.extractMicroAgentJson(): String {

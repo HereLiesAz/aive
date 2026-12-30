@@ -35,7 +35,7 @@ class ComputeRelayRouteTest {
     @Test
     fun aWrongBearerTokenIsClosedAsAPolicyViolation() = runBlocking {
         testApplication {
-            application { computeRelayModule("secret-token") }
+            application { computeRelayModule("secret-token", "owner-token") }
             val client = createClient { install(ClientWebSockets) }
             client.webSocket("/v1/compute/pool-a", request = { header(HttpHeaders.Authorization, "Bearer wrong") }) {
                 assertEquals(CloseReason.Codes.VIOLATED_POLICY.code, closeReason.await()?.code)
@@ -46,7 +46,7 @@ class ComputeRelayRouteTest {
     @Test
     fun noAuthorizationHeaderIsRefusedToo() = runBlocking {
         testApplication {
-            application { computeRelayModule("secret-token") }
+            application { computeRelayModule("secret-token", "owner-token") }
             val client = createClient { install(ClientWebSockets) }
             client.webSocket("/v1/compute/pool-a") {
                 assertEquals(CloseReason.Codes.VIOLATED_POLICY.code, closeReason.await()?.code)
@@ -57,7 +57,7 @@ class ComputeRelayRouteTest {
     @Test
     fun thePoolTokenAloneNoLongerOpensASession() = runBlocking {
         testApplication {
-            application { computeRelayModule("secret-token") }
+            application { computeRelayModule("secret-token", "owner-token") }
             val client = createClient { install(ClientWebSockets) }
             client.webSocket("/v1/compute/pool-a", request = { header(HttpHeaders.Authorization, "Bearer secret-token") }) {
                 assertEquals(CloseReason.Codes.VIOLATED_POLICY.code, closeReason.await()?.code)
@@ -68,7 +68,7 @@ class ComputeRelayRouteTest {
     @Test
     fun enrolmentNeedsThePoolToken() = runBlocking {
         testApplication {
-            application { computeRelayModule("secret-token") }
+            application { computeRelayModule("secret-token", "owner-token") }
             val response = client.post("/v1/compute/pool-a/enrol") {
                 header(HttpHeaders.Authorization, "Bearer wrong")
                 setBody(enrolmentBody(TestSigner(), "desk"))
@@ -82,7 +82,7 @@ class ComputeRelayRouteTest {
     @Test
     fun anEnrolledNodeOpensASessionWithASignedRequest() = runBlocking {
         testApplication {
-            application { computeRelayModule("secret-token") }
+            application { computeRelayModule("secret-token", "owner-token") }
             val client = createClient { install(ClientWebSockets) }
             val desk = TestSigner()
             val enrolled = client.enrol(desk, "desk")
@@ -101,9 +101,51 @@ class ComputeRelayRouteTest {
     }
 
     @Test
+    fun aNewDeviceJoinsOnlyWithACodeFromAnEnrolledOne() = runBlocking {
+        testApplication {
+            application { computeRelayModule("secret-token", "owner-token") }
+            val client = createClient { install(ClientWebSockets) }
+            // Nobody but the owner starts a pool, whatever code they bring.
+            assertInviteRequired(client.enrol(TestSigner(), "stranger", owner = false, invite = "0123456789ABCDEF"))
+            val desk = TestSigner()
+            client.enrol(desk, "desk")
+            assertInviteRequired(client.enrol(TestSigner(), "stranger", owner = false))
+
+            val code = "0123-4567-89AB-CDEF"
+            val hash = ComputeNodeAuth.inviteHash("pool-a", code)
+            client.webSocket("/v1/compute/pool-a", request = { signedAs(desk, "desk") }) {
+                send(Frame.Text(json.encodeToString(ComputeRelayClientMessage.serializer(), register("desk"))))
+                repeat(3) { incoming.receive() }
+                send(Frame.Text(json.encodeToString(ComputeRelayClientMessage.serializer(), ComputeRelayClientMessage.CreateInvite(hash))))
+                assertEquals(hash, assertIs<ComputeRelayServerMessage.InviteCreated>(decode(incoming.receive())).codeHash)
+            }
+            assertEquals(HttpStatusCode.OK, client.enrol(TestSigner(), "phone", owner = false, invite = "0123456789ABCDEF").first)
+            assertInviteRequired(client.enrol(TestSigner(), "third", owner = false, invite = "0123456789ABCDEF"))
+        }
+    }
+
+    @Test
+    fun theOwnerTokenMustDifferFromThePoolToken() {
+        kotlin.test.assertFails {
+            testApplication {
+                application { computeRelayModule("same", "same") }
+                startApplication()
+            }
+        }
+    }
+
+    private fun assertInviteRequired(answer: Pair<HttpStatusCode, String>) {
+        assertEquals(HttpStatusCode.Forbidden, answer.first)
+        assertEquals(
+            ComputeNodeAuth.ERROR_INVITE_REQUIRED,
+            json.decodeFromString(ComputeRelayHttpError.serializer(), answer.second).code,
+        )
+    }
+
+    @Test
     fun anUnenrolledNodeIsToldSoAndClosed() = runBlocking {
         testApplication {
-            application { computeRelayModule("secret-token") }
+            application { computeRelayModule("secret-token", "owner-token") }
             val client = createClient { install(ClientWebSockets) }
             client.webSocket("/v1/compute/pool-a", request = { signedAs(TestSigner(), "stranger") }) {
                 val error = assertIs<ComputeRelayServerMessage.Error>(decode(incoming.receive()))
@@ -116,7 +158,7 @@ class ComputeRelayRouteTest {
     @Test
     fun aSessionCannotRegisterAsAnotherNode() = runBlocking {
         testApplication {
-            application { computeRelayModule("secret-token") }
+            application { computeRelayModule("secret-token", "owner-token") }
             val client = createClient { install(ClientWebSockets) }
             val desk = TestSigner()
             client.enrol(desk, "desk")
@@ -131,7 +173,7 @@ class ComputeRelayRouteTest {
     @Test
     fun anAuthorizedSocketMustRegisterBeforeAnythingElse() = runBlocking {
         testApplication {
-            application { computeRelayModule("secret-token") }
+            application { computeRelayModule("secret-token", "owner-token") }
             val client = createClient { install(ClientWebSockets) }
             val desk = TestSigner()
             client.enrol(desk, "desk")
@@ -147,9 +189,16 @@ class ComputeRelayRouteTest {
             .forEach { (name, value) -> header(name, value) }
     }
 
-    private suspend fun HttpClient.enrol(signer: TestSigner, nodeId: String): Pair<HttpStatusCode, String> {
+    private suspend fun HttpClient.enrol(
+        signer: TestSigner,
+        nodeId: String,
+        owner: Boolean = true,
+        invite: String? = null,
+    ): Pair<HttpStatusCode, String> {
         val response = post("/v1/compute/pool-a/enrol") {
             header(HttpHeaders.Authorization, "Bearer secret-token")
+            if (owner) header(ComputeNodeAuth.HEADER_OWNER_TOKEN, "owner-token")
+            invite?.let { header(ComputeNodeAuth.HEADER_INVITE, it) }
             setBody(enrolmentBody(signer, nodeId))
         }
         return response.status to response.bodyAsText()

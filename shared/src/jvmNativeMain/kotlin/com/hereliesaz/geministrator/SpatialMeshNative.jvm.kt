@@ -84,7 +84,7 @@ private fun madeBetween(cords: List<SpatialRenderCord>, keepEvery: Int, cinemati
     return buildMyceliumBetween(ends, seeds, widths, cinematic, keepEvery.toUInt())
 }
 
-internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: Int, sink: FloatChunks): Boolean {
+internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: Int, sink: FloatChunks) {
     NativeCore.require()
     val mesh = try {
         buildAntagonistMesh(body.position.x, body.position.y, body.position.z, body.radius, body.seed, body.blurScale, keepEvery.toUInt())
@@ -92,7 +92,6 @@ internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: In
         throw NativeCoreUnavailable("the library 'aive_ffi' refused the Antagonist (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
     }
     drain(mesh, sink)
-    return true
 }
 
 internal actual fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: FloatChunks): Boolean {
@@ -118,7 +117,7 @@ internal actual fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, op
     return true
 }
 
-internal actual fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean, keepEvery: Int, opaque: FloatChunks, glass: FloatChunks): Boolean {
+internal actual fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean, keepEvery: Int, opaque: FloatChunks, glass: FloatChunks) {
     NativeCore.require()
     val genome = body.genome
     val layers = try {
@@ -132,7 +131,6 @@ internal actual fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean
     }
     drain(layers.opaque, opaque)
     drain(layers.glass, glass)
-    return true
 }
 
 internal actual fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, sink: FloatChunks): Boolean {

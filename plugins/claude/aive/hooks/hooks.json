@@ -1,0 +1,89 @@
+{
+  "description": "Banks each session's chat when it ends and adds memory cues to prompts, through `aive memory hook`.",
+  "hooks": {
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh",
+              "end"
+            ],
+            "command": "sh",
+            "timeout": 10,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh",
+              "start"
+            ],
+            "command": "sh",
+            "timeout": 30,
+            "type": "command"
+          },
+          {
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh",
+              "sync"
+            ],
+            "command": "sh",
+            "timeout": 10,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh",
+              "stop"
+            ],
+            "command": "sh",
+            "timeout": 10,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh",
+              "agent"
+            ],
+            "command": "sh",
+            "timeout": 10,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh",
+              "prompt"
+            ],
+            "command": "sh",
+            "timeout": 60,
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  }
+}

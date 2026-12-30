@@ -362,3 +362,115 @@ mod mcp {
             .is_err());
     }
 }
+
+#[cfg(unix)]
+mod lines {
+    use super::*;
+    use aive_ffi::async_runtime::{LineProcessError, LineProcessStep, NativeLineProcess};
+
+    fn start(runtime: &NativeRuntime, script: &str) -> Arc<NativeLineProcess> {
+        runtime
+            .start_line_process(
+                vec!["sh".into(), "-c".into(), script.into()],
+                "/".into(),
+                HashMap::from([("PATH".to_string(), std::env::var("PATH").unwrap())]),
+                Some(b"asked".to_vec()),
+                20_000,
+            )
+            .unwrap()
+    }
+
+    fn next(process: &NativeLineProcess) -> Result<LineProcessStep, LineProcessError> {
+        wait_for(LONG, process.next()).expect("a step in time")
+    }
+
+    #[test]
+    fn lines_arrive_and_then_the_end() {
+        let runtime = NativeRuntime::new();
+        let process = start(&runtime, "cat; echo; pwd; exit 4");
+        let mut lines = Vec::new();
+        let end = loop {
+            match next(&process).unwrap() {
+                LineProcessStep::Lines { lines: more } => lines.extend(more),
+                end => break end,
+            }
+        };
+        assert_eq!(lines, ["asked", "/"]);
+        assert_eq!(
+            end,
+            LineProcessStep::Ended {
+                exit_code: 4,
+                timed_out: false,
+                stderr_tail: String::new()
+            }
+        );
+        assert_eq!(next(&process), Err(LineProcessError::Stopped));
+    }
+
+    #[test]
+    fn a_stopped_program_and_a_stopped_runtime_say_so() {
+        let runtime = NativeRuntime::new();
+        let process = start(&runtime, "sleep 60");
+        assert!(wait_for(Duration::from_millis(100), process.next()).is_none());
+        wait_for(LONG, process.stop()).unwrap();
+        assert_eq!(next(&process), Err(LineProcessError::Stopped));
+        let process = start(&runtime, "sleep 60");
+        runtime.shutdown();
+        assert_eq!(next(&process), Err(LineProcessError::Stopped));
+    }
+
+    #[test]
+    fn a_program_that_cannot_start_says_why() {
+        let runtime = NativeRuntime::new();
+        let missing = vec!["/no/such/program".to_string()];
+        let refused = runtime.start_line_process(missing, "/".into(), HashMap::new(), None, 1_000);
+        assert!(matches!(refused, Err(LineProcessError::NotStarted { .. })));
+    }
+}
+
+mod mcp_over_http {
+    use super::*;
+    use aive_ffi::async_runtime::McpServerError;
+
+    const PING: &[u8] = br#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+
+    #[test]
+    fn an_answer_arrives_and_giving_up_closes_the_connection() {
+        let runtime = NativeRuntime::new();
+        let answer = r#"{"jsonrpc":"2.0","id":1,"result":{}}"#;
+        let url = serve(move |mut socket, _| {
+            let event = format!("{HEAD}data: {answer}\n\n");
+            socket.write_all(event.as_bytes()).unwrap();
+        });
+        let sent = runtime.post_mcp(url, HashMap::new(), PING.to_vec(), Some(1), 1_000);
+        let reply = wait_for(LONG, sent).unwrap().unwrap();
+        assert_eq!(
+            (reply.status, reply.message.as_deref()),
+            (200, Some(answer))
+        );
+
+        let (left, gone) = mpsc::channel();
+        let url = serve(move |mut socket, _| {
+            let _ = socket.read(&mut [0u8; 1]);
+            left.send(()).unwrap();
+        });
+        let sent = runtime.post_mcp(url, HashMap::new(), PING.to_vec(), Some(1), 1_000);
+        assert!(wait_for(Duration::from_millis(300), sent).is_none());
+        gone.recv_timeout(LONG).unwrap();
+    }
+
+    #[test]
+    fn a_server_that_is_not_there_and_a_stopped_runtime_are_failures() {
+        let runtime = NativeRuntime::new();
+        let free = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/mcp", free.local_addr().unwrap());
+        drop(free);
+        let send = || {
+            let sent = runtime.post_mcp(url.clone(), HashMap::new(), PING.to_vec(), Some(1), 1_000);
+            wait_for(LONG, sent).unwrap().unwrap_err()
+        };
+        assert!(matches!(send(), McpServerError::Failed { .. }));
+        runtime.shutdown();
+        assert_eq!(send(), McpServerError::Stopped);
+    }
+}

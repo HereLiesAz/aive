@@ -24,30 +24,16 @@ Done, by the owner's word on 2026-12-30: the support address, the screenshots an
 ## 2. Memory
 Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 
-- **Open.** Make a bank smaller on disk. One 172 KB chat takes 4.8 MB; the design says a first session must not double or triple in size ([graph of tags](architecture/GRAPH_OF_TAGS.md)).
-- **Open.** Measure stored and resident bytes per 1,000 chat bytes at 1, 10 and 100 sessions, and recall time on a large bank. Only one chat has been measured.
-- **Open.** Keep the graph of vectors between runs. It is rebuilt on the first recall of each lineage (`rust/crates/aive-memory/src/consolidate/context.rs`).
-- **Partly.** Add tests that a text is stored once and that no memory is left out of recall. `MemoryNeverDeletesTest` covers deletion.
-- **Partly.** Deep sleep runs each bank's upkeep (`MemoryLayerController.runLongTermWhileDeepRem`). Consolidating across the banks of a lineage is not built ([sleep](architecture/SLEEP.md)).
-- **Open.** Encrypted memory banks as git commits, for the LLM plugin only ([design](architecture/MEMORY_GIT_BANKS.md)). Nothing is built. Left to settle: how a new bank is announced, the Android route, and the workflow that runs it.
+- **Partly.** Bank size and recall time are measured at 1, 10 and 100 sessions of made-up chat (`cargo bench -p aive-memory --bench bank_size`; [numbers](architecture/GRAPH_OF_TAGS.md)). A bank holds about 10 bytes per byte of chat at 100 sessions and 29 at one, where about 135 KB is empty tables. The real 172 KB chat has not been measured again, nor recall over several banks.
+- **Partly.** Encrypted memory banks as git commits, for the LLM plugins only ([design](architecture/MEMORY_GIT_BANKS.md)). Built for Claude Code, and not yet used in a live session. Codex, Gemini and Antigravity are not wired: their hooks and transcripts have to be checked first. The delay each prompt adds is not measured.
+- **Owner.** Consolidating those banks on GitHub needs the command line published as an archive (`:cliApp:distTar`), with its address and SHA-256 as repository variables, and the seed as a secret. One seed serves every project, so whoever can change a workflow in one of those repositories can open the memory of all of them; accept that or ask for a seed each.
 - **Open, later.** Sync across devices through a private repository in the keeper's own GitHub, encrypted on the device. `MemoryBackupCrypto` and `MemoryBackupDestination` exist, with a local file as the only destination. The questions to settle first are in section 11.
-- **Open.** Thinking in a language without Latin letters never triggers recall (`MemoryCueWatcher.kt`, `BisociationSource.kt`).
-- **Open.** A run with no project cannot reach its child's bank (`MemoryLineage.kt`).
-- **Open.** The on-device agent drops recalled blocks past 2,400 characters (`OnDeviceTextAgentProvider.kt`), and role lessons past 2,000 characters are silently not proposed (`RoleInstructionProposals.kt`).
-- **Open.** A hosted clerk's phrase or summary is not checked to be the chat's own words (`StructuredMemoryMicroAgent.kt`).
-- **Open.** The first prompt of a session may be stored twice (`MemoryConsolidation.kt`). Not confirmed.
-- **Open.** Built and called by nothing: `AgentMemoryLayer.temporalIndex` and `episodesAround`, `suppressAttention`, `setAttentionLevel`. A bridge's card gets no signals (`SpatialHiveField.kt`), and a note's history is not in its panel.
-- **Open.** The Kotlin vector indexes (`QuantizedVectorIndex`, `BinaryVectorIndex`, `HnswVectorIndex`) and `TextGenerationMemoryManagerAgent.kt` were replaced by Rust and can go.
-- **Open.** Check what the last memory audit did not: limits in the Memory Web view, growth of `MemoryDeliveryLedger`, weak habit and cue tests, and unpinned downloads in `tools/memory_lexicon`.
 
 ## 3. World and controls
 New controls need the keeper's agreement first.
 
-- **Open.** OpenRouter and device-code sign-in are built for Android (`MainActivity.kt`) and no screen offers them.
-- **Open.** The engine has these and the world has no screen for them: workflow composition, add-on screens (`AddonScreen`), the Agent Directory, and a role's execution source and surfaces.
-- **Open.** Not back since the old interface: the Entire clone and its card, saving all artifacts at once, suggested agents, the 2D memory map and the notes list. No gesture or button for these creature verbs: message, connect, bud, fork, release.
+- **Owner.** Account sign-in for Hugging Face and Pollinations needs each site's public client ID, given to the build as `aive.huggingfaceOAuthClientId` and `aive.pollinationsOAuthClientId`. Until then only OpenRouter offers it. The desktop has no account sign-in.
 - **Open.** One run is active at a time: forking a live run cancels it (`ApplicationRuntime.forkFromTick`). Parallel live runs are not built.
-- **Open.** No control: opening, folding and inlining a nested hive; a budget class; requiring review; a scheduled swarm's delegation offers; `rehearsalFrames`, `addTerrariumCreature` and `removeTerrariumCreatures`.
 - **Owner.** Two of the queen's suggestions still say "Keeper's room" (`strings.xml`). That place is now Settings and Evolve; choose the words.
 - **Partly.** Three events in the ecology ledger are not drawn ([ecology](Ecology-and-the-Swarm.md), "The ledger"): capillaries need a design from the owner, and nothing records a provider's delay (fever) or how crowded a prompt was.
 
@@ -61,73 +47,55 @@ New controls need the keeper's agreement first.
 - **Open.** ChatGPT cannot use the plugin without a public, authenticated MCP host. `aive-mcp --http` is loopback only.
 - **Open.** An MCP server installed from an Azphalt package does not record which package it came from (`packageId`, `mcp/McpServers.kt`).
 - **Open.** Remote access in the Play build needs a foreground service declaration. A desktop or CLI relay host, an A2A server on Android and the CLI, and starting workflows over the relay while the app is closed are not built ([platform parity](Platform-Parity.md)).
-- **Open.** Splitting a task across devices works in the engine; no screen sets `slices`, and desktop workers do not offer `script`.
 - **Open.** Secrets reach only the tools The Aive calls ([secrets](architecture/MCP_HOST.md#secrets)). A vendor's command-line agent, a remote agent and the headless command line cannot use one.
 - **Open.** The CLI cannot link a repository, and builds its prompts with its own copy of the prompt code.
 - **Open.** Training and dispute swarms ignore a role's generation.
 
 ## 5. Security
-- **Open.** Provider responses are chained by digest and nothing checks the chain (`ResponseDigestChain`, `ProviderBackedManagedSessionGateway`; it is also held in memory only). Refusing an exact repeat would be wrong, because a provider may say the same thing twice, so this needs a design first.
-- **Partly.** Exported project bundles can be signed and verified (`ExportedBundleSignature.kt`), but export and import do not use it.
-- **Partly.** Shared compute: tasks are sealed end to end to paired devices. A worker still cannot verify an approval by itself, and one shared token is enough to enrol ([design](architecture/COMPUTE_RELAY_E2E.md)).
-- **Open.** The trust keys for Azphalt packages come from the package repository's own index.
-- **Open.** Not audited: the Play build steps in `HereLiesAz/workflows`, the GitHub build's accessibility service (`InstalledGeminiAccessibilityService`), and the Azphalt package verifier.
+- **Partly.** Shared compute: a signed approval proves that the paired device recorded it, not that a person pressed the button. Steps that start GitHub Actions stay on the device they came from ([design](architecture/COMPUTE_RELAY_E2E.md)).
+- **Owner.** Set `AIVE_RELAY_OWNER_TOKEN` where the compute relay runs, different from the pool token: it no longer starts without one. Update every device and the relay together.
+- **Owner.** Put the store's real public key in the repository. Until then a device trusts the keys the store names the first time it asks.
+- **Open, in the controller.** Not audited: the Play build steps in `HereLiesAz/workflows`.
 - **Owner.** Protect `main`: it has no branch protection. Require `unit-tests` and `build`.
 - **Open.** Add `gradle/verification-metadata.xml`, so Gradle checks its dependencies. Making it needs a Gradle run.
 - **Open, in the controller.** Play publishing does not wait for this repository's CI to pass.
-- **Open.** The privacy policy does not mention guest chats, Antigravity, sign-in through the browser extension, or what a command-line agent sends by itself.
-- **Open.** No warning when a prompt goes to a keyless gateway.
-- **Open.** `aive-memory` and `aive-rules` do not forbid `unsafe` code, and no CI check says OpenSSL stays out of the build.
 
 ## 6. Collective intelligence and learning
 The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). The engine parts are built; these are what is left.
 
-- **Open.** Let the app choose from its own record: `ChoiceOutcomeLedger.rankedCandidates` and `selectCandidate` are called only by tests ([reward learning](architecture/REWARD_LEARNING.md)). Training a local model on accepted and rejected work is not built either.
-- **Open.** Causes that link notes across runs, and drawing a note's extra causes. Reliability ranking between creatures, which needs closed results from live runs.
-- **Open.** Peer consultation through more paid providers; each needs its own accounting check. A step a peer proposes does not depend on its proposer unless the keeper adds the link.
+- **Open.** The app picks a Source by its own record, but not a role, a model, a procedure or a habit ([reward learning](architecture/REWARD_LEARNING.md)). Training a local model on accepted and rejected work is not built either.
+- **Open.** A step a peer proposes does not depend on its proposer unless the keeper adds the link. xAI is left out of paid peer advice, because its output limit does not cover reasoning.
 - **Open.** Passive memory for the direct chats that still lack it: planning and review before a run, and capture of a reply that is cut off ([audit table](passive-memory-tag-audit.md)).
-- **Open.** The specialist directory does not find expertise in another run's bank, or check the skill of a dormant specialist.
-- **Open.** One conversational identity across managed sessions and remote clients. Today it covers Ask The Aive and the local endpoint.
-- **Open.** Replication records come only from disputes ruled again. Other sources, and proposed changes to how the swarm decides with a way back, are not built.
-- **Open.** Show attention, recruitment and deliberation in the world, and the history of settled dissent.
-- **Open.** A worktree for each specialist. It needs a real checkout and a provider that can be started in a folder.
-- **Open.** Genealogy findings are recorded and trigger nothing (`GenealogyGovernance.kt`).
-- **Open.** The refinement ladder's artifact check is only text in the prompt; it does not stop a bad artifact (`LadderArtifactContract`).
 - **Open.** Compare isolated, centralized and collective work on real providers at equal budgets. The runner exists (`CollectiveEvalHarness.kt`); it needs a task set, money and live models. World models and active inference wait for this.
 
 ## 7. Models and training
 None of this blocks 1.0.
 
-- **Open, later.** A collection of models in the Azphalt Store that run on the keeper's own phone or laptop, and the app able to use them (asked for by the owner on 2026-12-30). Today a Store GGUF model runs only in the Android GitHub build ([local GGUF](Local-GGUF.md)); the desktop has no model installer, and the Google Play build does not have that runtime. To settle first: which models, and what the Play build may run.
-- **Open.** Capture for refinement training has no control and no notebook.
+- **Owner.** Publish the eight language model packages in `docs/azphalt-packages` (Qwen3 0.6B, 1.7B, 4B and 8B and gpt-oss-20b for llama.cpp; Qwen3 0.6B, 1.7B and 4B for LiteRT-LM). `npm install && npm run build` at the root makes unsigned `build/azp/<slug>-1.0.0.azp` files; `azp-sign-release` in the workflows repository signs them once they are in a release. Until then the Store's list is empty.
+- **Open.** The desktop app runs GGUF models with a `llama-server` the keeper has installed ([local GGUF](Local-GGUF.md)). It does not download one: a pinned build needs its checksum.
+- **Open.** The memory the LiteRT-LM packages ask for (Qwen3 0.6B and 4B) is an estimate, not a measurement.
 - **Open.** A release pipeline for small specialist models. No specialist is released: exact code does those jobs. Prompts 12 to 18 of [the orchestration layer](Orchestration_layer.md) were never run.
-- **Open.** BITCOS: the last push run of its workflow failed (2026-12-21, "Shared planner tests"). Fix it or retire `native/bitcos`. Its fused kernels and tokenizer are not built, and no model uses it ([BITCOS](architecture/BITCOS.md)).
+- **Open.** BITCOS: its fused kernels and tokenizer are not built, and no model uses it ([BITCOS](architecture/BITCOS.md)).
 - **Open.** The BitNet comparison needs BitNet models trained for the same tasks. None exist.
 
 ## 8. Rust
-- **Open.** Kotlin still paces and retries providers itself; the port in `aive-rules/src/pacing.rs` has no caller.
-- **Open.** `aive-cli` does not use `aive-runtime`, and there is no MCP server in Rust.
-- **Open.** Command-line agents, one-shot model calls and MCP over HTTP still run in Kotlin. The CLI agents need a line stream from Rust first ([runtime design](RUST-RUNTIME-DESIGN.md)).
-- **Open.** UTF-16 rules that exist only to match live Kotlin (`workflow::backoff`, hygiene, `kotlin_random`) go when that Kotlin goes ([list](RUST-DE-JAVA.md)).
-- **Open.** The Rust parity fixtures are written by hand in Java, not generated from the Kotlin.
-- **Open.** Nothing in the app calls the Kotlin builders of the agent and Antagonist meshes any more. They go together with the scripts that generate their Rust fixtures.
+- **Owner.** Send MCP over HTTP through Rust (`MCP_HTTP_CARRIER` in `NativeMcpHttp.kt`)? It is built and off. It would carry MCP tokens through a cryptography library nobody has audited, trust only the root certificates it ships with, ignore a system proxy, and need a processor with AES instructions ([runtime design](RUST-RUNTIME-DESIGN.md)). One-shot model calls stay in Kotlin.
+- **Watch.** UTF-16 rules that exist only to match live Kotlin go when that Kotlin goes; none can go yet ([list](RUST-DE-JAVA.md)).
+- **Open.** The memory embedder's two reference files still come from Java scripts, not from the app's Kotlin.
 - **Open.** The speed of the Rust run loop on a phone is not measured.
 
 ## 9. Platforms
 Desktop reaches 1.0 after Android.
 
 - **Owner.** An Apple Developer ID to sign and notarize the .dmg, and a certificate to sign the .msi. The signing steps in CI follow.
-- **Open.** The desktop app says when a newer version exists (`DesktopUpdateCheck.kt`). It does not download or install it.
-- **Open.** The desktop crash log stays on the computer. Sending it needs an endpoint and a consent screen.
 - **Open.** Drop `includeAllModules = true` in `desktopApp/build.gradle.kts` after 1.0; it makes the installers larger.
-- **Open.** Android service classes have no tests. They need Robolectric or a device.
 
 ## 10. Built but never tried for real
 Each needs one real run. Write the result in the changelog and delete the line.
 
 **On a phone**
 - A hive of ten or more creatures: is the force-close gone, and do the lighter creatures and water look right?
-- "Run on this phone" for a Store model ([local GGUF](Local-GGUF.md)).
+- "Run on this device" for a Store model, on a phone and on a computer ([local GGUF](Local-GGUF.md)).
 - Deep sleep, the idle responsibilities and the mycelial layout, with the second embedder installed.
 - The script sandbox (Android 13 and later): turn it on, run an agent with a server connected, and read the `Script sandbox` lines in the Log tab. The timings decide whether it stays.
 - An MCP server that another app on the phone serves over HTTP; command-line agents; the switch that shares data with the maintainer.
@@ -171,7 +139,7 @@ Each line gives the question, then what happens until it is answered.
 
 **Swarm and legal**
 - Will someone review the [Terms of Service](TERMS_OF_SERVICE.md)? Nobody has.
-- What counts as a stalled handoff? The card exists (`BridgeKind.StalledHandoff`) and nothing raises it, because a workflow has no step that goes back.
+- What counts as a stalled handoff? The card now appears after three round trips of notes between two specialists while neither finishes a task or settles the matter ([Memory Web](Memory-Web.md)). Three is a guess.
 - Force a Hall Monitor pause by hand? It opens by itself after the Antagonist's review, and has no button on purpose.
 - Should a hostile result from the prompt-injection scan hold a task, should tool results be scanned, and should there be a switch? It labels and warns.
 - May the attention dial hide a memory from recall altogether, as it does today (`AttentionGatedRecall.kt`), or only lower it?

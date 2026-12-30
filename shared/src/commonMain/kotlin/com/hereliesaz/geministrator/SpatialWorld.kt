@@ -163,6 +163,8 @@ internal fun SpatialWorld(
     onStartFresh: (() -> Unit)? = null,
     /** Saves the damaged data to a file of the keeper's choosing and says what happened; null where the platform cannot. */
     onSaveDamaged: (suspend () -> String)? = null,
+    /** A saved file found with no hives here that this device did not sign; null when none waits for an answer. */
+    heldProject: HeldProjectAsk? = null,
     modifier: Modifier = Modifier,
 ) {
         val liveWorkflow = (runtimeState as? ApplicationRuntimeState.Live)?.presentation
@@ -369,6 +371,7 @@ internal fun SpatialWorld(
             delay(4_000)
         }
     }
+    val disputesInProgress by remember(places) { places?.disputes ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList<DisputeInProgress>()) }.collectAsState()
     // What is asked of the keeper floats over the bottom of the world as frosted glass.
     val density = androidx.compose.ui.platform.LocalDensity.current
     // The prompts' top edge, measured up from the screen's bottom (LocalHudBottomInset): the inset the box stands on plus the box's content. One number for everyone.
@@ -438,12 +441,14 @@ internal fun SpatialWorld(
     val feedDraft = remember { FeedDraft() }
     LaunchedEffect(liveWorkflow?.run?.id) { feedDraft.forRun(liveWorkflow?.run?.id) }
 
+    val reshapeScope = rememberLoggedScope()
     val copy = editorSeed
     val editor = places?.editor
     if (copy != null && editor != null) {
         CompositionLocalProvider(LocalWorldBackdrop provides backdrop) {
             HiveDependencyEditor(copy, editor,
-                onCancel = { returnToOrchestrate = true; placeState.open = HudPlace.Swarm; editorSeed = null },
+                // A copy opened from a creature's card goes back to that creature, not to the list of hives.
+                onCancel = { if (copy.start == null) { returnToOrchestrate = true; placeState.open = HudPlace.Swarm }; editorSeed = null },
                 onSaved = { returnToOrchestrate = true; placeState.open = HudPlace.Swarm; editorSeed = null },
                 modifier = modifier.worldGround(),
             )
@@ -452,18 +457,42 @@ internal fun SpatialWorld(
     }
     CompositionLocalProvider(
         LocalPeerEvents provides peerEvents,
+        LocalDisputesInProgress provides disputesInProgress,
         LocalReleaseCreature provides releaseCreature,
         LocalWorldPlace provides placeState,
         LocalSpatialHiveMemory provides memoryLayer,
         LocalModelUsageReports provides modelReports,
         LocalSpatialRunEvents provides journalEvents,
         LocalUiEventRecorder provides onRecordUiEvent,
-        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation, onRerunFromTask, onMessageTask, onHoldOutput, liveWorkflow?.run?.id) {
+        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation, onRerunFromTask, onMessageTask, onHoldOutput, onForkFromTick, editor, liveWorkflow, runEvents) {
             val liveRunId = liveWorkflow?.run?.id
             SpatialCreatureActions(
                 approve = onApproveTask, rejectPlan = onRejectPlan, resolveEscalation = onResolveEscalation,
                 rerunFrom = if (onRerunFromTask != null && liveRunId != null) { taskId -> onRerunFromTask(liveRunId, taskId) } else null,
                 message = onMessageTask, hold = onHoldOutput,
+                fork = if (onForkFromTick == null) null else { taskId ->
+                    com.hereliesaz.geministrator.workflow.tickBeforeStart(runEvents, TaskDefinitionId(taskId))?.let { tick ->
+                        scrub.scrubTo(tick, com.hereliesaz.geministrator.workflow.lastTick(runEvents))
+                        scrub.forking = scrub.tick != null
+                    }
+                },
+                canFork = { taskId -> com.hereliesaz.geministrator.workflow.tickBeforeStart(runEvents, TaskDefinitionId(taskId)) != null },
+                reshape = if (editor == null || liveWorkflow == null) null else { taskId, verb ->
+                    reshapeScope.launch {
+                        val every = try {
+                            editor.roles()
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (failure: Exception) {
+                            appLog("SpatialWorld", "Reading the roles for a copy failed: ${failure.message}")
+                            emptyList()
+                        }
+                        editorSeed = HiveEditorSeed(
+                            liveWorkflow.run.definitionSnapshot ?: liveWorkflow.definition,
+                            (every + liveWorkflow.roles).distinctBy { it.id }, HiveEditorStart(TaskDefinitionId(taskId), verb),
+                        )
+                    }
+                },
             )
         },
         LocalCumulativeEcho provides cumulativeEcho,
@@ -481,7 +510,7 @@ internal fun SpatialWorld(
                 onLaunch = { objective, continues, repository ->
                     // A first feeding has no project yet: the hive is named after what it was asked to do.
                     val project = liveWorkflow?.project.takeIf { continues.isNotEmpty() }
-                    onLaunchWorkflow(project?.name ?: worldProjectName(objective), objective, repository, continues, false)
+                    onLaunchWorkflow(project?.name ?: worldProjectName(objective), objective, repository, continues, feedDraft.requireReview)
                 },
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 verdict = verdict,
@@ -531,6 +560,7 @@ internal fun SpatialWorld(
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
                 // The saved hives are being opened, or could not be: said in the glass, with a way on.
                 StartupNoticeCard(runtimeState, onRetryStore, onStartFresh, onSaveDamaged, Modifier.align(Alignment.Center))
+                heldProject?.let { HeldProjectCard(it, Modifier.align(Alignment.Center)) }
                 // The run's timeline: a rail down the left edge, under the breadcrumbs. On a phone or tablet it stops at the top of the chat and fades behind it
                 // (promptsTop is where the prompts end, from the screen's bottom); on a desktop window the chat is a column of its own, so it runs the full edge.
                 // On a phone or tablet an open panel has the whole width, so the rail stands aside for it.

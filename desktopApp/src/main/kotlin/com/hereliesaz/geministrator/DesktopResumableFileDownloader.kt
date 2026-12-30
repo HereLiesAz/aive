@@ -1,6 +1,9 @@
 package com.hereliesaz.geministrator
 
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.request.prepareGet
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsChannel
@@ -34,6 +37,18 @@ internal fun formatTransfer(received: Long, total: Long?): String {
     val mb = 1024L * 1024L
     if (total == null || total <= 0L) return "${received / mb} MB"
     return "${received / mb} of ${total / mb} MB (${(received * 100 / total).coerceIn(0L, 100L)}%)"
+}
+
+/**
+ * The client for large files. The engine's own limit is 15 seconds for a whole request, body included, which would cut every model off;
+ * here only a connection that cannot be made, or one that goes silent, ends a download.
+ */
+internal fun desktopDownloadClient(): HttpClient = HttpClient(CIO) {
+    install(HttpTimeout) {
+        requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+        connectTimeoutMillis = 30_000L
+        socketTimeoutMillis = 120_000L
+    }
 }
 
 /**

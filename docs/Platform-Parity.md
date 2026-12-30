@@ -15,7 +15,9 @@ Builds: **Play** is the Android Google Play build; **GitHub** is the Android Git
 | Relay URL, pool, device name | decision | yes (Other devices) | yes | environment variables |
 | Pair devices (tasks travel sealed, between paired devices only) | decision | yes (Other devices; Android 12 and up) | yes | `AIVE_COMPUTE_PAIRED_NODES` |
 | Pool token | decision | yes (Keystore) | yes (OS store, or `AIVE_RELAY_TOKEN`) | `AIVE_RELAY_TOKEN`, or the OS store |
-| Pool owner token (revoke others, re-enrol) | decision | yes (Keystore, in-app field) | yes (OS store, in-app field; `AIVE_RELAY_OWNER_TOKEN` still works) | `AIVE_RELAY_OWNER_TOKEN` |
+| Join with an invite code | decision | yes (Other devices) | yes (Other devices) | `AIVE_COMPUTE_INVITE` |
+| Make an invite code for a new device | decision | yes (Other devices) | yes (Other devices) | not built |
+| Pool owner token (first device, revoke others, re-enrol) | decision | yes (Keystore, in-app field) | yes (OS store, in-app field; `AIVE_RELAY_OWNER_TOKEN` still works) | `AIVE_RELAY_OWNER_TOKEN` |
 | Per-device identity and enrolment | decision | yes (Android Keystore key) | yes (OS store key) | yes (OS store key, its own account) |
 | List enrolled devices, revoke one | decision | yes | yes | not built |
 | Hold work while metered (Other devices switch) | decision | yes | n/a: a desktop cannot see whether its network is metered | not built |
@@ -61,7 +63,7 @@ Notes.
 | Remove the runtime | n/a | Evolve › Local agents | n/a | n/a |
 | Not offered on a phone | n/a | Grok Build, Cursor, OpenCode, Aider (no known Android route) | n/a | n/a |
 
-Notes. **Play has no Linux runtime** (a default the owner may overrule: set `CLI_RUNTIME_AVAILABLE = true` in `androidApp/src/play` and put the `github` source set's proot `jniLibs` back on `main`). Google Play's Device and Network Abuse policy forbids an app from downloading executable code from outside Play, and the runtime fetches a Termux bootstrap, packages and vendor CLIs after install. The Play build therefore packages no proot libraries, never constructs the runtime, offers no Local agents section and no "Run on this phone" for Store models, and says so in one line under This device. The GitHub build, the desktop and the CLI keep them.
+Notes. **Play has no Linux runtime** (a default the owner may overrule: set `CLI_RUNTIME_AVAILABLE = true` in `androidApp/src/play` and put the `github` source set's proot `jniLibs` back on `main`). Google Play's Device and Network Abuse policy forbids an app from downloading executable code from outside Play, and the runtime fetches a Termux bootstrap, packages and vendor CLIs after install. The Play build therefore packages no proot libraries, never constructs the runtime, offers no Local agents section and no "Run on this device" for GGUF models from the Store, and says so in one line under This device. The GitHub build, the desktop and the CLI keep them.
 
 ## Reporting offensive AI output
 
@@ -119,6 +121,8 @@ Android and Desktop run ONNX models through the native ONNX Runtime ([Memory lay
 | Feature | Android | Desktop |
 |---|---|---|
 | LiteRT-LM generative runtime (small tasks, Qwen2.5-0.5B) | Yes (arm64-v8a, x86_64; CPU) | Yes (Windows x64, macOS arm64, Linux x64/arm64; CPU) |
+| Store language models inside the app (LFM3, Qwen3; LiteRT-LM) | Yes, in both builds | Yes |
+| Store GGUF models with llama.cpp ([Local-GGUF.md](Local-GGUF.md)) | GitHub build (llama.cpp from the Linux runtime) | Yes, with the llama.cpp installed on the computer |
 | LiteRT-LM prompt-prefix reuse (cloned primed session per role) | Yes (same engine) | Yes (same engine) |
 | ONNX Runtime prompt-prefix reuse (held `present.*` of the role head, small tasks only; shared `OrtPrefixReuse`) | Yes (multi-token tail on the cache branch not yet run on a device) | Yes (same chunked cache-branch reads the plain path already does) |
 | Prompt-reuse status shown in Settings > This device | Not drawn (the figures are kept, `LocalPlannerSetting.promptReuse`) | Not drawn |

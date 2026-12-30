@@ -57,6 +57,16 @@ class KeylessDefaultsTest {
     }
 
     @Test
+    fun eachKeylessSourceIsWarnedAboutOnce() {
+        val on = listOf(ProviderCatalog.LLM7_ID, ProviderCatalog.OPENAI_ID, ProviderCatalog.KILO_ID)
+        assertEquals(listOf(ProviderCatalog.KILO_ID, ProviderCatalog.LLM7_ID), KeylessDefaults.unwarned(on), "never one with a key")
+        KeylessDefaults.noteWarned(ProviderCatalog.KILO_ID)
+        assertEquals(listOf(ProviderCatalog.LLM7_ID), KeylessDefaults.unwarned(on))
+        KeylessDefaults.noteWarned(ProviderCatalog.LLM7_ID)
+        assertEquals(emptyList(), KeylessDefaults.unwarned(on))
+    }
+
+    @Test
     fun aSourceThatHadItsDefaultIsNeverTurnedBackOn() {
         // The keeper disconnected Kilo after its default was applied.
         val plan = defaultsToApply(KeylessDefaultsState(emptySet(), setOf(ProviderCatalog.KILO_ID)))

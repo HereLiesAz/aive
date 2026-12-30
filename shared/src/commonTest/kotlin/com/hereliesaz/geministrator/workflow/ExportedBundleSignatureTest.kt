@@ -30,12 +30,25 @@ class ExportedBundleSignatureTest {
     }
 
     @Test
-    fun signsAndVerifiesIveProjectExport() {
-        val key = "export-key".encodeToByteArray()
-        val export = com.hereliesaz.geministrator.IveProjectExport("p1", "Demo", "demo.ive", """{"project":"p1"}""")
-        val envelope = export.signedWith(key)
-        assertTrue(com.hereliesaz.geministrator.IveProjectExport.verifySigned(envelope, key))
-        assertFalse(com.hereliesaz.geministrator.IveProjectExport.verifySigned(envelope, "other".encodeToByteArray()))
+    fun anOpenedFileSaysWhoseItIsAndWhetherItChanged() {
+        val mine = "export-key".encodeToByteArray()
+        val payload = """{"project":"p1"}"""
+        val sealed = ExportedBundleSignature.seal(payload, mine)
+
+        assertEquals(OpenedBundle(payload, BundleTrust.ThisDevice), ExportedBundleSignature.open(sealed, mine))
+        assertEquals(OpenedBundle(payload, BundleTrust.UnknownSigner), ExportedBundleSignature.open(sealed, "other".encodeToByteArray()))
+        assertEquals(OpenedBundle(payload, BundleTrust.Unsigned), ExportedBundleSignature.open(payload, mine))
+        assertEquals(BundleTrust.Altered, ExportedBundleSignature.open(sealed.replace("p1", "p2"), mine).trust)
+    }
+
+    @Test
+    fun aForgedSignatureUnderThisDevicesKeyIdIsAltered() {
+        val mine = "export-key".encodeToByteArray()
+        val forged = ExportedBundleSignature.sign("""{"project":"p2"}""", "attacker".encodeToByteArray())
+            .copy(keyId = ExportedBundleSignature.keyIdOf(mine))
+        val content = kotlinx.serialization.json.Json.encodeToString(SignedBundleEnvelope.serializer(), forged)
+
+        assertEquals(BundleTrust.Altered, ExportedBundleSignature.open(content, mine).trust)
     }
 
     @Test

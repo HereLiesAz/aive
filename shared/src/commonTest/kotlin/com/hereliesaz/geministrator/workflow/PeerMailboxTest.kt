@@ -479,6 +479,22 @@ class PeerMailboxTest {
         assertTrue(mailbox.claim(recipient, "provider", "receiver").single { it.senderRole == "architect" }.alsoCauses.isEmpty())
     }
 
+    @Test fun aNoteMayCiteWhatThisRoleReceivedFromAnotherRunAlongAGrantedRoute() = runBlocking {
+        val mailbox = PeerMailbox(InMemorySettings()) { 5_000L }
+        assertTrue(mailbox.grant(PeerRoute("project", "provider", "run", "architect", "next-run", "reviewer")))
+        assertTrue(mailbox.enqueue(sender, "provider", "task", PeerConsultationNote("reviewer", "From afar", targetRun = "next-run"), "origin"))
+        val there = PeerConsultationContext("project", "next-run", "reviewer")
+        val afar = mailbox.claim(there, "provider", "receiver").single()
+        mailbox.finish(afar, PeerDelivery.Accepted)
+        // The reviewer of the other run tells a peer of its own run, citing the note it was sent; a peer that never had it cannot cite it.
+        assertTrue(mailbox.enqueue(there, "provider", "task2", PeerConsultationNote("tester", "See this", alsoCauses = listOf(afar.id)), "receiver"))
+        val tester = PeerConsultationContext("project", "next-run", "tester")
+        val told = mailbox.claim(tester, "provider", "tester-session").single()
+        assertEquals(listOf(afar.id), told.alsoCauses)
+        assertTrue(mailbox.enqueue(tester, "provider", "task3", PeerConsultationNote("worker", "Peek", alsoCauses = listOf(afar.id)), "tester-session"))
+        assertTrue(mailbox.claim(PeerConsultationContext("project", "next-run", "worker"), "provider", "w").single().alsoCauses.isEmpty())
+    }
+
     @Test fun mailWithoutExtraCausesStaysSchemaOneAndKeepsItsId() {
         val mail = PeerMail("p", "r", "prov", "a", "t", "b", "text", 1L)
         assertEquals(PeerMail.SCHEMA_VERSION, mail.schemaVersion)

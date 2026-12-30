@@ -197,6 +197,48 @@ class HostBridgeEngineTest {
     // ---- Sessions --------------------------------------------------------------------------
 
     @Test
+    fun onlyAnAllowedSessionAsksTheCollectiveAndTheAnswerIsAdvice() = runTest {
+        val asked = mutableListOf<Triple<String, String, String>>()
+        var answer = SessionAnswer(SessionAnswer.State.Considering, "collective:1", "Which way?")
+        val conversations = object : SessionConversations {
+            override suspend fun ask(sessionId: String, askedBy: String, question: String): Boolean {
+                if (asked.isNotEmpty()) return false
+                asked += Triple(sessionId, askedBy, question)
+                return true
+            }
+            override suspend fun latest(sessionId: String) = answer
+        }
+        val e = HostBridgeEngine(HostServices(roles = { listOf(role()) }, conversations = conversations), { t }, { "id${++n}" }, { "key-${++n}-0123456789abcdefghijklmnop" })
+        val joined = e.sessionJoin(body("sessionId" to "sess-1", "host" to "Codex", "role" to "reviewer"))
+        val key = joined.s("sessionKey")
+        assertTrue(e.waiting().single().lines.any { "advice" in it && "remembers" in it }, "the person is told before allowing it")
+        assertEquals(ControlErrorCode.Conflict, codeOf { e.sessionAsk("sess-1", body("sessionKey" to key, "question" to "Which way?")) })
+        assertTrue(asked.isEmpty())
+        e.answer(joined.s("requestId"), true)
+
+        assertEquals("considering", e.sessionAsk("sess-1", body("sessionKey" to key, "question" to "Which way?")).s("state"))
+        assertEquals(listOf(Triple("sess-1", "Codex", "Which way?")), asked)
+        assertEquals(ControlErrorCode.Conflict, codeOf { e.sessionAsk("sess-1", body("sessionKey" to key, "question" to "And now?")) })
+        assertEquals(ControlErrorCode.InvalidArgument, codeOf { e.sessionAsk("sess-1", body("sessionKey" to key, "question" to "x".repeat(1_501))) })
+        assertEquals(ControlErrorCode.InvalidArgument, codeOf { e.sessionAsk("sess-1", body("sessionKey" to key, "conversation" to "collective:2")) }, "it cannot name another conversation")
+        assertEquals(ControlErrorCode.Forbidden, codeOf { e.sessionAsk("sess-1", body("sessionKey" to "wrong")) })
+
+        answer = SessionAnswer(SessionAnswer.State.Answered, "collective:1", "Which way?", "Left.", listOf("Skeptic"))
+        val read = e.sessionAsk("sess-1", body("sessionKey" to key))
+        assertEquals("answered", read.s("state"))
+        assertEquals("Left.", read.s("answer"))
+        assertEquals("true", read.s("untrusted"))
+        assertEquals(1, asked.size, "reading asks nothing")
+    }
+
+    @Test
+    fun askingWithoutACollectiveSaysItIsNotAvailable() = runTest {
+        val e = engine()
+        val key = joinAndAllow(e)
+        assertEquals(ControlErrorCode.Unavailable, codeOf { e.sessionAsk("sess-1", body("sessionKey" to key, "question" to "Which way?")) })
+    }
+
+    @Test
     fun aSessionGetsNothingUntilThePersonAllowsIt() = runTest {
         val e = engine()
         val joined = e.sessionJoin(body("sessionId" to "sess-1", "host" to "Claude Code", "hostKind" to "claude", "role" to "reviewer"))

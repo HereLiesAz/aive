@@ -4,6 +4,91 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Models on your own device, and desktop updates (2026-12-30)
+
+- **Added** the Store lists language models that run on your own phone or computer and says which fit in memory. The desktop app can install and run them.
+- **Added** the desktop app can download an update, check it and open its installer when you ask.
+- **Added** on the desktop you can add the newest crash to the report you share with the maintainer.
+- **Added** you can keep training examples from refinement work, save them to a file and train with the new notebook. It is off unless you turn it on.
+- **Fixed** new screens that called a swarm a run, a step a job or a neighborhood a project.
+
+## Smaller memory banks (2026-12-30)
+
+- **Changed** a memory bank takes about half the space at 100 sessions. Each vector is stored once and lists are packed.
+- **Changed** banks made by earlier versions are not read. Each is moved whole to `<name>.schema<N>` beside a new, empty one, so nothing is deleted but old memories are not recalled.
+- **Changed** the graph of vectors is kept between runs, so the first recall of a run on a large bank takes about half as long.
+- **Added** a repeatable measurement of bank size and recall time: `cargo bench -p aive-memory --bench bank_size`.
+
+## Memory that reads every language (2026-12-30)
+
+- **Fixed** thinking in any script triggers recall, including languages written without spaces.
+- **Changed** a run recalls from the runs that continue it, with or without a project.
+- **Changed** recall for a model on the device is fitted to that model's own limit. Each memory is shortened instead of some being dropped, and the run says so.
+- **Changed** every lesson for a role is proposed, however long the role's text is.
+- **Changed** a hosted clerk's phrases and summaries must be the chat's own words. If they are not, the built-in clerk's are used.
+- **Added** deep sleep merges what overlaps across a lineage into the run's own bank. Ancestors' banks are only read.
+- **Added** a bridge card appears when a handoff between two specialists goes round without progress.
+- **Added** a note shows its earlier wordings, and **Look at one memory** lists the sessions from around the same time.
+- **Added** each working agent's attention can be set or held back in Settings.
+- **Added** re-planning, research before a run and the Antagonist's review have cues and are remembered. A started plan's planning chat joins its project's memory.
+- **Fixed** a reply that was cut off or could not be read is kept and labelled as such.
+- **Changed** old delivery records are added up by month, with every count kept.
+- **Fixed** the memory label says how many notes are drawn, and search can fly to one that is not.
+- **Fixed** `aive memory bank --prompt` no longer stores the first prompt twice.
+- **Removed** the Kotlin vector indexes and the second model clerk, which Rust had replaced.
+
+## What the world was missing (2026-12-30)
+
+- **Added** Sources offers account sign-in for OpenRouter, and for Hugging Face and Pollinations where the build has their client IDs.
+- **Added** remote agents can be searched for in a public directory, and the app suggests some.
+- **Added** a repository hosted by Entire can be cloned from the Entire section.
+- **Added** everything a project's swarms made can be saved at once.
+- **Added** memory notes can be read as a list or on a flat map.
+- **Added** hives can be composed, folded, opened, split across devices and rehearsed in the hive editor. A creature's card can fork a run or open a copy to edit. Desktop workers take script steps.
+- **Added** the app offers to stop asking about a role's plans after enough approvals in a row, and each agreement can be taken back. A goal can require review of all its work.
+- **Added** a creature's Role tab sets how its work is done, what it can read and write, and its budget.
+- **Added** screens that come with an installed package are shown, and can start that package's own hives.
+
+## More of the app runs on Rust (2026-12-30)
+
+- **Changed** command-line agents run on Rust. Programs they leave behind are ended with them, also when the app closes.
+- **Added** `aive-cli mcp` connects an MCP client to a running app without Java.
+- **Changed** free Sources keep their request limits by one rule, in Rust. The limits are stated there once.
+- **Added** MCP over HTTP can run in Rust. It is off: it would send MCP tokens through a cryptography library nobody has audited.
+- **Removed** the Kotlin builders of the agents' and the Antagonist's bodies; Rust has built both for some time.
+- **Changed** Rust's reference data is checked against the app's own Kotlin instead of hand-written Java copies of it.
+
+## What can be checked is checked (2026-12-30)
+
+- **Added** each run keeps digests of what its providers answered and checks them when it is resumed or opened. A difference is said in the chat and the Log. Nothing is refused.
+- **Added** exported project files are signed. At the start, a file this device did not sign is opened only after you agree, and a file you pick in Settings says what its signature is worth.
+- **Added** the store's signing keys are kept on first use, and a new key counts only after you accept it. You can trust a publisher yourself, and take it back.
+- **Changed** a worker checks a signed approval before it changes a repository. A new device joins a pool with a one-time invite or the owner's token. The relay needs `AIVE_RELAY_OWNER_TOKEN` to start, and all devices and the relay must be updated together (compute protocol 5).
+- **Fixed** the Gemini bridge no longer takes old clipboard text for an answer, reads password fields or presses the wrong button.
+- **Added** Sources says once, for each keyless gateway that is on, that what it is sent leaves the device and may be logged.
+- **Changed** the privacy policy covers guest chats, Antigravity, sign-in through the browser extension and command-line agents. Your own refusals of usage reporting (`DO_NOT_TRACK` and the like) are passed to those agents.
+- **Added** a test keeps OpenSSL out of the Rust build.
+
+## The collective learns from its own record (2026-12-30)
+
+- **Added** work left to the app goes mostly to the Source that has done best in that role, and sometimes to another. A result you take back stops counting at once.
+- **Added** a program that joined The Aive can ask your creatures for advice (`aive_session_ask`), in one conversation that continues when it rejoins, from this computer or another. The join request says so before you allow it.
+- **Added** the world shows notes passing between creatures, a creature chosen for its skill, and a dispute being settled. A thin strand marks exactly which creature heard a note, even where two share a role.
+- **Added** Settings ranks creatures by how their finished work held up, and keeps the history of settled objections and of what was checked again.
+- **Added** tests run again on the same commit, and what each side of a dispute first held, are kept as checked-again records. When disputes keep ending without agreement, the app can suggest one more round; you adopt it and can put it back.
+- **Added** paid advice between creatures also works with OpenAI, Gemini, DeepSeek and Claude Sonnet 5.5, each with its own limit check.
+- **Added** a note can cite causes from other runs, and its extra causes are shown. When a creature looks for a skill, the app also checks the project's other runs, and how a dormant specialist's finished work turned out.
+- **Added** if a step's answers shared sources, the improvement list says so. Nothing is blocked.
+- **Changed** the app checks a structured ladder level's document and sends a bad one back before a reviewer is paid.
+- **Changed** command-line agents and joined programs start from the finished work their step builds on, through reviews and approvals, not always from `HEAD`. If that commit is missing, the step fails and says so.
+- **Fixed** Gemini's thinking counts as billed output, and a dispute's ruling after an investigation is no longer always recorded as a failed replication.
+
+## The Claude Code plugin remembers (2026-12-30)
+
+- **Added** the Claude Code plugin keeps each session's chat, and its subagents' chats, in memory and brings up cues from earlier sessions as you write. Everything is encrypted and kept as commits on a git branch of its own, `aive-banks`. Nothing leaves your computer unless you choose a remote.
+- **Added** `aive memory git`: the status, sync and remote of that memory, how many generations recall reaches, neighbouring repositories to search too, and the key.
+- **Added** a workflow you can install on the memory branch, to consolidate on GitHub instead of on your computer.
+
 ## More of the world within reach (2026-12-30)
 
 - **Added** Schedules: change what starts a schedule, and set a trigger's smallest gap and its daily cap.

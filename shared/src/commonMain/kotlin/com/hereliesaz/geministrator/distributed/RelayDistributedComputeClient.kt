@@ -40,10 +40,13 @@ internal fun leaseMessageId(message: ComputeRelayServerMessage): String? = when 
     else -> null
 }
 
+/** A code that lets one new device enrol, until [expiresAtEpochMillis] by the relay's clock. */
+data class ComputeInvite(val code: String, val expiresAtEpochMillis: Long)
+
 /**
  * One node's session with a compute relay.
  *
- * [bearerToken] is the shared pool token and is used only to enrol [signer]'s public key with the
+ * [bearerToken] is the shared pool token and is used, with [invite] or [ownerToken], only to enrol [signer]'s public key with the
  * pool, once (remembered in [enrolmentLedger]). Every connection is then opened with a short-lived
  * request signed by [signer], and the relay binds the session to the node ID that signed it.
  */
@@ -61,6 +64,8 @@ class RelayDistributedComputeClient(
     private val json: Json = defaultJson,
     /** The pool owner's token when the keeper set one; sent only with enrolment. */
     private val ownerToken: String? = null,
+    /** The invite code the keeper typed for this device; needed once, to enrol. */
+    private val invite: String? = null,
 ) {
     private val sessionMutex = Mutex()
     private var session: DefaultClientWebSocketSession? = null
@@ -106,6 +111,19 @@ class RelayDistributedComputeClient(
     /** True once the relay has said this node's identity is revoked; the client then stops reconnecting. */
     val revoked: StateFlow<Boolean> = _revoked
 
+    private val _needsInvite = MutableStateFlow(false)
+
+    /** True once the relay refused to enrol this device without an invite; the client then stops until it is started with one. */
+    val needsInvite: StateFlow<Boolean> = _needsInvite
+
+    private val _createdInvite = MutableStateFlow<ComputeInvite?>(null)
+
+    /** The invite this device last made, once the relay has taken it. */
+    val createdInvite: StateFlow<ComputeInvite?> = _createdInvite
+
+    /** The code of an invite the relay has not answered for yet. */
+    private var requestedInvite: String? = null
+
     private val enroller = ComputeNodeEnroller(
         httpClient = httpClient,
         relayBaseUrl = relayBaseUrl,
@@ -115,6 +133,7 @@ class RelayDistributedComputeClient(
         nowEpochMillis = nowEpochMillis,
         json = json,
         ownerToken = ownerToken,
+        invite = invite,
         encryption = sealing.agreement,
     )
 
@@ -142,6 +161,8 @@ class RelayDistributedComputeClient(
                 }
                 // A revoked identity cannot come back by retrying; the keeper has to set it up afresh.
                 if (_revoked.value) break
+                // Neither can one that has no invite: asking again with nothing new gets the same answer.
+                if (_needsInvite.value) break
                 // Only a connection that held for a while resets the backoff: a relay that accepts the
                 // socket and then drops it must not be hammered once a second forever.
                 backoffMillis = if (connectedAt.elapsedNow() >= STABLE_CONNECTION) 1_000L
@@ -296,6 +317,22 @@ class RelayDistributedComputeClient(
         send(ComputeRelayClientMessage.RevokeNode(nodeId, ownerToken))
     }
 
+    /** Asks the relay to let one new device enrol. The code appears in [createdInvite] once the relay has taken it. */
+    suspend fun createInvite() {
+        val code = checkNotNull(ComputeNodeAuth.newInviteCode()) { "This device cannot make a safe invite code" }
+        requestedInvite = code
+        send(ComputeRelayClientMessage.CreateInvite(ComputeNodeAuth.inviteHash(poolId, code)))
+    }
+
+    /**
+     * Why the repository change [envelope] asks for has no approval this device can check, or null when it has one: signed, for exactly
+     * this work, by the paired device that sent it.
+     */
+    fun approvalRefusal(envelope: DistributedTaskEnvelope): String? {
+        val origin = pairedNode(envelope.originNodeId) ?: return "the device that sent it is not paired with this one"
+        return leaseApprovalRefusal(envelope) { message, signature -> sealing.crypto.verify(origin.publicKey, message, signature) }
+    }
+
     /**
      * A lease's progress and result are taken only from the worker that claimed it, where this client saw the
      * claim. A lease whose claim this client never saw (it connected after the claim) has no worker to compare
@@ -323,6 +360,7 @@ class RelayDistributedComputeClient(
             enroller.enrol(node.nodeId, node.displayName)
         } catch (refused: ComputeNodeEnrolmentException) {
             if (refused.code == ComputeNodeAuth.ERROR_NODE_REVOKED) _revoked.value = true
+            if (refused.code == ComputeNodeAuth.ERROR_INVITE_REQUIRED) _needsInvite.value = true
             _errors.emit(ComputeRelayServerMessage.Error(code = refused.code, message = refused.message ?: refused.code))
             throw refused
         }
@@ -479,6 +517,13 @@ class RelayDistributedComputeClient(
             }
             is ComputeRelayServerMessage.EnrolledNodes -> {
                 _enrolledNodes.value = message.nodes
+            }
+            is ComputeRelayServerMessage.InviteCreated -> {
+                val code = requestedInvite
+                if (code != null && ComputeNodeAuth.inviteHash(poolId, code) == message.codeHash) {
+                    requestedInvite = null
+                    _createdInvite.value = ComputeInvite(code, message.expiresAtEpochMillis)
+                }
             }
             is ComputeRelayServerMessage.Error -> {
                 when (message.code) {

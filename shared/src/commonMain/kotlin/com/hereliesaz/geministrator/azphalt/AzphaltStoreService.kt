@@ -2,8 +2,15 @@ package com.hereliesaz.geministrator.azphalt
 
 import com.hereliesaz.geministrator.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+/** How many model packages' pages are read at once, and how many pages of listings at most. */
+private const val MODEL_READS_AT_ONCE = 6
+private const val MAX_MODEL_PAGES = 10
 
 data class AzphaltStoreSnapshot(
     val repository: AzphaltRepositoryIndex,
@@ -86,6 +93,8 @@ class AzphaltStoreService(
     private val verifier: AzphaltPackageVerifier,
     private val installer: AzphaltWorkflowPackageInstaller,
     private val installStore: AzphaltInstallStore,
+    /** Whose signatures count here: the store's keys as first seen, and the publishers the person trusts. */
+    private val trust: AzphaltTrustStore,
     private val modelInstaller: AzphaltModelPackageInstaller? = null,
     private val llmRegistry: StoreLlmProviders = StoreLlmProviders,
     /** Where installed text data packages (the Bisociation seed pack, lexicon) are kept; the device settings when none is given. */
@@ -103,6 +112,65 @@ class AzphaltStoreService(
         return indexMutex.withLock {
             if (!refresh) cachedIndex?.let { return@withLock it }
             repository.index().also { cachedIndex = it }
+        }
+    }
+
+    /** Checks [bytes] against the keys that count on this device, not against whatever the store names today. */
+    private suspend fun verify(bytes: ByteArray): AzphaltPackageVerification =
+        verifier.verify(bytes, countedStoreKeys(), trustedPublisherKeys())
+
+    /** Like [verify], for a file opened from the device: with the store out of reach only the person's own publishers count. */
+    private suspend fun verifyLocal(bytes: ByteArray): AzphaltPackageVerification =
+        verifier.verify(bytes, runCatchingCancellable { countedStoreKeys() }.getOrDefault(emptyList()), trustedPublisherKeys())
+
+    private suspend fun trustedPublisherKeys(): Set<String> = trust.publishers().map(AzphaltTrustedPublisher::publicKey).toSet()
+
+    /**
+     * The store's signing keys that count: those it names now and that were kept when it first named any, or accepted since. A key the
+     * store has withdrawn stops counting at once.
+     */
+    private suspend fun countedStoreKeys(): List<AzphaltSigningKey> {
+        val named = repositoryIndex().signingKeys
+        val kept = trust.repositoryKeys(repository.repositoryUrl)
+        if (kept == null) {
+            if (named.isNotEmpty()) trust.keepRepositoryKeys(repository.repositoryUrl, named)
+            return named
+        }
+        val keptKeys = kept.map(AzphaltSigningKey::publicKey).toSet()
+        return named.filter { it.publicKey in keptKeys }
+    }
+
+    /** The keys the store has added since they were first kept, or null when there are none. */
+    suspend fun storeKeyChange(): AzphaltStoreKeyChange? {
+        val counted = countedStoreKeys().map(AzphaltSigningKey::publicKey).toSet()
+        return repositoryIndex().signingKeys.filterNot { it.publicKey in counted }.takeIf { it.isNotEmpty() }?.let(::AzphaltStoreKeyChange)
+    }
+
+    /** The person accepts exactly the keys they were shown. */
+    suspend fun acceptStoreKeys(change: AzphaltStoreKeyChange) {
+        val kept = trust.repositoryKeys(repository.repositoryUrl).orEmpty()
+        trust.keepRepositoryKeys(repository.repositoryUrl, (kept + change.added).distinctBy(AzphaltSigningKey::publicKey))
+    }
+
+    suspend fun trustedPublishers(): List<AzphaltTrustedPublisher> = trust.publishers()
+
+    suspend fun forgetPublisher(publicKey: String) = trust.forgetPublisher(publicKey)
+
+    /**
+     * Trusts the signer of [verification] from now on, under the name the package gives, and returns the verification as it then stands.
+     * [revocationStatusVerified] false keeps the package itself untrusted: who signed it does not say whether it was withdrawn.
+     */
+    suspend fun trustPublisher(
+        verification: AzphaltPackageVerification,
+        revocationStatusVerified: Boolean = true,
+    ): AzphaltPackageVerification {
+        val contents = verification.packageContents
+        val key = requireNotNull(contents.signerPublicKey) { "This add-on is not signed, so there is no publisher to trust" }
+        trust.trustPublisher(AzphaltTrustedPublisher(key, contents.manifest.author?.takeIf(String::isNotBlank) ?: contents.manifest.name))
+        return if (revocationStatusVerified) {
+            verification.copy(trusted = true, trustReason = "Signed by a publisher you trust", signerTrusted = true)
+        } else {
+            verification.copy(signerTrusted = true)
         }
     }
 
@@ -136,6 +204,25 @@ class AzphaltStoreService(
             page = page,
             pages = 1,
         )
+    }
+
+    /**
+     * The Store's language models that a device can run, each with what it takes. A listing does not say that, so each model package's own page
+     * is read; one that cannot be read is left out, and when none can the first failure is thrown.
+     */
+    suspend fun deviceModels(): List<DeviceModel> {
+        val listed = mutableListOf<AzphaltPackageSummary>()
+        var page = 1
+        do {
+            val found = repository.search(kinds = setOf("asset"), mediaDomains = setOf("model"), page = page)
+            listed += found.packages
+            page++
+        } while (page <= found.pages.coerceAtMost(MAX_MODEL_PAGES) && found.packages.isNotEmpty())
+        val read = listed.forShop().distinctBy(AzphaltPackageSummary::id).chunked(MODEL_READS_AT_ONCE).flatMap { some ->
+            coroutineScope { some.map { async { runCatchingCancellable { repository.detail(it.id) } } }.awaitAll() }
+        }
+        if (read.isNotEmpty() && read.all { it.isFailure }) read.first().getOrThrow()
+        return read.mapNotNull { it.getOrNull()?.let(::deviceModelOf) }
     }
 
     suspend fun installed(): List<InstalledAzphaltWorkflowPackage> = installStore.all()
@@ -203,14 +290,17 @@ class AzphaltStoreService(
         val version = requestedVersion?.let(AzphaltRepositoryClient::requireVersion) ?: detail.latest ?: detail.version
         requireNotRevoked(detail.id, version)
         val bytes = repository.download(detail.id, version, null)
-        val verification = verifier.verify(bytes, repositoryIndex().signingKeys)
+        val verification = verify(bytes)
         require(verification.packageContents.manifest.id == detail.id) { "Downloaded package id does not match ${detail.id}" }
         require(verification.packageContents.manifest.version == version) { "Downloaded package version does not match $version" }
         return PreparedTextAsset(detail, version, bytes, verification)
     }
 
-    suspend fun installTextAsset(prepared: PreparedTextAsset, allowUntrusted: Boolean = false, allowPublisherChange: Boolean = false): String =
-        textAssets.install(prepared.bytes, repositoryIndex().signingKeys, allowUntrusted, allowPublisherChange)
+    suspend fun installTextAsset(prepared: PreparedTextAsset, allowUntrusted: Boolean = false, allowPublisherChange: Boolean = false): String {
+        // Re-checked at the mutation boundary, like every other kind.
+        requireNotRevoked(prepared.detail.id, prepared.version)
+        return textAssets.install(prepared.bytes, countedStoreKeys(), trustedPublisherKeys(), allowUntrusted, allowPublisherChange)
+    }
 
     suspend fun installedTextAssets(): List<Pair<String, String>> = textAssetStore.installed()
 
@@ -230,7 +320,7 @@ class AzphaltStoreService(
             ?: detail.version
         requireNotRevoked(detail.id, version)
         val bytes = repository.download(detail.id, version, entitlementToken)
-        val verification = verifier.verify(bytes, repositoryIndex().signingKeys)
+        val verification = verify(bytes)
         val manifest = verification.packageContents.manifest
         require(manifest.id == detail.id) { "Downloaded package id ${manifest.id} does not match repository package ${detail.id}" }
         require(manifest.kind == "asset") { "Downloaded model package ${manifest.id} is kind ${manifest.kind}" }
@@ -260,8 +350,7 @@ class AzphaltStoreService(
     }
 
     suspend fun prepareLocalModelInstall(bytes: ByteArray): AzphaltPreparedModelInstall {
-        val signingKeys = runCatchingCancellable { repositoryIndex().signingKeys }.getOrDefault(emptyList())
-        val verified = verifier.verify(bytes, signingKeys)
+        val verified = verifyLocal(bytes)
         val manifest = verified.packageContents.manifest
         require(manifest.kind == "asset") { "Imported package ${manifest.id} is not a model asset package" }
         requireNotDowngrade(
@@ -374,7 +463,7 @@ class AzphaltStoreService(
             ?: detail.version
         requireNotRevoked(detail.id, version)
         val bytes = repository.download(detail.id, version, entitlementToken)
-        val verification = verifier.verify(bytes, repositoryIndex().signingKeys)
+        val verification = verify(bytes)
         val manifest = verification.packageContents.manifest
         require(manifest.id == detail.id) { "Downloaded package id ${manifest.id} does not match repository package ${detail.id}" }
         require(manifest.kind == "llm") { "Downloaded package ${manifest.id} is kind ${manifest.kind}" }
@@ -495,7 +584,7 @@ class AzphaltStoreService(
             ?: detail.version
         requireNotRevoked(detail.id, version)
         val bytes = repository.download(detail.id, version, entitlementToken)
-        val verification = verifier.verify(bytes, repositoryIndex().signingKeys)
+        val verification = verify(bytes)
         val manifest = verification.packageContents.manifest
         require(manifest.id == detail.id) {
             "Downloaded package id ${manifest.id} does not match repository package ${detail.id}"
@@ -526,12 +615,11 @@ class AzphaltStoreService(
 
     /**
      * Prepare a package supplied by the host (for example Android ACTION_VIEW/ACTION_SEND) without
-     * bypassing Store verification. Repository signing keys are used when reachable; an offline
+     * bypassing Store verification. The store's signing keys are used when reachable; an offline
      * import remains cryptographically verified but is presented as untrusted for explicit approval.
      */
     suspend fun prepareLocalInstall(bytes: ByteArray): AzphaltPreparedInstall {
-        val signingKeys = runCatchingCancellable { repositoryIndex().signingKeys }.getOrDefault(emptyList())
-        val verified = verifier.verify(bytes, signingKeys)
+        val verified = verifyLocal(bytes)
         val manifest = verified.packageContents.manifest
         requireNotDowngrade(manifest.id, installStore.get(manifest.id)?.version, manifest.version)
         val revocationResult = runCatchingCancellable { revocations() }

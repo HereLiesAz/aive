@@ -19,6 +19,7 @@ class PeerAttentionTest {
     @Test fun saturatedRecipientIsDropped() {
         val r = PeerAttention.rank(note, listOf(PeerAttentionCandidate("db", "sqlite schema", pendingNotes = 4)))
         assertTrue(r.isEmpty())
+        assertEquals(listOf("db"), PeerAttention.rank(note, listOf(PeerAttentionCandidate("db", "sqlite schema", pendingNotes = 3))).map { it.id })
     }
 
     @Test fun historyAndCapacityBreakEqualRelevance() {
@@ -50,5 +51,15 @@ class PeerAttentionTest {
             PeerAttentionCandidate("b", "same text", acknowledgedCount = 3)))
         assertEquals(1, split.count { it.score == split.first().score })
         assertEquals("b", split.first().id)
+    }
+
+    @Test
+    fun finishedWorkMovesARelevantPartnerAndAnUnknownOneIsNeitherHelpedNorHeldBack() {
+        val twins = listOf(PeerAttentionCandidate("a", "database indexing"), PeerAttentionCandidate("b", "database indexing"))
+        assertEquals("a", PeerAttention.rank("database indexing", twins).first().id)
+        assertEquals("b", PeerAttention.rank("database indexing", twins, proven = mapOf("b" to .5)).first().id)
+        assertEquals("b", PeerAttention.rank("database indexing", twins, proven = mapOf("a" to -.5)).first().id)
+        val plain = PeerAttention.rank("database indexing", twins).associate { it.id to it.score }
+        assertEquals(plain["a"], PeerAttention.rank("database indexing", twins, proven = mapOf("b" to 1.0)).single { it.id == "a" }.score)
     }
 }

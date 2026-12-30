@@ -48,7 +48,8 @@ import kotlinx.coroutines.withContext
  *   prefer it or a task require it.
  * - It runs **only after a person approved a plan** (the engine's plan gate): without the approved plan it fails
  *   saying so, so a creature using it needs Approval on.
- * - It runs in a fresh **git worktree** of the committed HEAD on a new branch, never in the keeper's checkout,
+ * - It runs in a fresh **git worktree** on a new branch, made from the finished work the step builds on
+ *   ([AgentTaskRequest.upstreamCommit]) or else the committed HEAD, never in the keeper's checkout,
  *   with an **allowlisted environment** (no API key unless the keeper chose to pass it), a timeout, and the process
  *   tree ended on cancel. No flag that skips the CLI's own permission checks is ever passed ([CliAgentSpecs]).
  * - A checkout that tracks this CLI's own project settings (hooks, MCP servers) or a symlink that leaves the
@@ -163,13 +164,14 @@ internal class CliAgentProvider(
             ?.takeIf { it.isDirectory } ?: return@channelFlow fail("${spec.displayName} needs a linked Local Git repository.")
 
         val mode = if (AgentCapability.RepositoryWrite in request.requiredCapabilities) CliRunMode.EditFiles else CliRunMode.ReadOnly
-        val base = git(root, "rev-parse", "--verify", "HEAD").takeIf { it.exitCode == 0 }?.stdout?.text?.trim()
-            ?: return@channelFlow fail("The repository has no commits to work from.")
-        val branch = "aive/cli-${request.taskRunId.value.filter { it.isLetterOrDigit() || it == '-' }.take(40)}-${UUID.randomUUID().toString().take(8)}"
+        val base = worktreeBase(request.upstreamCommit) { git(root, "rev-parse", "--verify", "--quiet", it) }
+            ?: return@channelFlow fail(noBaseReason(request.upstreamCommit))
+        val specialist = request.orchestrationContext.roleId?.value.orEmpty().lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '-' }.trim('-').take(30)
+        val branch = "aive/cli-${if (specialist.isEmpty()) "" else "$specialist-"}${request.taskRunId.value.filter { it.isLetterOrDigit() || it == '-' }.take(40)}-${UUID.randomUUID().toString().take(8)}"
         val worktree = File(Files.createTempDirectory(tempRoot.toPath(), "aive-cli-").toFile(), "tree")
         var committed = false
         try {
-            send(AgentEvent.Progress(runId, "Preparing an isolated worktree on $branch"))
+            send(AgentEvent.Progress(runId, "Preparing an isolated worktree on $branch, from ${base.take(10)}"))
             val added = git(root, "worktree", "add", "-b", branch, worktree.absolutePath, base)
             if (added.exitCode != 0) return@channelFlow fail("Could not make a worktree: ${added.stderr.text.take(300)}")
 
@@ -432,6 +434,22 @@ fun configuredCliProviders(
 ): List<AgentProvider> =
     CliAgentSpecs.all.filter { settings.enabled(it.id) && locate(it) != null }.map { spec -> CliAgentProvider(spec, settings, locate = { locate(spec) }) }
 
+/**
+ * The full id of the commit a step's worktree is made from: [upstream] when the step builds on finished work, else HEAD. Null when there
+ * is no such commit, or [upstream] is not a commit id: a step never starts from older work than it was given. [resolve] runs
+ * `git rev-parse --verify` on one revision.
+ */
+internal suspend fun worktreeBase(upstream: String?, resolve: suspend (revision: String) -> BoundedProcessResult): String? {
+    if (upstream != null && !COMMIT_ID.matches(upstream)) return null
+    return resolve("${upstream ?: "HEAD"}^{commit}").takeIf { it.exitCode == 0 }?.stdout?.text?.trim()?.takeIf(String::isNotEmpty)
+}
+
+internal fun noBaseReason(upstream: String?): String =
+    if (upstream == null) "The repository has no commits to work from."
+    else "This step builds on commit ${safeLabel(upstream, 12)}, which is not in the linked repository."
+
+private val COMMIT_ID = Regex("[0-9a-fA-F]{7,64}")
+
 /** One line, no brackets or control characters, bounded: text from elsewhere cannot fake a header in the prompt or the plan. */
 internal fun safeLabel(text: String?, max: Int = 120): String =
     (text ?: "unknown").map { if (it.isISOControl() || it == '[' || it == ']' || it == '\u2028' || it == '\u2029') ' ' else it }
@@ -466,7 +484,9 @@ internal fun describeCliRun(spec: CliAgentSpec, request: AgentTaskRequest): Stri
         append(spec.sandboxNote).append('\n')
         append("It runs under your own ${spec.displayName} login. ")
     } else {
-        append("Run ${spec.displayName} headless on this computer, in an isolated git worktree made from the committed HEAD of the linked repository, ")
+        append("Run ${spec.displayName} headless on this computer, in an isolated git worktree made from ")
+        append(request.upstreamCommit?.let { "commit ${safeLabel(it, 12)} (the finished work this step builds on)" } ?: "the committed HEAD")
+        append(" of the linked repository, ")
         append("on a new branch. It is refused if the repository tracks ${spec.displayName}'s own project settings or a symbolic link that leaves the worktree, ")
         append("unless you allowed project settings for it.\n")
         append(spec.sandboxNote).append('\n')

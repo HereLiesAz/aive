@@ -62,8 +62,10 @@ step (the `Diverges` marker, the variant register, recall returning both partner
 consolidation and stays: it only notices and brings both to the agent. The layer never decides which
 memory holds; the agent's own words, banked as chat, do.
 
-A model-backed clerk may write only `Indexes`, `Summarizes` and `Categorizes` (`MODEL_WRITABLE_RELATIONS`). Both model decoders
-(`StructuredMemoryMicroAgent`, `TextGenerationMemoryManagerAgent`) reject an answer with any other relation or an engine-owned kind.
+A model-backed clerk may write only `Indexes`, `Summarizes` and `Categorizes` (`MODEL_WRITABLE_RELATIONS`). The model
+decoder (`StructuredMemoryMicroAgent`) rejects an answer with any other relation or an engine-owned kind. What it writes is
+checked to be the chat's own words: a tag or category that is not is left out, and for a phrase or summary that is not, or a summary that leaves a
+memory out, the built-in clerk does that packet instead.
 
 The engine enforces the boundary; it does not trust a clerk to keep it. Whatever runs a stage
 (programmatic, local model, hosted provider), `MemoryConsolidator` validates the answer in code:
@@ -85,8 +87,8 @@ The engine enforces the boundary; it does not trust a clerk to keep it. Whatever
   said counts once, and the graph has one entry where it had several. Its members lead to what it leads to, and are recalled like any other.
 - **Recall adds what the graph of vectors finds.** After the ranked results come up to three memories nearest in context to the best one;
   they displace none. On the same 1,400 memories, asked with
-  one half, the other half is recalled 59 times in 200 with them and 43 without. Made on the first recall (about 0.1 s for 1,400) and
-  again once the saved vectors change by a tenth; needs a vector model. Code: `GraphRecall::with_context`.
+  one half, the other half is recalled 59 times in 200 with them and 43 without. Made on the first recall (about 0.1 s for 1,400), kept in a
+  file beside the bank for later runs, and made again once a tenth more vectors are saved or one is replaced; needs a vector model. Code: `GraphRecall::with_context`.
 - **Tied memories are kept by how much of the question they share.** One keyword in common scores as much as all of them, and recall ranks
   only the first 24 or more; ties go by words and meaning. Asked in a memory's own words, it comes first 195 times in 200.
 - There is no forgetting. No episode, memory, link or register entry is ever removed; what changes is how
@@ -138,7 +140,7 @@ the same for every clerk engine, and none of it judges which memory is right.
   cue surfaced for it, or the agent following it. Each hit raises the depth one level, and the dwell
   falls by one for every 300 tokens that pass. Levels: the keyword cloud and a gist; key phrases; more
   summaries; and the detail (what the memory was `ConsolidatedFrom`, or for a summary that was not
-  consolidated, what it `Summarizes`; one step down, own bank only). The novelty window is keyed by
+  consolidated, what it `Summarizes`; one step down, in the banks the memory was recalled through). The novelty window is keyed by
   memory and depth: a repeat at the same depth is held back, going deeper is not.
 - **Gist rendering** (`MemoryGist.kt`). Injected recall shows the time range and lineage, a one-line summary (240 characters; at the
   detail level the text cut to its [size × weight](architecture/RECONSOLIDATION.md#how-much-of-a-recall-is-shown-and-saved-again)), and
@@ -187,16 +189,17 @@ Memory is organised like version-control history.
   of runs read through, not a copy. The link is recorded when a session of the project starts
   (`MemoryLineage.linkRepository`) and is never removed: a project whose repository is changed
   belongs to both.
-- **The walk.** Recall reads the run (its lineage bank), then the banks of its project, then those of
+- **The walk.** Recall reads the run (its lineage bank), then the banks of the runs that continue it, then those of its project and of
   its repository (`MemoryLineage.heredityOf`). Relevance still ranks; the walk
   orders equal hits. Nothing is deduplicated between banks. Habits read, read-only, the newest 12
-  banks of the project and the newest 12 of the repository (`readOnlyNeighboursOf`).
+  banks of its continuations, of the project and of the repository (`readOnlyNeighboursOf`).
 - **Delivery is measured** ([Delivery measurement](architecture/MEMORY_BANKING_AND_ATTENTION.md#delivery-measurement)).
 - **Access.** Recall before a prompt stops at heredity (the owner's ruling, 2026-12-25): the run's
-  lineage, then its project's and repository's banks. That covers the entry recall, cue clouds, the
+  lineage in both directions, then its project's and repository's banks. That covers the entry recall, cue clouds, the
   triggers in an agent's own text, direct-chat tags, the word counts the memory query is planned from
   and the planner's bisociation candidates. A run records its project, parents and repository at its
-  first prompt. A conversation or inference with no run inherits no bank; a bank outside every
+  first prompt. A conversation or inference with no run inherits no bank. The planning chat of a plan that was started joins the project of its run
+  (`placeDirectChat`); a declined plan's joins none. A bank outside every
   project (an imported chat archive, a role's lesson bank) is reached only from its own lineage.
   Every bank is still retained, nothing is deleted or deduplicated, and explicit searches
   (`MemoryLayerController.recallFor`, the Bisociate action, the memory screens) are not limited.
@@ -318,7 +321,8 @@ asked for, stores nothing and removes nothing.
 | 1 week | unlimited | |
 
 It buckets by ingest time, or by valid time when asked (`MemoryTimeAxis.Valid`). `MemoryLayerController.episodesAround` returns the other
-episodes in an episode's finest bucket. **Nothing in the app reads either yet**: no screen and no recall uses them.
+episodes in an episode's finest bucket. The page that shows one memory (Memory › Look at one memory) lists them as the sessions around the same
+time (`sessionsAround`). Recall does not use them.
 
 ### Raw history is never removed
 
@@ -417,7 +421,7 @@ The tree's algorithm, and the chain of on-device summarizers that writes it, are
     level (`MemoryModelsPanel.kt`).
 
 `MemoryLayerSettings` is kept on the device and travels in the setup file (`SetupFileTransfer`), which can replace it. The world chat log
-banks what is committed to it through `bankKeeperMemory`. Not built: a memory's history inside the Memory place's note panel.
+banks what is committed to it through `bankKeeperMemory`. The Memory place's note panel shows a memory's earlier wordings.
 
 ### Engines
 
@@ -442,7 +446,7 @@ cite its ancestors' records (it is opened with external references allowed); the
 validates every reference. The lineage DAG, project membership and the bank list live in Settings
 (`MemoryLineage`, `SettingsMemoryBankRegistry`). One row per episode, section, node, edge and queue
 entry; each row holds the record as a binary `postcard` body plus typed columns for
-querying (schema 5, WAL; every text is stored once; a bank of schema 2 or 4 is brought up in place, and one in the retired Kotlin layout is set aside and an empty bank started; JSON is the
+querying (schema 6, WAL; every text and every vector is stored once; a bank of an older schema is set aside under another name and an empty bank started; JSON is the
 export format only, see [`aive-memory`](../rust/crates/aive-memory/README.md)). A commit is one transaction
 containing only its own rows. Recall, the memory network, the graph of tags, consolidation and the contrast step run in Rust on these files; `MemoryConsolidator` and the queue are
 Kotlin.
@@ -498,10 +502,10 @@ No trial on a device has been recorded for any of it.
   Qwen2.5-0.5B-Instruct (8-bit, 547 MB), pinned by revision, size and SHA-256 (`LiteRtLmModelCatalog`).
 - **Limits.** LiteRT-LM has a 1,280-token context. A generation stops after 120 s, the model is released after two idle minutes, it is not
   loaded below 2 GiB of free memory, and a hot device declines new work.
-- **Recall.** `renderTask` renders the `Memory`, `Relevant memory` and `Memory timeline` blocks after the acceptance criteria and before
-  the artifacts, capped at 2,400 characters in all, cut at a line. The `Memory protocol` text goes right after the role, in the part that
-  does not change between tasks. `Habits` and other blocks are not passed. When the prompt is too long, recall is dropped first and the
-  protocol last.
+- **Recall.** `renderTask` renders the `Memory`, `Recalled on request`, `Relevant memory` and `Memory timeline` blocks after the acceptance criteria
+  and before the artifacts. The model's input limit is the only cap: when the prompt is too long for it, each memory is shortened to its share of the
+  room the task leaves, and the run says so. The `Memory protocol` text goes right after the role, in the part that
+  does not change between tasks. `Habits` and other blocks are not passed. The protocol is dropped last.
 - **Prompt-prefix reuse.** A role's instructions repeat for every task, so the runtime keeps one primed copy of the leading part and reads
   only the rest (`LiteRtLmPrefixReuse`, `OrtPrefixReuse`). The copy is keyed by adapter and text. Any failure runs that call whole and turns
   reuse off for the process; a call never fails because of it. Counts are in `OnDeviceSmallTaskSetting.promptReuse`; no screen shows them.

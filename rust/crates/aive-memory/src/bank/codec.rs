@@ -9,9 +9,14 @@ pub fn stable_hash(text: &str) -> String {
     format!("{:x}", text_key(text))
 }
 
-/// The hash a saved vector keeps of the text it was made from (`memory_vector.text_hash`): [`stable_hash`]'s 64 bits folded into 32.
+/// The hash a bank finds a text by, and that a saved vector keeps of the text it was made from (`memory_vector.text_hash`): [`stable_hash`]'s 64
+/// bits folded into 32.
 pub fn text_hash(text: &str) -> i32 {
-    let key = text_key(text);
+    fold(text_key(text))
+}
+
+/// 64 bits of hash in 32.
+pub(super) fn fold(key: i64) -> i32 {
     (key ^ (key >> 32)) as i32
 }
 
@@ -68,11 +73,11 @@ pub fn java_f32_string(value: f32) -> String {
     }
 }
 
-/// `VectorCodec.Format` tag bytes.
+/// The tag bytes a blob begins with.
 const TAG_FLOAT32: u8 = 1;
 const TAG_INT8: u8 = 3;
 
-/// `VectorCodec.encode(vector)` in the float32 format: the tag byte 1, then little-endian components.
+/// A vector as float32: the tag byte 1, then little-endian components.
 pub fn encode_vector(vector: &[f32]) -> Vec<u8> {
     let mut out = Vec::with_capacity(1 + vector.len() * 4);
     out.push(TAG_FLOAT32);
@@ -82,8 +87,8 @@ pub fn encode_vector(vector: &[f32]) -> Vec<u8> {
     out
 }
 
-/// `VectorCodec.encode(vector, Int8)`: the tag byte 3, a little-endian float scale, then one signed
-/// byte per dimension of the *normalized* vector (the scalar quantization `QuantizedVectorIndex` uses).
+/// A vector as int8: the tag byte 3, a little-endian float scale, then one signed
+/// byte per dimension of the *normalized* vector.
 pub fn encode_vector_int8(vector: &[f32]) -> Vec<u8> {
     let unit = normalized(vector);
     let mut largest = 0f32;
@@ -113,7 +118,7 @@ fn kotlin_round(v: f32) -> i32 {
     (v + 0.5).floor() as i32
 }
 
-/// `VectorCodec.decode`. An unreadable blob is an error; the store treats that as a cache miss.
+/// The vector a blob holds. An unreadable blob is an error; the store treats that as a cache miss.
 pub fn decode_vector(bytes: &[u8]) -> Result<Vec<f32>> {
     let bad = |m: &str| MemoryError::Corrupt(m.to_string());
     match bytes.first() {

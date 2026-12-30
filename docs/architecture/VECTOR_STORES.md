@@ -4,7 +4,7 @@ On-device similarity search for the memory layer and the workflow agents.
 
 ## Memory's vectors
 
-The vectors made for memories and tags are saved in the bank (table `memory_vector`: memory id, embedding space, a hash of the text, and the vector at one byte a number). Rust reads them:
+The vectors made for memories and tags are saved in the bank (table `memory_vector`: memory id, embedding space, a hash of the text, and the number of the vector; table `memory_vector_bytes`: each vector once, at one byte a number, whoever is at it). Rust reads them:
 
 - **Recall** (`aive_memory::recall`) reads them from disk for each question, adds every memory near it in meaning to the seeds, and fuses their ranking with relevance, keywords, scope, salience, confidence and recency.
 - **Consolidation** (`aive_memory::consolidate::alike`) pairs memories by a one-bit shortlist (`BinaryIndex`), re-scored from the saved vectors.
@@ -30,22 +30,13 @@ Each embedder is its own vector space, named by `TextEmbedder.space` (id, versio
 | `ArtifactChunkSource` | The upstream artifacts' text, always. |
 | `GitHubRepositoryChunkSource` | With a linked GitHub account: text files whose paths share words with the task, plus READMEs. Build, vendor and generated paths are skipped, and chunks are cached by blob SHA. |
 | `GitLabRepositoryChunkSource` | With a linked GitLab account (gitlab.com only): the same choice of files. |
-| `LocalRepositoryChunkSource` | Desktop: the commit the agent's worktree branch starts from (the upstream task's `headCommit`, else HEAD), never the uncommitted working copy. |
+| `LocalRepositoryChunkSource` | Desktop: the commit the agent's worktree branch starts from (the nearest finished commit upstream, else HEAD), never the uncommitted working copy. |
 
 Chunk vectors are held in memory by the retriever, bounded, in a `FlatVectorIndex`.
 
-## Kotlin indexes
+## The Kotlin index
 
-`shared/.../vector/` holds pure Kotlin indexes behind `VectorIndex` (`upsert`, `remove`, `search(query, k, filter)`), scoring L2-normalized vectors by cosine.
-
-| Index | Storage per 384-dim vector | Search |
-|---|---|---|
-| `FlatVectorIndex` | 1.5 KB (float32) | exact, linear |
-| `QuantizedVectorIndex` | 388 B (int8 + scale), optional floats for re-rank | linear on bytes, exact re-rank |
-| `BinaryVectorIndex` | 48 B (1 bit/dim) | Hamming shortlist, exact re-rank |
-| `HnswVectorIndex` | floats and graph links | approximate; seeded, so the same inserts give the same graph |
-
-Only `FlatVectorIndex` has a caller in the app. `VectorIndexTest` asserts recall@10 of the others against it on clustered data: HNSW ≥ 0.95, int8 ≥ 0.98, binary ≥ 0.80 with re-rank.
+`FlatVectorIndex` (`shared/.../vector/`) is exact and linear: L2-normalized float vectors, scored by cosine (`upsert`, `remove`, `search(query, k, filter)`). It holds the chunks above and nothing of memory's.
 
 ## Routing ties
 

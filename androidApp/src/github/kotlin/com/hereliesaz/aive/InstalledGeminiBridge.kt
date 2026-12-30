@@ -20,6 +20,10 @@ internal object InstalledGeminiBridge {
     @Volatile var baselineSnapshot: String = ""
     @Volatile var observedGenerating: Boolean = false
 
+    /** Which handoff is running. Work posted for one must not act in the next. */
+    @Volatile var handoff: Int = 0
+        private set
+
     val responses: Channel<String> = Channel(
         capacity = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
@@ -27,6 +31,7 @@ internal object InstalledGeminiBridge {
 
     suspend fun reset() {
         bridgeMutex.withLock {
+            handoff++
             pendingPrompt = null
             targetPackage = null
             phase = Phase.Idle

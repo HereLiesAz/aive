@@ -53,8 +53,8 @@ data class FinishedWorkspace(val branch: String, val base: String, val head: Str
  * on a branch of its own, through the same machinery a command-line agent's work uses. Nothing is merged or pushed.
  */
 interface SessionWorkspaces {
-    /** Makes the step's worktree and branch. Throws [IllegalStateException] with plain words when it cannot (no linked Local repository, no commits). */
-    suspend fun open(offerId: String, repository: RepositoryRef?, label: String): WorkspaceOpened
+    /** Makes the step's worktree and branch. Throws [IllegalStateException] with plain words when it cannot (no linked Local repository, no commits). It starts from [upstreamCommit], the finished work the step builds on, or from the committed HEAD when null. */
+    suspend fun open(offerId: String, repository: RepositoryRef?, label: String, upstreamCommit: String?): WorkspaceOpened
 
     /** Applies one validated change and commits it. Throws [ChangeRefusal] when the change does not apply cleanly; the worktree is left as it was. */
     suspend fun apply(offerId: String, change: ValidatedChange): AppliedChange

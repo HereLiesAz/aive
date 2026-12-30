@@ -11,6 +11,8 @@ import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.persistence.InMemoryWorkflowPersistence
 import com.hereliesaz.geministrator.workflow.WorkflowRunFactory
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
@@ -127,6 +129,30 @@ class ArtifactFoldersTest {
         // Without onlyUnsaved nothing is skipped.
         ArtifactSaver.save("p", definition, run, 1, first)
         assertEquals(3, recorder.written.size)
+    }
+
+    @Test
+    fun savingEverythingWritesTheArtifactsOfEveryRunOfTheProject() = runBlocking {
+        val recorder = Recorder().also { ArtifactFolderHost.service = it }
+        val persistence = InMemoryWorkflowPersistence()
+        fun made(id: String, at: Long): WorkflowRun {
+            val base = WorkflowRunFactory.create(
+                definition = definition, workflowRunId = WorkflowRunId(id), projectId = ProjectId("p"),
+                objective = "Objective", nowEpochMillis = at, taskRunIdFactory = { TaskRunId("tr-$id") },
+            )
+            val step = TaskDefinitionId("t")
+            return base.copy(
+                definitionSnapshot = definition,
+                taskRuns = base.taskRuns + (step to base.taskRuns.getValue(step).copy(artifacts = listOf(entry("a-$id", "Implement", "plan").artifact))),
+            )
+        }
+        persistence.runs.put(made("first", 1L))
+        persistence.runs.put(made("second", 2L))
+        assertTrue(ArtifactSaver.saveAll(ProjectId("p"), persistence).noFolder)
+        ArtifactFolderSettings.setFolder("p", ArtifactFolderRef("/chosen", "chosen"))
+        val result = ArtifactSaver.saveAll(ProjectId("p"), persistence)
+        assertEquals(2, result.written)
+        assertEquals(setOf("run-1 Feature delivery", "run-2 Feature delivery"), recorder.written.map { it.second }.toSet())
     }
 
     @Test

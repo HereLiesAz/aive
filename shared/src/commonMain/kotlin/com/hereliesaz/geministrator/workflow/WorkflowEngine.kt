@@ -49,6 +49,7 @@ import com.hereliesaz.geministrator.events.WorkflowCancelled
 import com.hereliesaz.geministrator.events.WorkflowCompleted
 import com.hereliesaz.geministrator.events.WorkflowEventSink
 import com.hereliesaz.geministrator.events.WorkflowFailed
+import com.hereliesaz.geministrator.workflow.refinement.LadderLevelCheck
 import com.hereliesaz.geministrator.orchestration.DeterministicLocalOrchestrationUtilities
 import com.hereliesaz.geministrator.policy.PolicyDecision
 import com.hereliesaz.geministrator.policy.PolicyRequest
@@ -94,6 +95,8 @@ class WorkflowEngine(
      * ([quarantineSeptic]). Null (the default, for a host with no queen to rule) quarantines nothing.
      */
     private val septicRoles: (suspend (WorkflowRun) -> Set<RoleDefinitionId>)? = null,
+    /** Told when a person approved a step, with the run as it stood then; it may sign the approval for another device to check. */
+    private val onHumanApproval: (suspend (WorkflowDefinition, WorkflowRun, TaskDefinitionId, Long) -> Unit)? = null,
 ) {
     private val rolesById: Map<RoleDefinitionId, RoleDefinition> = roles.associateBy { it.id }
 
@@ -374,6 +377,7 @@ class WorkflowEngine(
                         requiresToolFilter = task.usesHostFileContext || task.contract?.requiresToolFilter() == true || role.toolCeiling.isNotEmpty(),
                         allowsNoTools = task.usesHostFileContext || com.hereliesaz.geministrator.domain.effectiveAllowedTools(task.contract?.takeUnless { it.startingPoint }?.allowedTools, role.toolCeiling)?.isEmpty() == true,
                         habitReplay = replays,
+                        roleId = executor.roleId,
                     )
                     val providerId = sessionGateway.resolveProvider(selection)
                     val builtRequest = buildProviderTaskRequest(
@@ -764,7 +768,7 @@ class WorkflowEngine(
             taskDefinitionId = taskDefinitionId,
             nowEpochMillis = nowEpochMillis,
             allowHumanApprovalCompletion = true,
-        )
+        ).also { onHumanApproval?.invoke(definition, run, taskDefinitionId, nowEpochMillis) }
     }
 
     private suspend fun completeTaskInternal(
@@ -1018,9 +1022,12 @@ class WorkflowEngine(
             ?.takeIf { status == ManagedSessionStatus.Completed && gateVerdict == null }
             ?.let { checkStepOutputs(it, mergeArtifacts(taskRun.artifacts, durable)) }
             .orEmpty()
-        val outputProblems = (producingTask?.verificationPolicy as? VerificationPolicy.Deterministic)
+        val outputProblems = producingTask
             ?.takeIf { status == ManagedSessionStatus.Completed && gateVerdict == null && contractViolations.isEmpty() }
-            ?.let { outputValidators.problems(it.validatorId, mergeArtifacts(taskRun.artifacts, durable)) }
+            ?.let { task ->
+                (task.verificationPolicy as? VerificationPolicy.Deterministic)
+                    ?.let { compiledCheck(it.validatorId, definition, run, task, mergeArtifacts(taskRun.artifacts, durable)) }
+            }
             .orEmpty()
         val question = try {
             sessionGateway.keeperQuestion(handle)
@@ -1178,6 +1185,7 @@ class WorkflowEngine(
             failoverAllowed = isProviderAuto(role, task),
             requiresToolFilter = task.usesHostFileContext || task.contract?.requiresToolFilter() == true || role.toolCeiling.isNotEmpty(),
                         allowsNoTools = task.usesHostFileContext || com.hereliesaz.geministrator.domain.effectiveAllowedTools(task.contract?.takeUnless { it.startingPoint }?.allowedTools, role.toolCeiling)?.isEmpty() == true,
+            roleId = roleId,
         )
     }
 
@@ -1186,7 +1194,7 @@ class WorkflowEngine(
      * check. The same two checks a local session's output meets; a task run on another device meets them here, on
      * the originating device, before anything waits on it. Pure.
      */
-    fun outputRejection(task: TaskDefinition, artifacts: List<ArtifactRef>): BlockingReason? {
+    fun outputRejection(definition: WorkflowDefinition, run: WorkflowRun, task: TaskDefinition, artifacts: List<ArtifactRef>): BlockingReason? {
         if (task.hostFileProposal) {
             val raw = artifacts.singleOrNull { it.kind == ArtifactKind.CodeChange }?.textContent
             if (raw == null || runCatching { RepositoryFileProposal.parse(raw) }.isFailure) {
@@ -1196,10 +1204,17 @@ class WorkflowEngine(
         val violations = task.contract?.let { checkStepOutputs(it, artifacts) }.orEmpty()
         if (violations.isNotEmpty()) return BlockingReason(OUTPUT_CONTRACT_VIOLATION, contractViolationMessage(violations))
         val problems = (task.verificationPolicy as? VerificationPolicy.Deterministic)
-            ?.let { outputValidators.problems(it.validatorId, artifacts) }
+            ?.let { compiledCheck(it.validatorId, definition, run, task, artifacts) }
             .orEmpty()
         return if (problems.isEmpty()) null else BlockingReason(TASK_OUTPUT_REJECTED, taskOutputRejectedMessage(problems))
     }
+
+    /** The problems the compiled check [validatorId] finds. A ladder level is read against the level above it, which only the run holds. */
+    private fun compiledCheck(
+        validatorId: String, definition: WorkflowDefinition, run: WorkflowRun, task: TaskDefinition, artifacts: List<ArtifactRef>,
+    ): List<String> =
+        if (validatorId == LadderLevelCheck.VALIDATOR_ID) LadderLevelCheck.problems(definition, run, task, artifacts)
+        else outputValidators.problems(validatorId, artifacts)
 
     suspend fun handleFailure(
         definition: WorkflowDefinition,

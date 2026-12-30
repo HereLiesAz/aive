@@ -104,6 +104,18 @@ class RemoteJoinServerTest {
     }
 
     @Test
+    fun aSessionFromAnotherComputerAsksOnlyOnceItIsAllowed() = runTest {
+        val code = codes.issue()
+        val joined = parse(send(req("/join", """{"code":"$code","sessionId":"remote-1","host":"h","role":"reviewer"}"""))).result()
+        val ask = req("/sessions/remote-1/ask", """{"sessionKey":"${joined["sessionKey"]!!.jsonPrimitive.content}","question":"Which way?"}""")
+        assertEquals(409, send(ask).status)
+        assertEquals(403, send(ask, peer = "10.0.0.9").status, "the key works only from the address that joined")
+        engine.answer(joined["requestId"]!!.jsonPrimitive.content, true)
+        val reply = send(ask)
+        assertTrue("unavailable" in reply.body, "this engine has no collective: ${reply.body}")
+    }
+
+    @Test
     fun aBrowserOrAnOddRequestIsRefused() = runTest {
         val code = codes.issue()
         val body = """{"code":"$code"}"""

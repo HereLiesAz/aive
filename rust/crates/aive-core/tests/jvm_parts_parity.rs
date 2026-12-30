@@ -1,5 +1,5 @@
-//! The creature parts (`aive_core::mesh::parts`: eye, filament, veil, perforated sail, trumpet) against Kotlin's, transcribed into Java
-//! (`scripts/gen-jvm-agent-fixture.java parts`). The vertex counts of both ranges must be equal, the sum of every float of every vertex
+//! The creature parts (`aive_core::mesh::parts`: eye, filament, veil, perforated sail, trumpet) against the frozen reference the Kotlin
+//! builder left (it is gone, so the data is never regenerated). The vertex counts of both ranges must be equal, the sum of every float of every vertex
 //! within `1e-4` of the sum of their magnitudes, and every sampled vertex within the tolerance of `docs/RUST-FLOAT-PARITY.md` (relative `2e-5`, floor 1).
 
 use aive_core::kotlin_random::KotlinRandom;

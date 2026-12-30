@@ -292,6 +292,7 @@ private suspend fun ApplicationRuntime.startPlannedWorkflow(
     plan: OrchestrationPlan,
     notes: PlanningNotes? = null,
     decision: PlanDecisionScore = PlanDecisionScore.Unreviewed,
+    planningBank: String? = null,
 ) {
     val now = Clock.System.now().toEpochMilliseconds()
     val stamp = persistence.uniqueLaunchStamp(now, newProject = inputs.existingProject == null)
@@ -346,6 +347,12 @@ private suspend fun ApplicationRuntime.startPlannedWorkflow(
         parentWorkflowRunIds = inputs.parentRunIds,
         objectiveProvenance = inputs.objectiveProvenance,
     )
+    // The planning was about this project, so its runs recall it. Nothing is moved or copied, and the run goes on if it cannot be recorded.
+    planningBank?.let { bank ->
+        runCatchingCancellable {
+            com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.promptContextProvider.placeDirectChat(bank, project.id.value)
+        }.onFailure { com.hereliesaz.geministrator.log.AppLog.record("memory", "The planning chat could not join its project: ${it::class.simpleName}") }
+    }
     // Before the run is first published, so its steps are scored as hers.
     recordScore { planScoreBatch(it, decision, plan.steps.size, "run-$stamp", now) }
     val skippedMissing = com.hereliesaz.geministrator.queen.missingForSkippedReviewer(notes?.record?.skipped, providerRegistry.linkedSourceIds().size)
@@ -412,7 +419,13 @@ private suspend fun ApplicationRuntime.recordPlanning(
 }
 
 /** The plan the keeper started, and what planning left for the run (see [PlanningNotes]); null notes when no review was made. */
-private class ChosenPlan(val plan: OrchestrationPlan, val notes: PlanningNotes?, val decision: PlanDecisionScore)
+private class ChosenPlan(
+    val plan: OrchestrationPlan,
+    val notes: PlanningNotes?,
+    val decision: PlanDecisionScore,
+    /** The bank the planning chat is kept in, which joins the run's project (`DirectChatMemory.chatBank`). */
+    val planningBank: String?,
+)
 
 /** The keeper said no to [plan]: there is no run, so the line stands on its own. */
 @OptIn(ExperimentalTime::class)
@@ -511,7 +524,7 @@ private suspend fun ApplicationRuntime.planAndDecide(
         review?.let { (_, role) -> reportPlanningStage(planningStage(inputs, PlanningPhase.Planning, null, 0, role)) }
         var packet = inputs.packet
         var firstPlan = orchestrationRuntime.plan(packet)
-        if (review == null) return ChosenPlan(firstPlan, null, PlanDecisionScore.Unreviewed)
+        if (review == null) return ChosenPlan(firstPlan, null, PlanDecisionScore.Unreviewed, memory.chatBank)
         // A reviewed plan is raised from the queen's draft and two planners' (the parents), when the money rule allows the calls.
         var parented: com.hereliesaz.geministrator.orchestration.ParentedPlan? = raisePlanFromParents(inputs, packet, orchestrationRuntime, firstPlan, review.first)
         firstPlan = parented?.plan ?: firstPlan
@@ -589,6 +602,7 @@ private suspend fun ApplicationRuntime.planAndDecide(
                     notes = notes,
                     requireReview = inputs.requireReview,
                     resized = overrideTo != null,
+                    planningBank = memory.chatBank,
                 ),
             )
             // The keeper may ask once for the other size: the card's button sets [resize] and answers "do not start", and the plan is made again with that constraint.
@@ -617,7 +631,7 @@ private suspend fun ApplicationRuntime.planAndDecide(
                 return null
             }
             reportPlanningStage(planningStage(inputs, PlanningPhase.Started, plan, outcome.rounds.size, role))
-            return ChosenPlan(plan, notes, if (overrideTo == null) PlanDecisionScore.StartedAsWritten else PlanDecisionScore.Edited)
+            return ChosenPlan(plan, notes, if (overrideTo == null) PlanDecisionScore.StartedAsWritten else PlanDecisionScore.Edited, memory.chatBank)
         }
     } finally {
         memory.flushReplies()
@@ -675,7 +689,7 @@ suspend fun ApplicationRuntime.launchOrchestratedWorkflow(
     }
     val review = reviewRole(planReviewer, confirmPlan, inputs.launchRoles)
     val chosen = planAndDecide(inputs, orchestrationRuntime, review, confirmPlan, planStore) ?: return
-    startPlannedWorkflow(inputs, chosen.plan, chosen.notes, chosen.decision)
+    startPlannedWorkflow(inputs, chosen.plan, chosen.notes, chosen.decision, chosen.planningBank)
     retainPlanningForCurrentRun(orchestrationRuntime, planReviewer)
 }
 
@@ -709,7 +723,7 @@ internal suspend fun ApplicationRuntime.launchPlannedSavedWorkflow(
     )
     val review = reviewRole(planReviewer, confirmPlan, inputs.launchRoles) ?: return false
     val chosen = planAndDecide(inputs, orchestrationRuntime, review, confirmPlan, planStore) ?: return true
-    startPlannedWorkflow(inputs, chosen.plan, chosen.notes, chosen.decision)
+    startPlannedWorkflow(inputs, chosen.plan, chosen.notes, chosen.decision, chosen.planningBank)
     retainPlanningForCurrentRun(orchestrationRuntime, planReviewer)
     return true
 }
@@ -782,6 +796,7 @@ suspend fun ApplicationRuntime.resumePendingPlanLaunch(
     startPlannedWorkflow(
         inputs, pending.plan, pending.notes,
         if (pending.resized) PlanDecisionScore.Edited else PlanDecisionScore.StartedAsWritten,
+        pending.planningBank,
     )
     return true
 }

@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod executor;
+pub mod lines;
 pub mod llm;
 pub mod mcp;
 pub mod runtime_loop;

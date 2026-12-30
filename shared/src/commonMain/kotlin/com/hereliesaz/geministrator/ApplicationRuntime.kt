@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.queen.quarantineReviewPrompt
 import com.hereliesaz.geministrator.queen.parseQuarantineRuling
 import com.hereliesaz.geministrator.workflow.ruleQuarantine
 import com.hereliesaz.geministrator.workflow.improvement.awaitsVerdict
+import com.hereliesaz.geministrator.workflow.improvement.standingOutcomes
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hive_deleted_description
 import com.hereliesaz.geministrator.resources.hive_deleted_name
@@ -211,6 +212,9 @@ class ApplicationRuntime private constructor(
     /** Append-only reward score and choice-outcome ledger for the Queen and app (docs/architecture/REWARD_LEARNING.md). */
     internal val queenScoreStore: com.hereliesaz.geministrator.workflow.improvement.QueenScoreStore? = null,
 ) {
+    /** This device's key for signing the project files it exports. */
+    private val bundleKeys = com.hereliesaz.geministrator.workflow.BundleSigningKeyStore()
+
     /** What of each run was last scored, so an unchanged run is not read again. */
     private val scoredSignatures = mutableMapOf<String, Int>()
 
@@ -578,6 +582,8 @@ class ApplicationRuntime private constructor(
     }
 
     private val collectiveChatMutex = Mutex()
+    /** The disputes being settled at this moment, for the world's light; [raiseDispute] adds one when it begins and takes it away when it ends. */
+    internal val disputesInProgress = MutableStateFlow<List<DisputeInProgress>>(emptyList())
     private val collectiveBackgroundJob = MutableStateFlow<Job?>(null)
     private val collectiveBackgroundChanges = MutableStateFlow(0L)
     internal val collectiveBackgroundRevision: StateFlow<Long> = collectiveBackgroundChanges.asStateFlow()
@@ -610,6 +616,17 @@ class ApplicationRuntime private constructor(
         providerRegistry.conversationAliases.bind(transport, externalId, fresh)
         return fresh
     }
+    /** What joined sessions (on this computer or another) ask the collective; each session id keeps its own conversation. */
+    internal val sessionDialogues: com.hereliesaz.geministrator.queen.SessionDialogues by lazy {
+        com.hereliesaz.geministrator.queen.SessionDialogues(
+            conversationFor = { sessionId -> collectiveConversationFor("session", sessionId) },
+            conversationOf = { sessionId ->
+                providerRegistry.conversationAliases.resolve("session", sessionId)?.let { collectiveConversations.get(it) }
+            },
+            advise = { question, id, askedBy -> collectiveAdvisory(question, id, askedBy = askedBy) },
+            launch = { block -> runtimeScope.launch { block() } },
+        )
+    }
     internal suspend fun newCollectiveConversation() = collectiveChatMutex.withLock { collectiveConversations.create() }
     internal suspend fun setCollectiveAutomaticEvidence(id: String, enabled: Boolean): com.hereliesaz.geministrator.queen.CollectiveConversation? {
         collectiveBackgroundJob.value?.cancel()
@@ -635,6 +652,7 @@ class ApplicationRuntime private constructor(
             providerRegistry.persuasionStore.clear()
             providerRegistry.delegationProposals.clear()
             providerRegistry.replicationStore.clear()
+            providerRegistry.decisionRules.clearEndings()
             providerRegistry.cognitiveEvents.clear()
             providerRegistry.peerMailbox.clearWakes()
         }
@@ -699,6 +717,10 @@ class ApplicationRuntime private constructor(
 
     internal suspend fun provisionedSpecialists() = collectiveProfiles.provisioned()
     internal suspend fun specialistSkills() = collectiveProfiles.skills()
+
+    /** How each creature's closed results stand, the most reliable first; empty without a score record. */
+    internal suspend fun workerReliability(): List<com.hereliesaz.geministrator.workflow.improvement.WorkerReliability> =
+        queenScoreStore?.state()?.standingOutcomes()?.reliabilityRanking().orEmpty()
     internal suspend fun specialistRestrictions() = collectiveProfiles.restrictions()
 
     /** The tools a role names in its own ceiling (empty when it names none); what the picker may offer. */
@@ -870,6 +892,8 @@ class ApplicationRuntime private constructor(
     internal suspend fun collectiveAdvisory(
         question: String, conversationId: String,
         timeBudgetMillis: Long = com.hereliesaz.geministrator.queen.DEFAULT_DELIBERATION_MILLIS,
+        /** The label of the joined program that asks; null for the Keeper. */
+        askedBy: String? = null,
     ): com.hereliesaz.geministrator.queen.CollectiveConversation {
         collectiveBackgroundJob.value?.cancel()
         return collectiveChatMutex.withLock {
@@ -877,7 +901,7 @@ class ApplicationRuntime private constructor(
             val observations = runCatchingCancellable { collectiveEvidence.linkedObservations(conversationId, automatic = conversation.automaticEvidence) }
             .onFailure { com.hereliesaz.geministrator.log.AppLog.record("evidence", "Linked observations unavailable: ${it::class.simpleName}") }
                 .getOrDefault(com.hereliesaz.geministrator.queen.LinkedConversationObservations())
-            collectiveAdvisoryLocked(question, conversation, timeBudgetMillis, observations)
+            collectiveAdvisoryLocked(question, conversation, timeBudgetMillis, observations, askedBy = askedBy)
         }
     }
 
@@ -888,6 +912,7 @@ class ApplicationRuntime private constructor(
         timeBudgetMillis: Long,
         observations: com.hereliesaz.geministrator.queen.LinkedConversationObservations,
         automaticReconsideration: Boolean = false,
+        askedBy: String? = null,
     ): com.hereliesaz.geministrator.queen.CollectiveConversation {
         require(question.isNotBlank() && question.length <= 1500)
         val conversationId = conversation.id
@@ -903,7 +928,7 @@ class ApplicationRuntime private constructor(
             roster.any { it.id.value == match.roleId && it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
         }
         val capture = com.hereliesaz.geministrator.queen.CollectiveMemoryCapture(conversationId, question, ::nowEpochMillis,
-            keeperAuthoredQuestion = !automaticReconsideration)
+            keeperAuthoredQuestion = !automaticReconsideration, askedByProgram = askedBy != null)
         var captureAvailable = true
         val evidenceIssue = collectiveEvidence.issueId()
         fun voice(role: com.hereliesaz.geministrator.domain.RoleDefinition, model: com.hereliesaz.geministrator.queen.QueenModel):
@@ -960,6 +985,11 @@ class ApplicationRuntime private constructor(
                         }
                     }
                 },
+                recordCutOff = { voice, said ->
+                    runCatchingCancellable { capture.record(voice, said, cutOff = true) }.onFailure {
+                        com.hereliesaz.geministrator.log.AppLog.record("memory", "Collective capture unavailable: ${it::class.simpleName}")
+                    }
+                },
                 directory = directory,
                 timeBudgetMillis = timeBudgetMillis,
                 observations = observations,
@@ -974,7 +1004,7 @@ class ApplicationRuntime private constructor(
         }
         // A refused or wholly unavailable wake consumes its retry interval but adds no empty turn.
         return if (automaticReconsideration && result.assessments.isEmpty() && result.answer == null) conversation
-        else requireNotNull(collectiveConversations.append(conversationId, question, result, automaticReconsideration))
+        else requireNotNull(collectiveConversations.append(conversationId, question, result, automaticReconsideration, askedBy))
         } finally {
             // Already returned replies remain experience even if a later participant is cancelled.
             // Only local queue deposits run here; no model call or consolidation is awaited.
@@ -1123,6 +1153,7 @@ class ApplicationRuntime private constructor(
             }
             // The run follows the hive it started with, not a later save under the same id.
             val definition = run.definitionSnapshot?.let(::repairKnownNodeCreatureRigCycle) ?: repairedDefinition
+            checkProviderAnswers(run)
             val runtimeState = try {
                 coordinator.resume(run.id)
             } catch (cancellation: CancellationException) {
@@ -1176,6 +1207,7 @@ class ApplicationRuntime private constructor(
                 val project = persistence.projects.get(run.projectId)
                     ?: error("Project ${run.projectId.value} not found")
                 val stored = persistence.definitions.get(run.workflowDefinitionId)
+                checkProviderAnswers(run)
                 viewingRun = ViewingRun(project, stored ?: deletedHiveStandIn(run, getString(Res.string.hive_deleted_name), getString(Res.string.hive_deleted_description)), run, deleted = stored == null)
                 publishCurrent()
             } catch (cancellation: CancellationException) {
@@ -1941,18 +1973,25 @@ class ApplicationRuntime private constructor(
             },
             instruction = "Keep every step already in the run and add only the steps the run still needs.",
         )
-        val first = try { planner.plan(packet) } catch (cancellation: CancellationException) { throw cancellation } catch (_: Exception) { return "The planner could not be reached." }
-        val outcome = com.hereliesaz.geministrator.orchestration.reviewUntilApproved(
-            packet = packet,
-            firstPlan = first,
-            planner = planner,
-            reviewer = reviewer,
-            reviewerName = role.name,
-            instructions = role.instructions,
-            pinnedProviderId = role.preferredProviderId?.value,
-            plannerSource = { planner.lastSourceId },
-            reviewGate = { callsSoFar -> reviewGateFor(reviewer, callsSoFar) },
-        )
+        // The same bounded cues and capture as a launch's planning, in the run's own bank (docs/passive-memory-tag-audit.md).
+        val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(listOf(run.id.value), captureWorkflowId = run.id.value)
+        val planning = memory.planner(planner, BuiltInRoles.Planner.id.value)
+        val outcome = try {
+            val first = try { planning.plan(packet) } catch (cancellation: CancellationException) { throw cancellation } catch (_: Exception) { return "The planner could not be reached." }
+            com.hereliesaz.geministrator.orchestration.reviewUntilApproved(
+                packet = packet,
+                firstPlan = first,
+                planner = planning,
+                reviewer = memory.reviewer(reviewer, role.id.value),
+                reviewerName = role.name,
+                instructions = role.instructions,
+                pinnedProviderId = role.preferredProviderId?.value,
+                plannerSource = { planning.lastSourceId },
+                reviewGate = { callsSoFar -> reviewGateFor(reviewer, callsSoFar) },
+            )
+        } finally {
+            memory.flushReplies()
+        }
         return amendRunFromPlan(outcome.plan, outcome)
     }
 
@@ -2684,8 +2723,9 @@ class ApplicationRuntime private constructor(
     private val nannyCarried = mutableSetOf<String>()
 
     /**
-     * When a run has ended, the Nanny's findings the queen did not use are recorded in the improvement ledger (source
-     * Nanny), which the next hive or swarm's planning reads. No model; a failure is swallowed.
+     * When a run has ended, the Nanny's findings the queen did not use (source Nanny) and the steps whose several answers
+     * shared sources (source Genealogy) are recorded in the improvement ledger, which the next hive or swarm's planning
+     * reads. No model; a failure is swallowed.
      */
     private suspend fun carryNannyFindings(
         ledger: com.hereliesaz.geministrator.workflow.improvement.ImprovementStore,
@@ -2696,7 +2736,9 @@ class ApplicationRuntime private constructor(
         if (run.id.value in nannyCarried) return
         if (run.status != WorkflowRunStatus.Completed && run.status != WorkflowRunStatus.Failed && run.status != WorkflowRunStatus.Cancelled) return
         try {
-            val carried = com.hereliesaz.geministrator.queen.nannyCarryForward(definition, run, ledger.state().proposals, now)
+            val existing = ledger.state().proposals
+            val carried = com.hereliesaz.geministrator.queen.nannyCarryForward(definition, run, existing, now) +
+                com.hereliesaz.geministrator.workflow.genealogyCarryForward(definition, run, existing, now)
             if (carried.isNotEmpty()) {
                 ledger.merge { state ->
                     state.copy(proposals = state.proposals + carried.filter { c -> state.proposals.none { it.id == c.id } })
@@ -2851,7 +2893,8 @@ class ApplicationRuntime private constructor(
             val queen = memory.configuredVoice(
                 models.queen, BuiltInRoles.Orchestrator.id.value, "quarantine:$runId:${task.id.value}", rolesInEffect(),
             )
-            parseQuarantineRuling(queen.answer(prompt), nonce)
+            val answer = try { queen.answer(prompt) } finally { memory.flushReplies() }
+            parseQuarantineRuling(answer, nonce)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (failure: Exception) {
@@ -3252,29 +3295,40 @@ class ApplicationRuntime private constructor(
             projectId = project.id.value,
             projectName = project.name,
             fileName = (project.name + "-" + project.id.value.takeLast(8)).asIveFileName(),
-            content = encoded,
+            content = com.hereliesaz.geministrator.workflow.ExportedBundleSignature.seal(encoded, bundleKeys.keyBytes()),
         )
     }
 
+    /** Reads [content] without importing it: the project it holds and whether this device signed it. Throws when it is no project file. */
+    fun describeProjectFile(fileName: String, content: String): HeldProjectFile {
+        val opened = com.hereliesaz.geministrator.workflow.ExportedBundleSignature.open(content, bundleKeys.keyBytes())
+        val snapshot = com.hereliesaz.geministrator.persistence.decodeProjectFile(opened.payload,
+            com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence.defaultJson)
+        return HeldProjectFile(fileName, snapshot.projects.single().name, opened.trust, content)
+    }
+
     /** Reads and checks a `.ive` file and says what is in it beside what is here; nothing is written. Throws when it is not one this app can read. */
-    suspend fun previewProjectFile(encoded: String): com.hereliesaz.geministrator.persistence.ProjectFilePreview {
-        val incoming = com.hereliesaz.geministrator.persistence.decodeProjectFile(encoded,
+    suspend fun previewProjectFile(content: String): com.hereliesaz.geministrator.persistence.ProjectFilePreview {
+        val opened = com.hereliesaz.geministrator.workflow.ExportedBundleSignature.open(content, bundleKeys.keyBytes())
+        val incoming = com.hereliesaz.geministrator.persistence.decodeProjectFile(opened.payload,
             com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence.defaultJson)
         val here = com.hereliesaz.geministrator.persistence.PersistenceIds(
             definitions = persistence.definitions.all().mapTo(hashSetOf()) { it.id.value },
             runs = incoming.runs.mapNotNullTo(hashSetOf<String>()) { run -> persistence.runs.get(run.id)?.id?.value },
             roles = persistence.roles.all().mapTo(hashSetOf()) { it.id.value },
         )
-        return incoming.previewBeside(here, encoded)
+        return incoming.previewBeside(here, content, opened.trust)
     }
 
     /**
-     * Brings a `.ive` file in: whole, or the parts in [choice]. A chosen import leaves what is here as it is, the swarm on screen included;
+     * Brings a `.ive` file in, whole or the parts in [choice], signed or not: the caller has already told the keeper what the signature of one
+     * from elsewhere is worth. A chosen import leaves what is here as it is, the swarm on screen included;
      * with no project here before it, the imported one is opened.
      */
-    suspend fun importProjectFile(encoded: String, choice: com.hereliesaz.geministrator.persistence.ProjectFileChoice? = null): Project {
+    suspend fun importProjectFile(content: String, choice: com.hereliesaz.geministrator.persistence.ProjectFileChoice? = null): Project {
         val settingsPersistence = persistence as? DurableWorkflowPersistence
             ?: error(".ive project import requires durable persistence")
+        val encoded = com.hereliesaz.geministrator.workflow.ExportedBundleSignature.open(content, bundleKeys.keyBytes()).payload
         val incoming = com.hereliesaz.geministrator.persistence.decodeProjectFile(encoded,
             com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence.defaultJson).projects.single()
         // Mail between creatures belongs to the project that had this id; one that is still here keeps its own.
@@ -3304,6 +3358,7 @@ class ApplicationRuntime private constructor(
 
                 val definition = persistence.definitionFor(run)
                     ?: error("Workflow definition ${run.workflowDefinitionId.value} was not found")
+                checkProviderAnswers(run)
                 val runtimeState = try {
                     coordinator.resume(run.id)
                 } catch (cancellation: CancellationException) {
@@ -3332,6 +3387,17 @@ class ApplicationRuntime private constructor(
         clearCollectiveConversations()
         durable.importJson(encoded)
         loadLatest()
+    }
+
+    /**
+     * Before a stored run is opened: what it keeps of its providers' answers against what was recorded when they arrived.
+     * A difference becomes an event of the run, which the chat and the Log say; the run opens either way.
+     */
+    private suspend fun checkProviderAnswers(run: WorkflowRun) {
+        val gateway = sessionGateway as? ProviderBackedManagedSessionGateway ?: return
+        val journal = runCatchingCancellable { persistence.eventChainStatus(run.id) }
+            .getOrDefault(com.hereliesaz.geministrator.events.ChainStatus.NoChain)
+        gateway.checkResponseRecord(run, journal)
     }
 
     /** Whether the current run's events still match the hash chain recorded as they were written. */
@@ -3491,6 +3557,16 @@ class ApplicationRuntime private constructor(
     suspend fun saveRole(role: RoleDefinition) {
         persistence.roles.put(role)
         loadLatest()
+    }
+
+    /** The role as it is kept, or as it came with the app; null when there is none by that ID. */
+    internal suspend fun keptRole(roleId: String): RoleDefinition? =
+        persistence.roles.all().firstOrNull { it.id.value == roleId } ?: BuiltInRoles.all.firstOrNull { it.id.value == roleId }
+
+    /** Keeps [edit] of the role as it stands at this moment; false when there is no such role. */
+    internal suspend fun changeRole(roleId: String, edit: (RoleDefinition) -> RoleDefinition): Boolean {
+        saveRole(edit(keptRole(roleId) ?: return false))
+        return true
     }
 
     suspend fun saveRoleCollection(activeRoleCollection: List<RoleDefinition>) {
@@ -3746,6 +3822,17 @@ class ApplicationRuntime private constructor(
                 localModelLibrary = localModelLibrary,
                 // A Source that fails conclusively (a rejected key, a spent balance) is switched off, and the log says so.
                 bench = com.hereliesaz.geministrator.workflow.ProviderBench(onConclusive = ProviderEnablement::switchOffAfter),
+                // Work left to the app goes mostly to the Source that has done best in the role. Read at every choice, so a result
+                // taken back stops counting; a record that cannot be read leaves the choice to the turn.
+                choiceRecord = {
+                    try {
+                        queenScoreStore?.state()?.standingOutcomes()
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: Exception) {
+                        null
+                    }
+                },
             )
             val collectiveEvidence = com.hereliesaz.geministrator.queen.CollectiveEvidenceLedger(
                 persistence.inferenceSettings, ::nowEpochMillis,
@@ -3758,6 +3845,7 @@ class ApplicationRuntime private constructor(
                 contextRetriever = contextRetriever,
                 duplexAttachment = duplexAttachment,
                 peerRoster = { resolveRoleCollection(persistence.roles.all()) },
+                responseJournal = persistence.events,
                 peerClaimSink = { run, sender, text, basis, refs ->
                     collectiveEvidence.recordPeerClaim("peer:$run", "Peer note in run $run", text, sender,
                         com.hereliesaz.geministrator.queen.DeclaredBasis.valueOf(basis), refs)
@@ -3784,6 +3872,7 @@ class ApplicationRuntime private constructor(
                     habitReplay = habitReplay,
                     outputValidators = com.hereliesaz.geministrator.tour.LessonArtifactBridge.registry(),
                     septicRoles = { run -> builtRuntime?.septicRolesFor(run).orEmpty() },
+                    onHumanApproval = effectiveExecutorIntegrations::recordHumanApproval,
                     dependencyEvidence = { run, reports ->
                         collectiveEvidence.dependencyProcessObservations(run, reports, persistence.artifacts)
                     },

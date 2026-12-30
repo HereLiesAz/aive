@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.distributed
 
+import com.hereliesaz.geministrator.Sha256
+import com.hereliesaz.geministrator.chat.platformSecureRandomBytesOrNull
 import com.hereliesaz.geministrator.net.boundedBodyText
 import com.russhwolf.settings.Settings
 import io.ktor.client.HttpClient
@@ -36,7 +38,7 @@ interface ComputeNodeSigner {
     fun sign(message: ByteArray): ByteArray
 }
 
-/** Sent once, with the shared pool token, to record a node's public key with the pool. */
+/** Sent once, with the shared pool token and an invite (or the owner's token), to record a node's public key with the pool. */
 @Serializable
 data class ComputeNodeEnrolmentRequest(
     val protocolVersion: Int = DISTRIBUTED_COMPUTE_PROTOCOL_VERSION,
@@ -107,6 +109,10 @@ object ComputeNodeAuth {
     const val HEADER_NONCE: String = "X-Aive-Node-Nonce"
     const val HEADER_SIGNATURE: String = "X-Aive-Node-Signature"
     const val HEADER_OWNER_TOKEN: String = "X-Aive-Owner-Token"
+    const val HEADER_INVITE: String = "X-Aive-Enrolment-Invite"
+
+    /** How long an invite may be used after an enrolled device made it. */
+    const val INVITE_LIFETIME_MILLIS: Long = 15L * 60L * 1_000L
 
     /** A signed request is accepted this long before or after the relay's clock. */
     const val MAX_CLOCK_SKEW_MILLIS: Long = 5L * 60L * 1_000L
@@ -123,6 +129,9 @@ object ComputeNodeAuth {
     const val ERROR_STALE_REQUEST: String = "stale-request"
     const val ERROR_REPLAYED_REQUEST: String = "replayed-request"
     const val ERROR_POOL_FULL: String = "pool-full"
+
+    /** A new device brought neither the owner's token nor an invite that is unused and in date. */
+    const val ERROR_INVITE_REQUIRED: String = "invite-required"
     const val ERROR_BAD_REQUEST: String = "bad-request"
 
     /** Non-blank, bounded, and free of control characters, so a field cannot forge a line of a signed message. */
@@ -214,6 +223,26 @@ object ComputeNodeAuth {
     fun newNonce(random: Random = Random.Default): String =
         random.nextBytes(16).joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
 
+    /**
+     * A fresh invite code: 80 random bits as four groups of four letters and digits a person can read aloud. Null when this device has
+     * no secure random source, in which case it invites nobody.
+     */
+    fun newInviteCode(): String? = platformSecureRandomBytesOrNull(INVITE_CODE_LENGTH)?.let { bytes ->
+        bytes.joinToString("") { INVITE_ALPHABET[it.toInt() and 31].toString() }.chunked(INVITE_GROUP_LENGTH).joinToString("-")
+    }
+
+    /** What the relay keeps and compares instead of the code. Case, spaces and dashes in what the person typed do not matter. */
+    fun inviteHash(poolId: String, code: String): String =
+        Sha256.hex("aive-compute-invite\n$poolId\n${code.uppercase().filter(Char::isLetterOrDigit)}".encodeToByteArray())
+
+    /** Whether [hash] has the form [inviteHash] gives. */
+    fun isValidInviteHash(hash: String): Boolean = hash.length == 64 && hash.all { it in '0'..'9' || it in 'a'..'f' }
+
+    /** 32 symbols, five bits each; without I, L, O and U, which are misread. */
+    private const val INVITE_ALPHABET: String = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+    private const val INVITE_CODE_LENGTH: Int = 16
+    private const val INVITE_GROUP_LENGTH: Int = 4
+
     /** The enrolment endpoint for a relay given by its WebSocket (or HTTP) base URL. */
     fun enrolmentUrl(relayBaseUrl: String, poolId: String): String {
         val trimmed = relayBaseUrl.trim().trimEnd('/')
@@ -239,6 +268,8 @@ class ComputeNodeEnroller(
     private val json: Json = RelayDistributedComputeClient.defaultJson,
     /** The pool owner's token, when the keeper set one: sent with the enrolment so an owner can re-enrol a revoked node. */
     private val ownerToken: String? = null,
+    /** The code another enrolled device showed for this one. The relay takes it once. */
+    private val invite: String? = null,
 ) {
     suspend fun enrol(nodeId: String, displayName: String): ComputeNodeEnrolmentResponse {
         require(poolToken.isNotBlank()) { "The pool token is required to enrol this device" }
@@ -249,6 +280,9 @@ class ComputeNodeEnroller(
         val response = httpClient.post(ComputeNodeAuth.enrolmentUrl(relayBaseUrl, poolId)) {
             header(HttpHeaders.Authorization, "Bearer $poolToken")
             ownerToken?.takeIf(String::isNotBlank)?.let { header(ComputeNodeAuth.HEADER_OWNER_TOKEN, it) }
+            // Letters and digits only, so whatever was typed is a well-formed header.
+            invite?.uppercase()?.filter { it in 'A'..'Z' || it in '0'..'9' }?.takeIf(String::isNotEmpty)
+                ?.let { header(ComputeNodeAuth.HEADER_INVITE, it) }
             setBody(
                 TextContent(
                     json.encodeToString(ComputeNodeEnrolmentRequest.serializer(), request),

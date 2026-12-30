@@ -455,6 +455,7 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
         }
         val retracted = book.reviews.filter { it.relation == EvidenceRelation.RetractedByKeeper }
             .map { it.targetId }.toSet()
+        val changed = testReplications(book).filter { it.result == ReplicationResult.Failed }.map { it.claimId }.toSet()
         book.entries.asReversed().filter { entry ->
             val receipt = entry.localTest
             entry.kind == EvidenceKind.Observation && !entry.recordedByKeeper &&
@@ -467,6 +468,7 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
                 append("Evidence ID: ${entry.id}; report ID: ${clean(requireNotNull(receipt.reportId).value, 128)}; ")
                 append("started=${receipt.started}; timedOut=${receipt.timedOut}; exitCode=${receipt.exitCode}; ")
                 append("initial checkout=${receipt.checkoutCommit ?: "unknown"}.")
+                if (testClaimId(entry) in changed) append(" The same test step on this same commit has both passed and failed.")
                 if (entry.id in retracted) append(" The user recorded a retraction.")
             }, ContextProvenance.AgentArtifact)
         }

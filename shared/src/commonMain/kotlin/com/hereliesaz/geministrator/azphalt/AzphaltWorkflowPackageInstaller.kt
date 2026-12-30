@@ -427,12 +427,14 @@ class AzphaltWorkflowPackageInstaller(
     }
 
     companion object {
-        val SUPPORTED_HOST_PERMISSIONS: Set<String> = setOf("WorkflowRegister", "WorkflowLaunch")
+        val SUPPORTED_HOST_PERMISSIONS: Set<String> = setOf("WorkflowRegister", "WorkflowLaunch", "UiScreen", "ScopedSettings")
 
         fun isSafePackagePath(path: String): Boolean =
             path.isNotBlank() &&
                 !path.startsWith('/') &&
                 '\\' !in path &&
+                // A colon names a drive or a second stream on Windows, and a control character hides what a path is.
+                path.none { it == ':' || it.isISOControl() } &&
                 path.split('/').none { it.isBlank() || it == "." || it == ".." }
     }
 }

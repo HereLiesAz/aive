@@ -21,6 +21,13 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+/** The chat formats the app can write for a model on this device, as a package's `params` name them. */
+@Serializable
+enum class LocalChatFormat(val chatFormat: String, val toolFormat: String) {
+    Lfm3("lfm3", "lfm3-xml"),
+    Qwen3("qwen3", "hermes-json"),
+}
+
 /**
  * How to talk to one installed on-device model, read from its package's `params`: the chat format it was trained on, the
  * tool format, whether it thinks, the context it was exported with, and the memory it needs free to load.
@@ -31,23 +38,23 @@ data class LfmModelProfile(
     val thinking: Boolean = true,
     val minRamMegabytes: Int = DEFAULT_MIN_RAM_MEGABYTES,
     val imageInput: Boolean = false,
+    val format: LocalChatFormat = LocalChatFormat.Lfm3,
 ) {
     companion object {
-        const val CHAT_FORMAT = "lfm3"
-        const val TOOL_FORMAT = "lfm3-xml"
         const val DEFAULT_CONTEXT_TOKENS = 2_048
         const val DEFAULT_MIN_RAM_MEGABYTES = 3_072
 
-        /** The profile a package declares, or null when it is not an LFM3 model in the XML tool format. */
+        /** The profile a package declares, or null when it is not a model in a [LocalChatFormat]. */
         fun fromAsset(asset: AzphaltAssetEntry): LfmModelProfile? {
             val params = runCatching { asset.params?.jsonObject }.getOrNull() ?: return null
-            if (params.text("chatFormat") != CHAT_FORMAT || params.text("toolFormat") != TOOL_FORMAT) return null
+            val format = LocalChatFormat.entries.firstOrNull { params.text("chatFormat") == it.chatFormat && params.text("toolFormat") == it.toolFormat } ?: return null
             val requirements = runCatching { asset.requirements?.jsonObject }.getOrNull()
             return LfmModelProfile(
                 contextTokens = (params["contextTokens"]?.jsonPrimitive?.intOrNull ?: DEFAULT_CONTEXT_TOKENS).coerceIn(512, 32_768),
                 thinking = params["thinking"]?.jsonPrimitive?.booleanOrNull ?: true,
                 minRamMegabytes = (requirements?.get("minRamMB")?.jsonPrimitive?.intOrNull ?: DEFAULT_MIN_RAM_MEGABYTES).coerceIn(256, 65_536),
                 imageInput = params["imageInput"]?.jsonPrimitive?.booleanOrNull ?: false,
+                format = format,
             )
         }
 
@@ -55,7 +62,7 @@ data class LfmModelProfile(
     }
 }
 
-/** An on-device LFM3 model installed from the Azphalt store, ready to be a creature's mind. */
+/** An on-device model installed from the Azphalt store, ready to be a creature's mind. */
 @Serializable
 data class InstalledLocalLlm(
     val packageId: String,
@@ -73,7 +80,7 @@ data class InstalledLocalLlm(
 }
 
 /**
- * The on-device LFM3 models installed from the store, persisted in [Settings]. The provider list reads [all] on every access,
+ * The on-device models installed from the store, persisted in [Settings]. The provider list reads [all] on every access,
  * so an install or a removal shows up in provider selection without other wiring.
  */
 object InstalledLocalLlms {
@@ -121,7 +128,7 @@ object InstalledLocalLlms {
 
 /**
  * What the platform lends the local models: the native engine loader, a free-memory probe and a scope for idle release. Set
- * once at startup where the platform has a LiteRT-LM runtime (Android); until then an installed model is listed but cannot
+ * once at startup where the platform has a LiteRT-LM runtime (Android, the desktop); until then an installed model is listed but cannot
  * run, and says so.
  */
 class LocalLiteRtLmRuntime(

@@ -20,6 +20,7 @@ The user wants this session, running on a different computer from The Aive, to w
 - `aive_session_submit_result`
 - `aive_session_submit_change`
 - `aive_session_read_file`
+- `aive_session_ask`
 - `aive_session_leave`
 
 ## Before you start
@@ -31,7 +32,7 @@ The user wants this session, running on a different computer from The Aive, to w
 
 1. Ask the user for the app's address, port, fingerprint and the current pairing code, and have them set the environment variables for the bridge. Do not ask them to paste any of it into a file.
 2. Call `aive_list_roles` (it lists the roles a code may join as), then `aive_session_join` with a stable sessionId, a plain description of yourself and the role id.
-3. Tell the user the join waits for their yes on the Host desk, then follow the same steps as `aive-work-as-a-role`: poll `aive_session_status` every 5 seconds or more, take steps with `aive_session_next_task`, send changes with `aive_session_submit_change` and results with `aive_session_submit_result`, and call `aive_session_leave` when done.
+3. Tell the user the join waits for their yes on the Host desk, then follow the same steps as `aive-work-as-a-role`: poll `aive_session_status` every 5 seconds or more, take steps with `aive_session_next_task`, send changes with `aive_session_submit_change` and results with `aive_session_submit_result`, ask for advice with `aive_session_ask` (the same sessionId goes on with the same conversation from either computer), and call `aive_session_leave` when done.
 
 ## Safety
 

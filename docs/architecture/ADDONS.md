@@ -1,10 +1,12 @@
 # Workflow Add-Ons Architecture
 
-The Store is **Evolve › Store** (`StoreSection.kt`), on Android. `AndroidAzphaltHost` builds an `AzphaltStoreService` and hands `App(...)` the service and any `.azp` file the system opened (`ACTION_VIEW` / `ACTION_SEND`), which opens the Store and is prepared like any other package (`prepareLocalInstall`).
+The Store is **Evolve › Store** (`StoreSection.kt`), on Android and the desktop. `AndroidAzphaltHost` builds an `AzphaltStoreService` and hands `App(...)` the service and any `.azp` file the system opened (`ACTION_VIEW` / `ACTION_SEND`), which opens the Store and is prepared like any other package (`prepareLocalInstall`).
 
 A tap *prepares* a package (`prepareInstall`: downloaded, verified, read) and shows who signed it, what it adds, what it lets the package use and what it needs first. Only **Install** installs it (**Install anyway** where the signer is not trusted, **Accept the new publisher** where it changed). Workflow, role, model (`prepareModelInstall`), language-model (`prepareLlmInstall`) and plain text-data packages (the Bisociation seed pack and lexicon, role kits) are all listed. Removing a workflow or role package deletes its hives and keeps its roles.
 
-**The desktop has no Store screen.** `DesktopStoreLink` gives the MCP tie-in a service that can search and read listings only; it installs nothing.
+**On the desktop** `DesktopStore` builds the same service, with the same verification. It opens no `.azp` file from the system, and it installs only the models a computer runs: GGUF files, for its own llama.cpp ([Local-GGUF.md](../Local-GGUF.md)), and LiteRT-LM files ([Liquid-LFM3.md](../Liquid-LFM3.md)).
+
+**Runs on this device** lists the language models the device can run, with what each needs and whether that fits in the memory that is free.
 
 The Aive consumes Azphalt `kind:"workflow"` and `kind:"role"` packages so workflows and reusable
 roles can be installed without exposing Aive internals to third-party packages. The Store also
@@ -36,6 +38,8 @@ onto Aive's existing `AgentProvider` lifecycle. Direct endpoint URLs must resolv
 package must disclose `dataHandling`. `sandbox-weights` packages and runner-only packages are not
 listed because The Aive does not provision their GitHub sandbox.
 
+- **Trust:** the store's signing keys are kept on first use, a new one waits for the person, and a publisher can be trusted by hand
+  (`AzphaltTrust.kt`; [`../THREAT_MODEL.md`](../THREAT_MODEL.md), "Updates and packages").
 - **Install:** the Store downloads the `.azp` and verifies its integrity, signature, publisher pin,
   revocation and `compat`. It reads the `llm` block from the signed manifest, not from the
   repository's summary, and shows where prompts go (`dataHandling`) and whether a key is needed. The
@@ -123,5 +127,32 @@ repositories. The add-on does not receive direct access to those repositories.
 
 ## Native Declarative Screens
 
-Add-ons can provide declarative UI structures such as `AddonScreen` (`addons/AddonScreen.kt`), which The Aive is meant to render
-natively. Nothing draws an `AddonScreen` yet. Add-ons never load arbitrary HTML/JS or custom bytecode into the host.
+Add-ons can provide declarative UI structures such as `AddonScreen` (`addons/AddonScreen.kt`), which The Aive draws
+natively (`AddonScreens.kt`). Each screen a workflow package brings is a button under the package in Evolve › Store › Installed. Add-ons never load arbitrary HTML/JS or custom bytecode into the host.
+
+A screen is a JSON file listed in the manifest's `workflow.screens`. The manifest may also list YAML, which the app does not read; it says so in
+place of the screen.
+
+~~~json
+{
+  "title": "Weekly report",
+  "sections": [
+    { "type": "group", "title": "What to cover", "items": [
+      { "type": "text", "content": "Fill this in, then start." },
+      { "type": "text-input", "label": "Topic", "bindingId": "topic" },
+      { "type": "select", "label": "Length", "options": ["Short", "Long"], "bindingId": "length" },
+      { "type": "toggle", "label": "Include charts", "bindingId": "charts" },
+      { "type": "action", "label": "Write the report", "actionId": "weekly-report" }
+    ] }
+  ]
+}
+~~~
+
+`record` (`key`, `value`) and `status` (`label`, `status`) show a line each. The parts need these host permissions, which the keeper
+approves by installing:
+
+- `UiScreen`: without it, none of the package's screens are offered.
+- `ScopedSettings`: what is filled in is kept on the device under the package's ID and is deleted with the package. Without it, it lasts while
+  the screen is open. It is ordinary app data, not the credential store, so a screen must not ask for a key.
+- `WorkflowLaunch`: an `action` whose `actionId` is the ID of one of the package's own hives starts that hive, with what was filled in as
+  its objective. Any other `actionId` is shown as something the app cannot do.

@@ -1,4 +1,5 @@
-//! `EventChain.fold` against Kotlin's, transcribed into Java with the JDK's SHA-256 (`scripts/gen-jvm-chain-fixture.java`):
+//! `EventChain.fold` against Kotlin's `EventChain.foldInKotlin`
+//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it):
 //! 400 random journals (empty, JSON-shaped, non-ASCII, surrogate pairs, empty and long payloads). Every case must fold to
 //! Kotlin's count and tip.
 

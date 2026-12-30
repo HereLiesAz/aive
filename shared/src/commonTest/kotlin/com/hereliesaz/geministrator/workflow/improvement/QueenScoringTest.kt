@@ -151,6 +151,19 @@ class QueenScoringTest {
         assertEquals(-2, correction.points)
         assertEquals(runId.value, correction.runId)
         assertEquals(before.single { it.key == "pass:run-1:write:1" }.id, correction.correctsId)
+        // The app's side forgets nothing and stops counting the success it had for that step.
+        assertEquals(3, ledger.state().choices.size)
+        assertEquals(listOf("role:tester"), ledger.state().standingOutcomes().records.map { it.choiceKey })
+    }
+
+    @Test
+    fun aPoorVerdictTakesTheRunsSuccessesOutOfTheAppsChoices() = runBlocking<Unit> {
+        val ledger = planned()
+        ledger.score(WorkflowRunStatus.Completed, listOf(TaskCompleted(runId, write, 2), TaskCompleted(runId, test, 3)))
+        assertEquals(2, ledger.state().standingOutcomes().records.size)
+        ledger.append { verdictScoreBatch(it, runId.value, approved = false, atEpochMillis = 200) }
+        assertEquals(emptyList(), ledger.state().standingOutcomes().records)
+        assertEquals(2, ledger.state().choices.size)
     }
 
     @Test

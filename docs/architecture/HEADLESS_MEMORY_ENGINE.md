@@ -2,7 +2,7 @@
 
 `aive memory bank | cues | drain`, in the JVM CLI (`cliApp`). It is the app's own memory layer over a directory instead of the app's settings: the same `MemoryLayerController`, banks, lineage, queue and Rust store, with no display, no Android, no model download and no network. No memory logic is copied. It uses the programmatic clerks and the built-in embedder (`secondStage = false`).
 
-It exists for the LLM plugin. The app keeps its own in-process layer; the two share results through the same bank files. It has no git and no encryption: [`MEMORY_GIT_BANKS.md`](MEMORY_GIT_BANKS.md) is that design.
+It exists for the LLM plugin. The app keeps its own in-process layer; the two share results through the same bank files. These three commands use no git and no encryption. `aive memory git` and `aive memory hook` are built on this engine and add both: [`MEMORY_GIT_BANKS.md`](MEMORY_GIT_BANKS.md).
 
 It calls one method the app's own paths do not: `MemoryLayerController.bankFinishedSession(envelope, parents, repositoryId)`, which registers the run and enqueues a finished chat.
 
@@ -23,7 +23,7 @@ Banks a finished chat as **one episode** of the run, then consolidates until idl
 - **Staging across calls.** `--stage` stores this shard as the next numbered file in `<dir>/shards/<bank-stem>/<session-stem>/` and processes nothing. The next `bank` call for the same run and session without `--stage` takes every staged shard, in order, before its own input, then moves them to `banked/` below that folder. A shard file is never overwritten.
 - **Run, project, repository, parents.** `--run` is the workflow run whose bank this is. Each `--parent` is added to the lineage (one continues it, several marry them; one that would make it cyclic is refused). `--project` is the run's project. `--repository` links that project to a repository collective; with no `--project` the repository is used as the project.
 - **Session.** `--session` is the episode's source id (default: the run id). A run banked once under a session id is not banked again under it (exit 5).
-- **Prompt.** The episode's user prompt is the first `UserPrompt` line of the first shard, or `--prompt` (then every `UserPrompt` line is an ordinary part). With neither, exit 3.
+- **Prompt.** The episode's user prompt is the first `UserPrompt` line of the first shard, or `--prompt` (then every `UserPrompt` line is an ordinary part, except a first one that says the same text: the prompt is held once). With neither, exit 3.
 - **`--closed-at`** is the close time (default now). With the session id it fixes the episode id, which makes fixtures reproducible.
 - **`--no-drain`** leaves the queue for `aive memory drain`.
 - `--json`: `command, run, session, shards, parts, chars, episodes, drained, unfinished, memories, bankFile, elapsedMs, parents`.
@@ -34,7 +34,7 @@ Banks a finished chat as **one episode** of the run, then consolidates until idl
 aive memory cues --bank-dir <dir> --run <id> [--parent <id> ...] [--project <id>] [--repository <id>] [--attention <0..1>] [--text-file <file>] [--json]
 ~~~
 
-Reads text on stdin (or `--text-file`) and prints the cue cloud the app would add to that message: `⟦memory⟧ #tag #tag ...`, then key phrases as `- ` lines. Nothing is printed when nothing surfaces. It takes the app's own path (`annotateUserMessage`). The run's heredity is searched and nothing else: its lineage, then, read-only, the banks of its project and repository. `--attention` sets the dial. No note about how to treat the text is added.
+Reads text on stdin (or `--text-file`) and prints the cue cloud the app would add to that message: `⟦memory⟧ #tag #tag ...`, then key phrases as `- ` lines. Nothing is printed when nothing surfaces. It takes the app's own path (`annotateUserMessage`). The run's heredity is searched and nothing else: its lineage, then, read-only, the banks of the runs that continue it and of its project and repository. `--attention` sets the dial. No note about how to treat the text is added.
 
 It is read-only: it opens a scratch copy of each bank, taken only when the file did not change while it was copied, and writes no bank and no index. A run with no bank reads as empty.
 
@@ -94,7 +94,6 @@ What a bank costs in RAM and on disk is in [`BOUNDED_MEMORY.md`](BOUNDED_MEMORY.
 
 ## Not built
 
-- Git, encryption and key handling; any notice to the cue side when a bank is written.
 - A lean distribution. The CLI ships everything `shared` depends on, including the ONNX runtime and Compose, which this engine does not use.
 - The second embedding stage: vectors the app stored in the MiniLM space are not searched here.
 

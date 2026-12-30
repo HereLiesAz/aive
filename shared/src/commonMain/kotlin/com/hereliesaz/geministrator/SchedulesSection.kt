@@ -411,11 +411,13 @@ private fun NewSchedule(actions: SchedulesActions, made: () -> Unit) {
 
 @Composable
 private fun Stepper(label: String, value: String, less: () -> Unit, more: () -> Unit, tag: String? = null) {
+    val lessTag = tag?.let { "$it-less" }
+    val moreTag = tag?.let { "$it-more" }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = deviceDim, modifier = Modifier.weight(1f))
-        HudIconButton(HudGlyph.Minus, stringResource(Res.string.schedules_less, label), less, tag = tag?.let { "$it-less" })
+        HudIconButton(HudGlyph.Minus, stringResource(Res.string.schedules_less, label), less, tag = lessTag)
         Text(value, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
-        HudIconButton(HudGlyph.Plus, stringResource(Res.string.schedules_more, label), more, tag = tag?.let { "$it-more" })
+        HudIconButton(HudGlyph.Plus, stringResource(Res.string.schedules_more, label), more, tag = moreTag)
     }
 }
 

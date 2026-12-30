@@ -61,7 +61,7 @@ class WebSessionTest {
     // --- the parsers ---
 
     @Test
-    fun `Claude's stream reads both event shapes and raises its error events`() {
+    fun claudesStreamReadsBothEventShapesAndRaisesItsErrorEvents() {
         assertEquals(
             "Hello, world",
             claudeAnswer("""data: {"type":"completion","completion":"Hello, "}""" + "\n\n" + """data: {"type":"completion","completion":"world"}"""),
@@ -80,7 +80,7 @@ class WebSessionTest {
     }
 
     @Test
-    fun `ChatGPT's answer is the last whole assistant message`() {
+    fun chatGptsAnswerIsTheLastWholeAssistantMessage() {
         val events = listOf(
             """{"message":{"author":{"role":"user"},"content":{"content_type":"text","parts":["question"]}}}""",
             """{"message":{"author":{"role":"assistant"},"content":{"content_type":"text","parts":["Par"]}}}""",
@@ -91,7 +91,7 @@ class WebSessionTest {
     }
 
     @Test
-    fun `Gemini's answer is read from the position its page reads`() {
+    fun geminisAnswerIsReadFromThePositionItsPageReads() {
         val inner = buildJsonArray {
             add(JsonPrimitive("c_1"))
             add(JsonPrimitive("r_1"))
@@ -107,7 +107,7 @@ class WebSessionTest {
     // --- the private routes against a pretend site ---
 
     @Test
-    fun `Claude's route opens a conversation, asks, and deletes it, sending the session cookie each time`() = runTest {
+    fun claudesRouteOpensAConversationAsksAndDeletesItSendingTheSessionCookieEachTime() = runTest {
         val log = mutableListOf<Exchange>()
         val http = client(log) { request ->
             val url = request.url.toString()
@@ -131,7 +131,7 @@ class WebSessionTest {
     }
 
     @Test
-    fun `a refused session makes a route refuse and a limit does not`() = runTest {
+    fun aRefusedSessionMakesARouteRefuseAndALimitDoesNot() = runTest {
         val refused = ClaudeWebRoute(WebHttp(client(mutableListOf()) { json("""{"error":"no"}""", HttpStatusCode.Forbidden) }, "UA"))
         assertFailsWith<WebRouteRefused> { refused.ask("q", "c=1") }
         val limited = ClaudeWebRoute(WebHttp(client(mutableListOf()) { json("""{"error":"slow"}""", HttpStatusCode.TooManyRequests) }, "UA"))
@@ -140,7 +140,7 @@ class WebSessionTest {
     }
 
     @Test
-    fun `ChatGPT's route asks its requirements first and gives way to the page when a check is demanded`() = runTest {
+    fun chatGptsRouteAsksItsRequirementsFirstAndGivesWayToThePageWhenACheckIsDemanded() = runTest {
         val log = mutableListOf<Exchange>()
         val easy = client(log) { request ->
             val url = request.url.toString()
@@ -163,7 +163,7 @@ class WebSessionTest {
     }
 
     @Test
-    fun `Gemini's route reads its page's token and posts one form`() = runTest {
+    fun geminisRouteReadsItsPagesTokenAndPostsOneForm() = runTest {
         val log = mutableListOf<Exchange>()
         val inner = buildJsonArray {
             add(JsonPrimitive("c")); add(JsonPrimitive("r")); add(kotlinx.serialization.json.JsonNull); add(kotlinx.serialization.json.JsonNull)
@@ -215,7 +215,7 @@ class WebSessionTest {
         WebSessionApi(WebVendor.Claude, platform, route, timeoutMillis = 120_000L, now = { clock }, pause = { clock += it }, choice = { choice })
 
     @Test
-    fun `a chosen id goes with the question, and a name or an amount of thinking is picked on the page`() = runTest {
+    fun aChosenIdGoesWithTheQuestionAndANameOrAnAmountOfThinkingIsPickedOnThePage() = runTest {
         val route = Route { "from the service" }
         assertEquals("from the service", api(FakePlatform(), route, ModelChoice("claude-opus-5-6")).generate("hi").text)
         assertEquals("claude-opus-5-6", route.model)
@@ -229,7 +229,7 @@ class WebSessionTest {
     }
 
     @Test
-    fun `the page is asked for the chosen model before the question, and a missing one does not lose the answer`() = runTest {
+    fun thePageIsAskedForTheChosenModelBeforeTheQuestionAndAMissingOneDoesNotLoseTheAnswer() = runTest {
         clock = 0L
         val shown = FakePage(menu = setOf("Opus 5.6", "Extended"))
         val problems = mutableListOf<ModelChoiceProblem?>()
@@ -244,21 +244,21 @@ class WebSessionTest {
     }
 
     @Test
-    fun `a chosen name is carried into the page as text and cannot leave its quotes`() {
+    fun aChosenNameIsCarriedIntoThePageAsTextAndCannotLeaveItsQuotes() {
         val name = "x\"); alert(1); (\""
         assertTrue(JsonPrimitive(name).toString() in WebChatDriver.pickScript(name))
         assertTrue(JsonPrimitive(name).toString() in WebChatDriver.openMenuScript("button", name))
     }
 
     @Test
-    fun `a guest is asked on the page with no session kept`() = runTest {
+    fun aGuestIsAskedOnThePageWithNoSessionKept() = runTest {
         val platform = FakePlatform(cookies = null)
         assertEquals("page answer", GuestChatApi(WebVendor.ChatGpt, platform, now = { clock }, pause = { clock += it }).generate("hi").text)
         assertEquals(1, platform.guestRuns)
     }
 
     @Test
-    fun `an ask goes by the private route when it works, and the page is never opened`() = runTest {
+    fun anAskGoesByThePrivateRouteWhenItWorksAndThePageIsNeverOpened() = runTest {
         val platform = FakePlatform()
         val route = Route { "from the service" }
         val api = api(platform, route)
@@ -269,7 +269,7 @@ class WebSessionTest {
     }
 
     @Test
-    fun `a refused route falls back to the page, and is not retried straight away`() = runTest {
+    fun aRefusedRouteFallsBackToThePageAndIsNotRetriedStraightAway() = runTest {
         val platform = FakePlatform()
         val route = Route { throw WebRouteRefused("changed") }
         val api = api(platform, route)
@@ -287,7 +287,7 @@ class WebSessionTest {
     }
 
     @Test
-    fun `a plan limit is said, not worked around through the page`() = runTest {
+    fun aPlanLimitIsSaidNotWorkedAroundThroughThePage() = runTest {
         val platform = FakePlatform()
         val api = api(platform, Route { throw WebSessionUnavailable("Claude says too many requests (429): your plan's limit for now.") })
         val failure = assertFailsWith<WebSessionUnavailable> { api.generate("hi") }
@@ -296,7 +296,7 @@ class WebSessionTest {
     }
 
     @Test
-    fun `no kept session reads as an expired one, and is a rejected key to the rest of the app`() = runTest {
+    fun noKeptSessionReadsAsAnExpiredOneAndIsARejectedKeyToTheRestOfTheApp() = runTest {
         val platform = FakePlatform(cookies = null)
         val failure = assertFailsWith<WebSessionExpired> { api(platform, Route { "x" }).generate("hi") }
         assertEquals(ErrorKind.KeyRejected, classifyError(failure.message))
@@ -306,7 +306,7 @@ class WebSessionTest {
     // --- the page driver ---
 
     @Test
-    fun `the page driver waits for the box, sends, and returns the finished answer`() = runTest {
+    fun thePageDriverWaitsForTheBoxSendsAndReturnsTheFinishedAnswer() = runTest {
         val page = FakePage()
         clock = 0L
         val text = WebChatDriver.ask(WebVendor.ChatGpt, page, "the question", 60_000L, { clock }, { clock += it })
@@ -315,7 +315,7 @@ class WebSessionTest {
     }
 
     @Test
-    fun `a page that asks to sign in says the session expired`() = runTest {
+    fun aPageThatAsksToSignInSaysTheSessionExpired() = runTest {
         val page = FakePage(state = "login")
         clock = 0L
         assertFailsWith<WebSessionExpired> {
@@ -325,7 +325,7 @@ class WebSessionTest {
     }
 
     @Test
-    fun `a human check is named, and an answer that never finishes is a timeout`() = runTest {
+    fun aHumanCheckIsNamedAndAnAnswerThatNeverFinishesIsATimeout() = runTest {
         clock = 0L
         val challenge = assertFailsWith<WebSessionUnavailable> {
             WebChatDriver.ask(WebVendor.Gemini, FakePage(state = "challenge"), "q", 60_000L, { clock }, { clock += it })
@@ -341,7 +341,7 @@ class WebSessionTest {
     // --- how it joins the app ---
 
     @Test
-    fun `a web account counts as a subscription, never as a free gateway or a per-call key`() {
+    fun aWebAccountCountsAsASubscriptionNeverAsAFreeGatewayOrAPerCallKey() {
         val platform = FakePlatform()
         WebSessionHost.install(platform)
         try {
@@ -357,7 +357,7 @@ class WebSessionTest {
     }
 
     @Test
-    fun `the page selectors are written out for every vendor`() {
+    fun thePageSelectorsAreWrittenOutForEveryVendor() {
         for (vendor in WebVendor.entries) {
             assertTrue(WebChatDriver.boxSelector(vendor).isNotBlank())
             assertTrue(WebChatDriver.answerSelector(vendor).isNotBlank())

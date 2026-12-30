@@ -36,6 +36,13 @@ object PeerAttention {
     const val EXPLORATION_BUDGET = 0.1
 
     /**
+     * At most this much of a score comes from how a partner's finished work has turned out. It is multiplied by relevance, so it never lifts
+     * an irrelevant partner, and a partner with no finished work is neither helped nor held back.
+     */
+    const val PROVEN_BUDGET = 0.1
+
+    /**
+     * [proven] is how each candidate's finished work has turned out, from -1 (it never held) to 1 (it always held); absent means unknown.
      * [uncertainty] is each candidate's 0..1 uncertainty; with [explorationBudget] > 0 it adds `budget * uncertainty * relevance`
      * to the score, so exploring only ever helps a partner that is relevant to the note. A zero budget or an empty map ranks exactly as before.
      */
@@ -45,6 +52,7 @@ object PeerAttention {
         maxPending: Int = MAX_PENDING,
         uncertainty: Map<String, Double> = emptyMap(),
         explorationBudget: Double = 0.0,
+        proven: Map<String, Double> = emptyMap(),
     ): List<PeerAttentionScore> =
         candidates.filter { it.pendingNotes < maxPending }.map { c ->
             val relevance = routingTextSimilarity(noteText, c.expertiseText).toDouble().coerceIn(0.0, 1.0)
@@ -52,7 +60,8 @@ object PeerAttention {
             val history = acked / (acked + 3.0)
             val capacity = 1.0 - c.pendingNotes.coerceAtLeast(0).toDouble() / maxPending
             val explore = explorationBudget.coerceIn(0.0, 0.5) * (uncertainty[c.id] ?: 0.0).coerceIn(0.0, 1.0) * relevance
-            PeerAttentionScore(c.id, WEIGHT_RELEVANCE * relevance + WEIGHT_HISTORY * history + WEIGHT_CAPACITY * capacity + explore,
+            val record = PROVEN_BUDGET * (proven[c.id] ?: 0.0).coerceIn(-1.0, 1.0) * relevance
+            PeerAttentionScore(c.id, WEIGHT_RELEVANCE * relevance + WEIGHT_HISTORY * history + WEIGHT_CAPACITY * capacity + explore + record,
                 relevance, history, capacity, explore)
         }.sortedWith(compareByDescending<PeerAttentionScore> { it.score }.thenBy { it.id })
 }

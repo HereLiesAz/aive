@@ -5,12 +5,15 @@ import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.memory.InMemoryMemoryBankRegistry
+import com.hereliesaz.geministrator.memory.MemoryBankRegistry
 import com.hereliesaz.geministrator.memory.MemoryBanks
 import com.hereliesaz.geministrator.memory.MemoryEngineProvider
 import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.memory.MemoryLayerSettingsStore
 import com.hereliesaz.geministrator.memory.MemoryLineage
 import com.hereliesaz.geministrator.memory.MemoryQueueStatus
+import com.hereliesaz.geministrator.memory.MemoryReach
 import com.hereliesaz.geministrator.memory.MemorySessionEnvelope
 import com.hereliesaz.geministrator.memory.MemorySessionPart
 import com.hereliesaz.geministrator.memory.SettingsMemoryBankRegistry
@@ -36,6 +39,18 @@ data class DrainReport(val queuedBefore: Int, val queuedAfter: Int, val banks: M
 data class BankCounts(val episodes: Int, val memories: Int, val unfinished: Int)
 
 /**
+ * What a read-only engine looks at from one run: how far its lineage reaches, and the bank directories of other repositories searched beside
+ * this one ([neighbours]; their projects count as part of [project] for this process only).
+ */
+class RecallView(
+    val run: String,
+    val parents: List<String>,
+    val project: String?,
+    val reach: MemoryReach = MemoryReach(),
+    val neighbours: List<File> = emptyList(),
+)
+
+/**
  * The app's memory layer without the app: the same [MemoryLayerController], banks, lineage, queue and programmatic clerks, wired to a
  * directory instead of the app's settings, with no embedder or model (the hashing embedder and programmatic clerks only), no UI, no Compose
  * display and no network. See docs/architecture/HEADLESS_MEMORY_ENGINE.md.
@@ -50,7 +65,12 @@ class HeadlessMemoryEngine(
     val bankDir: File,
     val readOnly: Boolean = false,
     nowEpochMillis: () -> Long = System::currentTimeMillis,
+    private val view: RecallView? = null,
 ) : AutoCloseable {
+    init {
+        require(view == null || readOnly) { "A view is for reading" }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock: Pair<FileChannel, FileLock>? = if (readOnly) null else acquireLock(bankDir)
     private val index = FileSettings(File(bankDir, INDEX_FILE), readOnly)
@@ -84,15 +104,47 @@ class HeadlessMemoryEngine(
         return copy
     }
 
-    val lineage = MemoryLineage(index)
+    val lineage: MemoryLineage = if (view == null) MemoryLineage(index) else runBlocking { lineageSeenFrom(view) }
+
+    private suspend fun lineageSeenFrom(view: RecallView): MemoryLineage {
+        val seen = MemoryLineage()
+        seen.absorb(MemoryLineage(index).log())
+        view.neighbours.forEach { dir ->
+            val theirs = MemoryLineage(FileSettings(File(dir, INDEX_FILE), readOnly = true)).log()
+            seen.absorb(theirs)
+            val project = view.project ?: return@forEach
+            theirs.workflows.mapNotNull { it.projectId }.distinct().filter { it != project }.forEach { other ->
+                seen.expandProject(project, other, by = "user", reason = "neighbourhood", atEpochMillis = 0L)
+            }
+        }
+        return seen.withinReach(view.run, view.parents, view.reach)
+    }
+
+    /** The banks that exist; a view adds its neighbours', for this process only. */
+    private fun registryOf(view: RecallView?): MemoryBankRegistry {
+        val own = SettingsMemoryBankRegistry(index)
+        if (view == null || view.neighbours.isEmpty()) return own
+        return InMemoryMemoryBankRegistry(
+            runBlocking {
+                own.known() + view.neighbours.flatMap { SettingsMemoryBankRegistry(FileSettings(File(it, INDEX_FILE), readOnly = true)).known() }
+            },
+        )
+    }
+
+    /** The file of [workflowId]'s bank: this directory's own, else a neighbour's when only a neighbour holds it. */
+    private fun bankFile(workflowId: String): File {
+        val name = memoryBankFileStem(workflowId) + ".db"
+        val own = File(bankDir, name)
+        return if (own.isFile) own else view?.neighbours.orEmpty().map { File(it, name) }.firstOrNull { it.isFile } ?: own
+    }
     val banks = MemoryBanks(
         openBank = { workflowId ->
-            val file = File(bankDir, memoryBankFileStem(workflowId) + ".db")
+            val file = bankFile(workflowId)
             // Every bank is Rust's (rust/crates/aive-memory/README.md). A read-only engine opens a scratch copy (or an empty scratch bank where there is
             // no file), so nothing under [bankDir] is created or changed and recall still has a file to read.
             desktopMemoryBank(if (readOnly) scratchCopyOf(file) else file, allowExternalReferences = true)
         },
-        registry = SettingsMemoryBankRegistry(index),
+        registry = registryOf(view),
     )
     val controller = MemoryLayerController(
         banks = banks,
@@ -115,6 +167,8 @@ class HeadlessMemoryEngine(
         userPrompt: String,
         parts: List<MemorySessionPart>,
         closedAtEpochMillis: Long,
+        /** Which piece of its session this is; the prompt goes in with the first (0) only. */
+        sequence: Int = 0,
     ): Int {
         check(!readOnly) { "A read-only engine cannot bank" }
         val envelope = MemorySessionEnvelope(
@@ -124,6 +178,7 @@ class HeadlessMemoryEngine(
             userPrompt = userPrompt,
             parts = parts,
             closedAtEpochMillis = closedAtEpochMillis,
+            sequence = sequence,
         )
         // A repository is the collective above its projects; a repository with no project is used as the project.
         controller.bankFinishedSession(envelope, parents, repository)
@@ -158,6 +213,8 @@ class HeadlessMemoryEngine(
      */
     suspend fun cues(run: String, parents: List<String>, project: String?, text: String, attention: Float?, repository: String? = null): String? {
         if (attention != null) controller.setDefaultAttentionLevel(attention)
+        // With no generation back in reach, the run's parents are not in its lineage at all.
+        val continued = if (view?.reach?.back == 0) emptyList() else parents
         val handle = ManagedSessionHandle(TaskRunId("cues-$run"), AgentProviderId("aive-cli"), ProviderRunId("cues-$run"))
         val request = AgentTaskRequest(
             TaskRunId("cues-$run"), "cues", "", emptyList(),
@@ -165,7 +222,7 @@ class HeadlessMemoryEngine(
                 projectId = (project ?: repository)?.let(::ProjectId),
                 repositoryId = repository,
                 workflowRunId = WorkflowRunId(run),
-                parentWorkflowRunIds = parents.map(::WorkflowRunId),
+                parentWorkflowRunIds = continued.map(::WorkflowRunId),
             ),
         )
         controller.observer.onSessionStarted(handle, request)

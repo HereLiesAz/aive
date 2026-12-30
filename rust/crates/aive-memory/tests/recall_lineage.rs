@@ -122,6 +122,51 @@ fn no_memory_is_left_out_before_the_ranking_has_seen_it() {
     assert!(scores(&found).contains_key("digest"));
 }
 
+/// More memories hold one word than one piece of a list has room for, and they come in many commits: each is in the answer, and each is found by
+/// the one word nobody else says, whether its bank is asked alone or as an ancestor's.
+#[test]
+fn every_memory_of_a_large_bank_is_recalled() {
+    const MEMORIES: usize = 1_500;
+    let store = Arc::new(SqlMemoryStore::in_memory(true).unwrap());
+    let id = |i: usize| format!("episode-1:node:{i}");
+    for (revision, some) in (0..MEMORIES).collect::<Vec<_>>().chunks(100).enumerate() {
+        let mut nodes = Vec::new();
+        // Written backwards, so the numbers of a list do not come in order.
+        for i in some.iter().rev() {
+            let text = format!("gradle keeps word{i}x");
+            nodes.push(node(&id(*i), MemoryNodeKind::Context, &text, 100));
+        }
+        let added = MemoryStoreMutation {
+            nodes_to_add: nodes,
+            ..Default::default()
+        };
+        assert!(store.commit(revision as i64, &added).unwrap());
+    }
+    let own = bank(corpus(), vec![]);
+    for (recall, others) in [
+        (lineage(&[&store]), 0),
+        // Three of the own bank's say it too.
+        (lineage(&[&own, &store]), 3),
+    ] {
+        let mut q = MemoryQuery::new("gradle").unwrap();
+        q.resolution = MemoryResolution::Context;
+        q.max_results = MEMORIES * 2;
+        let found = scores(&recall.grip(&q).unwrap());
+        assert!((0..MEMORIES).all(|i| found.contains_key(&id(i))));
+        assert_eq!(
+            recall.term_frequency("gradle").unwrap().0,
+            MEMORIES + others
+        );
+        for i in (0..MEMORIES).step_by(97) {
+            let mut q = MemoryQuery::new(&format!("word{i}x")).unwrap();
+            q.resolution = MemoryResolution::Context;
+            q.max_results = 1;
+            let hits = recall.grip(&q).unwrap().hits;
+            assert_eq!(hits[0].node.id.value, id(i));
+        }
+    }
+}
+
 #[test]
 fn importance_orders_memories_that_are_alike_in_all_else() {
     let mut slight = node("a", MemoryNodeKind::Context, "gradle build daemon", 100);

@@ -95,6 +95,10 @@ class HeadlessEngine private constructor(
         scope.launch { client.connected.dropWhile { !it }.collect { say(if (it) "Compute pool: connected." else "Compute pool: disconnected.") } }
         scope.launch { client.errors.collect { say("Compute pool: ${it.message}") } }
         scope.launch { client.revoked.first { it }; say("Compute pool: this device was removed from the pool.") }
+        scope.launch {
+            client.needsInvite.first { it }
+            say("Compute pool: joining needs AIVE_COMPUTE_INVITE, a code made on a device already in the pool, or AIVE_RELAY_OWNER_TOKEN. Start again with one.")
+        }
     }
 
     /**

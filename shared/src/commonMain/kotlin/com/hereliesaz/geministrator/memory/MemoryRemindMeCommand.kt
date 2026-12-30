@@ -5,7 +5,7 @@ package com.hereliesaz.geministrator.memory
  * and does one thing: the session so far is sent to memory now rather than at its end
  * ([MemorySessionObserver.onRemindMe]). Nothing is answered back.
  */
-internal object MemoryRemindMeCommand {
+object MemoryRemindMeCommand {
     const val COMMAND = "/remindme"
 
     private val LINE = Regex("""(?m)^[ \t]*/remindme[ \t]*\r?$""")

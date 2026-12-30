@@ -8,7 +8,9 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.events.AgentAssigned
+import com.hereliesaz.geministrator.events.ProviderResponseRecorded
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
+import com.hereliesaz.geministrator.events.ResponseRecordMismatch
 import com.hereliesaz.geministrator.events.RetryScheduled
 import com.hereliesaz.geministrator.events.TaskCompleted
 import com.hereliesaz.geministrator.events.TaskEscalated
@@ -191,11 +193,7 @@ internal fun runScores(
     /** The app's side of a choice: the role, provider and model that did the step before [index] of the journal. */
     fun worker(taskId: TaskDefinitionId, index: Int, roleId: String? = role(taskId)): String {
         val usage = events.subList(0, index).filterIsInstance<ProviderUsageRecorded>().lastOrNull { it.taskDefinitionId == taskId }
-        return listOfNotNull(
-            roleId?.let { "role:$it" },
-            (usage?.providerId ?: run.taskRuns[taskId]?.assignedProviderId)?.value?.let { "provider:$it" },
-            usage?.model?.let { "model:$it" },
-        ).joinToString("|").ifEmpty { "worker:unknown" }
+        return workerChoiceKey(roleId, (usage?.providerId ?: run.taskRuns[taskId]?.assignedProviderId)?.value, usage?.model)
     }
 
     fun step(
@@ -250,6 +248,12 @@ internal fun runScores(
 
     fun revoke(taskId: TaskDefinitionId, at: Long, index: Int) {
         val pass = standing.remove(taskId) ?: return
+        if (pass.confirmed) {
+            choices += ChoiceOutcomeRecord(
+                choiceKey = worker(taskId, index), runId = runId, taskId = taskId.value,
+                succeeded = false, atEpochMillis = at, withdraws = true,
+            )
+        }
         out += step(
             stepKey("wrong", taskId, pass.number), taskId, "earlier pass taken back", -pass.points, at, index,
             corrects = idOf(stepKey("pass", taskId, pass.number)),
@@ -348,6 +352,12 @@ internal fun runScores(
                 val given = state.scores.filter {
                     it.runId == from && it.choiceRef == task && it.area == ScoreArea.WorkerChoice
                 }
+                state.choices.lastOrNull { it.runId == from && it.taskId == task && it.succeeded }?.let { success ->
+                    choices += ChoiceOutcomeRecord(
+                        choiceKey = success.choiceKey, runId = from, taskId = task,
+                        succeeded = false, atEpochMillis = event.occurredAtEpochMillis, withdraws = true,
+                    )
+                }
                 val pass = given.lastOrNull { it.key?.startsWith("pass:") == true }
                 if (pass != null) {
                     val points = given.filterNot { it.key?.startsWith("retry:") == true || it.key?.startsWith("fail:") == true }
@@ -392,7 +402,9 @@ internal fun runScores(
         val retried = retries.values.sum()
         // A run ended by the step failure journalled just before it: when that was the provider's, the run is not judged.
         val ended = events.indexOfLast { it is WorkflowFailed }
-        val providerEnded = status == WorkflowRunStatus.Failed && ended - 1 in providerFailures
+        val providerEnded = status == WorkflowRunStatus.Failed &&
+            // A session's answer can be journalled between the two; it is not what ended the run.
+            (0 until ended).lastOrNull { events[it] !is ProviderResponseRecorded && events[it] !is ResponseRecordMismatch } in providerFailures
         // A run the keeper stopped, for their own reasons, is worth nothing and judges nothing.
         val (words, finished) = when {
             status == WorkflowRunStatus.Completed -> "run finished" to true

@@ -3,6 +3,10 @@ package com.hereliesaz.geministrator
 const val IVE_FILE_EXTENSION: String = ".ive"
 const val IVE_MIME_TYPE: String = "application/vnd.theaive.project"
 
+/** The name offered for exported training examples, and its type. */
+const val TRAINING_EXAMPLES_FILE_NAME: String = "aive-training-examples.jsonl"
+const val TRAINING_EXAMPLES_MIME_TYPE: String = "application/x-ndjson"
+
 data class ProjectFileDescriptor(
     /** Stable location token understood by the platform service. */
     val id: String,
@@ -20,20 +24,17 @@ data class IveProjectExport(
     val projectId: String,
     val projectName: String,
     val fileName: String,
+    /** The `.ive` file's text: the project under this device's signature ([com.hereliesaz.geministrator.workflow.ExportedBundleSignature]). */
     val content: String,
-) {
-    /** Returns this export wrapped in a detached HMAC-SHA256 signature envelope. */
-    fun signedWith(key: ByteArray): com.hereliesaz.geministrator.workflow.SignedBundleEnvelope =
-        com.hereliesaz.geministrator.workflow.ExportedBundleSignature.sign(content, key)
+)
 
-    companion object {
-        /** Verifies a signed export envelope in constant time against [key]. */
-        fun verifySigned(
-            envelope: com.hereliesaz.geministrator.workflow.SignedBundleEnvelope,
-            key: ByteArray,
-        ): Boolean = com.hereliesaz.geministrator.workflow.ExportedBundleSignature.verify(envelope, key)
-    }
-}
+/** A project file that was found and read but not imported, because this device did not sign it as it now stands. */
+data class HeldProjectFile(
+    val fileName: String,
+    val projectName: String,
+    val trust: com.hereliesaz.geministrator.workflow.BundleTrust,
+    val content: String,
+)
 
 /**
  * Platform file bridge for portable The Aive project documents.
@@ -78,6 +79,12 @@ interface ProjectFileService {
 
     /** Save picker for a plain `.json` file. Null when the keeper cancelled or the platform has no save picker. Not remembered as a project file. */
     suspend fun saveJsonAs(fileName: String, content: String): ProjectFileDescriptor? = null
+
+    /**
+     * Save picker for training examples ([TRAINING_EXAMPLES_FILE_NAME], one JSON object per line). Null when the keeper cancelled or the platform
+     * has no save picker. Not remembered as a project file.
+     */
+    suspend fun saveTrainingExamplesAs(fileName: String, content: String): ProjectFileDescriptor? = null
 
     /** Open picker for a sealed memory backup; read once, not remembered. Null on cancellation or where the platform has no picker. */
     suspend fun chooseAndReadMemoryBackup(): ProjectFileReadResult? = null

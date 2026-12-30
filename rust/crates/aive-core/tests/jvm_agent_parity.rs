@@ -1,5 +1,5 @@
-//! The agent builders (`aive_core::mesh::agent`, `agent_body` and `plumed`) against Kotlin's `SpatialMeshBuilder.agent` and `plumedAgent`,
-//! transcribed into Java (`scripts/gen-jvm-agent-fixture.java agents`, drawing from the real Kotlin `Random`). Seventy-two creatures: eight
+//! The agent builders (`aive_core::mesh::agent`, `agent_body` and `plumed`) against the frozen reference
+//! the Kotlin builder left (it is gone, so the data is never regenerated). Seventy-two creatures: eight
 //! of each of the nine models, a third with a genome, the three details, some on Cinematic. The vertex counts of both ranges must be
 //! equal, the sum of every float of every vertex within `1e-4` of the sum of their magnitudes, and every sampled vertex within the
 //! tolerance of `docs/RUST-FLOAT-PARITY.md` (relative `2e-5`, floor 1).

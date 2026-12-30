@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.providers.llm
 
 import com.hereliesaz.geministrator.orchestration.FailoverOrchestrationAgentRuntime
+import com.hereliesaz.geministrator.orchestration.ModelReply
 import com.hereliesaz.geministrator.orchestration.OrchestrationPacket
 import com.hereliesaz.geministrator.orchestration.OrchestrationRole
 import com.hereliesaz.geministrator.orchestration.PlannerCandidate
@@ -41,7 +42,10 @@ class PlanTruncationTest {
             budgets += budget
             prompts += prompt
             if (++calls <= truncations) {
-                throw OutputTruncatedException("Compatible chat response was truncated because the provider reached its output-token limit")
+                throw OutputTruncatedException(
+                    "Compatible chat response was truncated because the provider reached its output-token limit",
+                    partialText = "half of plan $calls",
+                )
             }
             return TextGenerationResult(text = GOOD)
         }
@@ -88,6 +92,16 @@ class PlanTruncationTest {
         assertEquals(listOf("audit"), plan.steps.map { it.id })
         assertEquals(listOf<Int?>(PlanOutputBudget.FIRST, PlanOutputBudget.RETRY), api.budgets)
         assertTrue(api.prompts[1].contains("cut off") && !api.prompts[0].contains("cut off"))
+    }
+
+    @Test
+    fun everyReplyOfAPlanIsHandedOnTheCutOffOnesToo() = runTest {
+        val heard = ModelReply()
+        withContext(heard) { TextGenerationOrchestrationAgentRuntime(FakeApi(truncations = 1)).plan(packet) }
+        assertEquals(
+            listOf(ModelReply.Reply("half of plan 1", cutOff = true), ModelReply.Reply(FakeApi.GOOD, cutOff = false)),
+            heard.replies,
+        )
     }
 
     @Test

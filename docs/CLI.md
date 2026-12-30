@@ -58,7 +58,8 @@ When the *daemon itself* has a real terminal, its in-process keeper console supp
 | `AIVE_COMPUTE_RELAY_URL` | The relay (`wss://` or `https://`; `ws://` only to localhost). Required. |
 | `AIVE_COMPUTE_POOL` | The pool ID. Required. |
 | `AIVE_RELAY_TOKEN` | The pool token. If unset, the token the desktop app saved in the system store is read. |
-| `AIVE_RELAY_OWNER_TOKEN` | The owner token, when this device should revoke others or re-enrol itself. |
+| `AIVE_RELAY_OWNER_TOKEN` | The owner token. It lets this device join without an invite (the first device of a pool must use it), revoke others and re-enrol itself. |
+| `AIVE_COMPUTE_INVITE` | An invite code made on a device already in the pool (Settings > Other devices, **Invite a new device**). Needed once, to join, unless the owner token is set. It works for 15 minutes. |
 | `AIVE_COMPUTE_DEVICE_NAME` | The name other devices see (default `Aive headless`). |
 | `AIVE_COMPUTE_SHARE=1` | Take work from the pool. Off by default. |
 | `AIVE_COMPUTE_REQUIRE_EXTERNAL_POWER=1` | Take work only while plugged in. |
@@ -66,7 +67,7 @@ When the *daemon itself* has a real terminal, its in-process keeper console supp
 
 The engine is its own node: its node ID is kept in `compute.json` in the headless state directory and its signing key in the system store, apart from the desktop app's. With no system store (no `secret-tool`, for example) it refuses to join unless `AIVE_ALLOW_PLAINTEXT_SECRETS=1`, because a key lost at exit would have the relay refuse the next start.
 
-It takes only read-only repository operations (`status`, `fetch`), needs `GITHUB_TOKEN` or `GITLAB_TOKEN`, and runs them only for repositories linked to a project in the headless store. **No CLI command links a repository**, so an engine whose store has none says so and takes no work.
+It takes only repository operations, and one that changes a repository only with an approval signed by the paired device that sent it ([approvals](architecture/COMPUTE_RELAY_E2E.md#approvals)). It needs `GITHUB_TOKEN` or `GITLAB_TOKEN`, and runs them only for repositories linked to a project in the headless store. **No CLI command links a repository**, so an engine whose store has none says so and takes no work.
 
 ## Local-only management of Sources and CLI agents
 
@@ -96,3 +97,5 @@ CLI results exit `0` on success, `1` on workflow failure/API refusal, `2` on inv
 ## Memory on a directory of bank files
 
 `aive memory bank | cues | drain` runs the app's own memory layer over a directory of bank files, in this process: no engine, no control API, no network. It banks a finished chat (JSON lines, in shards) as one episode of a run, prints the cue cloud the app would supply for some text, and consolidates what is queued. It has its own exit codes (0 to 6); see [Headless memory engine](architecture/HEADLESS_MEMORY_ENGINE.md).
+
+`aive memory git` keeps the same banks for a project as encrypted commits on a branch of their own, on this computer until you choose a remote. `aive memory git --help` lists its commands; `aive memory hook claude <event>` is what the Claude Code plugin's hooks call. See [Memory banks in git](architecture/MEMORY_GIT_BANKS.md).

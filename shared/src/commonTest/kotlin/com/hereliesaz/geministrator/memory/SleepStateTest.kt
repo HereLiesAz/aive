@@ -34,5 +34,6 @@ class PendingSleepWorkTest {
         assertEquals(DeepRemSchedule(requiresChargingAndIdle = true), PendingSleepWork(0, 0, 1).schedule())
         assertEquals(DeepRemSchedule(requiresChargingAndIdle = true), PendingSleepWork(0, 0, 0, secondStageMemories = 40).schedule())
         assertEquals(DeepRemSchedule(requiresChargingAndIdle = true), PendingSleepWork(0, 0, 0, banksWithoutLayout = 1).schedule())
+        assertEquals(DeepRemSchedule(requiresChargingAndIdle = true), PendingSleepWork(0, 0, 0, lineagesToConsolidate = 1).schedule())
     }
 }

@@ -87,6 +87,16 @@ class DesktopDistributedComputeCredentialStore(
             readEnvironment = false,
         )
 
+        /**
+         * The seed the encrypted memory banks are sealed with (docs/architecture/MEMORY_GIT_BANKS.md). [previous] is the seed this device
+         * had before another was brought in.
+         */
+        fun forMemoryBanks(previous: Boolean = false) = DesktopDistributedComputeCredentialStore(
+            account = if (previous) "memory-bank-seed-previous" else "memory-bank-seed",
+            windowsFileName = if (previous) "memory-bank-seed-previous.dpapi" else "memory-bank-seed.dpapi",
+            readEnvironment = false,
+        )
+
         /** The pool owner's token, kept in-app like Android does; the environment variable still works. */
         fun forRelayOwner() = DesktopDistributedComputeCredentialStore(
             account = "relay-owner-token",

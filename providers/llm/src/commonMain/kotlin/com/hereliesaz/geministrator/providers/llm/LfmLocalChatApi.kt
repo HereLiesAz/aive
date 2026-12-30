@@ -6,11 +6,13 @@ import com.hereliesaz.geministrator.providers.lfm.LfmChatPrompt
 import com.hereliesaz.geministrator.providers.lfm.LfmModelProfile
 import com.hereliesaz.geministrator.providers.lfm.LfmReply
 import com.hereliesaz.geministrator.providers.lfm.LfmToolCallParser
+import com.hereliesaz.geministrator.providers.lfm.LocalChatFormat
+import com.hereliesaz.geministrator.providers.lfm.Qwen3ChatPrompt
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 /**
- * An on-device LFM3 model as a text API with tools: the prompt is written in the model's own chat format ([LfmChatPrompt]),
+ * An on-device model as a text API with tools: the prompt is written in the model's own chat format ([LfmChatPrompt], [Qwen3ChatPrompt]),
  * the model runs through [complete] (LiteRT-LM), and what it writes is read back ([LfmToolCallParser]) into text and tool
  * calls. Stateless like every [ToolCallingTextGenerationApi]: each call carries the whole exchange so far, so the shared
  * tool loop ([McpToolLoop]) drives it unchanged.
@@ -21,7 +23,7 @@ class LfmLocalChatApi(
     private val profile: LfmModelProfile,
     /** Runs the formatted prompt: (prompt, most new tokens, context tokens, stop markers) to the model's raw text. */
     private val complete: suspend (String, Int, Int, List<String>) -> String,
-    override val modelId: String? = "lfm3",
+    override val modelId: String? = profile.format.chatFormat,
 ) : ToolCallingTextGenerationApi {
     override val billsPerToken: Boolean get() = false
 
@@ -47,16 +49,17 @@ class LfmLocalChatApi(
         maxNewTokens: Int,
     ): Pair<ToolTurn, LfmReply> {
         val offered = if (allowTools) tools else emptyList()
-        val text = LfmChatPrompt.format(
-            messages = messagesFor(prompt, rounds),
-            tools = offered.map { LfmChatPrompt.ToolSpec(it.name, it.description.ifBlank { null }, it.inputSchema) },
-            enableThinking = profile.thinking,
-        )
+        val messages = messagesFor(prompt, rounds)
+        val declared = offered.map { LfmChatPrompt.ToolSpec(it.name, it.description.ifBlank { null }, it.inputSchema) }
+        val text = when (profile.format) {
+            LocalChatFormat.Lfm3 -> LfmChatPrompt.format(messages, declared, enableThinking = profile.thinking)
+            LocalChatFormat.Qwen3 -> Qwen3ChatPrompt.format(messages, declared, enableThinking = profile.thinking)
+        }
         val raw = complete(text, maxNewTokens, profile.contextTokens, LfmChatPrompt.STOP_MARKERS)
-        val reply = LfmToolCallParser.parse(raw, openedThought = profile.thinking)
+        val reply = LfmToolCallParser.parse(raw, openedThought = profile.thinking && profile.format == LocalChatFormat.Lfm3)
         val calls = reply.toolCalls.mapIndexed { index, call ->
             ToolCall(
-                id = "lfm-${rounds.size}-$index",
+                id = "local-${rounds.size}-$index",
                 name = call.name,
                 arguments = LfmToolCallParser.argumentsJson(call, offered.firstOrNull { it.name == call.name }?.inputSchema),
             )

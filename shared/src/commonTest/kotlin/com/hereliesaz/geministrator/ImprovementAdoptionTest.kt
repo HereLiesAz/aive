@@ -120,6 +120,31 @@ class ImprovementAdoptionTest {
     }
 
     @Test
+    fun aDecisionRuleIsAppliedAndPutBackAndALaterChangeIsNotUndone() = runTest {
+        val rules = com.hereliesaz.geministrator.queen.DecisionRuleStore(InMemorySettings())
+        val deciding = ImprovementAdoption(store = store, host = host, saveRole = { _, _ -> }, roleLedger = { roleLedger }, now = { 5_000L }, decisionRules = rules)
+        waiting(
+            proposal("d1", ImprovementKind.DecisionRule, "dispute-rounds", "3"),
+            proposal("d2", ImprovementKind.DecisionRule, "dispute-rounds", "9"),
+            proposal("d3", ImprovementKind.DecisionRule, "who-is-right", "3"),
+            proposal("d4", ImprovementKind.DecisionRule, "dispute-rounds", "4"),
+        )
+        assertIs<AdoptionResult.Cannot>(adoption.adopt("d1"), "with no rules at hand nothing is applied")
+        assertIs<AdoptionResult.Cannot>(deciding.adopt("d2"))
+        assertIs<AdoptionResult.Cannot>(deciding.adopt("d3"))
+
+        assertEquals(AdoptionResult.Done, deciding.adopt("d1"))
+        assertEquals(3, rules.rules().disputeRounds)
+        assertEquals(AdoptionResult.Done, deciding.revert("d1"))
+        assertEquals(2, rules.rules().disputeRounds)
+
+        assertEquals(AdoptionResult.Done, deciding.adopt("d1"))
+        assertEquals(AdoptionResult.Done, deciding.adopt("d4"))
+        assertEquals(AdoptionResult.RevertConflict, deciding.revert("d1"), "d4 changed it since")
+        assertEquals(4, rules.rules().disputeRounds)
+    }
+
+    @Test
     fun m2_aDecisionOnAProposalThatIsGoneOrAlreadyDecidedChangesNothingAndSaysSo() = runTest {
         val (hive, task) = installBugFix()
         waiting(proposal("p1", ImprovementKind.HiveStep, "suite-bug-fix/$task", "New."))

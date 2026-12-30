@@ -21,7 +21,7 @@ class RemoteResponse(val status: Int, val body: String)
 /**
  * What a program on another computer may ask, once the connection is TLS and the address is allowed (docs/THREAT_MODEL.md, "Joining from
  * another computer"). It is a **subset** of the tie-in: list the roles that can be joined, join with a pairing code, and then the
- * session calls (status, next task, result, changes, leave) with the session's own key. Nothing else is reachable: no memory, schedules,
+ * session calls (status, next task, result, changes, read file, ask, leave) with the session's own key. Nothing else is reachable: no memory, schedules,
  * Store, repositories, proposals, kit attach, hive or run control, and no route that answers a request. Everything that arrives is
  * untrusted content exactly as over loopback: [HostBridgeEngine] clips, scrubs and files it.
  *
@@ -112,6 +112,7 @@ class RemoteJoinHandler(
             "results" -> bridge.sessionSubmitResult(id, body)
             "changes" -> bridge.sessionSubmitChange(id, body)
             "read-file" -> bridge.sessionReadFile(id, body)
+            "ask" -> bridge.sessionAsk(id, body)
             "leave" -> bridge.sessionLeave(id, body).also { origins.remove(id) }
             else -> fail(ControlErrorCode.NotFound, "Unknown path", 404)
         }

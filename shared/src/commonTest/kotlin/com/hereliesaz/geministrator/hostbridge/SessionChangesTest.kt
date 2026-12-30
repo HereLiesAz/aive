@@ -31,12 +31,14 @@ class SessionChangesTest {
     /** Stands in for the app's worktree machinery; the real one is tested against a real git repository on the desktop. */
     private class FakeWorkspaces : SessionWorkspaces {
         val opened = mutableListOf<String>()
+        val startedFrom = mutableListOf<String?>()
         val applied = mutableListOf<ValidatedChange>()
         val finished = mutableListOf<String>()
         val discarded = mutableListOf<String>()
         var failApply: String? = null
         var commits = 0
-        override suspend fun open(offerId: String, repository: RepositoryRef?, label: String): WorkspaceOpened {
+        override suspend fun open(offerId: String, repository: RepositoryRef?, label: String, upstreamCommit: String?): WorkspaceOpened {
+            startedFrom += upstreamCommit
             if (repository == null) throw IllegalStateException("needs a linked Local repository")
             opened += offerId
             return WorkspaceOpened("aive/cli-session-$label", "base123")
@@ -86,6 +88,14 @@ class SessionChangesTest {
         val j = e.sessionJoin(body("sessionId" to "sess-1", "host" to "Codex", "hostKind" to "codex", "role" to "dev"))
         e.answer(j.s("requestId"), true)
         return j.s("sessionKey")
+    }
+
+    @Test
+    fun aStepStartsFromTheWorkItBuildsOn() = runTest {
+        val e = engine()
+        ExternalSessionAgentProvider(e.board, space).start(request().copy(upstreamCommit = "abcdef1234"))
+        ExternalSessionAgentProvider(e.board, space).start(request())
+        assertEquals(listOf("abcdef1234", null), space.startedFrom)
     }
 
     @Test

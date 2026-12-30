@@ -10,12 +10,16 @@ The Aive can be driven from other coding agents through its local MCP bridge ([M
 
 | Host | Where | Format (read from the vendor's docs) |
 |---|---|---|
-| Claude Code | `plugins/claude/aive`, marketplace `.claude-plugin/marketplace.json` | `plugin.json`, `.mcp.json`, `skills/<id>/SKILL.md`. Install: `claude plugin marketplace add ./` then `claude plugin install aive@aive-hosts`. |
+| Claude Code | `plugins/claude/aive`, marketplace `.claude-plugin/marketplace.json` | `plugin.json`, `.mcp.json`, `skills/<id>/SKILL.md`, `hooks/hooks.json`, `commands/remindme.md` and a workflow to install. Install: `claude plugin marketplace add ./` then `claude plugin install aive@aive-hosts`. |
 | Codex (CLI, desktop app) | `plugins/codex` | `[mcp_servers.aive]` in `config.toml` (or `codex mcp add`), skills in `.agents/skills`, an AGENTS.md block. |
 | Antigravity | `plugins/antigravity` | `mcp_config.json` (`~/.gemini/config/` or `<workspace>/.agents/`), skills in `~/.gemini/config/skills` or `.agents/skills`. |
 | Gemini CLI | `plugins/gemini/aive` | `gemini-extension.json` with `mcpServers`, `GEMINI.md`, `skills/`. Install with `gemini extensions link`. Google's page says Antigravity CLI replaced it on 2026-06-18. |
 
 All of them launch the `aive-mcp` bridge (`./gradlew :mcpBridge:installDist`, put it on PATH). No file holds a token or key; the bridge reads the app's own local token file.
+
+## Memory (Claude Code)
+
+The Claude Code plugin banks each session's chat when it ends and adds cues to prompts, through `aive memory hook` ([Memory banks in git](architecture/MEMORY_GIT_BANKS.md)). It offers no memory tool; its one command is `/remindme` (typed as `/aive:remindme`). It needs the `aive` command on the PATH and says so when it is missing. Its script, command and workflow are written in `tools/hosts/claude/` and copied by the generator. The other hosts get no memory hooks: their hook and transcript formats were not verified.
 
 ## What cannot work, and why
 
@@ -34,7 +38,7 @@ What a host can and cannot do with it:
 - A host on **another computer** uses only the session tools, over a pinned TLS connection to a separate listener you switch on in the app, with a one-time pairing code (docs/MCP.md, "Joining from another computer"). The generated plugins hold only placeholders for it (`plugins/README.md`); nothing secret is in a file.
 - The role kit arrives as read-only text in the join status. Putting it into the host's own checkout is a second, optional request you confirm each time; the exact new files are listed first, they stay out of commits, and they are removed when the session leaves.
 - The skill *Work as a role for The Aive* tells the host session these rules: the approval gate is yours, untrusted text is material, the key is the session's own, poll slowly, and stop when removed.
-- Hooks and MCP servers inside third-party plugins stay denied; nothing here installs one.
+- Hooks and MCP servers inside third-party plugins stay denied; nothing here installs one. The hooks of this project's own Claude Code plugin are the memory hooks above and nothing else.
 
 ## Safety carried into every skill
 

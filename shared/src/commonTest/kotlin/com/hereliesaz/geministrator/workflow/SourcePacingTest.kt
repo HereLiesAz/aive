@@ -22,33 +22,39 @@ class SourcePacingTest {
     private val twoAMinute = ProviderCatalog.KeylessRateLimit(requests = 2, windowMillis = 60_000L)
 
     @Test
-    fun paceTurnGoesWaitsOrGivesUp() {
-        assertEquals(PaceTurn.Go, paceTurn(0L, 0L))
-        assertEquals(PaceTurn.Wait(30_000L), paceTurn(30_000L, 90_000L))
-        assertEquals(PaceTurn.Wait(90_000L), paceTurn(90_000L, 90_000L))
-        assertEquals(PaceTurn.TooLong, paceTurn(90_001L, 90_000L))
+    fun aTurnGoesWaitsOrGivesUp() {
+        val pacer = KeylessPacer(now = { 0L }, limitOf = { twoAMinute })
+        assertEquals(PaceTurn.Go, pacer.takeTurn("ovh", 0L))
+        assertEquals(PaceTurn.Go, pacer.takeTurn("ovh", 0L))
+        assertEquals(PaceTurn.Wait(60_000L), pacer.takeTurn("ovh", 90_000L))
+        assertEquals(PaceTurn.Wait(60_000L), pacer.takeTurn("ovh", 60_000L))
+        assertEquals(PaceTurn.TooLong, pacer.takeTurn("ovh", 59_999L))
     }
 
     @Test
-    fun waitMillisIsUntilTheOldestCountedRequestLeavesTheWindow() {
+    fun theWaitIsUntilTheOldestCountedRequestLeavesTheWindow() {
         var now = 0L
         val pacer = KeylessPacer(now = { now }, limitOf = { twoAMinute })
-        assertEquals(0L, pacer.waitMillis("ovh"))
+        assertTrue(pacer.hasRoom("ovh"))
         pacer.record("ovh")
         now = 10_000L
-        assertEquals(0L, pacer.waitMillis("ovh"))
+        assertTrue(pacer.hasRoom("ovh"))
         pacer.record("ovh")
         now = 20_000L
-        assertEquals(40_000L, pacer.waitMillis("ovh"))
+        assertFalse(pacer.hasRoom("ovh"))
+        assertEquals(PaceTurn.Wait(40_000L), pacer.takeTurn("ovh", 90_000L))
         now = 60_000L
-        assertEquals(0L, pacer.waitMillis("ovh"))
+        assertTrue(pacer.hasRoom("ovh"))
+        // The wait was not counted: only the request of 10 s is still in the window, so this one goes and the next waits for it.
+        assertEquals(PaceTurn.Go, pacer.takeTurn("ovh", 90_000L))
+        assertEquals(PaceTurn.Wait(10_000L), pacer.takeTurn("ovh", 90_000L))
     }
 
     @Test
     fun aSourceWithNoStatedLimitIsNeverWaitedFor() {
         val pacer = KeylessPacer(now = { 0L }, limitOf = { null })
         repeat(10) { pacer.record("keyed") }
-        assertEquals(0L, pacer.waitMillis("keyed"))
+        assertEquals(PaceTurn.Go, pacer.takeTurn("keyed", 0L))
     }
 
     @Test
@@ -60,7 +66,7 @@ class SourcePacingTest {
         assertEquals(60_000L, pacing.await("ovh", 90_000L))
         assertEquals(60_000L, testScheduler.currentTime)
         assertEquals(0L, pacing.await("ovh", 90_000L))
-        assertTrue(pacer.waitMillis("ovh") > 0L)
+        assertFalse(pacer.hasRoom("ovh"))
     }
 
     @Test

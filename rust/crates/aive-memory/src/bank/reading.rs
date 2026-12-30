@@ -5,13 +5,14 @@
 //! is worth turning into words.
 
 use super::codec::{cosine, decode_vector};
+use super::lists::{OF_EPISODE, OF_NODE, OF_TAG, OF_TERM};
 use super::model::*;
-use super::rows::{corrupt, decode, EpisodeHead, Light, Row};
+use super::rows::{corrupt, variant, EpisodeHead, Light};
 use super::store::{lengths_of, SqlMemoryStore};
 use super::text::{Name, Texts};
 use crate::recall::bm25::Lengths;
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 /// Outline metadata: this node is a leaf paragraph.
@@ -44,12 +45,6 @@ impl std::fmt::Debug for Reading<'_> {
 pub(crate) fn group_of(link: &MemoryEdge) -> Option<&str> {
     let group = link.metadata.get("group").map(String::as_str);
     group.filter(|g| !g.trim().is_empty())
-}
-
-/// The enum variant at `code`, as `code()` counts them.
-fn variant<T: serde::de::DeserializeOwned>(code: i64) -> Result<T> {
-    let code = u8::try_from(code).map_err(|e| corrupt("code", e))?;
-    decode(&[code])
 }
 
 /// `stores` with each locked for a question that reads them all, in one order whoever asks, so two questions never wait for each other.
@@ -87,6 +82,31 @@ impl<'c> Reading<'c> {
         SqlMemoryStore::revision_of(self.texts.conn)
     }
 
+    /// The newest mark of the bank's memories and its number, (0, 0) when there is none yet. It is there for as long as nothing in the bank
+    /// that a graph of its vectors was made from has changed: a commit adds a mark, and a vector replaced takes all of them out.
+    pub(crate) fn mark(&self) -> Result<(i64, i64)> {
+        let newest = "SELECT n, mark FROM memory_mark ORDER BY n DESC LIMIT 1";
+        Ok(self
+            .texts
+            .conn
+            .prepare_cached(newest)?
+            .query_row([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?
+            .unwrap_or_default())
+    }
+
+    /// Whether the bank is the one that had `mark` ([`Self::mark`]), then or with more in it since.
+    pub(crate) fn had(&self, mark: (i64, i64)) -> Result<bool> {
+        if mark == (0, 0) {
+            return Ok(true);
+        }
+        Ok(self
+            .texts
+            .conn
+            .prepare_cached("SELECT 1 FROM memory_mark WHERE n = ? AND mark = ?")?
+            .exists([mark.0, mark.1])?)
+    }
+
     /// How long the clerk-made memories are together.
     pub(crate) fn lengths(&self) -> Result<Lengths> {
         lengths_of(self.texts.conn)
@@ -104,21 +124,12 @@ impl<'c> Reading<'c> {
 
     /// What `name` is called in every bank: the hash of its text.
     pub(crate) fn hash(&self, name: Name) -> Result<i64> {
-        Ok(self
-            .texts
-            .conn
-            .prepare_cached("SELECT hash FROM memory_text WHERE n = ?")?
-            .query_row([name], |r| r.get(0))?)
+        self.texts.key(name)
     }
 
     /// The name in this bank of what every bank calls `hash`.
     pub(crate) fn named(&self, hash: i64) -> Result<Option<Name>> {
-        Ok(self
-            .texts
-            .conn
-            .prepare_cached("SELECT n FROM memory_text WHERE hash = ? ORDER BY n LIMIT 1")?
-            .query_row([hash], |r| r.get(0))
-            .optional()?)
+        self.texts.find_key(hash)
     }
 
     // ---- memories -----------------------------------------------------------------------------------------
@@ -136,18 +147,15 @@ impl<'c> Reading<'c> {
 
     /// The memory `name` without its words.
     pub(crate) fn light(&self, name: Name) -> Result<Option<Light>> {
-        self.texts
-            .body_of("SELECT body FROM memory_node WHERE id = ?", name)?
-            .map(|body| Light::of(&body))
-            .transpose()
+        let sql = format!("SELECT {} FROM memory_node WHERE id = ?", Light::COLUMNS);
+        let mut stmt = self.texts.conn.prepare_cached(&sql)?;
+        let mut rows = stmt.query([name])?;
+        rows.next()?.map(Light::of).transpose()
     }
 
     /// The memory `name`, whole.
     pub(crate) fn node(&self, name: Name) -> Result<Option<MemoryNode>> {
-        self.texts
-            .body_of("SELECT body FROM memory_node WHERE id = ?", name)?
-            .map(|body| MemoryNode::unpack(&body, &self.texts))
-            .transpose()
+        Ok(SqlMemoryStore::records(&self.texts, "WHERE id = ?", &[&name])?.pop())
     }
 
     /// The memories of one kind.
@@ -160,27 +168,27 @@ impl<'c> Reading<'c> {
         &self,
         mut say: impl FnMut(Name, MemoryNodeKind, Light) -> Result<()>,
     ) -> Result<()> {
-        let mut stmt = self
-            .texts
-            .conn
-            .prepare("SELECT id, kind, body FROM memory_node WHERE clerk = 1 ORDER BY rowid")?;
+        let mut stmt = self.texts.conn.prepare(&format!(
+            "SELECT {}, id, kind FROM memory_node WHERE clerk = 1 ORDER BY rowid",
+            Light::COLUMNS
+        ))?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
-            let light = Light::of(row.get_ref(2)?.as_blob()?)?;
-            say(row.get(0)?, variant(row.get(1)?)?, light)?;
+            say(row.get("id")?, variant(row.get("kind")?)?, Light::of(row)?)?;
         }
         Ok(())
     }
 
     /// Every clerk-made memory, with what every bank calls it.
     pub(crate) fn each_hash(&self, mut say: impl FnMut(Name, i64) -> Result<()>) -> Result<()> {
-        let mut stmt = self.texts.conn.prepare(
-            "SELECT memory_node.id, memory_text.hash FROM memory_node \
-             JOIN memory_text ON memory_text.n = memory_node.id WHERE memory_node.clerk = 1",
-        )?;
+        let mut stmt = self
+            .texts
+            .conn
+            .prepare("SELECT id FROM memory_node WHERE clerk = 1")?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
-            say(row.get(0)?, row.get(1)?)?;
+            let name = row.get(0)?;
+            say(name, self.texts.key(name)?)?;
         }
         Ok(())
     }
@@ -190,7 +198,7 @@ impl<'c> Reading<'c> {
     /// The clerk-made memories that hold `term` among their indexed words ([`super::terms::memory_index_terms`]).
     pub(crate) fn holders(&self, term: &str) -> Result<Vec<Name>> {
         match self.texts.find(term)? {
-            Some(name) => self.names("SELECT node_id FROM memory_term WHERE term = ?", name),
+            Some(name) => OF_TERM.names(self.texts.conn, name),
             None => Ok(Vec::new()),
         }
     }
@@ -199,11 +207,15 @@ impl<'c> Reading<'c> {
     /// looked into).
     pub(crate) fn holders_of_part(&self, part: &str) -> Result<HashSet<Name>> {
         let mut stmt = self.texts.conn.prepare_cached(
-            "SELECT node_id FROM memory_term WHERE term IN (SELECT n FROM memory_text \
-             WHERE typeof(text) = 'blob' OR instr(text, ?) > 0)",
+            "SELECT DISTINCT term FROM memory_term JOIN memory_text ON memory_text.n = memory_term.term \
+             WHERE typeof(text) = 'blob' OR instr(text, ?) > 0",
         )?;
-        let names = stmt.query_map([part], |r| r.get(0))?;
-        Ok(names.collect::<std::result::Result<_, _>>()?)
+        let mut rows = stmt.query([part])?;
+        let mut out = HashSet::new();
+        while let Some(row) = rows.next()? {
+            out.extend(OF_TERM.names(self.texts.conn, row.get(0)?)?);
+        }
+        Ok(out)
     }
 
     /// The tags whose words `phrase` holds.
@@ -228,21 +240,20 @@ impl<'c> Reading<'c> {
 
     /// The links that are membership of a group ([`group_of`]), in the order they were written.
     pub(crate) fn links_of_groups(&self) -> Result<Vec<MemoryEdge>> {
-        let mut stmt = self.texts.conn.prepare_cached(
-            "SELECT body FROM memory_edge WHERE relation IN (?, ?) ORDER BY rowid",
-        )?;
-        let of = [
-            MemoryRelationKind::SimilarTo,
-            MemoryRelationKind::AssociatedWith,
-        ];
-        let mut rows = stmt.query(of.map(MemoryRelationKind::code))?;
+        let similar = MemoryRelationKind::SimilarTo.code();
+        let associated = MemoryRelationKind::AssociatedWith.code();
         let mut out = Vec::new();
-        while let Some(row) = rows.next()? {
-            let link = MemoryEdge::unpack(row.get_ref(0)?.as_blob()?, &self.texts)?;
-            if group_of(&link).is_some() {
-                out.push(link);
-            }
-        }
+        SqlMemoryStore::each_record(
+            &self.texts,
+            "WHERE relation IN (?, ?) ORDER BY rowid",
+            &[&similar, &associated],
+            |link| {
+                if group_of(&link).is_some() {
+                    out.push(link);
+                }
+                Ok(())
+            },
+        )?;
         Ok(out)
     }
 
@@ -285,23 +296,16 @@ impl<'c> Reading<'c> {
 
     /// The link in `row`, whole.
     pub(crate) fn link(&self, row: i64) -> Result<MemoryEdge> {
-        let body = self
-            .texts
-            .body_of("SELECT body FROM memory_edge WHERE rowid = ?", row)?
-            .ok_or_else(|| corrupt("link", "it is gone"))?;
-        MemoryEdge::unpack(&body, &self.texts)
+        SqlMemoryStore::records(&self.texts, "WHERE rowid = ?", &[&row])?
+            .pop()
+            .ok_or_else(|| corrupt("link", "it is gone"))
     }
 
     /// What `name` holds or is held by, with how strongly: the memories when it is a tag, the tags when it is a memory.
     pub(crate) fn held(&self, name: Name, mut say: impl FnMut(Name, f32)) -> Result<()> {
-        for sql in [
-            "SELECT node_id, weight FROM memory_tagged WHERE tag = ?",
-            "SELECT tag, weight FROM memory_tagged WHERE node_id = ?",
-        ] {
-            let mut stmt = self.texts.conn.prepare_cached(sql)?;
-            let mut rows = stmt.query([name])?;
-            while let Some(row) = rows.next()? {
-                say(row.get(0)?, row.get::<_, f64>(1)? as f32);
+        for list in [OF_TAG, OF_NODE] {
+            for (other, weight) in list.members(self.texts.conn, name)? {
+                say(other, weight);
             }
         }
         Ok(())
@@ -309,25 +313,17 @@ impl<'c> Reading<'c> {
 
     /// The memories that hold the tag `name`.
     pub(crate) fn tagged(&self, name: Name) -> Result<Vec<Name>> {
-        self.names("SELECT node_id FROM memory_tagged WHERE tag = ?", name)
+        OF_TAG.names(self.texts.conn, name)
     }
 
     /// The tags the memory `name` holds.
     pub(crate) fn tags(&self, name: Name) -> Result<Vec<Name>> {
-        self.names("SELECT tag FROM memory_tagged WHERE node_id = ?", name)
+        OF_NODE.names(self.texts.conn, name)
     }
 
     /// Who holds which tag, all of it, as (tag, memory).
     pub(crate) fn each_tagged(&self, mut say: impl FnMut(Name, Name)) -> Result<()> {
-        let mut stmt = self
-            .texts
-            .conn
-            .prepare("SELECT tag, node_id FROM memory_tagged")?;
-        let mut rows = stmt.query([])?;
-        while let Some(row) = rows.next()? {
-            say(row.get(0)?, row.get(1)?);
-        }
-        Ok(())
+        OF_TAG.each(self.texts.conn, |tag, (memory, _)| say(tag, memory))
     }
 
     // ---- chats --------------------------------------------------------------------------------------------
@@ -353,27 +349,23 @@ impl<'c> Reading<'c> {
 
     /// The memories that came from `episode`, and the tags they hold.
     pub(crate) fn in_episode(&self, episode: Name) -> Result<Vec<Name>> {
-        self.names(
-            "SELECT node_id FROM memory_node_episode WHERE episode_id = ?1 \
-             UNION SELECT memory_tagged.tag FROM memory_node_episode \
-             JOIN memory_tagged ON memory_tagged.node_id = memory_node_episode.node_id WHERE episode_id = ?1",
-            episode,
-        )
+        let mut out: BTreeSet<Name> = BTreeSet::new();
+        for name in OF_EPISODE.names(self.texts.conn, episode)? {
+            out.insert(name);
+            out.extend(self.tags(name)?);
+        }
+        Ok(out.into_iter().collect())
     }
 
     /// The paragraphs `episode` was outlined in, and the sections each covers.
     pub(crate) fn outline_leaves(&self, episode: Name) -> Result<Vec<(Name, Vec<Name>)>> {
-        let mut stmt = self.texts.conn.prepare_cached(
-            "SELECT memory_node.id, memory_node.body FROM memory_node_episode \
-             JOIN memory_node ON memory_node.id = memory_node_episode.node_id \
-             WHERE memory_node_episode.episode_id = ? AND memory_node.kind = ?",
-        )?;
-        let mut rows = stmt.query(params![episode, MemoryNodeKind::Outline.code()])?;
         let mut out = Vec::new();
-        while let Some(row) = rows.next()? {
-            let light = Light::of(row.get_ref(1)?.as_blob()?)?;
-            if light.says(OUTLINE_LEAF, "true", &self.texts)? {
-                out.push((row.get(0)?, light.sections));
+        for name in OF_EPISODE.names(self.texts.conn, episode)? {
+            let outline = matches!(self.kind(name)?, Some((MemoryNodeKind::Outline, _)));
+            if let Some(light) = outline.then(|| self.light(name)).transpose()?.flatten() {
+                if light.says(OUTLINE_LEAF, "true", &self.texts)? {
+                    out.push((name, light.sections));
+                }
             }
         }
         Ok(out)
@@ -396,13 +388,29 @@ impl<'c> Reading<'c> {
         let Some(space) = self.texts.find(space)? else {
             return Ok(out);
         };
-        let mut stmt = self.texts.conn.prepare_cached(
-            "SELECT node_id, text_hash, bytes FROM memory_vector WHERE space = ?",
-        )?;
+        // Memories that say the same share a vector: each is compared once.
+        let mut near: HashMap<i64, f32> = HashMap::new();
+        let mut stmt = self
+            .texts
+            .conn
+            .prepare_cached("SELECT v, space, bytes FROM memory_vector_bytes")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            if row.get::<_, Name>(1)? != space {
+                continue;
+            }
+            if let Some(alike) = cosine(unit, row.get_ref(2)?.as_blob()?) {
+                near.insert(row.get(0)?, alike);
+            }
+        }
+        let mut stmt = self
+            .texts
+            .conn
+            .prepare_cached("SELECT node_id, text_hash, v FROM memory_vector WHERE space = ?")?;
         let mut rows = stmt.query([space])?;
         while let Some(row) = rows.next()? {
-            if let Some(alike) = cosine(unit, row.get_ref(2)?.as_blob()?) {
-                out.push((row.get(0)?, row.get::<_, i64>(1)? as i32, alike));
+            if let Some(alike) = near.get(&row.get(2)?) {
+                out.push((row.get(0)?, row.get::<_, i64>(1)? as i32, *alike));
             }
         }
         Ok(out)
@@ -413,7 +421,10 @@ impl<'c> Reading<'c> {
         let bytes: Option<Vec<u8>> = self
             .texts
             .conn
-            .prepare_cached("SELECT bytes FROM memory_vector WHERE space = ? AND node_id = ?")?
+            .prepare_cached(
+                "SELECT bytes FROM memory_vector JOIN memory_vector_bytes USING (v) \
+                 WHERE memory_vector.space = ? AND node_id = ?",
+            )?
             .query_row([space, name], |r| r.get(0))
             .optional()?;
         Ok(bytes.and_then(|b| cosine(unit, &b)))
@@ -428,10 +439,10 @@ impl<'c> Reading<'c> {
         let Some(space) = self.texts.find(space)? else {
             return Ok(());
         };
-        let mut stmt = self
-            .texts
-            .conn
-            .prepare("SELECT node_id, bytes FROM memory_vector WHERE space = ? ORDER BY node_id")?;
+        let mut stmt = self.texts.conn.prepare(
+            "SELECT node_id, bytes FROM memory_vector JOIN memory_vector_bytes USING (v) \
+             WHERE memory_vector.space = ? ORDER BY node_id",
+        )?;
         let mut rows = stmt.query([space])?;
         while let Some(row) = rows.next()? {
             if let Ok(vector) = decode_vector(row.get_ref(1)?.as_blob()?) {
@@ -452,16 +463,17 @@ impl<'c> Reading<'c> {
 
     /// The clerk-made memories with no saved vector in `space`, as (id, text).
     pub(super) fn without_vectors(&self, space: &str) -> Result<Vec<(String, String)>> {
-        let mut stmt = self.texts.conn.prepare_cached(
-            "SELECT body FROM memory_node WHERE clerk = 1 AND NOT EXISTS \
-             (SELECT 1 FROM memory_vector WHERE memory_vector.space = ? AND memory_vector.node_id = memory_node.id)",
-        )?;
-        let mut rows = stmt.query([self.texts.find(space)?])?;
         let mut out = Vec::new();
-        while let Some(row) = rows.next()? {
-            let node = MemoryNode::unpack(row.get_ref(0)?.as_blob()?, &self.texts)?;
-            out.push((node.id.value, node.text));
-        }
+        SqlMemoryStore::each_record(
+            &self.texts,
+            "WHERE clerk = 1 AND NOT EXISTS (SELECT 1 FROM memory_vector \
+             WHERE memory_vector.space = ? AND memory_vector.node_id = memory_node.id)",
+            &[&self.texts.find(space)?],
+            |node: MemoryNode| {
+                out.push((node.id.value, node.text));
+                Ok(())
+            },
+        )?;
         Ok(out)
     }
 }

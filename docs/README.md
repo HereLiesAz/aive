@@ -31,7 +31,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 
 - [`Node-Creatures.md`](Node-Creatures.md) (**current**): what a creature is, its states and its verbs.
 - [`Node-Creature-Genome.md`](Node-Creature-Genome.md) (**current**): genomes, birth, the Antagonist, what the keeper has to act with.
-- [`Creature-Art-Spec.md`](Creature-Art-Spec.md) (**current**): the art specification, as built in `SpatialHiveMesh.kt`.
+- [`Creature-Art-Spec.md`](Creature-Art-Spec.md) (**current**): the art specification, as built in `rust/crates/aive-core/src/mesh` and drawn by `SpatialHiveMesh.kt`.
 - [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md) (**current**): the swarm as an ecology: trophic state, Echo, reserve, pruning.
 - [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md) (**design**): what The Aive is for, and the blueprint for a hive that learns in generated conditions: scores that stay open because the work goes on, agents that play no parts and engage by argument, an ecology that only arranges them, places reached by several lines, and the changes the code needs. Nothing built.
 - [`Short-Film.md`](Short-Film.md) (**current**): the short-film swarm.
@@ -60,12 +60,12 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`architecture/SELF_IMPROVEMENT.md`](architecture/SELF_IMPROVEMENT.md) (**current**): improvement proposals, adopted from the Evolve dialog.
 - [`architecture/COLLECTIVE_COGNITION.md`](architecture/COLLECTIVE_COGNITION.md), [`architecture/COMPOUND_INFERENCE.md`](architecture/COMPOUND_INFERENCE.md), [`architecture/GENEALOGY_GOVERNANCE.md`](architecture/GENEALOGY_GOVERNANCE.md) (**design**, partly built; each says which parts run): collective cognition, compound inference, and the genealogy trust layer.
 - [`architecture/AGENT_DIRECTORY.md`](architecture/AGENT_DIRECTORY.md) (**current**): the agent directory (engine built, no surface in the world yet).
-- [`architecture/BITCOS.md`](architecture/BITCOS.md) (**current**, experimental): the ternary-weight runtime. [`architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md`](architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md) (**current**): why BitNet was not adopted. [`Liquid-LFM3.md`](Liquid-LFM3.md) (**current**): the on-device LiteRT-LM model. [`Local-GGUF.md`](Local-GGUF.md) (**current**): running a Store GGUF model on a phone through llama.cpp.
+- [`architecture/BITCOS.md`](architecture/BITCOS.md) (**current**, experimental): the ternary-weight runtime. [`architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md`](architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md) (**current**): why BitNet was not adopted. [`Liquid-LFM3.md`](Liquid-LFM3.md) (**current**): the on-device LiteRT-LM models, LFM3 and Qwen3. [`Local-GGUF.md`](Local-GGUF.md) (**current**): running a Store GGUF model on a phone or a computer through llama.cpp.
 
 ## Memory
 
 - [`Memory-Layer-Owner-Design.md`](Memory-Layer-Owner-Design.md) (**design**): the owner's own words on what the memory layer is. It governs: where any other memory document or code disagrees with it, that is what is wrong.
-- [`architecture/MEMORY_GIT_BANKS.md`](architecture/MEMORY_GIT_BANKS.md) (**design**): the owner's proposal of 2026-12-19 for banks as encrypted commits on a separate memory branch, processed by installable workflows, with what it reuses and what is still open. Nothing built.
+- [`architecture/MEMORY_GIT_BANKS.md`](architecture/MEMORY_GIT_BANKS.md) (**current**): the LLM plugin's memory as encrypted commits on a separate branch: the owner's design, what is built and what is still open.
 - [`architecture/HEADLESS_MEMORY_ENGINE.md`](architecture/HEADLESS_MEMORY_ENGINE.md) (**current**): `aive memory bank|cues|drain`, the app's own memory layer run without a screen over a directory of bank files.
 - [`Memory-layer.md`](Memory-layer.md) (**current**): the memory model (banks, lineage, merge, consolidation) and the clerks.
 - [`Memory-Web.md`](Memory-Web.md) (**current**): the memory network in the world and its note panel.

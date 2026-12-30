@@ -167,6 +167,8 @@ fun App(
     linkedProviderIds: Set<String> = emptySet(),
     /** Stores a key the keeper typed for a Source; false when it could not be kept. Null where the platform cannot take one. */
     onSaveProviderKey: ((String, String) -> Boolean)? = null,
+    /** Signing in to a Source's own account in a browser; null where the platform offers none. */
+    sourceAccountSignIn: SourceAccountSignIn? = null,
     distributedComputeState: DistributedComputeUiState = DistributedComputeUiState(),
     onSaveDistributedCompute: (DistributedComputeConfiguration, String?) -> Unit = { _, _ -> },
     onDisconnectDistributedCompute: () -> Unit = {},
@@ -228,7 +230,7 @@ fun App(
     // The keeper's spend caps (Keeper's room, This device), read by the runtime every cycle.
     val spendCapStore = remember { SpendCapStore(com.russhwolf.settings.Settings()) }
     // Publishes the keeper's budget-class numbers for the roles that name a class (BudgetClassStore.kt).
-    remember { BudgetClassStore(com.russhwolf.settings.Settings()) }
+    val budgetClasses = remember { BudgetClassStore(com.russhwolf.settings.Settings()) }
     val queenLevelStore = remember { QueenLevelStore(com.russhwolf.settings.Settings()) }
     // The one improvement ledger: the queen's suggestions are rows of it, decided in Messages.
     val improvementStore = remember { SettingsImprovementStore() }
@@ -297,6 +299,8 @@ fun App(
     var planningStage by remember { mutableStateOf<PlanningStage?>(null) }
     val reduceMotion = AzphaltMotion.reduceMotion
     var projectIdToOpenAfterReload by remember { mutableStateOf<String?>(null) }
+    /** Saved files found at the start that this device did not sign as they stand: the keeper answers for each, first to last. */
+    var heldProjectFiles by remember(projectFileService) { mutableStateOf<List<HeldProjectFile>>(emptyList()) }
     var automaticProjectRestoreAttempted by remember(projectFileService) { mutableStateOf(false) }
     // The app's own bundled docs, read once. Offered to a creature only when the queen gave its task an AiveDocs resource.
     val aiveDocsSource = remember { com.hereliesaz.geministrator.retrieval.AiveDocsChunkSource() }
@@ -367,15 +371,24 @@ fun App(
         }
         automaticProjectRestoreAttempted = true
 
+        val held = mutableListOf<HeldProjectFile>()
         for (descriptor in runCatching { fileService.detected() }.logFailure("ProjectRestore", "Looking for a saved project file failed").getOrDefault(emptyList())) {
             val opened = runCatching { fileService.read(descriptor) }.logFailure("ProjectRestore", "Reading a saved project file failed").getOrNull() ?: continue
+            val found = runCatching { runtime?.describeProjectFile(opened.descriptor.displayName, opened.content) }
+                .logFailure("ProjectRestore", "Reading a saved project file failed").getOrNull() ?: continue
+            if (found.trust != com.hereliesaz.geministrator.workflow.BundleTrust.ThisDevice) {
+                held += found
+                continue
+            }
             val imported = runCatching { runtime?.importProjectFile(opened.content) }.logFailure("ProjectRestore", "Importing a saved project file failed").getOrNull() ?: continue
             if (imported != null) {
                 projectIdToOpenAfterReload = imported.id.value
                 runtimeGeneration += 1
+                held.clear()
                 break
             }
         }
+        heldProjectFiles = held.toList()
     }
 
     DisposableEffect(Unit) {
@@ -1083,6 +1096,7 @@ fun App(
     val improvementAdoption = remember(libraryHost, runtime) {
         ImprovementAdoption(
             store = improvementStore, host = libraryHost, templates = com.hereliesaz.geministrator.template.DeviceTemplates.current(),
+            decisionRules = runtime?.providerRegistry?.decisionRules,
             saveRole = { roleId, instructions ->
                 val active = runtime ?: error("Runtime is unavailable")
                 val role = active.persistence.roles.get(com.hereliesaz.geministrator.domain.RoleDefinitionId(roleId)) ?: error("No role $roleId")
@@ -1121,6 +1135,12 @@ fun App(
             ),
         )
     }
+    val standingState by delegations.state.collectAsState()
+    val standingAsk = standingApprovalAsk(
+        standingState, { sourceNameOf(it) },
+        accept = { standingState.pendingOffer?.let { delegations.accept(it, currentEpochMillis()) } },
+        decline = { standingState.pendingOffer?.let { delegations.decline(it) } },
+    )
     // A swarm the Nanny froze goes on only once the keeper has answered her report. The report just answered is not asked about again while the answer is recorded.
     val live = (runtimeState as? ApplicationRuntimeState.Live)?.presentation
     val frozenOver = live?.run?.globalPause?.reportArtifactId?.value
@@ -1163,12 +1183,15 @@ fun App(
             LocalRoleEditor provides runtime?.let { active ->
                 RoleEditActions(
                     providers = active.providerRegistry.providerIds.map { it.value to (ProviderCatalog.entry(it.value)?.displayName ?: it.value) },
+                    bench = RoleWorkbench(
+                        load = { roleId -> active.keptRole(roleId) },
+                        change = { roleId, edit -> active.changeRole(roleId, edit) },
+                        budgets = budgetClasses,
+                        files = projectFileService as? RoleSurfaceFilePicker,
+                    ),
                     save = { roleId, instructions, providerId ->
-                        val role = active.persistence.roles.all().firstOrNull { it.id.value == roleId }
-                            ?: BuiltInRoles.all.firstOrNull { it.id.value == roleId }
-                        if (role == null) false else {
-                            active.saveRole(role.copy(keeperInstructions = instructions, preferredProviderId = providerId?.let { com.hereliesaz.geministrator.domain.AgentProviderId(it) }))
-                            true
+                        active.changeRole(roleId) { role ->
+                            role.copy(keeperInstructions = instructions, preferredProviderId = providerId?.let { com.hereliesaz.geministrator.domain.AgentProviderId(it) })
                         }
                     },
                 )
@@ -1177,7 +1200,7 @@ fun App(
             Box(modifier = Modifier.fillMaxSize()) {
                 SpatialWorld(
                     asks = WorldAsks(
-                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(nannyAsk, tutorialOffer) + delegationAsks,
+                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(nannyAsk, tutorialOffer, standingAsk) + delegationAsks,
                         platformNotes = platformNotes,
                         updateSettled = updateSettled,
                         answerQuestion = { taskId, questionKey, answer ->
@@ -1224,6 +1247,23 @@ fun App(
                             Unit
                         }
                     },
+                    heldProject = heldProjectFiles.firstOrNull()?.takeIf { runtimeState is ApplicationRuntimeState.NoProject }?.let { file ->
+                        HeldProjectAsk(
+                            file,
+                            open = {
+                                heldProjectFiles = emptyList()
+                                scope.launch {
+                                    val imported = runCatchingCancellable { runtime?.importProjectFile(file.content) }
+                                        .logFailure("ProjectRestore", "Importing a saved project file failed").getOrNull()
+                                    if (imported != null) {
+                                        projectIdToOpenAfterReload = imported.id.value
+                                        runtimeGeneration += 1
+                                    }
+                                }
+                            },
+                            leave = { heldProjectFiles = heldProjectFiles.drop(1) },
+                        )
+                    },
                     planningStage = planningStage,
                     memoryLayer = memoryLayer,
                     verdict = runVerdict,
@@ -1231,6 +1271,7 @@ fun App(
                         runtime?.let { active ->
                             WorldPlaceActions(
                                 runs = { active.loadRunHistory() },
+                                standing = delegations,
                                 queenScoreSummary = { queenScoreStore.overallBreakdown().takeIf { it.entries.isNotEmpty() }?.formatSummary() },
                                 pruneStarved = pruneSetting,
                                 verdict = runVerdict,
@@ -1246,6 +1287,12 @@ fun App(
                                         }
                                     },
                                     save = { definition, name -> libraryHost.forkAuthored(definition, name) },
+                                    library = HiveLibrary(
+                                        components = { libraryHost.components(startableHives(active)) },
+                                        find = { id -> active.persistence.definitions.get(id) ?: startableHives(active).firstOrNull { it.id == id } },
+                                        save = { definition, name, inside -> libraryHost.forkAuthored(definition, name, inside) },
+                                    ),
+                                    roles = { resolveRoleCollection(active.persistence.roles.all()).toList() },
                                 ),
                                 orchestrate = { hiveId, objective ->
                                     scope.launch {
@@ -1266,6 +1313,7 @@ fun App(
                                 replan = { runId -> active.replanRun(runId, orchestrationRuntime, planReviewer) },
                                 revise = { objection -> active.reviseRunWithQueenModel(objection) },
                                 peerEvents = { active.cognitiveEvents(200) },
+                                disputes = active.disputesInProgress,
                                 settleBlocker = { runId, id, state -> active.settleBlocker(runId, id, state) },
                                 decide = { id, verb ->
                                     when (verb) {
@@ -1483,11 +1531,11 @@ fun App(
                         sources = SourcesActions(
                             linked = linkedProviderIds, failed = failedSources, failedDetail = failedSourceDetail, failedWait = failedSourceWait, problem = sourcesProblem,
                             saveKey = onSaveProviderKey, connectFree = onConnectFreeProvider, disconnect = onDisconnectProvider,
-                            spend = spendCapStore,
+                            spend = spendCapStore, accountSignIn = sourceAccountSignIn,
                         ),
                         tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
                         queen = QueenActions({ queenLevelStore.level }, { queenLevelStore.set(it) }),
-                        memory = memoryLayer?.let { layer -> MemoryActions(layer.settings, { change -> scope.launch { layer.updateSettings(change) } }, MemoryKeeperActions(layer, projectFileService, ArtifactFolderHost.service), runtime?.let { rt -> PeerThreadActions { rt.cognitiveEvents(200) } }, runtime?.let { rt -> AgentClaimActions({ rt.collectiveEvidence.snapshot() }, { rt.collectiveEvidence.forget(it) }) }, runtime?.let { rt -> SpecialistActions(rt::collectiveSpecialistProfiles, rt::provisionedSpecialists, rt::specialistRelationships, rt::specialistSkills, rt::provisionSpecialist, rt::specialistRestrictions, rt::restrictSpecialist, rt::specialistRoleTools, rt::restrictSpecialistTools, rt::specialistRoleChoices) }, runtime?.let { rt -> DissentActions(rt::openDissentDisputes, rt::resolveDissent) }, runtime?.let { rt -> PeerRetentionActions(rt::peerRetention, rt::setPeerRetention) }, habitOffers = HabitOfferActions(
+                        memory = memoryLayer?.let { layer -> MemoryActions(layer.settings, { change -> scope.launch { layer.updateSettings(change) } }, MemoryKeeperActions(layer, projectFileService, ArtifactFolderHost.service), runtime?.let { rt -> PeerThreadActions { rt.cognitiveEvents(200) } }, runtime?.let { rt -> AgentClaimActions({ rt.collectiveEvidence.snapshot() }, { rt.collectiveEvidence.forget(it) }) }, runtime?.let { rt -> SpecialistActions(rt::collectiveSpecialistProfiles, rt::provisionedSpecialists, rt::specialistRelationships, rt::specialistSkills, rt::provisionSpecialist, rt::specialistRestrictions, rt::restrictSpecialist, rt::specialistRoleTools, rt::restrictSpecialistTools, rt::specialistRoleChoices, rt::workerReliability) }, runtime?.let { rt -> DissentActions(rt::openDissentDisputes, rt::resolveDissent, rt::replicationRecords) }, runtime?.let { rt -> PeerRetentionActions(rt::peerRetention, rt::setPeerRetention) }, habitOffers = HabitOfferActions(
                             offers = {
                                 improvementStore.state().proposals
                                     .filter { it.source == com.hereliesaz.geministrator.workflow.improvement.ImprovementSource.Habit && (it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Proposed || it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Adopted) }
@@ -1608,7 +1656,9 @@ fun App(
                                 is ApplicationRuntimeState.Live -> state.presentation.project
                                 else -> null
                             }
-                            open?.let { ArtifactsActions(folders, it.id.value, it.name) }
+                            runtime?.let { active ->
+                                open?.let { project -> ArtifactsActions(folders, project.id.value, project.name) { ArtifactSaver.saveAll(project.id, active.persistence) } }
+                            }
                         },
                         schedules = runtime?.let { activeRuntime ->
                             SchedulesActions(
@@ -1620,7 +1670,19 @@ fun App(
                                 mailAvailable = mcpHost != null,
                             )
                         },
-                        store = azphaltStoreService?.let { StoreActions(it, pendingImport = azphaltPackageImportRequest, importHandled = onAzphaltPackageImportHandled) },
+                        store = azphaltStoreService?.let {
+                            StoreActions(
+                                it, pendingImport = azphaltPackageImportRequest, importHandled = onAzphaltPackageImportHandled,
+                                startHive = { hiveId, filledIn ->
+                                    val hive = workflowPersistence.definitions.get(com.hereliesaz.geministrator.domain.WorkflowDefinitionId(hiveId))
+                                    // One start at a time: a second would be dropped without a word (runLaunch).
+                                    if (hive == null || launching) false else {
+                                        libraryHost.run(hive, filledIn?.let { "${hive.name}\n\n$it" })
+                                        true
+                                    }
+                                },
+                            )
+                        },
                         device = DeviceActions(
                             localPlannerSetting, localOrchestrationSpecialistSetting, onDeviceSmallTaskSetting,
                             a2aServerSetting, remoteAccessSetting, crashReportingSetting, platformLimits,
@@ -1629,6 +1691,8 @@ fun App(
                             localCrashLog = localCrashLogSetting,
                             share = maintainerShare,
                             controlApi = controlApiSetting,
+                            training = runtime?.let { com.hereliesaz.geministrator.workflow.refinement.LadderDatasetBridge.capture }
+                                ?.let { capture -> projectFileService?.let { TrainingExamplesActions(capture, it::saveTrainingExamplesAs) } },
                         ),
                         repositories = onSaveRepositoryCredential?.let {
                             RepositoryActions(availableRepositorySources, connectedRepositoryServiceIds, it, onDisconnectRepositoryService, githubLogin, githubToken)

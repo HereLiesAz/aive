@@ -41,11 +41,11 @@ The signatures are in the source files; this is what each is for.
 
 | Export | What it does |
 |---|---|
-| `NativeBank` | The one connection to a bank's file, with its commits and keyed reads. `commit` answers `false` on a stale revision; a broken rule is `MemoryInvalid`, an unreadable record `MemoryCorrupt`. The file is bank schema 5 ([`RUST-DE-JAVA.md`](RUST-DE-JAVA.md), "Rust-native bank layout"). |
+| `NativeBank` | The one connection to a bank's file, with its commits and keyed reads. `commit` answers `false` on a stale revision; a broken rule is `MemoryInvalid`, an unreadable record `MemoryCorrupt`. The file is bank schema 6 ([`RUST-DE-JAVA.md`](RUST-DE-JAVA.md), "Rust-native bank layout"). |
 | `bank_read` | A whole bank in one transaction, for exports. |
 | `recall_lineage`, `recall_lineage_tags`, `expand_lineage_node`, `lineage_term_frequency` | Recall over the banks of a lineage, own bank first, on read-only connections. An index is kept for each lineage and its options, sixteen at most. |
 | `load_word_net`, `load_pos_tagger`, `embed_built_in` | The language resources, handed over once, and the built-in embedder. |
-| `consolidate_clerk`, `consolidate_contrast`, `consolidate_merge_contrast`, `consolidate_similar`, `text_blocks` | The consolidation passes. Each returns what it would add and commits nothing. |
+| `consolidate_clerk`, `consolidate_contrast`, `consolidate_merge_contrast`, `consolidate_similar`, `consolidate_lineage`, `text_blocks` | The consolidation passes. Each returns what it would add and commits nothing. |
 | `lexical_terms_of`, `text_names`, `verb_synonyms` | Lexical rules Kotlin asks for on their own. |
 | `web_graph`, `web_hive`, `web_layout`, `web_note`, `web_search`, `web_titles`, `web_note_files`, `web_bridges`, `pin_hold`, `pin_resolve` | The Memory Web ([`Memory-Web.md`](Memory-Web.md)). |
 
@@ -60,14 +60,15 @@ The signatures are in the source files; this is what each is for.
 | `habit_decisions_parse`, `action_body_of`, `action_body_parse`, `action_body_fields`, `action_fold`, `habit_refs_recall`, `event_cue_text`, `event_words`, `event_cue_words`, `event_cue_matches`, `codex_call_of_line` | Decisions, action bodies, slotted macros and the cues that recall them. A CLI agent's own call and the script sandbox make no body. A body says whether its call was gated and whether it handled something that looks like a credential. |
 | `habit_values_*`, `caution_recognize`, `caution_candidates` | Eligibility, selection and counts over formed habits, and the sentences that warn about the work. |
 
-### Providers, text and the async runtime (`runtime.rs`, `injection.rs`, `async_runtime.rs`)
+### Providers, text and the async runtime (`runtime.rs`, `pacing.rs`, `injection.rs`, `async_runtime.rs`)
 
 | Export | What it does |
 |---|---|
 | `classify_failure`, `failure_should_fail_over`, `failure_is_conclusive`, `failure_cooldown_millis`, `backoff_delay_millis`, `retry_after_header_millis` | What a provider's failure means and what to do about it (`aive-rules`). The app's own `NativeCore` error has no Rust kind; Kotlin decides it first. |
+| `source_rate_limit`, `NativeSourcePacer` (`open`, `has_room`, `record`, `take_turn`) | The request limit each keyless Source states, the count of what it was given, and whose turn it is. Kotlin's `KeylessPacer` holds the clock and `KeylessPacing` does the waiting. |
 | `generation_*` | Billed tokens on a failure, and the memory-interrupt restart. |
 | `scan_for_injection` | The prompt-injection scan of the artifacts a task is given. |
-| `NativeRuntime`, `NativeLlmStream`, `NativeMcpServer` | Async work: local MCP servers (live on the desktop) and hosted-model streams (used only when `HOSTED_STREAM_TRANSPORT` is `Native`; it is `Ktor`). [`RUST-RUNTIME-DESIGN.md`](RUST-RUNTIME-DESIGN.md), section 3b. |
+| `NativeRuntime`, `NativeLlmStream`, `NativeMcpServer`, `NativeLineProcess` | Async work: local MCP servers and command-line agents (live on the desktop) and hosted-model streams and MCP over HTTP (used only when `HOSTED_STREAM_TRANSPORT` and `MCP_HTTP_CARRIER` are `Native`; both are `Ktor`). [`RUST-RUNTIME-DESIGN.md`](RUST-RUNTIME-DESIGN.md), section 3b. |
 
 `abi_version()` is checked right after the library loads. When a signature changes, raise `ABI_VERSION` in `aive-ffi/src/lib.rs` and `EXPECTED_ABI_VERSION` in `NativeCore.kt` together.
 

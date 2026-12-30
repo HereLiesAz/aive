@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.memory.MemoryEpisode
 import com.hereliesaz.geministrator.memory.MemoryInspection
 import com.hereliesaz.geministrator.memory.MemoryLinkRow
 import com.hereliesaz.geministrator.memory.MemoryNode
@@ -22,10 +23,12 @@ internal data class MemoryInspected(
     val levels: List<MemoryNode>,
     /** The whole summary tree of the memory's first session, depth-first; empty when it has none. */
     val outline: List<MemoryOutlineRow>,
+    /** The other sessions remembered around the same time, oldest first, each by the first line of what it was asked. */
+    val around: List<String>,
 )
 
-/** [node] read against [snapshot] ([MemoryInspection.around] it), with [history] the controller returned for it. */
-internal fun inspect(snapshot: MemorySnapshot, node: MemoryNode, history: List<MemoryNode>): MemoryInspected {
+/** [node] read against [snapshot] ([MemoryInspection.around] it), with the [history] and the [sessions] around the same time the controller returned for it. */
+internal fun inspect(snapshot: MemorySnapshot, node: MemoryNode, history: List<MemoryNode>, sessions: List<MemoryEpisode>): MemoryInspected {
     val episode = node.sourceEpisodeIds.firstOrNull()
     return MemoryInspected(
         node = node,
@@ -33,12 +36,15 @@ internal fun inspect(snapshot: MemorySnapshot, node: MemoryNode, history: List<M
         links = MemoryInspection.links(snapshot, node.id),
         levels = MemoryInspection.outlineAbove(snapshot, node),
         outline = if (episode == null) emptyList() else MemoryInspection.outline(snapshot, episode),
+        around = sessions.map { firstLine(it.userPrompt.ifBlank { it.sourceSessionId }) },
     )
 }
 
 /** The first line of a memory's text, cut to [max] characters, for lists. */
-internal fun memoryTitle(node: MemoryNode, max: Int = 80): String {
-    val line = node.text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+internal fun memoryTitle(node: MemoryNode, max: Int = 80): String = firstLine(node.text, max)
+
+private fun firstLine(text: String, max: Int = 80): String {
+    val line = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
     return if (line.length > max) line.take(max - 1) + "…" else line
 }
 

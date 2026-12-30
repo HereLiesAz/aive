@@ -204,13 +204,8 @@ object ProviderCatalog {
      */
     data class KeylessRateLimit(val requests: Int, val windowMillis: Long)
 
-    fun keylessRateLimit(id: String): KeylessRateLimit? = when (id) {
-        KILO_ID -> KeylessRateLimit(requests = 200, windowMillis = 60 * 60_000L)
-        OVHCLOUD_ID -> KeylessRateLimit(requests = 2, windowMillis = 60_000L)
-        // Seen 2026-12-15: a second request at once got HTTP 429 "Please retry in 1 seconds". The hourly token allowance has no stated number.
-        LLM7_ID -> KeylessRateLimit(requests = 1, windowMillis = 1_000L)
-        else -> null
-    }
+    /** Stated once, in Rust (`aive_rules::pacing::keyless_rate_limit`), beside the rule that keeps it. */
+    fun keylessRateLimit(id: String): KeylessRateLimit? = com.hereliesaz.geministrator.workflow.sourceRateLimit(id)
 
     /**
      * The free gateways a first hive offers in one tap: keyless, able to write text, best limits first,
@@ -627,7 +622,7 @@ object ProviderCatalog {
         displayName = model.name + " (on this device)",
         apiKeyUrl = "",
         credentialLabel = "",
-        description = "Runs on this device, installed from the Store: no key, no network, nothing leaves the phone. " +
+        description = "Runs on this device, installed from the Store: no key, no network, nothing leaves the device. " +
             "Small and slow next to a hosted model, and it needs about ${(model.profile.minRamMegabytes + 1023) / 1024} GB of free memory while it works. " +
             "Used only by roles that prefer it.",
         descriptionRes = Res.string.catalog_local_model_description,

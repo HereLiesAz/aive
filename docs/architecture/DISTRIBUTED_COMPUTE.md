@@ -14,13 +14,13 @@ One pure rule, `computeWorkDecision` (`distributed/ComputeWorkGate.kt`), decides
 
 ## Topology
 
-- **Relay**: `computeRelay/` is a standalone Ktor (CIO) WebSocket server. Nodes connect to `/v1/compute/{poolId}`. Pools are created on demand and removed once they have no nodes and no leases.
+- **Relay**: `computeRelay/` is a standalone Ktor (CIO) WebSocket server. Nodes connect to `/v1/compute/{poolId}`. A pool is created when its owner enrols the first device, and removed once they have no nodes and no leases.
 - **Nodes**: Android and Desktop builds connect as nodes. A node can publish leases (origin) and, when sharing is enabled, claim leases published by other nodes (worker).
-- **Protocol**: JSON messages versioned by `DISTRIBUTED_COMPUTE_PROTOCOL_VERSION` (`4`; other versions do not interoperate). The first frame must be `register`; a version mismatch is rejected and the connection closed.
+- **Protocol**: JSON messages versioned by `DISTRIBUTED_COMPUTE_PROTOCOL_VERSION` (`5`; other versions do not interoperate). The first frame must be `register`; a version mismatch is rejected and the connection closed.
 
 ## Tokens, node identity and configuration
 
-The relay reads a shared pool token from `AIVE_RELAY_TOKEN` and its port from `PORT` or `AIVE_RELAY_PORT` (default `8080`). The pool token is used **only to enrol** a node; it does not open a session.
+The relay reads a shared pool token from `AIVE_RELAY_TOKEN` and its port from `PORT` or `AIVE_RELAY_PORT` (default `8080`). The pool token is used **only to enrol** a node; it does not open a session, and a new node also needs an invite code from an enrolled one or the owner's token ([joining a pool](COMPUTE_RELAY_E2E.md#joining-a-pool)). The relay reads the owner's token from `AIVE_RELAY_OWNER_TOKEN` and does not start without it.
 
 Each node has its own key pair (ECDSA P-256 / SHA-256, `ES256`; `ComputeNodeSigner`, protocol in `ComputeNodeIdentity.kt`):
 
@@ -32,17 +32,18 @@ Enrolment, once per relay, pool, node ID and key (remembered under `aive.distrib
 ~~~
 POST /v1/compute/{poolId}/enrol
 Authorization: Bearer <pool token>
-{"protocolVersion":4,"nodeId":…,"displayName":…,"algorithm":"ES256","publicKey":<SPKI, Base64>,
+X-Aive-Enrolment-Invite: <code>        (a new node; or X-Aive-Owner-Token: <owner token>)
+{"protocolVersion":5,"nodeId":…,"displayName":…,"algorithm":"ES256","publicKey":<SPKI, Base64>,
  "encryptionPublicKey":<ECDH P-256 SPKI, Base64>,"timestampEpochMillis":…,"signature":<proof of possession>}
 ~~~
 
-The signature covers the pool, node ID, display name, both keys and timestamp, so the request proves the node holds the key. Enrolling the same key again only updates the name. A different key for an enrolled node ID is refused (`node-id-taken`), and so is any key for a revoked one (`node-revoked`) unless the request carries the pool owner's token; otherwise the device needs a new device ID. A pool holds at most 256 node identities.
+The signature covers the pool, node ID, display name, both keys and timestamp, so the request proves the node holds the key. Enrolling the same key again only updates the name. A different key for an enrolled node ID is refused (`node-id-taken`), and so is any key for a revoked one (`node-revoked`) unless the request carries the pool owner's token; otherwise the device needs a new device ID. A new node with neither an unused invite nor the owner's token gets `invite-required`, and the app stops trying and asks for one. A pool holds at most 256 node identities.
 
 Every session then opens with a short-lived signed request. The WebSocket upgrade carries `X-Aive-Node-Id`, `X-Aive-Node-Timestamp`, `X-Aive-Node-Nonce` and `X-Aive-Node-Signature`, the signature covering pool, node ID, timestamp and nonce. The relay accepts it only if the node is enrolled and not revoked, the timestamp is within 5 minutes of the relay clock, the nonce has not been seen in that window, and the signature verifies against the enrolled key. The `register` frame must then name the same node ID. A relay that has lost a node's record answers `node-not-enrolled`, and the client enrols again.
 
-Any enrolled node can list the pool's nodes (`list_enrolled_nodes`; the relay also sends `enrolled_nodes` on register and on every change) and ask to revoke one (`revoke_node`). A node may revoke itself. Revoking another needs the pool owner's token, which the relay reads from `AIVE_RELAY_OWNER_TOKEN`; without it no node can remove another. Revocation closes the node's live session, cancels the leases it published, requeues the leases it held, and stops its key and node ID for good. Settings > Other devices (`ComputeSection`) lists the enrolled devices that are not revoked and offers **Remove** (revoke) for each other device; the list does not draw the key fingerprint or the work counts, which the relay keeps. A revoked client stops reconnecting. Revocation does not take the pool token from the device, so a device that may still know it could enrol afresh under a new ID: change the relay token too.
+Any enrolled node can list the pool's nodes (`list_enrolled_nodes`; the relay also sends `enrolled_nodes` on register and on every change) and ask to revoke one (`revoke_node`). A node may revoke itself. Revoking another needs the pool owner's token. Revocation closes the node's live session, cancels the leases it published, requeues the leases it held, and stops its key and node ID for good. Settings > Other devices (`ComputeSection`) lists the enrolled devices that are not revoked and offers **Remove** (revoke) for each other device; the list does not draw the key fingerprint or the work counts, which the relay keeps. A revoked client stops reconnecting. Revocation does not take the pool token from the device, but the token alone does not let it back in, under that ID or a new one.
 
-The same section holds the relay address, pool, device name and pool token (plus the owner token where the platform can keep one), the sharing switches ("Take work from the pool", metered network, external power) and **Leave the pool**. Clients store relay URL, pool ID, node ID, display name, sharing flag, max parallel leases, and metered/external-power policy under `aive.distributed-compute.configuration.v1`. The pool token is stored separately:
+The same section holds the relay address, pool, device name and pool token (plus the owner token where the platform can keep one, and an invite code while the device is not connected), the sharing switches ("Take work from the pool", metered network, external power) and **Leave the pool**. Clients store relay URL, pool ID, node ID, display name, sharing flag, max parallel leases, and metered/external-power policy under `aive.distributed-compute.configuration.v1`. The pool token is stored separately:
 
 - Android: encrypted with an Android Keystore AES-GCM key in private SharedPreferences.
 - Desktop: `AIVE_RELAY_TOKEN` if set, otherwise the OS credential store: macOS `security`, Linux `secret-tool`, and on Windows a per-user file under `%LOCALAPPDATA%\Aive` encrypted with DPAPI (`ConvertFrom-SecureString`), written and read through PowerShell with the token on stdin/stdout, never on a command line. When no store works (for example, no `secret-tool`), or the stored token does not read back, the token falls back to **plaintext** Java user preferences (`com/hereliesaz/aive/distributed-compute`).
@@ -55,9 +56,9 @@ The relay is what hands out public keys, so a device uses another's keys only af
 
 ## Splitting a task
 
-`TaskExecutor.Distributed.slices` (1 to 8, default 1) divides one task across this device and paired ones. Only a JavaScript script in the local sandbox can be divided; any other executor with `slices > 1` does not load. The script reads `aive.slice` (`{index, count}`, from 0) and does only that piece; when `aive.slice` is null it must do the whole task, which happens when fewer than two devices can take part. No control sets `slices`: it comes from the workflow definition.
+`TaskExecutor.Distributed.slices` (1 to 8, default 1) divides one task across this device and paired ones. Only a JavaScript script in the local sandbox can be divided; any other executor with `slices > 1` does not load. The script reads `aive.slice` (`{index, count}`, from 0) and does only that piece; when `aive.slice` is null it must do the whole task, which happens when fewer than two devices can take part. The hive editor sets `slices`: **Split between devices**, on a script step of a copy.
 
-- The device count used is the smaller of `slices` and the devices available: this one (when it can run the script and meets the requirements) plus paired devices online that can take the lease. Desktop workers do not offer `script`, so remote slices go to Android workers.
+- The device count used is the smaller of `slices` and the devices available: this one (when it can run the script and meets the requirements) plus paired devices online that can take the lease. A split step needs one of them online: with none the task cannot be placed.
 - This device keeps slice 0 and runs it inline. Each other slice is its own lease, pinned to one device (`requiredNodeIds`), and also carries the artifacts of the task's released dependencies (redaction applied). The slice number travels sealed; a worker refuses more slices than the task declares.
 - Progress is the average of the slices. The task completes when all have, with every slice's artifacts in slice order (IDs prefixed `slice<i>:`, metadata `slice` = `i/n`). One failure fails the task and cancels the others; cancelling the run cancels all. A retry runs every slice again.
 - A slice whose device leaves before finishing is taken over by this device, when it can run it. After a restart the local slice runs again, as does one whose lease the relay no longer holds, so a slice's script must be safe to repeat.
@@ -68,7 +69,7 @@ The relay is what hands out public keys, so a device uses another's keys only af
 
 ## Leases, heartbeats, and progress
 
-1. The origin's `DistributedComputeExecutorIntegration` seals a `DistributedTaskEnvelope` for the paired devices and publishes it beside its routing, with lease ID `distributed:<hash of run, task run and attempt>` and a default 30 s lease duration (minimum 5 s). Artifacts of other task runs are stripped from the envelope. With no paired device the task fails with "No paired device can receive this task". The integration is used only while the relay client is connected.
+1. The origin's `DistributedComputeExecutorIntegration` seals a `DistributedTaskEnvelope` for the paired devices and publishes it beside its routing, with lease ID `distributed:<hash of run, task run and attempt>` and a default 30 s lease duration (minimum 5 s). Artifacts of other task runs are stripped from the envelope, except the approved proposal a commit writes. With no paired device the task fails with "No paired device can receive this task". The integration is used only while the relay client is connected.
 2. The relay offers the lease to every node it was sealed for whose descriptor `canRun` it (accepting work, CPU/memory/accelerator/capability/model/node requirements, supported executor kind) and that is below its `maxParallelLeases`, ordered by preference score.
 3. A worker claims the lease; the relay assigns it to the first claimant and sets an expiry. The worker sends lease heartbeats every lease-duration/3 (at least 1 s), forwards `Running`/`Verifying` progress, and completes with `Completed` or `Failed` plus artifacts. While executing, the worker continuously guards its lease: explicit cancellation, requeue/reassignment, or relay disconnect cancels the running coroutine. Transport loss is treated as cancellation, not fabricated task failure.
 4. Expired or disconnected worker leases are requeued and reoffered (the relay sweeps every 5 s).
@@ -116,8 +117,8 @@ stored in its own opaque hashed filename. The file payload is AES-256-GCM encryp
 and a random salt kept in the state directory, and the pool ID is authenticated as GCM
 associated data. Enrolled node identities, their revocations and work counts are kept in a second file per
 pool (`<hash>.nodes`, associated data `nodes:<pool>`). Without `AIVE_RELAY_STATE_DIR` they live only in
-memory: a relay restart then forgets every enrolment and revocation, nodes enrol again with the pool
-token, and a revoked device that still knows the token could too. A pool with enrolled nodes is never
+memory: a relay restart then forgets every enrolment and revocation, and every node has to join again with
+an invite or the owner's token. Set the directory for any pool that should outlive a restart. A pool with enrolled nodes is never
 dropped from memory by the idle sweep.
 
 Persistence records only lease transport state (routing, the sealed envelope, origin, last known worker for terminal
@@ -136,9 +137,9 @@ authoritative lease state.
 
 ## What nodes accept
 
-A worker opens offers from paired devices only, then runs them through `SystemExecutorDistributedWorkloadRunner`, which accepts only system executors that the node has a local integration for. Role-agent and human-approval work is not executed remotely by the shipped runners. Before running a lease the runner re-checks it and refuses (fails the lease) unless the submitted workflow validates, the task really is a distributed placement of the requested executor, the task is not a mutating repository operation (only `status` and `fetch` run remotely: approval state arrives in the envelope, which its sender writes, so a worker cannot trust it and mutations stay on the origin device), and credential-using work (repository operations, GitHub Actions, GitHub-backed scripts) targets a repository of a project linked on the worker's own device. Advertised `supportedExecutorKinds`:
+A worker opens offers from paired devices only, then runs them through `SystemExecutorDistributedWorkloadRunner`, which accepts only system executors that the node has a local integration for. Role-agent and human-approval work is not executed remotely by the shipped runners. Before running a lease the runner re-checks it and refuses (fails the lease) unless the submitted workflow validates, the task really is a distributed placement of the requested executor, a repository operation other than `status`, `fetch` and `read-file-proposal-context` carries a [signed approval](COMPUTE_RELAY_E2E.md#approvals) the worker can check itself, and credential-using work (repository operations, GitHub Actions, GitHub-backed scripts) targets a repository of a project linked on the worker's own device. Advertised `supportedExecutorKinds`:
 
 - Android: `script`; `github-action` and `repository-operation` with a GitHub token; `repository-operation` with a GitLab token.
-- Desktop: `repository-operation`; `github-action` with a GitHub token.
+- Desktop: `script`; `repository-operation`; `github-action` with a GitHub token.
 
 Android accepts new work only when sharing is enabled and its current heat, metered-network and external-power policy is satisfied. The Android session watches default-network and battery/power broadcasts, updates its relay descriptor when those conditions change, and the local worker evaluates each incoming offer against that same live descriptor. An already-claimed lease is not cancelled merely because power/network policy later becomes ineligible; ownership loss/cancellation remains the authority for stopping side-effecting work. Desktop checks its power source (see Gating), so "require external power" works there too.

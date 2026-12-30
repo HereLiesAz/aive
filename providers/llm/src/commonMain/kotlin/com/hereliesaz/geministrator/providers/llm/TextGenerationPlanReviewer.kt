@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.orchestration.planReviewPrompt
 import com.hereliesaz.geministrator.orchestration.withSource
 import com.hereliesaz.geministrator.queen.ModelUse
 import com.hereliesaz.geministrator.queen.reviewerSourceOrder
+import com.hereliesaz.geministrator.orchestration.reportCutOffReply
 import com.hereliesaz.geministrator.orchestration.reportLaunchProgress
 import com.hereliesaz.geministrator.orchestration.reportModelReply
 import kotlinx.coroutines.CancellationException
@@ -47,6 +48,7 @@ class TextGenerationPlanReviewer(private val candidates: List<PlanningApiEntry>)
                 throw cancelled
             } catch (failure: Throwable) {
                 last = failure
+                reportCutOffReply(failure)
                 // A pinned reviewer is the keeper's choice: it does not move to another provider by itself.
                 if (pinned != null) throw failure
                 order.getOrNull(index + 1)?.let { next ->
@@ -126,6 +128,7 @@ class TextGenerationQueenModel(
                 throw cancelled
             } catch (failure: Throwable) {
                 last = failure
+                reportCutOffReply(failure)
                 // Pinned: the keeper's choice, it never moves (it waits its turn, and fails when that is too far off). Automatic: the next Source in the routing order, said in the Story.
                 if (pinnedProviderId != null) throw failure
                 order.getOrNull(index + 1)?.let { next ->

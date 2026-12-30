@@ -1,5 +1,6 @@
 //! Failure rules ported from Kotlin: `UserFacingError.kt` (`classifyError`),
 //! `net/RetryAfter.kt` and `workflow/ProviderFailover.kt`. Pure functions. Per-source pacing is in [`pacing`].
+#![forbid(unsafe_code)]
 
 pub mod generation;
 pub mod injection;

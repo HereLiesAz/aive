@@ -293,3 +293,51 @@ data class RunForked(
     val objective: String? = null,
     override val occurredAtEpochMillis: Long,
 ) : WorkflowEvent
+
+/**
+ * One answer a provider gave in a session (a message or an artifact), as digests: never the text. [sequence] numbers the
+ * session's answers from 1 and [chainSha256] commits to the one before ([com.hereliesaz.geministrator.workflow.ResponseDigestChain]).
+ * [artifactKey] is a digest of an artifact's kind, label and address, null for a message.
+ */
+@Serializable
+data class ProviderResponseRecorded(
+    override val workflowRunId: WorkflowRunId,
+    val taskDefinitionId: TaskDefinitionId,
+    val providerId: AgentProviderId,
+    val providerRunId: ProviderRunId,
+    val sequence: Long,
+    val payloadSha256: String,
+    val artifactKey: String? = null,
+    val chainSha256: String,
+    override val occurredAtEpochMillis: Long,
+) : WorkflowEvent
+
+/** How what a run keeps of its providers' answers differs from what was recorded when they arrived. */
+@Serializable
+enum class ResponseRecordFault {
+    /** The run's event journal no longer folds to its recorded tip: an event was edited, removed, added or moved. */
+    JournalAltered,
+
+    /** A session's own chain of answers does not hold. */
+    ChainBroken,
+
+    /** An artifact's text is none of the answers recorded under its name. */
+    ArtifactAltered,
+
+    /** After a resume, the provider gave a different text for an answer it had already finished. */
+    AnswerChanged,
+}
+
+/**
+ * A check of a run's provider answers found a difference. Recorded once for each [fault] and [subject]; it changes nothing
+ * else about the run. [label] names the artifact, when it is about one.
+ */
+@Serializable
+data class ResponseRecordMismatch(
+    override val workflowRunId: WorkflowRunId,
+    val taskDefinitionId: TaskDefinitionId? = null,
+    val fault: ResponseRecordFault,
+    val subject: String,
+    val label: String? = null,
+    override val occurredAtEpochMillis: Long,
+) : WorkflowEvent

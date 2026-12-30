@@ -1,4 +1,4 @@
-//! The creature-mesh primitives against Kotlin's, transcribed into Java (`scripts/gen-jvm-agent-fixture.java prims`): the generator's draws,
+//! The creature-mesh primitives against the frozen reference the Kotlin builder left (never regenerated): the generator's draws,
 //! the colour helpers, the Catmull-Rom curve and the tube with every option. Vertex counts must be equal and every float within the tolerance
 //! of `docs/RUST-FLOAT-PARITY.md` (relative `2e-5`, floor 1).
 

@@ -116,7 +116,15 @@ data class AgentTaskRequest(
         upstreamTaskRunIds = contextArtifacts.mapTo(linkedSetOf()) { it.taskRunId },
         upstreamArtifactIds = contextArtifacts.mapTo(linkedSetOf()) { it.id },
     ),
+    /**
+     * The Git commit holding the finished work this task builds on, in a linked Local repository; null to start from its committed HEAD.
+     * A workflow sets it from the nearest finished tasks upstream, through reviews and approvals that made no commit of their own.
+     */
+    val upstreamCommit: String? = contextArtifacts.mapNotNull { it.headCommit() }.lastOrNull(),
 )
+
+/** The commit an artifact says its task's work is held in ([com.hereliesaz.geministrator.domain.ArtifactRef.metadata] `headCommit`), or null. */
+internal fun ArtifactRef.headCommit(): String? = metadata["headCommit"]?.trim()?.takeIf(String::isNotEmpty)
 
 enum class IsolationHint {
     ProviderDefault,
@@ -315,6 +323,14 @@ interface AgentProvider {
      * already running remotely, which is safe to resume.
      */
     val observeDrivesBilledWork: Boolean get() = false
+
+    /**
+     * True when [observe] reads finished answers from a store outside this process, so a session resumed after a restart
+     * delivers the same answers again, word for word. The gateway then says so when one comes back different
+     * ([com.hereliesaz.geministrator.workflow.ProviderResponseRecord]). False (the default) for a provider that may
+     * write its answer anew.
+     */
+    val redeliversAnswers: Boolean get() = false
 
     suspend fun capabilities(): AgentCapabilities
 

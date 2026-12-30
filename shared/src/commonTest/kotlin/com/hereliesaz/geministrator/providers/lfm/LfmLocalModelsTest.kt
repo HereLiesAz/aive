@@ -37,6 +37,16 @@ class LfmLocalModelsTest {
     }
 
     @Test
+    fun aQwen3PackageIsReadInItsOwnFormat() {
+        val profile = LfmModelProfile.fromAsset(asset("""{"chatFormat":"qwen3","toolFormat":"hermes-json","thinking":false}"""))!!
+        assertEquals(LocalChatFormat.Qwen3, profile.format)
+        assertFalse(profile.thinking)
+        assertNull(LfmModelProfile.fromAsset(asset("""{"chatFormat":"qwen3","toolFormat":"lfm3-xml"}""")))
+        // A model installed before the format was written down is an LFM3 one.
+        assertEquals(LocalChatFormat.Lfm3, Json.decodeFromString<LfmModelProfile>("""{"contextTokens":2048}""").format)
+    }
+
+    @Test
     fun installedModelsPersistAndAppearAsProviders() {
         InstalledLocalLlms.useSettings(MapSettings())
         assertTrue(InstalledLocalLlms.all().isEmpty())

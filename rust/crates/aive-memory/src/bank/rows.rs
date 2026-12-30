@@ -1,4 +1,5 @@
-//! What the tables hold: each record with its text and its ids as numbers of [`super::text`], in `postcard`.
+//! What the tables hold: each record with its text and its ids as numbers of [`super::text`], in `postcard`. A body says nothing that a column
+//! of its row already says.
 
 use super::model::*;
 use super::text::{Name, Text, Texts};
@@ -22,11 +23,40 @@ pub(super) fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>> {
     postcard::to_stdvec(value).map_err(|e| MemoryError::Invalid(e.to_string()))
 }
 
+/// The enum variant at `code`, as `code()` counts them.
+pub(super) fn variant<T: DeserializeOwned>(code: i64) -> Result<T> {
+    let code = u8::try_from(code).map_err(|e| corrupt("code", e))?;
+    decode(&[code])
+}
+
 /// A record and its row.
 pub(super) trait Row: Sized {
+    const TABLE: &'static str;
+    /// The columns [`Self::unpack`] reads, in their order.
+    const COLUMNS: &'static str;
     /// The row's body; what it says that the bank did not hold is written first.
     fn pack(&self, texts: &Texts<'_>) -> Result<Vec<u8>>;
-    fn unpack(body: &[u8], texts: &Texts<'_>) -> Result<Self>;
+    fn unpack(row: &rusqlite::Row<'_>, texts: &Texts<'_>) -> Result<Self>;
+}
+
+/// `names` by their distances: what a record names was mostly written one after the other.
+fn distances(names: impl IntoIterator<Item = Result<Name>>) -> Result<Vec<i64>> {
+    let mut before = 0;
+    let of = |name: Result<Name>| {
+        let name = name?;
+        Ok(name.wrapping_sub(std::mem::replace(&mut before, name)))
+    };
+    names.into_iter().map(of).collect()
+}
+
+/// What [`distances`] was given.
+fn names(distances: Vec<i64>) -> Vec<Name> {
+    let mut at: Name = 0;
+    let of = |by: i64| {
+        at = at.wrapping_add(by);
+        at
+    };
+    distances.into_iter().map(of).collect()
 }
 
 /// A metadata value: short ones and numbers stand in the row.
@@ -93,8 +123,6 @@ struct ChunkRow {
 
 #[derive(Serialize, Deserialize)]
 struct EpisodeRow {
-    id: Name,
-    source_session: Name,
     project: Option<Name>,
     workflow_run: Option<Name>,
     workflow_definition: Option<Name>,
@@ -109,6 +137,9 @@ struct EpisodeRow {
 }
 
 impl Row for MemoryEpisode {
+    const TABLE: &'static str = "memory_episode";
+    const COLUMNS: &'static str = "id, source_session_id, body";
+
     fn pack(&self, texts: &Texts<'_>) -> Result<Vec<u8>> {
         let mut chunks = Vec::with_capacity(self.chunks.len());
         for c in &self.chunks {
@@ -133,8 +164,6 @@ impl Row for MemoryEpisode {
             .flat_map(|c| c.text.iter().map(|s| s.of))
             .collect();
         encode(&EpisodeRow {
-            id: texts.put_id(&self.id.value)?,
-            source_session: texts.put_id(&self.source_session_id)?,
             project: put_optional(&self.project_id, texts)?,
             workflow_run: put_optional(&self.workflow_run_id, texts)?,
             workflow_definition: put_optional(&self.workflow_definition_id, texts)?,
@@ -148,9 +177,9 @@ impl Row for MemoryEpisode {
         })
     }
 
-    fn unpack(body: &[u8], texts: &Texts<'_>) -> Result<Self> {
-        let row: EpisodeRow = decode(body)?;
-        let id = MemoryEpisodeId::new(texts.string(row.id)?);
+    fn unpack(at: &rusqlite::Row<'_>, texts: &Texts<'_>) -> Result<Self> {
+        let row: EpisodeRow = decode(at.get_ref(2)?.as_blob()?)?;
+        let id = MemoryEpisodeId::new(texts.string(at.get(0)?)?);
         let mut chunks = Vec::with_capacity(row.chunks.len());
         for c in row.chunks {
             chunks.push(MemorySourceChunk {
@@ -171,7 +200,7 @@ impl Row for MemoryEpisode {
             });
         }
         Ok(MemoryEpisode {
-            source_session_id: texts.string(row.source_session)?,
+            source_session_id: texts.string(at.get(1)?)?,
             project_id: read_optional(row.project, texts)?,
             workflow_run_id: read_optional(row.workflow_run, texts)?,
             workflow_definition_id: read_optional(row.workflow_definition, texts)?,
@@ -201,16 +230,16 @@ pub(crate) struct EpisodeHead {
 impl EpisodeHead {
     pub(super) fn of(body: &[u8], texts: &Texts<'_>) -> Result<Self> {
         type Named = Option<Name>;
-        type Head = (Name, Name, Named, Named, Named, Named, Named, Named);
+        type Head = (Named, Named, Named, Named, Named, Named);
         let (head, _) =
             postcard::take_from_bytes::<Head>(body).map_err(|e| corrupt("episode", e))?;
         Ok(Self {
-            project: read_optional(head.2, texts)?,
-            workflow_run: read_optional(head.3, texts)?,
-            workflow_definition: read_optional(head.4, texts)?,
-            task_run: read_optional(head.5, texts)?,
-            task_definition: read_optional(head.6, texts)?,
-            role: read_optional(head.7, texts)?,
+            project: read_optional(head.0, texts)?,
+            workflow_run: read_optional(head.1, texts)?,
+            workflow_definition: read_optional(head.2, texts)?,
+            task_run: read_optional(head.3, texts)?,
+            task_definition: read_optional(head.4, texts)?,
+            role: read_optional(head.5, texts)?,
         })
     }
 }
@@ -234,8 +263,6 @@ fn chat_of(episode: &str, chunks: &[MemoryChunkId], texts: &Texts<'_>) -> Result
 
 #[derive(Serialize, Deserialize)]
 struct SectionRow {
-    id: Name,
-    episode: Name,
     chunks: Vec<Name>,
     ordinal: i32,
     text: Text,
@@ -243,11 +270,12 @@ struct SectionRow {
 }
 
 impl Row for MemorySection {
+    const TABLE: &'static str = "memory_section";
+    const COLUMNS: &'static str = "id, episode_id, body";
+
     fn pack(&self, texts: &Texts<'_>) -> Result<Vec<u8>> {
         let chat = chat_of(&self.episode_id.value, &self.source_chunk_ids, texts)?;
         encode(&SectionRow {
-            id: texts.put_id(&self.id.value)?,
-            episode: texts.put_id(&self.episode_id.value)?,
             chunks: self
                 .source_chunk_ids
                 .iter()
@@ -259,11 +287,11 @@ impl Row for MemorySection {
         })
     }
 
-    fn unpack(body: &[u8], texts: &Texts<'_>) -> Result<Self> {
-        let row: SectionRow = decode(body)?;
+    fn unpack(at: &rusqlite::Row<'_>, texts: &Texts<'_>) -> Result<Self> {
+        let row: SectionRow = decode(at.get_ref(2)?.as_blob()?)?;
         Ok(MemorySection {
-            id: MemorySectionId::new(texts.string(row.id)?),
-            episode_id: MemoryEpisodeId::new(texts.string(row.episode)?),
+            id: MemorySectionId::new(texts.string(at.get(0)?)?),
+            episode_id: MemoryEpisodeId::new(texts.string(at.get(1)?)?),
             source_chunk_ids: row
                 .chunks
                 .into_iter()
@@ -278,14 +306,13 @@ impl Row for MemorySection {
 
 #[derive(Serialize, Deserialize)]
 struct NodeRow {
-    id: Name,
-    kind: MemoryNodeKind,
     text: Text,
-    episodes: Vec<Name>,
-    sections: Vec<Name>,
+    /// Both by [`distances`].
+    episodes: Vec<i64>,
+    sections: Vec<i64>,
     salience: f32,
-    confidence: f32,
-    created_at: i64,
+    /// When that is not 1.
+    confidence: Option<f32>,
     metadata: PackedMetadata,
     /// When that is not its creation.
     valid_from: Option<i64>,
@@ -304,15 +331,19 @@ pub(crate) struct Light {
 }
 
 impl Light {
-    pub(super) fn of(body: &[u8]) -> Result<Self> {
-        let row: NodeRow = decode(body)?;
+    /// The columns [`Self::of`] reads, in their order.
+    pub(super) const COLUMNS: &'static str = "created_at, body";
+
+    pub(super) fn of(at: &rusqlite::Row<'_>) -> Result<Self> {
+        let created_at = at.get(0)?;
+        let row: NodeRow = decode(at.get_ref(1)?.as_blob()?)?;
         Ok(Self {
-            episodes: row.episodes,
-            sections: row.sections,
+            episodes: names(row.episodes),
+            sections: names(row.sections),
             salience: row.salience,
-            confidence: row.confidence,
-            created_at: row.created_at,
-            valid_from: row.valid_from.unwrap_or(row.created_at),
+            confidence: row.confidence.unwrap_or(1.0),
+            created_at,
+            valid_from: row.valid_from.unwrap_or(created_at),
             metadata: row.metadata,
         })
     }
@@ -332,6 +363,9 @@ impl Light {
 }
 
 impl Row for MemoryNode {
+    const TABLE: &'static str = "memory_node";
+    const COLUMNS: &'static str = "id, kind, created_at, body";
+
     fn pack(&self, texts: &Texts<'_>) -> Result<Vec<u8>> {
         let mut sources = Vec::new();
         for id in &self.source_section_ids {
@@ -350,49 +384,45 @@ impl Row for MemoryNode {
             }
         }
         encode(&NodeRow {
-            id: texts.put_id(&self.id.value)?,
-            kind: self.kind,
             text: texts.put_text(&self.text, &sources)?,
-            episodes: self
-                .source_episode_ids
-                .iter()
-                .map(|e| texts.put_id(&e.value))
-                .collect::<Result<_>>()?,
-            sections: self
-                .source_section_ids
-                .iter()
-                .map(|s| texts.put_id(&s.value))
-                .collect::<Result<_>>()?,
+            episodes: distances(
+                self.source_episode_ids
+                    .iter()
+                    .map(|e| texts.put_id(&e.value)),
+            )?,
+            sections: distances(
+                self.source_section_ids
+                    .iter()
+                    .map(|s| texts.put_id(&s.value)),
+            )?,
             salience: self.salience,
-            confidence: self.confidence,
-            created_at: self.created_at_epoch_millis,
+            confidence: (self.confidence != 1.0).then_some(self.confidence),
             metadata: pack_metadata(&self.metadata, texts)?,
             valid_from: (self.valid_from_epoch_millis != self.created_at_epoch_millis)
                 .then_some(self.valid_from_epoch_millis),
         })
     }
 
-    fn unpack(body: &[u8], texts: &Texts<'_>) -> Result<Self> {
-        let row: NodeRow = decode(body)?;
+    fn unpack(at: &rusqlite::Row<'_>, texts: &Texts<'_>) -> Result<Self> {
+        let created_at = at.get(2)?;
+        let row: NodeRow = decode(at.get_ref(3)?.as_blob()?)?;
         let node = MemoryNode {
-            id: MemoryNodeId::new(texts.string(row.id)?),
-            kind: row.kind,
+            id: MemoryNodeId::new(texts.string(at.get(0)?)?),
+            kind: variant(at.get(1)?)?,
             text: texts.read(&row.text)?,
-            source_episode_ids: row
-                .episodes
+            source_episode_ids: names(row.episodes)
                 .into_iter()
                 .map(|e| Ok(MemoryEpisodeId::new(texts.string(e)?)))
                 .collect::<Result<_>>()?,
-            source_section_ids: row
-                .sections
+            source_section_ids: names(row.sections)
                 .into_iter()
                 .map(|s| Ok(MemorySectionId::new(texts.string(s)?)))
                 .collect::<Result<_>>()?,
             salience: row.salience,
-            confidence: row.confidence,
-            created_at_epoch_millis: row.created_at,
+            confidence: row.confidence.unwrap_or(1.0),
+            created_at_epoch_millis: created_at,
             metadata: unpack_metadata(row.metadata, texts)?,
-            valid_from_epoch_millis: row.valid_from.unwrap_or(row.created_at),
+            valid_from_epoch_millis: row.valid_from.unwrap_or(created_at),
         };
         node.check().map_err(|e| corrupt("memory", e))?;
         Ok(node)
@@ -426,15 +456,14 @@ fn around(pattern: &str, from: &str, to: &str) -> String {
 #[derive(Serialize, Deserialize)]
 struct EdgeRow {
     id: EdgeName,
-    from: Name,
-    to: Name,
-    relation: MemoryRelationKind,
-    weight: f32,
     created_at: i64,
     metadata: PackedMetadata,
 }
 
 impl Row for MemoryEdge {
+    const TABLE: &'static str = "memory_edge";
+    const COLUMNS: &'static str = "from_id, to_id, relation, weight, body";
+
     fn pack(&self, texts: &Texts<'_>) -> Result<Vec<u8>> {
         let (id, from, to) = (&self.id.value, &self.from.value, &self.to.value);
         // The longer first: one may be the start of the other.
@@ -450,18 +479,14 @@ impl Row for MemoryEdge {
             } else {
                 EdgeName::Whole(texts.put(id)?)
             },
-            from: texts.put_id(from)?,
-            to: texts.put_id(to)?,
-            relation: self.relation,
-            weight: self.weight,
             created_at: self.created_at_epoch_millis,
             metadata: pack_metadata(&self.metadata, texts)?,
         })
     }
 
-    fn unpack(body: &[u8], texts: &Texts<'_>) -> Result<Self> {
-        let row: EdgeRow = decode(body)?;
-        let (from, to) = (texts.string(row.from)?, texts.string(row.to)?);
+    fn unpack(at: &rusqlite::Row<'_>, texts: &Texts<'_>) -> Result<Self> {
+        let row: EdgeRow = decode(at.get_ref(4)?.as_blob()?)?;
+        let (from, to) = (texts.string(at.get(0)?)?, texts.string(at.get(1)?)?);
         let edge = MemoryEdge {
             id: MemoryEdgeId::new(match row.id {
                 EdgeName::Whole(name) => texts.string(name)?,
@@ -469,8 +494,8 @@ impl Row for MemoryEdge {
             }),
             from: MemoryNodeId::new(from),
             to: MemoryNodeId::new(to),
-            relation: row.relation,
-            weight: row.weight,
+            relation: variant(at.get(2)?)?,
+            weight: at.get::<_, f64>(3)? as f32,
             created_at_epoch_millis: row.created_at,
             metadata: unpack_metadata(row.metadata, texts)?,
         };
@@ -481,12 +506,15 @@ impl Row for MemoryEdge {
 
 /// One row per chat, replaced in place: it holds its own text.
 impl Row for MemoryQueueEntry {
+    const TABLE: &'static str = "memory_queue";
+    const COLUMNS: &'static str = "body";
+
     fn pack(&self, _: &Texts<'_>) -> Result<Vec<u8>> {
         encode(self)
     }
 
-    fn unpack(body: &[u8], _: &Texts<'_>) -> Result<Self> {
-        let mut entry: Self = decode(body)?;
+    fn unpack(at: &rusqlite::Row<'_>, _: &Texts<'_>) -> Result<Self> {
+        let mut entry: Self = decode(at.get_ref(0)?.as_blob()?)?;
         if entry.stage == MemoryConsolidationStage::Associations {
             entry.stage = MemoryConsolidationStage::Consolidation;
             entry.cursor = 0;

@@ -3,6 +3,10 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.RepositoryRef
 import com.hereliesaz.geministrator.domain.RepositorySource
+import com.hereliesaz.geministrator.memory.MemoryPromptContextProvider
+import com.hereliesaz.geministrator.memory.MemoryPromptRecall
+import com.hereliesaz.geministrator.memory.MemoryRuntimeBridge
+import com.hereliesaz.geministrator.orchestration.MemoryQueryPlan
 import com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime
 import com.hereliesaz.geministrator.orchestration.OrchestrationPacket
 import com.hereliesaz.geministrator.orchestration.OrchestrationPlan
@@ -15,6 +19,7 @@ import com.hereliesaz.geministrator.orchestration.StoredPlanRound
 import com.hereliesaz.geministrator.orchestration.planInputsFingerprint
 import com.hereliesaz.geministrator.persistence.InMemorySettings
 import com.hereliesaz.geministrator.persistence.InMemoryWorkflowPersistence
+import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -168,6 +173,38 @@ class ReviewedPlanStoreTest {
             assertEquals(1, persistence.definitions.all().size, "The keeper started it")
             assertFalse(ReviewedPlanStore(settings).hasPending(), "Answered: not offered again")
         } finally {
+            scope.cancel()
+        }
+    }
+
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    @Test
+    fun thePlanningChatJoinsTheProjectOfTheRunItsPlanStartsAlsoAfterARestart() = runBlocking {
+        val placed = mutableListOf<Pair<String, String>>()
+        val before = MemoryRuntimeBridge.promptContextProvider
+        MemoryRuntimeBridge.promptContextProvider = object : MemoryPromptContextProvider {
+            override suspend fun recallFor(request: AgentTaskRequest, queryPlan: MemoryQueryPlan) = MemoryPromptRecall()
+            override suspend fun placeDirectChat(chatBank: String, projectId: String) { placed += chatBank to projectId }
+        }
+        val persistence = InMemoryWorkflowPersistence()
+        val settings = InMemorySettings()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val first = ApplicationRuntime.create(providers = emptyList(), scope = scope, persistence = persistence)
+            launch(first, CountingPlanner(onePlan), ReviewedPlanStore(settings)) { false }
+            assertTrue(placed.isEmpty(), "A declined plan has no project")
+            assertFailsWith<CancellationException> {
+                launch(first, CountingPlanner(onePlan), ReviewedPlanStore(settings)) { throw CancellationException("closed") }
+            }
+            val bank = ReviewedPlanStore(settings).pending(kotlin.time.Clock.System.now().toEpochMilliseconds())?.planningBank.orEmpty()
+            assertTrue(bank.startsWith("session:direct:"))
+
+            val second = ApplicationRuntime.create(providers = emptyList(), scope = scope, persistence = persistence)
+            second.resumePendingPlanLaunch(ReviewedPlanStore(settings)) { true }
+
+            assertEquals(listOf(bank to persistence.projects.all().single().id.value), placed)
+        } finally {
+            MemoryRuntimeBridge.promptContextProvider = before
             scope.cancel()
         }
     }

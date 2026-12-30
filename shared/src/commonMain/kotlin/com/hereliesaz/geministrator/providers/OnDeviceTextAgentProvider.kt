@@ -5,6 +5,9 @@ import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.memory.MEMORY_PROTOCOL_PROMPT_LABEL
 import com.hereliesaz.geministrator.memory.MEMORY_RECALL_PROMPT_LABEL
+import com.hereliesaz.geministrator.memory.MemoryBlend
+import com.hereliesaz.geministrator.memory.RECALLED_ON_REQUEST_LABEL
+import com.hereliesaz.geministrator.memory.joinInShares
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -80,8 +83,8 @@ class OnDeviceTextAgentProvider(
             ?: DEFAULT_MAX_INPUT_TOKENS
     override val workKind: com.hereliesaz.geministrator.workflow.WorkKind get() = com.hereliesaz.geministrator.workflow.WorkKind.OnDeviceModel
 
-    /** A task prompt cut after the role block; see [renderTaskParts]. */
-    data class TaskParts(val stable: String, val dynamic: String)
+    /** A task prompt cut after the role block; see [renderTaskParts]. [recallChars] of the [recallOffered] characters of memory are in it. */
+    data class TaskParts(val stable: String, val dynamic: String, val recallOffered: Int = 0, val recallChars: Int = 0)
 
     private enum class Phase { AwaitingApproval, Ready, Cancelled }
 
@@ -154,6 +157,10 @@ class OnDeviceTextAgentProvider(
                 return@flow
             }
             emit(AgentEvent.Progress(runId, "Writing on this device…"))
+            val parts = renderTaskParts(session.request, planOnly = false, maxInputTokens)
+            if (parts.recallChars < parts.recallOffered) {
+                emit(AgentEvent.Progress(runId, "This model has room for ${parts.recallChars} of the ${parts.recallOffered} characters memory recalled; each memory is shortened to fit."))
+            }
             val mark = TimeSource.Monotonic.markNow()
             val result = try {
                 generateOrThrow(session.request, planOnly = false)
@@ -265,7 +272,7 @@ class OnDeviceTextAgentProvider(
          * [estimateTokens] of the prompt as it is rendered ([renderTask]), memory recall included: the one
          * estimate of a built request's input. Before dispatch no request exists and recall is not yet
          * drawn, so [estimateTaskInputTokens][com.hereliesaz.geministrator.workflow.estimateTaskInputTokens]
-         * counts the part that cannot be dropped; recall is dropped first at render time (see [renderTaskParts]).
+         * counts the part that cannot be shortened; recall is fitted at render time (see [renderTaskParts]).
          */
         fun estimateRequestTokens(request: AgentTaskRequest, planOnly: Boolean = false): Int =
             estimateTokens(renderTask(request, planOnly).length)
@@ -283,11 +290,11 @@ class OnDeviceTextAgentProvider(
          * into [TaskParts.stable] right after the ROLE block: it is constant text, so the head stays
          * byte-identical across calls while memory is on. Absent, nothing is rendered.
          *
-         * Memory recall ([MEMORY_RECALL_LABELS] blocks of the dynamic context, capped by
-         * [MAX_RECALL_CHARS]) renders after the acceptance criteria and before the artifacts, in the dynamic
-         * part only, so the stable prefix never changes with recall. When [maxInputTokens] is given and the
-         * prompt with recall would exceed it, recall is left out first: it is the one optional input, while
-         * the criteria and artifacts are what the task is.
+         * Memory recall ([MEMORY_RECALL_LABELS] blocks of the dynamic context) renders after the acceptance
+         * criteria and before the artifacts, in the dynamic part only, so the stable prefix never changes with
+         * recall. The model's own limit is the only one: when [maxInputTokens] is given and the prompt with
+         * recall would exceed it, recall is given the room the rest leaves and every memory is shortened to its
+         * share of it ([fitRecall]); the criteria and artifacts are what the task is, and stay whole.
          */
         fun renderTaskParts(request: AgentTaskRequest, planOnly: Boolean = false, maxInputTokens: Int? = null): TaskParts {
             val role = request.promptContext.stablePrefix.firstOrNull { it.label == ROLE_BLOCK_LABEL }?.content
@@ -296,8 +303,7 @@ class OnDeviceTextAgentProvider(
             val protocol = memoryProtocol(request)
             val protocolBlock = if (protocol != null) "MEMORY PROTOCOL\n$protocol\n\n" else ""
             var stable = roleBlock + protocolBlock
-            val recall = recallBlocks(request)
-            fun render(withRecall: Boolean): String = buildString {
+            fun render(recall: List<Pair<String, String>>): String = buildString {
                 append("TASK\n").append(request.objective.trim()).append("\n\n")
                 if (request.acceptanceCriteria.isNotEmpty()) {
                     append("ACCEPTANCE CRITERIA\n")
@@ -306,9 +312,7 @@ class OnDeviceTextAgentProvider(
                     }
                     append("\n")
                 }
-                if (withRecall) {
-                    recall.forEach { (label, content) -> append(label.uppercase()).append("\n").append(content).append("\n\n") }
-                }
+                recall.forEach { (label, content) -> append(label.uppercase()).append("\n").append(content).append("\n\n") }
                 request.contextArtifacts.forEach { artifact ->
                     val text = artifact.textContent?.takeIf(String::isNotBlank) ?: return@forEach
                     append(artifact.label.uppercase()).append("\n").append(text.trim()).append("\n\n")
@@ -317,16 +321,21 @@ class OnDeviceTextAgentProvider(
                     append("PLAN ONLY\nReply with a short numbered plan for this task. Do not perform it yet.")
                 }
             }.trim()
-            var dynamic = render(withRecall = true)
+            val offered = recallBlocks(request)
+            var recall = offered
+            var dynamic = render(recall)
             if (recall.isNotEmpty() && maxInputTokens != null && estimateTokens(stable.length + dynamic.length) > maxInputTokens) {
-                dynamic = render(withRecall = false)
+                // What the rest of the prompt leaves, less the blank line that parts recall from what is before it.
+                val room = maxInputTokens * CHARS_PER_TOKEN - stable.length - render(emptyList()).length - 2
+                recall = fitRecall(offered, room)
+                dynamic = render(recall)
             }
-            // The protocol is rules, not recall: it is not subject to the recall cap or the recall drop. Only
+            // The protocol is rules, not recall: it is not shortened with it. Only
             // when the prompt still exceeds the limit without recall is it dropped, and last.
             if (protocolBlock.isNotEmpty() && maxInputTokens != null && estimateTokens(stable.length + dynamic.length) > maxInputTokens) {
                 stable = roleBlock
             }
-            return TaskParts(stable, dynamic)
+            return TaskParts(stable, dynamic, offered.sumOf { it.second.length }, recall.sumOf { it.second.length })
         }
 
         /** The trimmed text of the request's `Memory protocol` block, from either part of its prompt context. */
@@ -336,47 +345,37 @@ class OnDeviceTextAgentProvider(
                 ?.content?.trim()?.takeIf(String::isNotEmpty)
 
         /**
-         * The memory blocks the on-device model sees, as (label, trimmed content): only [MEMORY_RECALL_LABELS]
-         * from the request's dynamic context, in the order given, within [MAX_RECALL_CHARS] of rendered text. A block that does not fit is
-         * cut at a line boundary and the blocks after it are dropped; one that would keep nothing is dropped.
-         * `Habits` is not passed: an approved habit is replayed without a model.
+         * The memory blocks of the request's dynamic context ([MEMORY_RECALL_LABELS]), as (label, trimmed content), in the order given and
+         * whole. `Habits` is not passed: an approved habit is replayed without a model.
          */
-        internal fun recallBlocks(request: AgentTaskRequest): List<Pair<String, String>> {
-            var remaining = MAX_RECALL_CHARS
-            val kept = mutableListOf<Pair<String, String>>()
-            for (block in request.promptContext.dynamicContext) {
-                if (block.label !in MEMORY_RECALL_LABELS) continue
-                val body = block.content.trim().takeIf(String::isNotEmpty) ?: continue
-                val content = body
-                // Rendered as LABEL, newline, content, blank line.
-                val overhead = block.label.length + 3
-                val allowed = remaining - overhead
-                if (content.length <= allowed) {
-                    kept += block.label to content
-                    remaining -= overhead + content.length
-                    continue
-                }
-                if (allowed > 0) {
-                    val lineEnd = if (content[allowed] == '\n') allowed else content.substring(0, allowed).lastIndexOf('\n')
-                    val trimmed = if (lineEnd > 0) content.substring(0, lineEnd).trimEnd() else ""
-                    if (trimmed.isNotEmpty()) kept += block.label to trimmed
-                }
-                break
+        internal fun recallBlocks(request: AgentTaskRequest): List<Pair<String, String>> =
+            request.promptContext.dynamicContext.filter { it.label in MEMORY_RECALL_LABELS }
+                .mapNotNull { block -> block.content.trim().takeIf(String::isNotEmpty)?.let { block.label to it } }
+
+        /**
+         * [blocks] within [maxChars] of rendered text, labels included. Whole when they fit; otherwise each block has a share of the room and
+         * each line of it a share of that, cut at a word, as any recall that is too long is ([joinInShares]). Lines are left out only when the
+         * room cannot hold a few words of each.
+         */
+        internal fun fitRecall(blocks: List<Pair<String, String>>, maxChars: Int): List<Pair<String, String>> {
+            // Rendered as LABEL, newline, content, blank line.
+            fun overhead(block: Pair<String, String>) = block.first.length + 3
+            if (blocks.sumOf { overhead(it) + it.second.length } <= maxChars) return blocks
+            val room = maxChars - blocks.sumOf(::overhead)
+            if (room < MemoryBlend.MIN_SHARE) return if (blocks.size > 1) fitRecall(blocks.dropLast(1), maxChars) else emptyList()
+            val shares = MemoryBlend.shares(blocks.map { it.second.length }, List(blocks.size) { 1.0 }, room, separator = 0)
+            return blocks.mapIndexedNotNull { i, (label, content) ->
+                if (shares[i] == 0) return@mapIndexedNotNull null
+                if (content.length <= shares[i]) return@mapIndexedNotNull label to content
+                content.lines().filter(String::isNotBlank).joinInShares(shares[i], "\n").trim().takeIf(String::isNotEmpty)?.let { label to it }
             }
-            return kept
         }
 
         /**
-         * The most characters of memory recall rendered into one on-device prompt, labels included: 2,400 characters (about 600 tokens) so recall cannot flood a small model whose whole
-         * input is [DEFAULT_MAX_INPUT_TOKENS].
-         */
-        const val MAX_RECALL_CHARS: Int = 2_400
-
-        /**
-         * The dynamic-context labels rendered as recall: `Memory`, `Relevant memory`, `Memory timeline`.
+         * The dynamic-context labels rendered as recall: `Memory`, `Recalled on request`, `Relevant memory`, `Memory timeline`.
          * Not `Habits` (replayed without a model), nor the swarm preamble or other blocks.
          */
-        val MEMORY_RECALL_LABELS: Set<String> = setOf("Memory", MEMORY_RECALL_PROMPT_LABEL, "Memory timeline")
+        val MEMORY_RECALL_LABELS: Set<String> = setOf("Memory", RECALLED_ON_REQUEST_LABEL, MEMORY_RECALL_PROMPT_LABEL, "Memory timeline")
 
         /** Rough token count for [chars] characters of English text (four characters a token). */
         fun estimateTokens(chars: Int): Int = (chars.coerceAtLeast(0) + CHARS_PER_TOKEN - 1) / CHARS_PER_TOKEN

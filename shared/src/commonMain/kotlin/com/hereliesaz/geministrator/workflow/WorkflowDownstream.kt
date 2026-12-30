@@ -9,7 +9,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
  *
  * On Android and the desktop this is one call into Rust (`aive_core::workflow::downstream` through `rust/crates/aive-ffi`);
  * if the native library cannot be loaded it throws `NativeCoreUnavailable` and does not fall back. `NativeCoreParityTest` pins the two together,
- * and `jvm_downstream_parity.rs` pins Rust to a Java transcription of the Kotlin rule.
+ * and `jvm_downstream_parity.rs` pins Rust to the Kotlin rule through its fixture (`RustFixtureTest`).
  */
 internal expect fun downstreamOf(definition: WorkflowDefinition, failed: TaskDefinitionId): Set<TaskDefinitionId>
 

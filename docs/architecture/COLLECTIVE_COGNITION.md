@@ -68,6 +68,7 @@ A message carries an immutable ID and schema version; the authenticated sender a
 - **Delivery.** Queued, claimed before transport, then accepted, rejected or uncertain. None of these says the receiver read it. A claim cut off before its receipt stays claimed and is never sent again. Delivery is not guaranteed.
 - **Limits.** Four unanswered messages per recipient, four deliveries at a time, 30 seconds each. Mail is kept 24 hours by default.
 - **Across runs.** Only along a route the keeper granted, one direction, between two exact runs and roles of one project on one provider. A reply needs its own grant. The grant is checked again before sending, and a revoked grant cannot revive old mail. Nothing crosses projects or providers.
+- **Further causes.** A note may cite up to three more notes with `ALSO`. Only notes its own role sent or received count, including one that came from another run along a granted route. The notes between agents list each cited note and say when it was sent in another run.
 
 ### Universal associative memory participation
 
@@ -86,10 +87,10 @@ What agents actually answer in these exchanges is banked as unverified agent not
 
 Attention is selective allocation of cognitive capacity, not a broadcast bus. Unknown expertise and reliability are unknown, not zero or perfection. A specialist can ask a specific peer or describe an expertise it needs; eligible peers can volunteer, decline or form a temporary group. Recruitment produces a request or an authorized advisory inference, not an effectful task. It never bypasses provider pins, wakes a peer without limit, or enrolls an external agent.
 
-- **`RECRUIT`** names an expertise and a question. The host picks one recipient: first a running eligible peer in the run, then one on a granted cross-run route, then a dormant role with an activation grant. It ranks by role description and matching past experience. Counts of requests a peer answered break an exact tie only when every tied peer has at least two. The same question from the same task is not recruited twice.
+- **`RECRUIT`** names an expertise and a question. The host picks one recipient: first a running eligible peer in the run, then one on a granted cross-run route, then a dormant role with an activation grant. It ranks by role description and matching past experience, first in this run, then in the project's other runs. That directory says who spoke of a subject and how often, never what was said. Counts of requests a peer answered break an exact tie only when every tied peer has at least two; after them, closed results do, only when every tied peer has at least three. For a dormant role, its closed results, or else its passed checks, can move it by at most a tenth of the score. The same question from the same task is not recruited twice.
 - **Working groups** (`INVITE`, `VOLUNTEER`, `DECLINE`, `GROUP-NOTE`) hold an organizer and at most three invited peers of one run. Only a real volunteer reply makes a member. They end 24 hours after they form and confer no authority.
 - **`WAKE`** asks a role that is not running for one advisory answer, under a keeper grant that is separate from cross-run disclosure. One at a time, 60 seconds, no tools, no further recruiting, never replayed.
-- **`WAKE-PAID`** needs its own grant and a role with a token allowance. The whole possible cost is reserved first and corrected to the reported use; an unknown use keeps the reservation. The only adapter is native Claude Sonnet 5, with its 1M input limit and 512 output tokens reserved, so small budgets are refused.
+- **`WAKE-PAID`** needs its own grant and a role with a token allowance. The whole possible cost is reserved first and corrected to the reported use; an unknown use keeps the reservation. A call is made once and never repeated. The whole documented input limit and 512 output tokens are reserved, so small budgets are refused. Five models can be asked, each on its maker's own address and each with its own check of what is billed: Claude Sonnet 5 and 5.5, OpenAI gpt-6-astra, Gemini 3.8 Flash and DeepSeek Flash. xAI is left out because its output limit does not cover reasoning, so the cost has no ceiling. A model with no listed price is left out too.
 
 A recruited answer is advice. A delivery receipt certifies nothing about it.
 
@@ -134,6 +135,17 @@ Every call passes the price, spend, Source and pacing gates. Conversations are k
 - Two permissions per conversation, both off by default: match new evidence to earlier questions automatically, and, on top of that, let the open app reconsider on its own. The second runs at most once a minute, waits ten minutes before retrying a conversation, and uses only Sources that do not bill by the token.
 - In a running workflow, a read-only step can receive the test receipt for a report it already depends on.
 
+### What was checked again
+
+`queen/ReplicationRecord.kt`. Two things are recorded as a second look, each a mechanical comparison and not a verdict. Failures are never dropped.
+
+- **A dispute's investigation.** Each party may name an option in its first assessment, before it hears the other. When an investigation brings findings, the ruling after them confirms that option, fails it, or is inconclusive.
+- **Tests run again.** The first finished receipt of a test step on a commit is the claim. Later receipts of the same step on the same commit confirm it or fail it. This is worked out from the ledger each time, so a retracted receipt takes back what it said. A step that reads such a receipt is told when the same tests have both passed and failed.
+
+### Changing how the swarm decides
+
+`queen/DecisionRules.kt`. A dispute takes at most two rounds before it goes to the keeper. How each dispute ended is kept. When at least three, and at least half, of the disputes under the rounds in force ended without agreement, one more round (up to four) is proposed in the improvement list. The self-improvement loop may propose the same change. Nothing changes until the keeper adopts it, and Revert puts the old number back.
+
 Dispute handling, [genealogy governance](GENEALOGY_GOVERNANCE.md) and plan review keep their own gates; none of them is an epistemic judge here. The Queen may frame, synthesize, request clarification or facilitate revision. She cannot manufacture facts, override dissent, alter locked permissions or declare an external effect approved.
 
 ## 7. From thought to action
@@ -148,9 +160,10 @@ The primary interaction is a durable conversation with The Aive. A prompt is a q
 
 The control server exposes the conversation as one model: `POST /v1/chat/completions` and `GET /v1/models` ([MCP.md](../MCP.md)). Remote requests are external content, cannot lift approvals or spend stops, and never see private reasoning, unrelated memory or credentials.
 
+- **One identity per client.** A client's own label maps to one stored conversation, so the same dialogue goes on whichever door it comes through. The local endpoint uses its `user` label. A joined session uses its session id, on this computer or another one (`aive_session_ask`), and goes on with the same conversation after a rejoin or a restart. A session sees only its own conversation, and its questions are kept as a program's words, not the Keeper's.
 - **Pointers to experience.** Participants see at most sixteen looked-up and six shown pointers to who worked on a topic: role and instance, never memory text or a claim of skill.
 - **Counts.** Each instance's answered, empty, failed and timed-out calls are kept (128 instances). They describe availability, not quality or truth.
-- **What is banked.** The Keeper's question once, as theirs, and each reply whole, as an unverified agent note. Deleting a conversation does not delete what was banked from it.
+- **What is banked.** The Keeper's question once, as theirs (a joined program's question once, as that program's), and each reply whole, as an unverified agent note. Deleting a conversation does not delete what was banked from it.
 
 ## 9. Procedural intelligence and Hermes adoption
 
@@ -164,7 +177,7 @@ Adopt useful Hermes-Agent patterns as capabilities, not an imported second orche
 | Programmatic tool sequences | Existing tool contracts, script sandbox and validated procedural bindings; no arbitrary recalled code execution |
 | Session search, context compression and recall | Existing memory association, context packer, source-backed summaries |
 | Scheduled responsibilities and consolidation | Existing schedules, explicit consent, idle admission and budgets |
-| Isolated execution environments and worktrees | Existing workspace/executor isolation and approval policies |
+| Isolated execution environments and worktrees | Existing workspace/executor isolation and approval policies. On a computer, each step of a specialist gets a worktree and branch of its own and goes on from its finished work ([Local CLI agents](../Local-CLI-Agents.md)); the folder itself is not kept between steps |
 | Unified messaging gateway | Existing managed session and duplex transports, with permission-aware identity and scope |
 
 A procedure is remembered experience of how to do something. Repeated useful experiences become habits; low-cost, reliable, approved habits may replay through existing mechanisms. Keep the original distinction: formation through repetition/consolidation is not a permission promotion. Strength affects recall; policy determines what executes. Preserve version, provenance, inputs, expected outputs, limits, observed outcomes, failure modes and correction history. Only a Keeper-approved current version can execute through the existing habit replay policy; mutations remain ordinary gated steps. No autonomous privilege increase, self-modification, silent code installation or model training merely because a skill performed well.
@@ -204,8 +217,8 @@ A phase is done only when a real caller and automated coverage exist; a class, a
 
 The engine for these exists, but the app draws no control for them ([Architecture](ARCHITECTURE.md#the-world) says what the world shows):
 
-- the conversation with The Aive (Ask The Aive), its history and its time budget: only the control server reaches it
+- the conversation with The Aive (Ask The Aive), its history and its time budget: only the control server and joined sessions reach it
 - the evidence ledger: recording, linking, verifying and retracting, and the two evidence permissions, so both stay off
 - granting cross-run routes and dormant or paid activation, so `WAKE`, `WAKE-PAID` and cross-run mail cannot happen
 
-Not built at all: several specialists per role, independent background thought beyond the reconsideration above, consent to exchange across providers or projects, model-family independence checks, and more paid adapters. None of this has been accepted on live providers.
+Not built at all: several specialists per role, independent background thought beyond the reconsideration above, consent to exchange across providers or projects, and model-family independence checks. None of this has been accepted on live providers.

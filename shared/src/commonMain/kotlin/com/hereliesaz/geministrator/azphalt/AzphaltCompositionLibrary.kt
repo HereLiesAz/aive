@@ -26,7 +26,7 @@ data class WorkflowCompositionComponent(
 )
 
 /**
- * Unified palette used by workflow authoring. Installed workflows and exported fragments are
+ * Unified palette used by workflow authoring. Installed workflows, the keeper's own and exported fragments are
  * composable components; every role is also exposed as its implicit one-node workflow.
  *
  * Package discovery is injected so the same composer works for Store-backed, sideloaded, and
@@ -34,6 +34,8 @@ data class WorkflowCompositionComponent(
  */
 class AzphaltCompositionLibrary(
     private val persistence: WorkflowPersistence,
+    /** The hives that come with the app or that the keeper made, offered beside the installed ones; an installed one keeps its package. */
+    private val ownHives: suspend () -> List<WorkflowDefinition> = { emptyList() },
     private val installedPackages: suspend () -> List<InstalledAzphaltWorkflowPackage>,
 ) {
     suspend fun components(): List<WorkflowCompositionComponent> {
@@ -56,6 +58,15 @@ class AzphaltCompositionLibrary(
                     workflow = definition,
                 )
             }
+        val own = ownHives().filter { it.id.value !in installedDefinitionIds }.distinctBy { it.id }.map { definition ->
+            WorkflowCompositionComponent(
+                id = "workflow:${definition.id.value}",
+                name = definition.name,
+                description = definition.description,
+                kind = WorkflowCompositionComponentKind.Workflow,
+                workflow = definition,
+            )
+        }
         val fragments = packages
             .filter { it.kind == "workflow" }
             .flatMap { pkg ->
@@ -90,7 +101,7 @@ class AzphaltCompositionLibrary(
                 workflow = WorkflowComposer.roleAsWorkflow(role),
             )
         }
-        return (definitions + fragments + roles).sortedWith(
+        return (definitions + own + fragments + roles).sortedWith(
             compareBy<WorkflowCompositionComponent>({ it.kind.ordinal }, { it.name.lowercase() }, { it.id }),
         )
     }

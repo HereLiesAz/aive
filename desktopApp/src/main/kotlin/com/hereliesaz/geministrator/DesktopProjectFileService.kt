@@ -19,7 +19,7 @@ import javax.swing.filechooser.FileNameExtensionFilter
 internal class DesktopProjectFileService(
     private val preferences: Preferences = Preferences.userRoot().node(PREFERENCES_NODE),
     private val home: String = System.getProperty("user.home"),
-) : ProjectFileService {
+) : ProjectFileService, RoleSurfaceFilePicker {
     init {
         PromptImages.store = DesktopPromptImages(File(home, ".aive/prompt-images"))
     }
@@ -99,6 +99,19 @@ internal class DesktopProjectFileService(
             descriptor = requireNotNull(descriptor(path)),
             content = Files.readString(path),
         )
+    }
+
+    override suspend fun chooseSpreadsheet(): String? =
+        chooseSurfaceFile(FileNameExtensionFilter("Spreadsheets", "csv", "tsv", "xlsx"))
+
+    override suspend fun chooseSqliteDatabase(): String? =
+        chooseSurfaceFile(FileNameExtensionFilter("SQLite databases", "db", "sqlite", "sqlite3"))
+
+    /** The chosen file's address, as [DesktopRoleSurfaceIntegration] opens it. */
+    private fun chooseSurfaceFile(filter: FileNameExtensionFilter): String? {
+        val chooser = JFileChooser().apply { fileFilter = filter }
+        if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return null
+        return chooser.selectedFile.toURI().toString()
     }
 
     override val canAttach: Boolean get() = true
@@ -210,6 +223,21 @@ internal class DesktopProjectFileService(
             descriptor = requireNotNull(descriptor(path)),
             content = Files.readString(path),
         )
+    }
+
+    override suspend fun saveTrainingExamplesAs(fileName: String, content: String): ProjectFileDescriptor? {
+        val chooser = JFileChooser().apply {
+            isAcceptAllFileFilterUsed = true
+            fileSelectionMode = JFileChooser.FILES_ONLY
+            fileFilter = FileNameExtensionFilter("Training examples (*.jsonl)", "jsonl")
+            dialogTitle = "Save training examples"
+            selectedFile = setupDirectory().resolve(fileName).toFile()
+        }
+        if (chooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) return null
+        val selected = chooser.selectedFile.toPath().toAbsolutePath().normalize()
+        selected.parent?.let(Files::createDirectories)
+        writeAtomically(selected, content)
+        return requireNotNull(descriptor(selected))
     }
 
     private fun memoryBackupChooser(): JFileChooser = JFileChooser().apply {

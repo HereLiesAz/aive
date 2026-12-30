@@ -1,6 +1,6 @@
-//! Kotlin `SpatialMeshBuilder.agent` for every model but the plumed one (`SpatialHiveMesh.kt`): the bulb swept along its stalk as one
-//! surface, the eyes in their sockets, veils, the sail or the fan, the pores, the hitchhikers, the hair. The operations are Kotlin's, in
-//! Kotlin's order, because the creature's two random generators are drawn from in that order.
+//! The agent's body for every model but the plumed one: the bulb swept along its stalk as one
+//! surface, the eyes in their sockets, veils, the sail or the fan, the pores, the hitchhikers, the hair. The order of the
+//! operations is fixed, because the creature's two random generators are drawn from in that order.
 
 use super::agent::{
     agent_colors, has_hitchhikers, has_pores, skin_material, stalk_ends, Body, Model, Tail,

@@ -136,6 +136,44 @@ class OpenAiCompatibleChatApi(
     override suspend fun generateWithBudget(prompt: String, maxOutputTokens: Int): TextGenerationResult =
         generate(prompt, maxOutputTokens = minOf(maxOutputTokens, maxOutputTokenCap))
 
+    // DeepSeek's documented context length. With thinking off, max_tokens is all it can write and completion_tokens all it bills as output.
+    // https://api-docs.deepseek.com/quick_start/pricing, https://api-docs.deepseek.com/guides/thinking_mode
+    // Only this model on DeepSeek's own address: other services behind this protocol state no such limit.
+    override val advisoryInputUpperBound: Long? get() =
+        1_000_000L.takeIf { model == "deepseek-flash" && baseUrl == "https://api.deepseek.com" && thinkingWire == ThinkingWire.EffortOrSwitch }
+
+    /** One request: never asked again, with a picture, with thinking or without the limit. */
+    override suspend fun generateRunAccounted(prompt: String, maxOutputTokens: Int): TextGenerationResult {
+        require(advisoryInputUpperBound != null && maxOutputTokens in 1..minOf(outputTokenCap, 512))
+        val response = postChat(sendableApiKey(), prompt, maxOutputTokens, ThinkingAmount.Off, emptyList())
+        if (response.status.value !in 200..299) {
+            throw HttpStatusFailure(
+                status = response.status.value,
+                message = "Unable to generate compatible chat response: HTTP ${response.status.value}: " +
+                    response.boundedBodyText().redactSecrets().take(800),
+                retryAfterMillis = parseRetryAfterMillis(response.headers[HttpHeaders.RetryAfter]),
+            )
+        }
+        val payload = response.body<CompatibleChatResponse>()
+        return payload.answer(payload.choices.firstOrNull { !it.message?.content?.trim().isNullOrEmpty() })
+    }
+
+    /** [choice] as a whole answer with what was billed for it; without text, or cut off, a failure that carries the same. */
+    private fun CompatibleChatResponse.answer(choice: CompatibleChatChoice?): TextGenerationResult {
+        if (choice == null) throw SpentGenerationFailure(
+            "Compatible chat response did not contain assistant text", null,
+            usage?.promptTokens, usage?.completionTokens, usage?.cachedTokens(),
+        )
+        val text = requireNotNull(choice.message).content!!.trim()
+        requireCompleteFinishReason(choice.finishReason, usage, text)
+        return TextGenerationResult(
+            text = text,
+            inputTokens = usage?.promptTokens,
+            outputTokens = usage?.completionTokens,
+            cachedInputTokens = usage?.cachedTokens(),
+        )
+    }
+
     private suspend fun generate(prompt: String, maxOutputTokens: Int?): TextGenerationResult =
         thinking.ask { amount -> generateOnce(prompt, maxOutputTokens, amount) }
 
@@ -180,19 +218,7 @@ class OpenAiCompatibleChatApi(
         if (withText == null && maxOutputTokens != null && payload.choices.any { it.finishReason.equals("length", ignoreCase = true) }) {
             return generateOnce(prompt, maxOutputTokens = null, amount)
         }
-        val choice = withText ?: throw SpentGenerationFailure(
-            "Compatible chat response did not contain assistant text", null,
-            payload.usage?.promptTokens, payload.usage?.completionTokens, payload.usage?.cachedTokens(),
-        )
-        requireCompleteFinishReason(choice.finishReason, payload.usage)
-        val text = requireNotNull(choice.message).content!!.trim()
-
-        return TextGenerationResult(
-            text = text,
-            inputTokens = payload.usage?.promptTokens,
-            outputTokens = payload.usage?.completionTokens,
-            cachedInputTokens = payload.usage?.cachedTokens(),
-        )
+        return payload.answer(withText)
     }
 
     /** Asks for a final usage chunk until an endpoint refuses `stream_options` once. */
@@ -284,7 +310,7 @@ class OpenAiCompatibleChatApi(
         sendWithPictures(PromptImages.inPrompt(prompt)) { images -> send(images) }
         deliver(splitter.finish())
         requireStreamTerminated(done || finishReason != null, "Compatible chat")
-        requireCompleteFinishReason(finishReason, usage)
+        requireCompleteFinishReason(finishReason, usage, text.toString())
         if (text.isBlank()) {
             throw SpentGenerationFailure(
                 "Compatible chat response did not contain assistant text", null,
@@ -302,12 +328,12 @@ class OpenAiCompatibleChatApi(
 }
 
 
-private fun requireCompleteFinishReason(finishReason: String?, usage: CompatibleChatUsage? = null) {
+private fun requireCompleteFinishReason(finishReason: String?, usage: CompatibleChatUsage?, answered: String) {
     if (finishReason.equals("length", ignoreCase = true)) {
         // Still the bare-error type in effect (it is an IllegalStateException): what the provider billed rides on it.
         throw SpentGenerationFailure(
             "Compatible chat response was truncated because the provider reached its output-token limit", null,
-            usage?.promptTokens, usage?.completionTokens, usage?.cachedTokens(),
+            usage?.promptTokens, usage?.completionTokens, usage?.cachedTokens(), partialText = answered,
         )
     }
 }

@@ -135,12 +135,32 @@ import com.hereliesaz.geministrator.resources.memsort_label
 import com.hereliesaz.geministrator.resources.more_add
 import com.hereliesaz.geministrator.resources.agents_menu_add
 import com.hereliesaz.geministrator.resources.agents_menu_add_summary
+import com.hereliesaz.geministrator.resources.agents_menu_find
+import com.hereliesaz.geministrator.resources.agents_menu_find_summary
+import com.hereliesaz.geministrator.resources.agents_menu_suggested
+import com.hereliesaz.geministrator.resources.agents_suggested_none
 import com.hereliesaz.geministrator.resources.agents_menu_count
 import com.hereliesaz.geministrator.resources.agents_menu_list
 import com.hereliesaz.geministrator.resources.agents_menu_none
 import com.hereliesaz.geministrator.resources.agents_none
 import com.hereliesaz.geministrator.resources.agents_remove_body
+import com.hereliesaz.geministrator.resources.artifacts_save_all
+import com.hereliesaz.geministrator.resources.artifacts_save_all_detail
+import com.hereliesaz.geministrator.resources.artifacts_save_all_failed
+import com.hereliesaz.geministrator.resources.artifacts_saved_all
+import com.hereliesaz.geministrator.resources.artifacts_saved_none
+import com.hereliesaz.geministrator.resources.artifacts_saved_some
+import com.hereliesaz.geministrator.resources.artifacts_saving_all
 import com.hereliesaz.geministrator.resources.common_remove
+import com.hereliesaz.geministrator.resources.entire_clone
+import com.hereliesaz.geministrator.resources.entire_clone_done
+import com.hereliesaz.geministrator.resources.entire_clone_failed
+import com.hereliesaz.geministrator.resources.entire_clone_field
+import com.hereliesaz.geministrator.resources.entire_clone_hint
+import com.hereliesaz.geministrator.resources.entire_clone_shape
+import com.hereliesaz.geministrator.resources.entire_clone_title
+import com.hereliesaz.geministrator.resources.entire_clone_working
+import kotlinx.coroutines.CancellationException
 import com.hereliesaz.geministrator.resources.confirm_cancel
 import com.hereliesaz.geministrator.resources.mcp_remove_title
 import com.hereliesaz.geministrator.resources.hostdesk_title
@@ -222,7 +242,7 @@ internal class MemoryActions(
     /** Claims between agents and the specialists (SettingsAgentPanels.kt); null where no workflow runtime is at hand. */
     val claims: AgentClaimActions? = null,
     val specialists: SpecialistActions? = null,
-    /** Open objections in disputes (SettingsDissent.kt); null where no workflow runtime is at hand. */
+    /** Objections in disputes, open and settled, and what was checked again (SettingsDissent.kt); null where no workflow runtime is at hand. */
     val dissent: DissentActions? = null,
     /** How long notes between agents are kept (SettingsPeerRetention.kt); null where no workflow runtime is at hand. */
     val peerRetention: PeerRetentionActions? = null,
@@ -292,11 +312,49 @@ internal fun EntireSection(actions: EntireActions) {
                 DeviceSwitch(stringResource(Res.string.more_entire_record), s.recordRuns, "entire-record", detail = stringResource(Res.string.more_entire_record_detail)) { on ->
                     actions.entire.setRecordRuns(on); reload++
                 }
+                EntireClone(actions.entire)
             }
         }
         said?.let { Text(it, style = deviceDim) }
     }
 }
+
+/** Cloning a repository Entire hosts into a folder the keeper picks. What came of it is said under the button; a cancelled picker says nothing. */
+@Composable
+private fun EntireClone(entire: EntireIntegration) {
+    var reference by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var said by remember { mutableStateOf<String?>(null) }
+    val scope = rememberLoggedScope()
+    HudCaption(stringResource(Res.string.entire_clone_title))
+    HudField(reference, { reference = it; said = null }, stringResource(Res.string.entire_clone_hint), stringResource(Res.string.entire_clone_field))
+    if (reference.isNotBlank() && !isEntireRepositoryReference(reference)) Text(stringResource(Res.string.entire_clone_shape), style = deviceDim)
+    HudAction(
+        stringResource(if (busy) Res.string.entire_clone_working else Res.string.entire_clone),
+        {
+            busy = true
+            said = null
+            scope.launch {
+                try {
+                    said = cloneFromEntire(entire, reference)
+                    if (said != null) reference = ""
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    said = failure.message?.takeIf(String::isNotBlank) ?: getString(Res.string.entire_clone_failed)
+                } finally {
+                    busy = false
+                }
+            }
+        },
+        enabled = !busy && isEntireRepositoryReference(reference), tag = "entire-clone",
+    )
+    said?.let { Text(it, style = deviceDim) }
+}
+
+/** Clones [reference] and says where it went; null when the keeper picked no folder. Throws what the clone threw. */
+internal suspend fun cloneFromEntire(entire: EntireIntegration, reference: String): String? =
+    entire.clone(reference.trim())?.let { getString(Res.string.entire_clone_done, it) }
 
 /** Remote agents the keeper lets in over A2A: the card is read first, and only a card that can be spoken to is kept. */
 internal class AgentsActions(
@@ -342,8 +400,18 @@ internal fun AgentsSection(agents: AgentsActions) {
     val add = MenuScreen(stringResource(Res.string.agents_menu_add), stringResource(Res.string.agents_menu_add_summary), "agent-open-add") {
         AddAgent(agents) { openScreen.value = null }
     }
+    val directory = remember { com.hereliesaz.geministrator.a2a.AgentDirectory() }
+    val find = MenuScreen(stringResource(Res.string.agents_menu_find), stringResource(Res.string.agents_menu_find_summary), "agent-open-find") {
+        FindAgent(agents, directory)
+    }
+    val suggestions = pendingSuggestions()
+    val suggested = MenuScreen(
+        stringResource(Res.string.agents_menu_suggested),
+        if (suggestions.isEmpty()) stringResource(Res.string.agents_suggested_none) else suggestions.joinToString(", ") { it.name },
+        "agent-open-suggested",
+    ) { SuggestedAgents(agents) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SubScreens(listOf(list, add), openTag = openScreen)
+        SubScreens(listOf(list, find, suggested, add), openTag = openScreen)
     }
 }
 
@@ -443,7 +511,11 @@ internal fun chatLinkWords(link: ChatLink): String = when (link) {
 }
 
 /** A folder for the open project's artifacts (docs/Artifact-Folders.md): offered where the platform can write to a folder the keeper picks. */
-internal class ArtifactsActions(val service: ArtifactFolderService, val projectId: String, val projectName: String)
+internal class ArtifactsActions(
+    val service: ArtifactFolderService, val projectId: String, val projectName: String,
+    /** Writes every artifact of the project's swarms into its folder. */
+    val saveAll: suspend () -> ArtifactSaveResult,
+)
 
 @Composable
 internal fun ArtifactsSection(actions: ArtifactsActions) {
@@ -460,9 +532,46 @@ internal fun ArtifactsSection(actions: ArtifactsActions) {
             DeviceSwitch(stringResource(Res.string.more_artifacts_auto), ArtifactFolderSettings.automatic(actions.projectId), "artifacts-auto", detail = stringResource(Res.string.more_artifacts_auto_detail)) {
                 ArtifactFolderSettings.setAutomatic(actions.projectId, it)
             }
+            SaveAllArtifacts(actions)
             HudAction(stringResource(Res.string.more_stop_saving_here), { ArtifactFolderSettings.setFolder(actions.projectId, null) }, tag = "artifacts-clear")
         }
     }
+}
+
+/** Saves everything the project's swarms made, at once, and says how many files were written and how many could not be. */
+@Composable
+private fun SaveAllArtifacts(actions: ArtifactsActions) {
+    var busy by remember(actions.projectId) { mutableStateOf(false) }
+    var said by remember(actions.projectId) { mutableStateOf<String?>(null) }
+    val scope = rememberLoggedScope()
+    HudAction(
+        stringResource(if (busy) Res.string.artifacts_saving_all else Res.string.artifacts_save_all),
+        {
+            busy = true
+            said = null
+            scope.launch {
+                try {
+                    said = artifactSaveWords(actions.saveAll())
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    appLog("Artifacts", "Saving all failed: ${failure::class.simpleName}")
+                    said = getString(Res.string.artifacts_save_all_failed)
+                } finally {
+                    busy = false
+                }
+            }
+        },
+        enabled = !busy, tag = "artifacts-save-all",
+    )
+    Text(said ?: stringResource(Res.string.artifacts_save_all_detail), style = deviceDim)
+}
+
+internal suspend fun artifactSaveWords(result: ArtifactSaveResult): String = when {
+    result.noFolder -> getString(Res.string.more_artifacts_no_folder)
+    result.failed > 0 -> getString(Res.string.artifacts_saved_some, result.written, result.failed)
+    result.written == 0 -> getString(Res.string.artifacts_saved_none)
+    else -> getString(Res.string.artifacts_saved_all, result.written)
 }
 
 /**
@@ -760,6 +869,7 @@ internal fun ProjectFileParts(file: ProjectFilePreview, busy: Boolean, onCancel:
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         HudCaption(file.projectName)
         Text(stringResource(Res.string.project_import_about), style = deviceDim)
+        bundleWarning(file.trust, file.projectName)?.let { Text(it, style = deviceDim) }
         file.hives.forEach { hive ->
             DeviceSwitch(
                 hive.name, hive.id in hives, "project-hive-${hive.id}",

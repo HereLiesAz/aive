@@ -19,8 +19,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Where the changes a joined session sends are applied (docs/MCP.md, "Two-way tie-in"; docs/Local-CLI-Agents.md, "What the app does when
- * one runs"). It reuses the command-line agents' machinery rather than a second copy: a fresh `git worktree` of the committed `HEAD` of the
- * linked **Local** repository on its own branch `aive/cli-session-<task>-<id>`, git run with hooks off and no inherited `GIT_*`
+ * one runs"). It reuses the command-line agents' machinery rather than a second copy: a fresh `git worktree` of the linked
+ * **Local** repository, made from the finished work the step builds on or else the committed `HEAD`, on its own branch `aive/cli-session-<task>-<id>`, git run with hooks off and no inherited `GIT_*`
  * variables, a fixed commit identity, changes to Git's control files and links that leave the tree refused, and the worktree removed when
  * the step ends with the branch kept only when it holds a commit. The session never touches any of it; the app applies the change.
  *
@@ -36,11 +36,11 @@ internal class SessionRepoWorkspaces(
     private val mutex = Mutex()
     private val spaces = HashMap<String, Space>()
 
-    override suspend fun open(offerId: String, repository: RepositoryRef?, label: String): WorkspaceOpened {
+    override suspend fun open(offerId: String, repository: RepositoryRef?, label: String, upstreamCommit: String?): WorkspaceOpened {
         val root = repository?.takeIf { it.source == RepositorySource.Local }?.localPath?.let(::File)?.takeIf { it.isDirectory }
             ?: throw IllegalStateException("This step changes a repository, which needs a linked Local Git repository on this computer")
-        val base = git(root, "rev-parse", "--verify", "HEAD").takeIf { it.exitCode == 0 }?.stdout?.text?.trim()
-            ?: throw IllegalStateException("The repository has no commits to work from")
+        val base = worktreeBase(upstreamCommit) { git(root, "rev-parse", "--verify", "--quiet", it) }
+            ?: throw IllegalStateException(noBaseReason(upstreamCommit))
         val slug = label.lowercase().filter { it.isLetterOrDigit() || it == '-' }.take(30).ifEmpty { "step" }
         val branch = "aive/cli-session-$slug-${UUID.randomUUID().toString().take(8)}"
         val worktree = File(Files.createTempDirectory(tempRoot.toPath(), "aive-session-").toFile(), "tree")

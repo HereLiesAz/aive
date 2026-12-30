@@ -18,15 +18,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.memory.MemoryAttentionChoice
 import com.hereliesaz.geministrator.memory.MemoryEngineKind
 import com.hereliesaz.geministrator.memory.MemoryLayerController
@@ -36,6 +40,7 @@ import com.hereliesaz.geministrator.memory.MemoryModelRow
 import com.hereliesaz.geministrator.memory.MemoryModelState
 import com.hereliesaz.geministrator.memory.MemoryPolicyField
 import com.hereliesaz.geministrator.memory.MemoryStageEngine
+import com.hereliesaz.geministrator.memory.RunningAttention
 import com.hereliesaz.geministrator.memory.StageNote
 import com.hereliesaz.geministrator.memory.afterModelChange
 import com.hereliesaz.geministrator.memory.configurableStages
@@ -43,8 +48,12 @@ import com.hereliesaz.geministrator.memory.memoryModelRows
 import com.hereliesaz.geministrator.memory.offeredEngines
 import com.hereliesaz.geministrator.memory.stageNote
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.memmodel_attention_agents
+import com.hereliesaz.geministrator.resources.memmodel_attention_agents_none
 import com.hereliesaz.geministrator.resources.memmodel_attention_even
+import com.hereliesaz.geministrator.resources.memmodel_attention_held
 import com.hereliesaz.geministrator.resources.memmodel_attention_high
+import com.hereliesaz.geministrator.resources.memmodel_attention_hold
 import com.hereliesaz.geministrator.resources.memmodel_attention_lead
 import com.hereliesaz.geministrator.resources.memmodel_attention_low
 import com.hereliesaz.geministrator.resources.memmodel_attention_now
@@ -81,6 +90,7 @@ import com.hereliesaz.geministrator.resources.memmodel_state_not_installed
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -203,7 +213,7 @@ internal fun MemoryConsolidationControls(controller: MemoryLayerController, sett
     }
 }
 
-/** The default attention level, a screen of Recall and consolidation. */
+/** The default attention level and the level of each agent at work, a screen of Recall and consolidation. */
 @Composable
 internal fun MemoryAttentionControls(controller: MemoryLayerController, settings: MemoryLayerSettings) {
     val attention = MemoryAttentionChoice.nearest(settings.attentionLevel)
@@ -212,6 +222,42 @@ internal fun MemoryAttentionControls(controller: MemoryLayerController, settings
         Text(stringResource(Res.string.memmodel_attention_now, attentionLabel(attention)), style = deviceDim)
         MemoryAttentionChoice.entries.filter { it != attention }.forEach { choice ->
             HudAction(attentionLabel(choice), { controller.setDefaultAttentionLevel(choice.level) }, tag = "memory-attention-${choice.name.lowercase()}")
+        }
+        RunningAttentionControls(controller)
+    }
+}
+
+/** Each working agent's own level: set for as long as it works, or held back until its work brings it up again. */
+@Composable
+private fun RunningAttentionControls(controller: MemoryLayerController) {
+    val scope = rememberLoggedScope()
+    var turned by remember { mutableIntStateOf(0) }
+    // A held-back level climbs as its agent uses tokens, so it is read again while the page is open.
+    val agents by produceState(emptyList<RunningAttention>(), controller, turned) {
+        while (true) {
+            value = controller.runningAttention()
+            delay(2_000)
+        }
+    }
+    SectionHeader(stringResource(Res.string.memmodel_attention_agents))
+    if (agents.isEmpty()) Text(stringResource(Res.string.memmodel_attention_agents_none), style = deviceDim)
+    agents.forEach { agent ->
+        val normal = MemoryAttentionChoice.nearest(agent.baseline)
+        SectionItem {
+            Text(
+                BuiltInRoles.all.firstOrNull { it.id.value == agent.roleId }?.name ?: agent.roleId ?: agent.taskRunId,
+                style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk),
+            )
+            Text(agent.objective, style = deviceDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (agent.heldBack) stringResource(Res.string.memmodel_attention_held) else stringResource(Res.string.memmodel_attention_now, attentionLabel(normal)), style = deviceDim)
+            MemoryAttentionChoice.entries.filter { it != normal }.forEach { choice ->
+                HudAction(attentionLabel(choice), {
+                    scope.launch { controller.setAttentionLevel(agent.taskRunId, choice.level); turned++ }
+                }, tag = "memory-attention-${agent.taskRunId}-${choice.name.lowercase()}")
+            }
+            if (!agent.heldBack) HudAction(stringResource(Res.string.memmodel_attention_hold), {
+                scope.launch { controller.suppressAttention(agent.taskRunId, 0f); turned++ }
+            }, tag = "memory-attention-${agent.taskRunId}-hold")
         }
     }
 }

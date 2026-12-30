@@ -62,6 +62,8 @@ impl Default for Options {
 pub enum Command {
     /// Run with options.
     Run(Options),
+    /// Serve MCP over standard input and output.
+    Mcp,
     /// Print help.
     Help,
     /// Print version.
@@ -75,6 +77,8 @@ aive-cli - native terminal front end for The Aive swarm
 USAGE:
   aive-cli [--scenario NAME] [--seed N] [--record FILE]
   aive-cli --replay FILE [--verify] [--headless] [--from-tick N]
+  aive-cli mcp       serve The Aive on this computer to an MCP client, over
+                     standard input and output (docs/MCP.md)
 
 OPTIONS:
   --scenario NAME    synthetic scenario (default: hygiene_cascade)
@@ -104,6 +108,8 @@ ENVIRONMENT:
   TERMUX_VERSION              Termux profile (24/10 fps)
   AIVE_THREADS                worker thread cap (single-thread below 4800 cells)
   TMPDIR, PREFIX              temp dir (TMPDIR, then $PREFIX/tmp, then cwd)
+  AIVE_CONTROL_URL, AIVE_CONTROL_TOKEN_FILE, AIVE_CONTROL_TOKEN
+                              mcp: where the app is, when not found by itself
 
 EXIT CODES:
   0  success
@@ -121,6 +127,13 @@ fn value<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a str, S
 
 /// Parses arguments (without the program name).
 pub fn parse(args: &[String]) -> Result<Command, String> {
+    if args.first().is_some_and(|a| a == "mcp") {
+        return match args.get(1).map(String::as_str) {
+            None => Ok(Command::Mcp),
+            Some("-h" | "--help") => Ok(Command::Help),
+            Some(other) => Err(format!("mcp takes no options (found {other})")),
+        };
+    }
     let mut o = Options::default();
     let mut i = 0;
     while i < args.len() {
@@ -234,6 +247,14 @@ mod tests {
         assert!(p("--replay a --record b").is_err());
         assert!(p("--replay a --verify --from-tick 1").is_err());
         assert!(p("--cell-aspect 100").is_err());
+    }
+
+    #[test]
+    fn mcp_stands_alone() {
+        assert_eq!(p("mcp").unwrap(), Command::Mcp);
+        assert_eq!(p("mcp --help").unwrap(), Command::Help);
+        assert!(p("mcp --seed 1").is_err());
+        assert!(p("--seed 1 mcp").is_err());
     }
 
     #[test]

@@ -6,6 +6,7 @@ import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ProviderConstraints
 import com.hereliesaz.geministrator.domain.RepositoryRef
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.displayName
 import com.hereliesaz.geministrator.inference.CompoundInferenceFabric
 import com.hereliesaz.geministrator.inference.GovernedCompoundInferenceFabric
@@ -27,6 +28,8 @@ import com.hereliesaz.geministrator.providers.AgentProvider
 import com.hereliesaz.geministrator.providers.ProviderBilling
 import com.hereliesaz.geministrator.providers.HabitReplayAgentProvider
 import com.hereliesaz.geministrator.providers.OnDeviceTextAgentProvider
+import com.hereliesaz.geministrator.workflow.improvement.ChoiceOutcomeLedger
+import com.hereliesaz.geministrator.workflow.improvement.workerChoiceKey
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.sync.withLock
 
@@ -67,6 +70,8 @@ data class ProviderSelectionRequest(
     val avoidProviderIds: Set<AgentProviderId> = emptySet(),
     /** Provider already resolved for this dispatch; does not replace the keeper's task constraints. */
     val resolvedProviderId: AgentProviderId? = null,
+    /** The role the step is given to, so work left to the app can go to the Source that has done best in it; null picks by turn. */
+    val roleId: RoleDefinitionId? = null,
 )
 
 class AgentProviderRegistry(
@@ -88,6 +93,10 @@ class AgentProviderRegistry(
     private val preference: () -> com.hereliesaz.geministrator.providers.SourcePreference = { com.hereliesaz.geministrator.providers.SourcePreferenceStore.current },
     /** Keeps keyless Sources inside the request limits their catalog text states. */
     private val keylessPacer: KeylessPacer = KeylessPacer(),
+    /** What became of the app's own choices, as believed now (docs/architecture/REWARD_LEARNING.md); null when there is no record. */
+    private val choiceRecord: suspend () -> ChoiceOutcomeLedger? = { null },
+    /** A number from 0 up to 1 for each choice: a low one tries an alternative to the best so far. */
+    private val exploreRoll: () -> Double = { kotlin.random.Random.nextDouble() },
 ) {
     private val defaultSettings: Settings by lazy { inferenceSettings ?: durableInferenceSettings() }
 
@@ -121,6 +130,8 @@ class AgentProviderRegistry(
     internal val conversationAliases by lazy { com.hereliesaz.geministrator.queen.ConversationAliasStore(defaultSettings) }
     /** Steps a specialist asked the keeper to add; text until the keeper approves (never run on a peer's say-so). */
     internal val delegationProposals = DelegationProposalBox()
+    /** The numbers in how the swarm decides, changed only by a proposal the keeper adopted. */
+    internal val decisionRules by lazy { com.hereliesaz.geministrator.queen.DecisionRuleStore(defaultSettings) }
     internal val replicationStore by lazy { com.hereliesaz.geministrator.queen.ReplicationStore(defaultSettings) }
 
     val genealogyGovernance: InferenceGenealogyGovernanceRuntime = genealogyGovernance
@@ -243,6 +254,26 @@ class AgentProviderRegistry(
         throw cancelled
     } catch (_: Exception) {
         null
+    }
+
+    /**
+     * [spread] with the Source the record picks for [roleId] moved to the front of the remote ones: mostly the one that has done
+     * best in the role, sometimes another. With nothing recorded for any of them, the turn decides as before.
+     */
+    private suspend fun <T> learnedFirst(spread: List<Pair<AgentProvider, T>>, roleId: RoleDefinitionId): List<Pair<AgentProvider, T>> {
+        val (front, rest) = spread.partition { (provider, _) -> provider is OnDeviceTextAgentProvider }
+        if (rest.size < 2) return spread
+        val record = choiceRecord() ?: return spread
+        val byKey = rest.associateBy { (provider, _) -> workerChoiceKey(roleId.value, provider.id.value) }
+        if (byKey.keys.none { record.count(it) > 0 }) return spread
+        val picked = byKey[record.selectCandidate(byKey.keys.toList(), exploreRoll())] ?: return spread
+        return front + picked + (rest - picked)
+    }
+
+    /** What is expected (0 to 1) of each of [roleIds] on [providerId], from its closed results; a role with too few is absent, because it is unknown. */
+    internal suspend fun reliabilityOf(roleIds: Collection<String>, providerId: AgentProviderId): Map<String, Double> {
+        val ranking = choiceRecord()?.reliabilityRanking().orEmpty().associateBy { it.choiceKey }
+        return roleIds.mapNotNull { role -> ranking[workerChoiceKey(role, providerId.value)]?.let { role to it.expected } }.toMap()
     }
 
     /** Counts a request given to a keyless provider against its limit. */
@@ -435,7 +466,7 @@ class AgentProviderRegistry(
         if (request.preferredProviderId == null && keeperOrder.isEmpty() && eligibleProviders.size > 1) {
             val spread = healthMutex.withLock { spreadAuto(eligibleProviders.toList(), autoRotation++) }
             eligibleProviders.clear()
-            eligibleProviders.addAll(spread)
+            eligibleProviders.addAll(request.roleId?.let { learnedFirst(spread, it) } ?: spread)
         }
 
         // "Use my subscriptions first": work the keeper left to the app goes to what costs nothing more before any key that bills every call,

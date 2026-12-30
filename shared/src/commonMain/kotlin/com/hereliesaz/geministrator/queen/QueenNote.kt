@@ -155,6 +155,11 @@ enum class QueenVoice(val relay: QueenRelay?) {
     UpdateGithub(QueenRelay.Watch),
     UpdateBlockedByPlay(QueenRelay.Watch),
     UpdateCheckFailed(QueenRelay.Watch),
+    UpdateDesktop(QueenRelay.Watch),
+    UpdateDesktopPage(QueenRelay.Watch),
+    UpdateDesktopDownloading(QueenRelay.Watch),
+    UpdateDesktopReady(QueenRelay.Watch),
+    UpdateDesktopFailed(QueenRelay.Watch),
 
     // --- A chat site's Google sign-in reached inside the sign-in window, which Google refuses (PlatformNote). Kept apart, after every other voice. ---
     WebGoogleSignInBlocked(QueenRelay.Watch),
