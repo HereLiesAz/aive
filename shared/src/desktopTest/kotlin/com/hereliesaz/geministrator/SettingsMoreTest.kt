@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -145,6 +146,37 @@ class SettingsMoreTest {
             onNodeWithTag("agent-let-in-$host").assertExists()
             onNodeWithTag("agent-hide-$host").performClick()
             onNodeWithTag("agent-let-in-$host").assertDoesNotExist()
+        }
+    }
+
+    private class FakeEntire(private val target: String?) : EntireIntegration {
+        val cloned = mutableListOf<String>()
+        override suspend fun status() = EntireStatus(version = "entire 1.0", account = "keeper")
+        override suspend fun logIn(): String? = null
+        override fun setRecordRuns(record: Boolean) = Unit
+        override suspend fun clone(reference: String): String? { cloned += reference; return target }
+    }
+
+    @Test
+    fun aCloneFromEntireSaysWhereItWentAndACancelledPickerSaysNothing() = runBlocking {
+        assertEquals(true, cloneFromEntire(FakeEntire("/work/bees"), " /gh/ada/bees ")?.contains("/work/bees"))
+        assertEquals(null, cloneFromEntire(FakeEntire(null), "/gh/ada/bees"))
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun entireClonesOnlyWhatIsARepositoryReference() {
+        val entire = FakeEntire("/work/bees")
+        androidx.compose.ui.test.runComposeUiTest {
+            setContent { LoadAzphaltFonts(); Column { EntireSection(EntireActions(entire)) } }
+            waitForIdle()
+            onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("bees")
+            onNodeWithTag("entire-clone").performClick()
+            assertEquals(emptyList<String>(), entire.cloned)
+            onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement("/gh/ada/bees")
+            onNodeWithTag("entire-clone").performClick()
+            waitForIdle()
+            assertEquals(listOf("/gh/ada/bees"), entire.cloned)
         }
     }
 

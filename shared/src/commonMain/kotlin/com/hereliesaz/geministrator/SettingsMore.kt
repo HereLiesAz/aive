@@ -145,6 +145,15 @@ import com.hereliesaz.geministrator.resources.agents_menu_none
 import com.hereliesaz.geministrator.resources.agents_none
 import com.hereliesaz.geministrator.resources.agents_remove_body
 import com.hereliesaz.geministrator.resources.common_remove
+import com.hereliesaz.geministrator.resources.entire_clone
+import com.hereliesaz.geministrator.resources.entire_clone_done
+import com.hereliesaz.geministrator.resources.entire_clone_failed
+import com.hereliesaz.geministrator.resources.entire_clone_field
+import com.hereliesaz.geministrator.resources.entire_clone_hint
+import com.hereliesaz.geministrator.resources.entire_clone_shape
+import com.hereliesaz.geministrator.resources.entire_clone_title
+import com.hereliesaz.geministrator.resources.entire_clone_working
+import kotlinx.coroutines.CancellationException
 import com.hereliesaz.geministrator.resources.confirm_cancel
 import com.hereliesaz.geministrator.resources.mcp_remove_title
 import com.hereliesaz.geministrator.resources.hostdesk_title
@@ -281,11 +290,49 @@ internal fun EntireSection(actions: EntireActions) {
                 DeviceSwitch(stringResource(Res.string.more_entire_record), s.recordRuns, "entire-record", detail = stringResource(Res.string.more_entire_record_detail)) { on ->
                     actions.entire.setRecordRuns(on); reload++
                 }
+                EntireClone(actions.entire)
             }
         }
         said?.let { Text(it, style = deviceDim) }
     }
 }
+
+/** Cloning a repository Entire hosts into a folder the keeper picks. What came of it is said under the button; a cancelled picker says nothing. */
+@Composable
+private fun EntireClone(entire: EntireIntegration) {
+    var reference by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var said by remember { mutableStateOf<String?>(null) }
+    val scope = rememberLoggedScope()
+    HudCaption(stringResource(Res.string.entire_clone_title))
+    HudField(reference, { reference = it; said = null }, stringResource(Res.string.entire_clone_hint), stringResource(Res.string.entire_clone_field))
+    if (reference.isNotBlank() && !isEntireRepositoryReference(reference)) Text(stringResource(Res.string.entire_clone_shape), style = deviceDim)
+    HudAction(
+        stringResource(if (busy) Res.string.entire_clone_working else Res.string.entire_clone),
+        {
+            busy = true
+            said = null
+            scope.launch {
+                try {
+                    said = cloneFromEntire(entire, reference)
+                    if (said != null) reference = ""
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    said = failure.message?.takeIf(String::isNotBlank) ?: getString(Res.string.entire_clone_failed)
+                } finally {
+                    busy = false
+                }
+            }
+        },
+        enabled = !busy && isEntireRepositoryReference(reference), tag = "entire-clone",
+    )
+    said?.let { Text(it, style = deviceDim) }
+}
+
+/** Clones [reference] and says where it went; null when the keeper picked no folder. Throws what the clone threw. */
+internal suspend fun cloneFromEntire(entire: EntireIntegration, reference: String): String? =
+    entire.clone(reference.trim())?.let { getString(Res.string.entire_clone_done, it) }
 
 /** Remote agents the keeper lets in over A2A: the card is read first, and only a card that can be spoken to is kept. */
 internal class AgentsActions(

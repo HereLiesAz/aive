@@ -112,7 +112,7 @@ Each section is drawn only where the platform offers it, in the window of the pl
   - **Banks and history:** which swarm to show, **Widen it** (lets one neighborhood include another; asks first because it is permanent) and **Look at one memory** (earlier wordings, links, summary levels).
 - **Artifacts:** a folder for the open project's artifacts, and saving them as they are made (where the platform has a folder picker).
 - **Traces:** the OpenTelemetry collector (address, headers), **Send traces** and **Include what was said**; off until given an address.
-- **Entire:** the `entire` command's version, sign in, **Record runs** (desktop).
+- **Entire:** the `entire` command's version, sign in, **Record runs**, and **Clone a repository** into a folder you pick (desktop).
 - **Local agents:** rows for the vendors' **command-line agents** this computer can drive (Install, switch, Test, key variable, project settings; removing the phone's Linux runtime asks first), **role kits**, **plugins**, **host requests** and **joining from another computer**, each where the platform has it.
 - **Store:** **Search** finds the Azphalt packages (workflow, role, model and language model): read who signed one and what it asks for, and install it. **Installed** lists what is there. Both lists have side tabs by what a package adds: **Hives**, **Roles**, **Models**, **LLMs**, **Data**. Removing, from either, asks once on a view of its own (a workflow or role package takes its hives, its roles stay; see [Workflow add-ons](architecture/ADDONS.md)). A language model says who runs it and what they do with prompts before it is added, and takes its key under Sources. Offered where the app has a store service; a package file the system hands over opens the Store on its review.
 - **Setup file:** export your sources, hives, roles and settings to one file sealed under a passphrase, or import one (a wrong passphrase changes nothing; a held pairing move waits for a tap). **Export this neighborhood** saves the open neighborhood alone as a `.ive` file, with no keys and no passphrase.
@@ -123,7 +123,7 @@ Memory is a network of spores and hyphae. Small tardigrade clerks tend it: they 
 
 ## Not built
 
-The world's creatures wear the nine 3D bodies. There is no fling when a drag ends. Memory backs up to a file only, not to Google Drive, Dropbox or a server. Schedules have no offsets or triggers, Entire has no Clone, and a swarm has no share or import.
+The world's creatures wear the nine 3D bodies. There is no fling when a drag ends. Memory backs up to a file only, not to Google Drive, Dropbox or a server. Schedules have no offsets or triggers, and a swarm has no share or import.
 
 ## HUD concept plates
 

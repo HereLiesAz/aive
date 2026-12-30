@@ -1178,6 +1178,14 @@
     <string name="confirm_forget_claim">Forget this claim? It cannot be brought back.</string>
     <string name="confirm_clear_log">Clear the log, and the saved copy of it?</string>
     <string name="schedules_run_requested">Asked to start; it begins within a minute.</string>
+    <string name="entire_clone_title">Clone a repository</string>
+    <string name="entire_clone_hint">/gh/owner/repo or /et/project/repo</string>
+    <string name="entire_clone_field">Repository on Entire</string>
+    <string name="entire_clone_shape">Write it as /gh/owner/repo or /et/project/repo.</string>
+    <string name="entire_clone">Choose a folder and clone</string>
+    <string name="entire_clone_working">Cloning…</string>
+    <string name="entire_clone_done">Cloned into %1$s. Choose that folder as the repository when you feed the hive.</string>
+    <string name="entire_clone_failed">Entire could not clone it.</string>
     <string name="more_entire_unanswered">Entire did not answer.</string>
     <string name="more_entire_retry">Ask again</string>
     <string name="specialists_role_pick">The role it answers as</string>

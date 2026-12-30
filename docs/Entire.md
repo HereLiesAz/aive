@@ -25,7 +25,7 @@ Before a Local Git run plans, its agent reads the recent checkpoints on the repo
 
 ## Entire as a repository host
 
-**Cloning has no screen.** `EntireIntegration.clone` takes `/gh/<owner>/<repo>` (a GitHub mirror) or `/et/<project>/<repo>` (an Entire-native repository) and a folder, and runs `entire repo clone`; nothing calls it. Clone with `entire` yourself and choose the folder as the goal's repository.
+**Clone a repository**, at the foot of the Entire section, takes `/gh/<owner>/<repo>` (a GitHub mirror) or `/et/<project>/<repo>` (an Entire-native repository) and a folder, and runs `entire repo clone` (`EntireIntegration.clone`). It says where the clone went, or what went wrong. Choose that folder as the goal's repository when you feed the hive.
 
 Repository-operation tasks on a Local Git project add two operations (see [Local Git operations](Local-Git-Repository-Operations.md)):
 
