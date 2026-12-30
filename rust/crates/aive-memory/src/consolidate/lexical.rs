@@ -260,7 +260,7 @@ const NOUN_CONFIDENCE: f32 = 0.72;
 const VERB_CONFIDENCE: f32 = 0.94;
 const CODE_CONFIDENCE: f32 = 0.99;
 
-fn is_content_word(word: &str) -> bool {
+pub(super) fn is_content_word(word: &str) -> bool {
     lexical_token(word).is_some_and(|t| !STOPWORDS.contains(&t.as_str()))
 }
 

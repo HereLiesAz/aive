@@ -10,6 +10,7 @@ use std::sync::LazyLock;
 use indexmap::IndexSet;
 use regex::Regex;
 
+use super::lexical::is_content_word;
 use super::sentences::{WB, WS};
 use crate::text::{char_count, is_blank, trim};
 
@@ -127,8 +128,9 @@ fn identifier_terms(identifier: &str) -> Vec<String> {
     out
 }
 
+/// A capital makes a name of a word, but not of a function word that starts a sentence ("We").
 fn looks_code_like(value: &str) -> bool {
-    value.contains(char::is_uppercase)
+    (value.contains(char::is_uppercase) && is_content_word(value))
         || value.contains('_')
         || value.contains('.')
         || value.ends_with("Id")

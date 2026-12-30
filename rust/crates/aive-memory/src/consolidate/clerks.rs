@@ -4,7 +4,7 @@
 //!
 //! The clerk clock is a parameter. A node or edge that breaks the bank's own checks is a [`ClerkError`].
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::analyzer::{Analyzer, ConceptKind};
 use super::blend::MIN_SHARE;
@@ -387,6 +387,19 @@ pub fn summarize_packet(packet: &WorkPacket, now: i64) -> Result<MutationBatch, 
 // Categories.
 // ---------------------------------------------------------------------------------------------
 
+/// The words of `text` in lower case, each with a space on both sides, so that a whole word or phrase can be looked for.
+fn spaced_words(text: &str) -> String {
+    let lower = text.to_lowercase();
+    let words = lower.split(|c: char| !c.is_alphanumeric());
+    words
+        .filter(|w| !w.is_empty())
+        .fold(String::from(" "), |mut out, w| {
+            out.push_str(w);
+            out.push(' ');
+            out
+        })
+}
+
 /// Groups the summaries by the words they share: each belongs to the category of the name it has in common with the most others (its
 /// own most repeated one when it shares none), and the category is called by that name as the chat writes it. There is no list of
 /// categories to fit into.
@@ -423,6 +436,33 @@ pub fn classify_packet(
                 .collect()
         })
         .collect();
+    // A name found in one summary is shared by every summary that says it, whether or not the tagger read it as a name there.
+    let mut first_written: Vec<(&str, &str, String)> = Vec::new();
+    let mut known: HashSet<&str> = HashSet::new();
+    for (key, text, _) in names.iter().flatten() {
+        if known.insert(key) {
+            first_written.push((key, text, spaced_words(key)));
+        }
+    }
+    let said_words: Vec<String> = packet.items.iter().map(|i| spaced_words(&i.text)).collect();
+    let names: Vec<Vec<(&str, &str, usize)>> = names
+        .iter()
+        .zip(&said_words)
+        .map(|(own, said)| {
+            let others = first_written.iter().filter_map(|(key, text, words)| {
+                let times = if is_blank(words) {
+                    0
+                } else {
+                    said.matches(words.as_str()).count()
+                };
+                (times > 0 && !own.iter().any(|(k, _, _)| k == key)).then_some((*key, *text, times))
+            });
+            own.iter()
+                .map(|(key, text, times)| (key.as_str(), text.as_str(), *times))
+                .chain(others)
+                .collect()
+        })
+        .collect();
     let mut shared: HashMap<&str, usize> = HashMap::new();
     for (key, _, _) in names.iter().flatten() {
         *shared.entry(key).or_insert(0) += 1;
@@ -433,7 +473,7 @@ pub fn classify_packet(
         let Some((key, text, _)) = own
             .iter()
             .rev()
-            .max_by_key(|(key, _, said)| (shared[key.as_str()], *said))
+            .max_by_key(|(key, _, said)| (shared[key], *said))
         else {
             continue;
         };

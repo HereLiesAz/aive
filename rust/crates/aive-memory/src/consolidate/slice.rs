@@ -255,7 +255,7 @@ mod tests {
 
     fn episode(id: &str) -> MemoryEpisode {
         serde_json::from_value(serde_json::json!({
-            "id": id, "sourceSessionId": format!("session-{id}"), "userPrompt": "What port?", "chunks": [], "createdAtEpochMillis": 5,
+            "id": {"value": id}, "sourceSessionId": format!("session-{id}"), "userPrompt": "What port?", "chunks": [], "createdAtEpochMillis": 5,
         }))
         .unwrap()
     }
@@ -267,7 +267,7 @@ mod tests {
             "AgentNote"
         };
         serde_json::from_value(serde_json::json!({
-            "id": format!("s:{id}"), "episodeId": episode, "sourceChunkIds": [], "ordinal": 0, "text": text,
+            "id": {"value": format!("s:{id}")}, "episodeId": {"value": episode}, "sourceChunkIds": [], "ordinal": 0, "text": text,
             "metadata": {"sourceKind": kind},
         }))
         .unwrap()
