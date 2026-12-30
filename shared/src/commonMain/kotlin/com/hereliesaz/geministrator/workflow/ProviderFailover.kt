@@ -284,7 +284,7 @@ suspend fun reportFailoverNote(note: String) {
  * Keeps automatic choice inside the request limits a keyless Source's catalog text states (Kilo: 200 an hour,
  * OVHcloud: 2 a minute, each per IP address): a Source that has had its share in the window is passed over, as a
  * benched one is, until the window moves on. A Source whose text names no number is not paced here; only the
- * rate-limit answers it sends back bench it. Not thread-safe: the registry holds its lock.
+ * rate-limit answers it sends back bench it. The counts and the rule are Rust's ([SourcePacer]), opened on the first request.
  */
 @OptIn(ExperimentalTime::class)
 class KeylessPacer(
@@ -292,32 +292,20 @@ class KeylessPacer(
     private val limitOf: (String) -> com.hereliesaz.geministrator.ProviderCatalog.KeylessRateLimit? =
         com.hereliesaz.geministrator.ProviderCatalog::keylessRateLimit,
 ) {
-    private val starts = HashMap<String, ArrayList<Long>>()
+    private val pacer: SourcePacer by lazy { openSourcePacer() }
 
     /** True when [providerId] may be given another request now. */
-    fun hasRoom(providerId: String): Boolean {
-        val limit = limitOf(providerId) ?: return true
-        val recent = starts[providerId] ?: return true
-        val cutoff = now() - limit.windowMillis
-        recent.removeAll { it <= cutoff }
-        return recent.size < limit.requests
-    }
+    fun hasRoom(providerId: String): Boolean = pacer.hasRoom(providerId, limitOf(providerId), now())
 
     /** Counts a request given to [providerId]. */
-    fun record(providerId: String) {
-        if (limitOf(providerId) == null) return
-        starts.getOrPut(providerId) { ArrayList() }.add(now())
-    }
+    fun record(providerId: String) = pacer.record(providerId, limitOf(providerId), now())
 
-    /** How long until [providerId] may be given another request: 0 when it has room now, else until its oldest counted request leaves the window. */
-    fun waitMillis(providerId: String): Long {
-        val limit = limitOf(providerId) ?: return 0L
-        val recent = starts[providerId] ?: return 0L
-        val current = now()
-        recent.removeAll { it <= current - limit.windowMillis }
-        if (recent.size < limit.requests) return 0L
-        return recent[recent.size - limit.requests] + limit.windowMillis - current
-    }
+    /**
+     * [providerId]'s turn, when no more than [remainingMillis] may still be waited. [PaceTurn.Go] has counted the request; the other
+     * two have counted nothing.
+     */
+    fun takeTurn(providerId: String, remainingMillis: Long): PaceTurn =
+        pacer.takeTurn(providerId, limitOf(providerId), now(), remainingMillis)
 }
 
 /** What a request that must keep a Source's limit does next: go now, wait its turn, or give up because the turn is too far off. */
@@ -327,13 +315,6 @@ sealed interface PaceTurn {
     data class Wait(val millis: Long) : PaceTurn
 
     data object TooLong : PaceTurn
-}
-
-/** The turn for a Source that needs [waitMillis] more, when no more than [remainingMillis] may still be waited. Pure. */
-fun paceTurn(waitMillis: Long, remainingMillis: Long): PaceTurn = when {
-    waitMillis <= 0L -> PaceTurn.Go
-    waitMillis > remainingMillis -> PaceTurn.TooLong
-    else -> PaceTurn.Wait(waitMillis)
 }
 
 /** The longest one queen call waits for a Source's turn: more than a minute, so a Source limited to 2 a minute always has a turn within it. */
@@ -354,11 +335,7 @@ class KeylessPacing(private val pacer: KeylessPacer, private val lock: kotlinx.c
     suspend fun await(providerId: String, maxWaitMillis: Long): Long? {
         var waited = 0L
         while (true) {
-            val turn = lock.withLock {
-                val decided = paceTurn(pacer.waitMillis(providerId), maxWaitMillis - waited)
-                if (decided is PaceTurn.Go) pacer.record(providerId)
-                decided
-            }
+            val turn = lock.withLock { pacer.takeTurn(providerId, maxWaitMillis - waited) }
             when (turn) {
                 PaceTurn.Go -> return waited
                 PaceTurn.TooLong -> return null

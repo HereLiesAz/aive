@@ -23,6 +23,7 @@ import com.hereliesaz.geministrator.memory.MemoryBankScope
 import com.hereliesaz.geministrator.memory.MemorySourceKind
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import com.hereliesaz.geministrator.net.backoffMillis
 import com.hereliesaz.geministrator.orchestration.ContextEvidence
 import com.hereliesaz.geministrator.orchestration.ContextPackingInput
 import com.hereliesaz.geministrator.orchestration.DeterministicLocalOrchestrationUtilities
@@ -99,6 +100,7 @@ class ProviderBackedManagedSessionGateway(
         const val RETRIEVAL_TOKENS = 1_500
         const val APPROXIMATE_CHARS_PER_TOKEN = 4
         const val OBSERVER_RETRY_MILLIS = 1_000L
+        const val OBSERVER_RETRY_MAX_MILLIS = 32_000L
         const val MAX_OBSERVER_FAILURES = 10
         const val MAX_FAILURE_MESSAGE_CHARS = 500
         const val MAX_RECORDED_FAILURES = 32
@@ -808,7 +810,7 @@ class ProviderBackedManagedSessionGateway(
                         }
                         return@launch
                     }
-                    val backoffBase = OBSERVER_RETRY_MILLIS * (1L shl minOf(consecutiveFailures - 1, 5))
+                    val backoffBase = backoffMillis(consecutiveFailures, baseMillis = OBSERVER_RETRY_MILLIS, capMillis = OBSERVER_RETRY_MAX_MILLIS)
                     val jitter = (backoffBase * 0.25 * kotlin.random.Random.nextDouble()).toLong()
                     delay(backoffBase + jitter)
                 }

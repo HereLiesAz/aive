@@ -1,5 +1,5 @@
-//! Per-source pacing, ported from Kotlin: `KeylessPacer`, `paceTurn` and `ProviderCatalog.keylessRateLimit`
-//! (`workflow/ProviderFailover.kt`, `ProviderCatalog.kt`). Pure: the clock is passed in, never read.
+//! Per-source pacing: how many requests a keyless Source may be given, and when the next one may go. Kotlin asks through
+//! `aive-ffi` (`NativeSourcePacer`) and does the waiting. Pure: the clock is passed in, never read.
 //!
 //! A keyless Source states a request limit per IP address in its catalog text; automatic choice passes over a
 //! Source that has had its share in the window until the window moves on. A Source with no stated number is never
@@ -7,17 +7,16 @@
 
 use std::collections::HashMap;
 
-/// At most `requests` in `window_millis`. `ProviderCatalog.KeylessRateLimit`.
+/// At most `requests` in `window_millis`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeylessRateLimit {
-    /// Requests allowed in the window.
+    /// Requests allowed in the window; at least one.
     pub requests: usize,
     /// The window's length in milliseconds.
     pub window_millis: u64,
 }
 
 /// The limits the catalog text states for a keyless Source; `None` for one whose text gives no number.
-/// `ProviderCatalog.keylessRateLimit`.
 pub fn keyless_rate_limit(id: &str) -> Option<KeylessRateLimit> {
     match id {
         "kilo" => Some(KeylessRateLimit {
@@ -36,12 +35,6 @@ pub fn keyless_rate_limit(id: &str) -> Option<KeylessRateLimit> {
         _ => None,
     }
 }
-
-/// The longest one queen call waits for a Source's turn: more than a minute, so a Source limited to 2 a minute
-/// always has a turn within it. `QUEEN_PACE_CALL_MILLIS`.
-pub const QUEEN_PACE_CALL_MILLIS: u64 = 90_000;
-/// The most a whole dispute waits for Sources' turns in all. `QUEEN_PACE_TOTAL_MILLIS`.
-pub const QUEEN_PACE_TOTAL_MILLIS: u64 = 10 * 60_000;
 
 /// What a request that must keep a Source's limit does next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,28 +70,13 @@ impl KeylessPacer {
         Self::default()
     }
 
-    /// True when `id` may be given another request at `now`.
-    pub fn has_room(&mut self, id: &str, now: u64) -> bool {
-        self.has_room_under(id, keyless_rate_limit(id), now)
-    }
-
-    /// [`Self::has_room`] under a given limit (`None`: unpaced).
-    pub fn has_room_under(&mut self, id: &str, limit: Option<KeylessRateLimit>, now: u64) -> bool {
-        let Some(limit) = limit else { return true };
-        let Some(recent) = self.starts.get_mut(id) else {
-            return true;
-        };
-        recent.retain(|&t| t + limit.window_millis > now);
-        recent.len() < limit.requests
+    /// True when `id` may be given another request at `now`, under `limit` (`None`: unpaced).
+    pub fn has_room(&mut self, id: &str, limit: Option<KeylessRateLimit>, now: u64) -> bool {
+        self.wait_millis(id, limit, now) == 0
     }
 
     /// Counts a request given to `id` at `now`; an unpaced Source is not counted.
-    pub fn record(&mut self, id: &str, now: u64) {
-        self.record_under(id, keyless_rate_limit(id), now);
-    }
-
-    /// [`Self::record`] under a given limit.
-    pub fn record_under(&mut self, id: &str, limit: Option<KeylessRateLimit>, now: u64) {
+    pub fn record(&mut self, id: &str, limit: Option<KeylessRateLimit>, now: u64) {
         if limit.is_some() {
             self.starts.entry(id.to_owned()).or_default().push(now);
         }
@@ -106,26 +84,32 @@ impl KeylessPacer {
 
     /// How long until `id` may be given another request: 0 when it has room now, else until the request that
     /// frees a place leaves the window.
-    pub fn wait_millis(&mut self, id: &str, now: u64) -> u64 {
-        self.wait_millis_under(id, keyless_rate_limit(id), now)
-    }
-
-    /// [`Self::wait_millis`] under a given limit.
-    pub fn wait_millis_under(
-        &mut self,
-        id: &str,
-        limit: Option<KeylessRateLimit>,
-        now: u64,
-    ) -> u64 {
+    pub fn wait_millis(&mut self, id: &str, limit: Option<KeylessRateLimit>, now: u64) -> u64 {
         let Some(limit) = limit else { return 0 };
         let Some(recent) = self.starts.get_mut(id) else {
             return 0;
         };
         recent.retain(|&t| t + limit.window_millis > now);
-        if recent.len() < limit.requests {
+        let requests = limit.requests.max(1);
+        if recent.len() < requests {
             return 0;
         }
-        (recent[recent.len() - limit.requests] + limit.window_millis).saturating_sub(now)
+        (recent[recent.len() - requests] + limit.window_millis).saturating_sub(now)
+    }
+
+    /// Decides `id`'s turn when no more than `remaining_millis` may still be waited, and counts the request when it goes now.
+    pub fn take_turn(
+        &mut self,
+        id: &str,
+        limit: Option<KeylessRateLimit>,
+        now: u64,
+        remaining_millis: u64,
+    ) -> PaceTurn {
+        let turn = pace_turn(self.wait_millis(id, limit, now), remaining_millis);
+        if turn == PaceTurn::Go {
+            self.record(id, limit, now);
+        }
+        turn
     }
 }
 
@@ -158,35 +142,37 @@ mod tests {
     #[test]
     fn wait_is_until_the_oldest_counted_request_leaves_the_window() {
         let mut pacer = KeylessPacer::new();
-        assert_eq!(pacer.wait_millis_under("ovh", TWO_A_MINUTE, 0), 0);
-        pacer.record_under("ovh", TWO_A_MINUTE, 0);
-        assert_eq!(pacer.wait_millis_under("ovh", TWO_A_MINUTE, 10_000), 0);
-        pacer.record_under("ovh", TWO_A_MINUTE, 10_000);
-        assert_eq!(pacer.wait_millis_under("ovh", TWO_A_MINUTE, 20_000), 40_000);
-        assert!(!pacer.has_room_under("ovh", TWO_A_MINUTE, 20_000));
-        assert_eq!(pacer.wait_millis_under("ovh", TWO_A_MINUTE, 60_000), 0);
-        assert!(pacer.has_room_under("ovh", TWO_A_MINUTE, 60_000));
+        assert_eq!(pacer.wait_millis("ovh", TWO_A_MINUTE, 0), 0);
+        pacer.record("ovh", TWO_A_MINUTE, 0);
+        assert_eq!(pacer.wait_millis("ovh", TWO_A_MINUTE, 10_000), 0);
+        pacer.record("ovh", TWO_A_MINUTE, 10_000);
+        assert_eq!(pacer.wait_millis("ovh", TWO_A_MINUTE, 20_000), 40_000);
+        assert!(!pacer.has_room("ovh", TWO_A_MINUTE, 20_000));
+        assert_eq!(pacer.wait_millis("ovh", TWO_A_MINUTE, 60_000), 0);
+        assert!(pacer.has_room("ovh", TWO_A_MINUTE, 60_000));
     }
 
     #[test]
     fn a_source_with_no_stated_limit_is_never_waited_for() {
         let mut pacer = KeylessPacer::new();
         for _ in 0..10 {
-            pacer.record_under("keyed", None, 0);
+            pacer.record("keyed", None, 0);
         }
-        assert_eq!(pacer.wait_millis_under("keyed", None, 0), 0);
-        assert!(pacer.has_room_under("keyed", None, 0));
+        assert_eq!(pacer.wait_millis("keyed", None, 0), 0);
+        assert!(pacer.has_room("keyed", None, 0));
         assert!(pacer.starts.is_empty(), "an unpaced Source is not counted");
     }
 
     #[test]
-    fn the_catalog_entry_points_pace_by_id() {
+    fn a_turn_is_counted_only_when_it_goes() {
         let mut pacer = KeylessPacer::new();
-        pacer.record("llm7", 100);
-        assert!(!pacer.has_room("llm7", 500));
-        assert_eq!(pacer.wait_millis("llm7", 500), 600);
-        assert!(pacer.has_room("llm7", 1_100));
-        pacer.record("unlisted", 0);
-        assert!(pacer.has_room("unlisted", 0));
+        let mut turn = |now, remaining| pacer.take_turn("ovh", TWO_A_MINUTE, now, remaining);
+        assert_eq!(turn(0, 90_000), PaceTurn::Go);
+        assert_eq!(turn(10_000, 90_000), PaceTurn::Go);
+        assert_eq!(turn(20_000, 40_000), PaceTurn::Wait(40_000));
+        assert_eq!(turn(20_000, 39_999), PaceTurn::TooLong);
+        // Neither the wait nor the refusal was counted: the first place frees at 60 s and the second at 70 s.
+        assert_eq!(turn(60_000, 0), PaceTurn::Go);
+        assert_eq!(turn(60_000, 90_000), PaceTurn::Wait(10_000));
     }
 }

@@ -60,11 +60,12 @@ The signatures are in the source files; this is what each is for.
 | `habit_decisions_parse`, `action_body_of`, `action_body_parse`, `action_body_fields`, `action_fold`, `habit_refs_recall`, `event_cue_text`, `event_words`, `event_cue_words`, `event_cue_matches`, `codex_call_of_line` | Decisions, action bodies, slotted macros and the cues that recall them. A CLI agent's own call and the script sandbox make no body. A body says whether its call was gated and whether it handled something that looks like a credential. |
 | `habit_values_*`, `caution_recognize`, `caution_candidates` | Eligibility, selection and counts over formed habits, and the sentences that warn about the work. |
 
-### Providers, text and the async runtime (`runtime.rs`, `injection.rs`, `async_runtime.rs`)
+### Providers, text and the async runtime (`runtime.rs`, `pacing.rs`, `injection.rs`, `async_runtime.rs`)
 
 | Export | What it does |
 |---|---|
 | `classify_failure`, `failure_should_fail_over`, `failure_is_conclusive`, `failure_cooldown_millis`, `backoff_delay_millis`, `retry_after_header_millis` | What a provider's failure means and what to do about it (`aive-rules`). The app's own `NativeCore` error has no Rust kind; Kotlin decides it first. |
+| `source_rate_limit`, `NativeSourcePacer` (`open`, `has_room`, `record`, `take_turn`) | The request limit each keyless Source states, the count of what it was given, and whose turn it is. Kotlin's `KeylessPacer` holds the clock and `KeylessPacing` does the waiting. |
 | `generation_*` | Billed tokens on a failure, and the memory-interrupt restart. |
 | `scan_for_injection` | The prompt-injection scan of the artifacts a task is given. |
 | `NativeRuntime`, `NativeLlmStream`, `NativeMcpServer` | Async work: local MCP servers (live on the desktop) and hosted-model streams (used only when `HOSTED_STREAM_TRANSPORT` is `Native`; it is `Ktor`). [`RUST-RUNTIME-DESIGN.md`](RUST-RUNTIME-DESIGN.md), section 3b. |
