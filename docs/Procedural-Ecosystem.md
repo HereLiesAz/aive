@@ -59,13 +59,15 @@ A failure that is prevented leaves no record. The hive cannot learn from it, and
 
 This has a price: where no spare was in place, some of your real work will come out worse than a guard would have allowed. Those losses are what tell the hive where to put the next spares. What is not up for learning is in section 6, "What must not move": permissions, approvals, spend caps.
 
-## Mutation is inherited
+## Mutation belongs to the generator
 
 The owner, 2026-12-30: "Mutation is necessary for both advancement and detriment. Mutation, itself, is a genetically inherited trait that has served us well, but at the cost of trillions of lives."
 
 - **One process, both ends.** There is no good mutation and bad mutation to tell apart when it happens. What it was is known only from what becomes of it.
-- **How much a line mutates is itself a gene.** It is passed on, it varies, and it can mutate. *Proposed:* nobody sets the rate. "Often" is where the first lines start, and after that the rate is whatever the lines that lasted have carried.
-- **It is judged over generations, not by one child.** *Proposed:* a line that mutates freely loses more children and may still be the one that is alive when the ground changes. A line that hardly mutates looks better until then. Neither is prevented, including a line that stops changing altogether.
+- **The generator does it, to every hive** (the owner): "We're keeping it in the generator because stagnation, for this app, looks like a bunch of agents doing as well as they normally do." Every hive inherits mutation because every hive comes from the generator. No line can lose it or breed it away.
+- **Stagnation raises no alarm.** Nothing fails and no score falls, so nothing in the ledger would ever ask for a change. That is why mutation cannot wait for a failure. *Proposed:* repairing what went wrong and mutating are two separate jobs of the generator, and the second goes on when there is nothing to repair.
+- **Doing as well as usual is a reading, not a success.** *Proposed:* the generator watches for results that stop moving, up or down, and mutates more there. A hive that is holding steady keeps its spares while it does.
+- **It is judged over generations, not by one child.** *Proposed:* most mutations will do worse than usual. What matters is whether the line is ever better than it used to be.
 - **The cost is paid in lives, and here they can be remembered.** Nature keeps no account of why the dead died, so it pays for the same lesson over and over. *Proposed:* the ledger keeps every line that failed, with its genes and its environment. The deaths are still necessary. Fewer of them need to be repeats.
 
 ## What winning means
@@ -348,11 +350,9 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 | **Creature** | Model and Source | `RoleDefinition.preferredProviderId`, the Source's model choice |
 | | What it remembers | Its lineage's memory banks |
 | | What it may touch | `authorities`, `toolCeiling`. Limits, never bred wider |
-| | How much it mutates | **New.** Inherited like the rest, and itself able to mutate |
 | **Colony** | Who is in it | A run's roles |
 | | Who hears whom, and when | `dependsOn`, `TaskDefinition.resources` |
 | | How many lines, how much room | **New** |
-| | How much its arrangement mutates | **New** |
 
 `instructions` is not in the genome. Today a child inherits its parents' instruction text joined together, and some children mutate it (`K/Hatchery.kt`). Under this design there is no part to inherit.
 
@@ -415,7 +415,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 |---|---|
 | Echo comes from a formula. Two roles on one provider and model with different instructions score 50 to 70 kinship, which *lowers* Echo (`K/CreatureNeeds.kt`) | Measure **shared fate**: how often two lines fall to the same answer. With instructions gone, two agents on one model differ only by memory and what they have heard |
 | **Backwards.** Parents 75% alike or more always breed, and the *most* alike pair is chosen. Below 60% they are refused unless three genera took part (`fertilityAllowsPair`, `hatchFromRun` in `K/Hatchery.kt`) | The owner's rule, below. Unlike parents breed freely |
-| The chance of a mutation comes from Echo (2% to 8%), never from how alike the parents are. Its changes are one of three added lines of advice, one tool fewer, or, for a clone, another model | The rate is a gene the child inherits. How alike the parents are decides how likely a mutation is to be harmful |
+| The chance of a mutation comes from Echo (2% to 8%), never from how alike the parents are. Its changes are one of three added lines of advice, one tool fewer, or, for a clone, another model | The generator sets the rate. How alike the parents are decides how likely a mutation is to be harmful |
 | Culling is implemented but cannot be switched on (`trophic.prune` is read in `K/App.kt` and set nowhere) | Dormancy, and a spore bank |
 
 **The owner's rule (2026-12-30):** parents with more than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations.
