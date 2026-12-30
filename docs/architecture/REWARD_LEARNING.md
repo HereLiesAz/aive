@@ -51,6 +51,7 @@ The owner: "Score the swarm harshly, smaller penalties for well performing creat
 - **Unreviewed.** With a model, a spend cap or an answer with no full order: every creature takes -10.
 - **Closing the app is no ending.** The owner: "If the app closes, the swarm should be paused." / "That's not a swarm ending." A review the closing cut off, or a swarm that ended before her model was attached, is reviewed at the next opening, and nothing is marked until then. No creature is retired while a review is under way, and `aive run` stays for it. A swarm taken up again owes a new review. Swarms from before these rulings owe none.
 - **What a mark does.** It is added up per role on the creature card, and moves the role's reserve by 100 a point of 10,000, so -10 is what a barren run costs.
+- **Automatic scores.** Each step is scored as it happens, by rule (the values below). A creature card shows their total per creature as **Step score**, beside the queen's marks and added to neither them nor the reserve.
 - **Planning.** Her last 8 reviews go into her planning packet (`swarmReviews`), each as it now stands, unreviewed ones included.
 
 ## Ruled 2026-12-30: an agent queen's authority, and who scores

@@ -53,6 +53,8 @@ data class SwarmMarks(
     val queenPoor: Set<String> = emptySet(),
     /** Each reviewed or owed swarm's marks, by run id, oldest first. */
     val marks: Map<String, Map<RoleDefinitionId, CreatureMark>> = emptyMap(),
+    /** What each creature's steps have scored as they happened; nobody's judgment, and added to none of the marks. */
+    val automatic: Map<RoleDefinitionId, Int> = emptyMap(),
 ) {
     fun pointsOf(runId: String): Map<RoleDefinitionId, Int> = marks[runId].orEmpty().mapValues { it.value.points }
 }
@@ -175,6 +177,18 @@ internal fun swarmsInDoubt(later: List<LaterFailure>, state: QueenScoreState): S
     askQueenRules<ReviewDoubtsAsk, List<String>>("review.doubted", ReviewDoubtsAsk(later, state.verdictLines())).toSet()
 
 @Serializable
+private data class ReviewStepScore(val workerRef: String, val points: Int)
+
+@Serializable
+private data class ReviewAutomatic(val roleId: String, val points: Int)
+
+private fun QueenScoreState.automaticScores(): Map<RoleDefinitionId, Int> = askQueenRules<List<ReviewStepScore>, List<ReviewAutomatic>>(
+    "review.automatic",
+    scores.filter { it.area == ScoreArea.WorkerChoice }
+        .mapNotNull { line -> line.workerRef?.let { ReviewStepScore(it, line.points) } },
+).associate { RoleDefinitionId(it.roleId) to it.points }
+
+@Serializable
 private data class ReviewMark(val roleId: String, val points: Int, val why: String?)
 
 @Serializable
@@ -191,6 +205,7 @@ internal fun QueenScoreState.swarmMarks(): SwarmMarks {
         marks = read.swarms.associate { swarm ->
             swarm.runId to swarm.marks.associate { RoleDefinitionId(it.roleId) to CreatureMark(it.points, it.why) }
         },
+        automatic = automaticScores(),
     )
 }
 

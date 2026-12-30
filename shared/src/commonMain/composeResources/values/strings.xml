@@ -167,6 +167,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="card_queen_marks">Queen's marks %1$s</string>
     <string name="card_queen_last">Last swarm %1$s</string>
     <string name="card_queen_unreviewed">Last swarm %1$s, not reviewed</string>
+    <string name="card_automatic_score">Step score %1$s</string>
     <string name="born_of_poor">Born of a swarm judged poor</string>
     <string name="run_verdict_stands_poor">Judged poor · Change</string>
     <string name="run_doubted">Doubted: a later swarm failed a check</string>

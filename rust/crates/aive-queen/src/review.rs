@@ -15,7 +15,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 use crate::nanny::{blank, same_ignoring_case, trim, ANTAGONIST_ROLE};
-use crate::scoring::{cut, judged_poor, verdict_on, word, Verdict};
+use crate::scoring::{cut, judged_poor, role_in, verdict_on, word, Verdict};
 use crate::{read, text, unknown, write};
 
 mod evidence;
@@ -307,6 +307,42 @@ fn doubted(ask: &Doubts) -> Vec<String> {
         }
     }
     found
+}
+
+/// A step score as it was given: who did the step, and what it was worth.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StepScore {
+    worker_ref: String,
+    points: i64,
+}
+
+/// A creature's points from the step scores, which are given as each step happens and by nobody's judgment.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Automatic {
+    role_id: String,
+    points: i64,
+}
+
+/// What every creature's steps have scored, corrections included, in the order creatures first appear. Never the
+/// queen or the Antagonist.
+fn automatic(lines: &[StepScore]) -> Vec<Automatic> {
+    let mut found: IndexMap<&str, i64> = IndexMap::new();
+    for line in lines {
+        if let Some(role) = role_in(&line.worker_ref)
+            .filter(|role| *role != ORCHESTRATOR_ROLE && *role != ANTAGONIST_ROLE)
+        {
+            *found.entry(role).or_default() += line.points;
+        }
+    }
+    found
+        .into_iter()
+        .map(|(role, points)| Automatic {
+            role_id: role.to_owned(),
+            points,
+        })
+        .collect()
 }
 
 /// A review on record, by the ending it is of.
@@ -790,6 +826,7 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
         "due" => write(&due(&read(json)?)),
         "byRules" => write(&by_rules(&read(json)?)),
         "doubted" => write(&doubted(&read(json)?)),
+        "automatic" => write(&automatic(&read::<Vec<StepScore>>(json)?)),
         "nested" => write(&nested(&read(json)?)),
         "asks" => write(&asks(&read(json)?)),
         "parse" => write(&parse(&read(json)?)),
@@ -926,6 +963,26 @@ mod tests {
         };
         assert_eq!(ask(5), ["r1"]);
         assert!(ask(11).is_empty());
+    }
+
+    #[test]
+    fn step_scores_add_up_per_creature_with_their_corrections() {
+        let line = |worker: &str, points| StepScore {
+            worker_ref: worker.to_owned(),
+            points,
+        };
+        let found = automatic(&[
+            line("role:builder|provider:a|model:m", 2),
+            line("role:builder", -2),
+            line("role:checker|provider:a", -1),
+            line("provider:a", 2),
+            line("role:orchestrator", 2),
+        ]);
+        let points: Vec<(&str, i64)> = found
+            .iter()
+            .map(|a| (a.role_id.as_str(), a.points))
+            .collect();
+        assert_eq!(points, [("builder", 0), ("checker", -1)]);
     }
 
     #[test]

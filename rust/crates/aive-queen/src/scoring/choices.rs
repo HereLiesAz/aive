@@ -44,6 +44,13 @@ pub(crate) fn worker_key(
     }
 }
 
+/// The role in a name [`worker_key`] made, or `None` where it names no role.
+pub(crate) fn role_in(worker_key: &str) -> Option<&str> {
+    worker_key
+        .split('|')
+        .find_map(|p| p.strip_prefix(ROLE_PART))
+}
+
 /// How a formed habit is named in the record: by the one operation it does again.
 pub(crate) fn habit_key(operation: &str) -> String {
     format!("{HABIT_PART}{operation}")

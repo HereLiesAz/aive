@@ -92,6 +92,7 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] A programmatic queen's swarm review, by rules (order: lost steps, share completed, retries; default, not ruled).
 - [ ] An agent queen changes the ecology and the swarm herself (today: plans, rulings, review; the rest is code or the keeper).
 - [ ] Deny list for her: the owner's rules (not their values), all scoring, approvals, permissions, tool ceilings, spend caps (last four: default, not ruled).
+- [x] Automatic scores given at once: the per-step scores, shown per creature on its card.
 - [ ] Guest scorer (perhaps): an agent scored only by the keeper.
 - [x] The Antagonist is not a creature: out of the queen's ranking.
 
