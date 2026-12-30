@@ -394,6 +394,8 @@ The original text stays in the session's record and is banked whole. A fallen cl
 - **Up to 60%:** no added risk. Being unlike is never a reason to refuse.
 - **Above 60%:** the risk starts and rises with the match. A clone, a 100% match, has the most.
 - **It is a risk, not a ban.** Close parents may still breed, and the child may be fine.
+- **A clone can hatch,** and is to be considered almost incapable of producing anything but echo (the owner, 2026-12-30). So its agreement with its parent, or with another clone of it, is the same voice again: *proposed*, it does not count as another line to a place, and it does not count as support.
+- *Proposed:* being a clone is read from descent and genes, not from the score. Today one added line of advice takes a clone from 100 to 70, under the 95 that marks a near-clone, and its echo stops being counted as echo (`configurationKinship`, `NEAR_CLONE_KINSHIP` in `K/CreatureNeeds.kt`).
 - *Proposed:* the match is the share of genes the parents have in common, replacing today's score, which is mostly model and instructions.
 - *Proposed:* the harm is real and in the genes: a tool lost, a shorter reach, less room. Nobody is told to do worse. Whether a mutation *was* harmful is known only from what becomes of the child's results.
 - What still refuses a child, whoever its parents are: it cannot do the work they did (`hatchCanExecute`), or their limits contradict each other.
