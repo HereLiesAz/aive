@@ -242,6 +242,8 @@ The current codebase contains no advertising SDK and no third-party product anal
 
 The public site (the intro, apps, privacy and terms pages) may still be subject to ordinary infrastructure logging performed by its hosting platform or network intermediaries. The repository's GitHub Pages hosting and GitHub itself are governed by GitHub's own policies.
 
+Two libraries in the app can report their own use to their makers: ONNX Runtime, which runs the on-device models, sends usage events to Microsoft in its official builds, and DJL, which splits text for them, contacts its makers' server when it loads an engine. The Aive switches both off before either starts (`LibraryTelemetry` on the desktop and the command line, `AiveApplication` on Android). Builds published before 2026-12-30 did not, so in those ONNX Runtime could send its events to Microsoft: events about the runtime and the device it runs on, as [its own privacy page](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md) describes.
+
 If The Aive later adds other diagnostics or analytics, this policy must be updated before that behavior is treated as part of the product.
 
 ## Data retention and deletion

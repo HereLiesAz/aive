@@ -101,6 +101,16 @@ impl Tok {
             TokKind::Word | TokKind::Number | TokKind::Punct | TokKind::Version
         )
     }
+
+    /// A word with a digit in it is a name ("cache0", "utf8"), whatever the tagger makes of it.
+    fn numbered(&self) -> bool {
+        self.kind == TokKind::Word && self.text.contains(char::is_numeric)
+    }
+
+    /// "e.g.", "i.e.": a word that names nothing.
+    fn abbreviation(&self) -> bool {
+        self.kind == TokKind::Word && self.text.contains('.')
+    }
 }
 
 struct Sentence {
@@ -167,7 +177,7 @@ static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
         format!(
             r"({WB}[a-z]+[A-Z][{W}]*{WB}|{WB}[A-Z][a-z0-9]+[A-Z][{W}]*{WB}|{WB}[A-Z][{W}]*(?:Exception|Error){WB}|{WB}[A-Za-z][A-Za-z0-9]*_[{W}]+{WB})"
         ),
-        r"([\p{L}][\p{L}\p{M}]*(?:-\p{L}[\p{L}\p{M}]*)*(?:['’]\p{L}+)?)".to_string(),
+        r"([\p{L}][\p{L}\p{M}\p{N}]*(?:-\p{L}[\p{L}\p{M}\p{N}]*)*(?:['’]\p{L}+)?)".to_string(),
         "([0-9]+(?:[.,][0-9]+)?%?)".to_string(),
         format!("([^{WS}{W}])"),
     ]
@@ -425,7 +435,7 @@ impl Analyzer<'_> {
             .into_iter()
             .enumerate()
             .map(|(i, tag)| {
-                if tokens[i].masked() {
+                if tokens[i].masked() || (tokens[i].numbered() && !tag.starts_with("NN")) {
                     "NNP".to_string()
                 } else {
                     tag
@@ -636,7 +646,9 @@ fn negated_from(verb: usize, tokens: &[Tok], tags: &[String]) -> Option<usize> {
 fn is_nominal(tag: &str, tok: &Tok) -> bool {
     tok.masked()
         || tok.kind == TokKind::Version
-        || (tok.kind != TokKind::Punct && matches!(tag, "NN" | "NNS" | "NNP" | "NNPS" | "FW"))
+        || (tok.kind != TokKind::Punct
+            && !tok.abbreviation()
+            && matches!(tag, "NN" | "NNS" | "NNP" | "NNPS" | "FW"))
 }
 
 fn is_modifier(tag: &str, tok: &Tok) -> bool {
@@ -890,11 +902,16 @@ fn pronoun_object(
         }
     }
     // Same sentence: nearer is more salient, and a clause subject (a phrase right before a verb) more so.
+    // The verb's own subject is not its object: that would be "itself".
     let before: Vec<&Chunk> = chunks.iter().filter(|c| c.end <= verb.start).collect();
-    for (rank, chunk) in before.iter().enumerate() {
-        let clause_subject = subjects.contains(chunk)
+    let clause_subject = |chunk: &Chunk| {
+        subjects.contains(chunk)
             || (chunk.end < tokens.len()
-                && (tags[chunk.end].starts_with("VB") || tags[chunk.end] == "MD"));
+                && (tags[chunk.end].starts_with("VB") || tags[chunk.end] == "MD"))
+    };
+    let own_subject = before.iter().rposition(|c| clause_subject(c));
+    for (rank, chunk) in before.iter().enumerate() {
+        let clause_subject = clause_subject(chunk);
         let boundaries = (chunk.end..verb.start)
             .filter(|&k| {
                 let word = tokens[k].text.to_lowercase();
@@ -902,6 +919,9 @@ fn pronoun_object(
                     || CLAUSE_WORDS.contains(&word.as_str())
             })
             .count() as i32;
+        if own_subject == Some(rank) && boundaries == 0 {
+            continue;
+        }
         candidates.push((
             (*chunk).clone(),
             100 + 5 * rank as i32 + if clause_subject { 40 } else { 0 } - 15 * boundaries,
