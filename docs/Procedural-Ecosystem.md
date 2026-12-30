@@ -22,6 +22,33 @@ The Aive builds machine thinking you can trust because it survived something, no
 
 What it has to survive is **argument**, and then **use**.
 
+The goal, in the owner's words (2026-12-30): "We're giving the app the means to do increasingly complex work through increasingly programmatic means. The goal is to use llm's for less and less work, saving on token cost. The goal is also to attempt some rudimentary AGI."
+
+## From thought to reflex
+
+A model is for what has not been worked out yet. What has been worked out should stop needing one.
+
+~~~text
+new problem ─▶ models argue ─▶ a way that holds ─▶ repeated ─▶ reflex: code does it, no model
+                    ▲                                              │
+                    └────────── it falls short, however late ──────┘
+~~~
+
+Part of this exists. A formed, read-only text habit replays with no model call ([`HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md)), and programmatic steps already have a body in the world, the neuron. What is missing is the pressure that turns more of the work into reflexes, and the way back when one goes wrong. *Proposed:*
+
+- **How a step is carried out is one more thing the generator can change:** a large model, a small one, a habit, or code. Doing without a model is a mutation to try like any other, and the model is the old way to compare it with.
+- **Reflexes are built out of reflexes.** This is where complexity comes from without more tokens: what was once a whole argument becomes one step of the next one.
+- **Tokens saved are spent on what is new.** Argument, mutation and spares all cost tokens. They are the investment, and reflexes are the return. If the share of work done without a model does not rise, the investment is not paying.
+- **A reflex can be wrong cheaply, quickly and for ever.** That is why scoring has to be retroactive, and why a reflex that falls short goes back to being argued.
+- **A reflex agreeing with itself is not evidence.** Running the same code a thousand times raises no confidence in it. Results that go on holding do.
+- **A hive that is all reflex is stagnant,** and looks as if it is doing well. Constant mutation is what keeps it from settling there.
+
+### What would count as rudimentary AGI (*proposed*)
+
+Not a cleverer model, since the models are rented. It would be the hive itself getting more able at **kinds of work it has never done**, while using **less model** to do it, without anyone redesigning it. All three can be measured: on the held-back families, in tokens for each result that holds, and by whether a person changed the arrangement.
+
+A hive that only gets cheaper at what it already does is automation. That is worth having, and it is not the same thing.
+
 ## Three layers, kept apart
 
 | Layer | What it is | Who sees it |
