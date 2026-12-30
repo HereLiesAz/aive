@@ -13,7 +13,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 /*
  * The run machine, Kotlin side (docs/RUST-ENGINE-RUNLOOP.md): a machine opened over one run, fed inputs, answering with
  * changes, journal entries and effects. The machine is Rust (`aive_core::workflow::run`, `rust/crates/aive-ffi/src/run_machine.rs`).
- * The app's loop uses it through `WorkflowEngine` and [RunMachineDriver]; `RunOracleTest` runs it beside [WorkflowEngine.reconcile] and `DeadlineReducer`.
+ * The app's loop uses it through `WorkflowEngine` and [RunMachineDriver]; `RunOracleTest` runs it beside [WorkflowEngine.reconcile].
  */
 
 /** An input to one step. */

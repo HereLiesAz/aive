@@ -22,7 +22,7 @@ internal class RunMachineDriver(val machines: RunMachines = RunMachines()) {
     data class DeadlineOutcome(val run: WorkflowRun, val hardStopped: Set<TaskDefinitionId>)
 
     /**
-     * `DeadlineReducer.reduce` as a machine step: the clocks stepped, the soft marks set once, a creature past its hard point marked
+     * The deadline pass as a machine step: the clocks stepped, the soft marks set once, a creature past its hard point marked
      * Failed with the timed-out wording and counted in `timedOutAttempts`. [progressAt] is a session's last sign of life and [allowance]
      * the queen's own figure for a creature with no clock for this attempt.
      */
@@ -55,7 +55,7 @@ internal class RunMachineDriver(val machines: RunMachines = RunMachines()) {
             val clock = taskRun.clock
             if (change.taskId in hardStopped && clock != null) {
                 val allowed = DeadlinePolicy.effective(tasks[change.taskId]?.timeLimit ?: continue, ActiveClock.auto(clock)).millis
-                taskRun = taskRun.copy(progressMessage = DeadlineReducer.timedOutMessage(clock.activeMillisAtEnd ?: 0L, allowed))
+                taskRun = taskRun.copy(progressMessage = deadlineTimedOutMessage(clock.activeMillisAtEnd ?: 0L, allowed))
             }
             next[change.taskId] = taskRun
         }
