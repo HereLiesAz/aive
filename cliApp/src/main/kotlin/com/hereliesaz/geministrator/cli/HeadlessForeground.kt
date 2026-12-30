@@ -1,19 +1,23 @@
 package com.hereliesaz.geministrator.cli
 
-import com.hereliesaz.geministrator.ApplicationRuntime
-import com.hereliesaz.geministrator.ApplicationRuntimeState
+import com.hereliesaz.geministrator.LiveWorkflowPresentation
 import com.hereliesaz.geministrator.domain.ContextProvenance
 import com.hereliesaz.geministrator.domain.RepositoryRef
 import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.domain.parseRepositoryRef
+import com.hereliesaz.geministrator.goesOnUnattended
 import com.hereliesaz.geministrator.launchOrchestratedWorkflow
 import com.hereliesaz.geministrator.launchSavedWorkflow
 import com.hereliesaz.geministrator.orchestration.PlanDecision
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /** In-process keeper input. Never routed through HTTP, MCP or another agent's commands. */
@@ -69,7 +73,7 @@ internal object HeadlessRunArguments {
 }
 
 /**
- * Foreground The Aive orchestration loop. The same persisted run is resumed after interruption.
+ * Foreground The Aive orchestration loop. The same persisted runs are resumed after interruption.
  * The orchestrator runs on background coroutines; this loop only displays truth and handles
  * explicit keeper decisions from an attached local terminal.
  */
@@ -126,78 +130,116 @@ internal class HeadlessForeground(
     }
 
     /**
-     * Exit 0 only after actual completion, 1 for failure/cancel, 4 when a human decision is needed
-     * but no terminal is attached. No pending task is ever automatically approved.
+     * Follows every live swarm, each line of output naming its run, until none goes on. Exit 0 only after all of them completed, 1 when
+     * one failed or was cancelled, 4 when what is left waits for a person and is not decided here. No pending task is ever automatically
+     * approved.
      */
     suspend fun follow(): Int {
-        var lastStatus = ""
-        var lastPrompt: String? = null
+        val said = mutableMapOf<WorkflowRunId, String>()
+        val statuses = linkedMapOf<WorkflowRunId, WorkflowRunStatus>()
+        // The approvals this terminal was already asked about and left pending.
+        val asked = mutableSetOf<String>()
+        var stuckLooks = 0
         while (true) {
-            val state = engine.runtime.state.value
-            val presentation = (state as? ApplicationRuntimeState.Live)?.presentation
-                ?: error("No active run; The Aive runtime state is $state")
-            val run = presentation.run
-            val snapshot = "${run.id.value}:${run.status}:" +
-                run.taskRuns.values.joinToString(";") { "${it.taskDefinitionId.value}=${it.status}" }
-            if (snapshot != lastStatus) {
-                output.append("${run.id.value}: ${run.status}\n")
-                run.taskRuns.values.forEach { task ->
-                    output.append("  ${task.taskDefinitionId.value}: ${task.status}")
-                    task.progressMessage?.let { output.append(" - $it") }
-                    output.append('\n')
+            val swarms = engine.runtime.liveSwarms.value
+            check(swarms.isNotEmpty() || statuses.isNotEmpty()) { "No active run; The Aive runtime state is ${engine.runtime.state.value}" }
+            // A run in the background that has ended is let go; its end is in the store.
+            val live = swarms.mapTo(mutableSetOf()) { it.run.id }
+            val gone = statuses.filter { (id, status) -> id !in live && !status.ended() }.keys.mapNotNull { engine.runtime.persistence.runs.get(it) }
+            for (run in swarms.map { it.run } + gone) {
+                statuses[run.id] = run.status
+                val snapshot = "${run.status}:" + run.taskRuns.values.joinToString(";") { "${it.taskDefinitionId.value}=${it.status}" }
+                if (said.put(run.id, snapshot) != snapshot) say(run)
+            }
+            val waiting = swarms.filterNot { it.run.status.ended() }.flatMap { swarm ->
+                swarm.run.taskRuns.values.filter { it.status == TaskRunStatus.AwaitingApproval }.map { swarm to it }
+            }
+            asked.retainAll(waiting.mapTo(mutableSetOf()) { (swarm, task) -> approvalKey(swarm.run, task) })
+            val next = waiting.firstOrNull { (swarm, task) -> approvalKey(swarm.run, task) !in asked }
+            if (next != null) {
+                val (swarm, task) = next
+                asked += approvalKey(swarm.run, task)
+                if (console == null) {
+                    output.append("Human approval required for ${task.taskDefinitionId.value} in ${swarm.run.id.value}. Stop any daemon, then run 'aive resume' in a terminal.\n")
+                } else {
+                    decide(swarm, task, console)
                 }
-                lastStatus = snapshot
+                // The others may have moved while the person read.
+                continue
             }
-            val ended = run.status == WorkflowRunStatus.Completed || run.status == WorkflowRunStatus.Failed || run.status == WorkflowRunStatus.Cancelled
-            if (ended && engine.runtime.swarmActivity().first) {
-                output.append("Another run is not finished; 'aive resume' goes on with it.\n")
+            val unfinished = swarms.map { it.run }.filterNot { it.status.ended() }
+            if (unfinished.isEmpty() && statuses.values.all { it.ended() }) {
+                return if (statuses.values.all { it == WorkflowRunStatus.Completed }) 0 else 1
             }
-            when (run.status) {
-                WorkflowRunStatus.Completed -> return 0
-                WorkflowRunStatus.Failed, WorkflowRunStatus.Cancelled -> return 1
-                else -> Unit
+            // Looked at more than once: a decision just made takes a pass to show.
+            stuckLooks = if (unfinished.none { it.goesOnUnattended() }) stuckLooks + 1 else 0
+            if (stuckLooks >= STUCK_LOOKS) {
+                unfinished.forEach { output.append("${it.id.value}: ${it.status}, waits for a person.\n") }
+                return 4
             }
-            val waiting = run.taskRuns.values.firstOrNull { it.status == TaskRunStatus.AwaitingApproval }
-            if (waiting != null) {
-                val id = waiting.taskDefinitionId.value
-                val key = "${run.id.value}:$id:${waiting.attempt}"
-                if (key != lastPrompt) {
-                    lastPrompt = key
-                    if (console == null) {
-                        output.append("Human approval required for $id. Stop any daemon, then run 'aive resume' in a terminal.\n")
-                        return 4
-                    }
-                    val definition = presentation.definition.tasks.firstOrNull { it.id == waiting.taskDefinitionId }
-                    output.append("Awaiting human decision for ${definition?.name ?: id}\n")
-                    definition?.let { output.append("Objective: ${it.objective}\n") }
-                    waiting.providerPlan?.let { output.append("Proposed plan: $it\n") }
-                    if (console.readLine("Type APPROVE $id to allow this task, or press Enter to leave it pending: ") == "APPROVE $id") {
-                        engine.runtime.approveTask(TaskDefinitionId(id), run.id)
-                    } else {
-                        output.append("Approval left pending. Resume from a terminal to decide.\n")
-                        return 4
-                    }
-                }
-            } else {
-                lastPrompt = null
-            }
-            delay(600L)
+            delay(LOOK_MILLIS)
         }
     }
 
-    /** The daemon's keeper console can inspect and decide a task while the runtime cycles. */
-    suspend fun approve(taskId: String, keeper: KeeperConsole): Boolean {
-        val presentation = (engine.runtime.state.value as? ApplicationRuntimeState.Live)?.presentation
-            ?: error("No active run")
-        val task = presentation.run.taskRuns[TaskDefinitionId(taskId)]
-            ?: error("No task $taskId in the active run")
-        require(task.status == TaskRunStatus.AwaitingApproval) { "Task $taskId is not awaiting approval" }
-        val definition = presentation.definition.tasks.firstOrNull { it.id.value == taskId }
-        output.append("Run ${presentation.run.id.value}, task $taskId: ${definition?.name ?: taskId}\n")
+    private fun say(run: WorkflowRun) {
+        output.append("${run.id.value}: ${run.status}\n")
+        run.taskRuns.values.forEach { task ->
+            output.append("  ${task.taskDefinitionId.value}: ${task.status}")
+            task.progressMessage?.let { output.append(" - $it") }
+            output.append('\n')
+        }
+    }
+
+    private suspend fun decide(swarm: LiveWorkflowPresentation, task: TaskRun, keeper: KeeperConsole) {
+        try {
+            if (!ask(swarm, task, keeper)) output.append("Approval left pending. Resume from a terminal to decide.\n")
+        } catch (refused: IllegalArgumentException) {
+            output.append("${refused.message ?: "Invalid decision"}\n")
+        } catch (refused: IllegalStateException) {
+            // A cancellation is one of these on the JVM and must go on.
+            if (refused is CancellationException) throw refused
+            output.append("${refused.message ?: "Decision refused"}\n")
+        }
+    }
+
+    /** Shows what [task] of [swarm] is about and approves it, in that run, only on the exact words. */
+    private suspend fun ask(swarm: LiveWorkflowPresentation, task: TaskRun, keeper: KeeperConsole): Boolean {
+        val id = task.taskDefinitionId
+        val definition = swarm.definition.tasks.firstOrNull { it.id == id }
+        output.append("Awaiting human decision in ${swarm.run.id.value} (${swarm.run.objective}), task ${id.value}: ${definition?.name ?: id.value}\n")
         definition?.let { output.append("Objective: ${it.objective}\n") }
         task.providerPlan?.let { output.append("Proposed plan: $it\n") }
-        val accepted = keeper.readLine("Type APPROVE $taskId to authorize: ") == "APPROVE $taskId"
-        if (accepted) engine.runtime.approveTask(TaskDefinitionId(taskId), presentation.run.id)
+        val accepted = keeper.readLine("Type APPROVE ${id.value} to allow this task, or press Enter to leave it pending: ") == "APPROVE ${id.value}"
+        if (accepted) engine.runtime.approveTask(id, swarm.run.id)
         return accepted
+    }
+
+    /**
+     * The daemon's keeper console can inspect and decide a task while the runtime cycles. [named] is a task ID, or a run ID and a task ID;
+     * the run must be named when the task waits in more than one.
+     */
+    suspend fun approve(named: String, keeper: KeeperConsole): Boolean {
+        val swarms = engine.runtime.liveSwarms.value
+        val inRun = swarms.firstOrNull { named.startsWith("${it.run.id.value} ") }
+        val taskId = TaskDefinitionId(if (inRun == null) named else named.removePrefix(inRun.run.id.value).trim())
+        val holding = (if (inRun == null) swarms else listOf(inRun)).mapNotNull { swarm -> swarm.run.taskRuns[taskId]?.let { swarm to it } }
+        check(holding.isNotEmpty()) { "No task ${taskId.value} in a live run" }
+        val waiting = holding.filter { (_, task) -> task.status == TaskRunStatus.AwaitingApproval }
+        require(waiting.isNotEmpty()) { "Task ${taskId.value} is not awaiting approval" }
+        require(waiting.size == 1) {
+            "Task ${taskId.value} waits in several runs. Name one: " + waiting.joinToString(", ") { (swarm, _) -> "approve ${swarm.run.id.value} ${taskId.value}" }
+        }
+        val (swarm, task) = waiting.single()
+        return ask(swarm, task, keeper)
+    }
+
+    private fun approvalKey(run: WorkflowRun, task: TaskRun) = "${run.id.value}:${task.taskDefinitionId.value}:${task.attempt}"
+
+    private fun WorkflowRunStatus.ended() =
+        this == WorkflowRunStatus.Completed || this == WorkflowRunStatus.Failed || this == WorkflowRunStatus.Cancelled
+
+    private companion object {
+        const val LOOK_MILLIS = 600L
+        const val STUCK_LOOKS = 5
     }
 }

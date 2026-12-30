@@ -60,8 +60,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Swarms while the app is closed, worked by [com.hereliesaz.aive.remote.AiveRelayHostService] when no screen of The Aive exists: a launch
  * from the paired app or from another agent on this phone, and the swarms that were still going when the last screen closed or Android
  * ended the process. It makes the runtime the screen would have made, on the same stores, plans and starts the launch, and keeps every
- * swarm going until none can go on without the user, or a screen opens. The screen then takes the runs over where they stand: there is never more than one runtime, and one memory layer, on the phone's databases, so
- * [MainActivity] waits for [awaitEnd] before it makes its own.
+ * swarm going until none can go on without the user, or a screen opens. The screen then takes the runs over where they stand: there is
+ * never more than one runtime, and one memory layer, on the phone's databases, so [MainActivity] waits for [awaitEnd] before it makes
+ * its own.
  *
  * Nobody is looking, so nothing is answered for the user: a reviewed plan is kept for them and shown when they next open the app, a run
  * waits at its gates, and an MCP tool that would ask is refused.
@@ -105,13 +106,15 @@ internal object ClosedAppSwarms {
             mutableWorking.value = true
             val session = launch { recorded(agents) { runSession(context, agents) } }
             session.invokeOnCompletion { mutableWorking.value = false }
+            var screenCame = false
             val screen = launch {
                 AppScreens.count.first { it > 0 }
+                screenCame = true
                 session.cancel()
             }
             session.join()
             screen.cancel()
-            left = if (AppScreens.open) emptySet() else storedRuns().mapTo(mutableSetOf()) { it.id }
+            left = if (screenCame) emptySet() else storedRuns().mapTo(mutableSetOf()) { it.id }
         }
     }
 

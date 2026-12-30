@@ -1177,6 +1177,12 @@ fun App(
             }
         }
     }
+    // A swarm in the background asks here too: its agents' questions as they are, anything else through the swarm itself.
+    val liveSwarms by remember(runtime) { runtime?.liveSwarms ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }.collectAsState()
+    val background = liveSwarms.filter { it.run.id != live?.run?.id }
+    val backgroundAsks = background.filter(::waitsBesidesQuestions).map { swarm ->
+        backgroundWaitAsk(swarm) { scope.launch { runtime?.switchToRun(swarm.run.id) } }
+    }
     val tutorialOffer = if (!tutorialOffered && firstRun && !launching && runtimeState !is ApplicationRuntimeState.Live) {
         val answered = { tutorialOffered = true; tutorialOfferSettings.putBoolean(TUTORIAL_OFFERED_KEY, true) }
         PlatformAsk(
@@ -1217,14 +1223,15 @@ fun App(
             Box(modifier = Modifier.fillMaxSize()) {
                 SpatialWorld(
                     asks = WorldAsks(
-                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(nannyAsk, tutorialOffer, standingAsk) + delegationAsks,
+                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(nannyAsk, tutorialOffer, standingAsk) + delegationAsks + backgroundAsks,
                         platformNotes = platformNotes,
                         updateSettled = updateSettled,
-                        answerQuestion = { taskId, questionKey, answer ->
+                        background = background,
+                        answerQuestion = { runId, taskId, questionKey, answer ->
                             val activeRuntime = runtime
                             if (activeRuntime == null) getString(Res.string.app_not_ready)
                             else try {
-                                when (val result = activeRuntime.answerKeeperQuestion(com.hereliesaz.geministrator.domain.TaskDefinitionId(taskId), questionKey, answer)) {
+                                when (val result = activeRuntime.answerKeeperQuestion(com.hereliesaz.geministrator.domain.WorkflowRunId(runId), com.hereliesaz.geministrator.domain.TaskDefinitionId(taskId), questionKey, answer)) {
                                     com.hereliesaz.geministrator.providers.ProviderActionResult.Accepted -> null
                                     is com.hereliesaz.geministrator.providers.ProviderActionResult.Rejected -> result.reason
                                 }

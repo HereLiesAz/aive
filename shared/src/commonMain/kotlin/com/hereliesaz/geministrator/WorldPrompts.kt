@@ -204,7 +204,7 @@ internal fun WorldPrompts(
             consentWaiting?.let { stringResource(Res.string.prompts_let_agents_use, it.serverName) },
             elicitationWaiting?.let { stringResource(Res.string.prompts_mcp_question) },
         ) +
-        agentQuestionsOf(liveWorkflow).map { stringResource(Res.string.prompts_agent_asks, it.who.ifBlank { stringResource(Res.string.prompts_an_agent) }) } +
+        agentQuestionsOf(liveWorkflow, asks?.background.orEmpty()).map { stringResource(Res.string.prompts_agent_asks, it.who.ifBlank { stringResource(Res.string.prompts_an_agent) }) } +
         listOfNotNull(plan?.let { stringResource(Res.string.prompts_plan_reviewed) }) + queenAsking
     androidx.compose.runtime.SideEffect { mailbox?.asking = asking }
     val run = liveWorkflow?.run
