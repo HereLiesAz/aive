@@ -2,7 +2,7 @@
 
 `aive memory bank | cues | drain`, in the JVM CLI (`cliApp`). It is the app's own memory layer over a directory instead of the app's settings: the same `MemoryLayerController`, banks, lineage, queue and Rust store, with no display, no Android, no model download and no network. No memory logic is copied. It uses the programmatic clerks and the built-in embedder (`secondStage = false`).
 
-It exists for the LLM plugin. The app keeps its own in-process layer; the two share results through the same bank files. It has no git and no encryption: [`MEMORY_GIT_BANKS.md`](MEMORY_GIT_BANKS.md) is that design.
+It exists for the LLM plugin. The app keeps its own in-process layer; the two share results through the same bank files. These three commands use no git and no encryption. `aive memory git` and `aive memory hook` are built on this engine and add both: [`MEMORY_GIT_BANKS.md`](MEMORY_GIT_BANKS.md).
 
 It calls one method the app's own paths do not: `MemoryLayerController.bankFinishedSession(envelope, parents, repositoryId)`, which registers the run and enqueues a finished chat.
 
@@ -94,7 +94,6 @@ What a bank costs in RAM and on disk is in [`BOUNDED_MEMORY.md`](BOUNDED_MEMORY.
 
 ## Not built
 
-- Git, encryption and key handling; any notice to the cue side when a bank is written.
 - A lean distribution. The CLI ships everything `shared` depends on, including the ONNX runtime and Compose, which this engine does not use.
 - The second embedding stage: vectors the app stored in the MiniLM space are not searched here.
 

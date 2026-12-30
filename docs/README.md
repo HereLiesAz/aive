@@ -65,7 +65,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 ## Memory
 
 - [`Memory-Layer-Owner-Design.md`](Memory-Layer-Owner-Design.md) (**design**): the owner's own words on what the memory layer is. It governs: where any other memory document or code disagrees with it, that is what is wrong.
-- [`architecture/MEMORY_GIT_BANKS.md`](architecture/MEMORY_GIT_BANKS.md) (**design**): the owner's proposal of 2026-12-19 for banks as encrypted commits on a separate memory branch, processed by installable workflows, with what it reuses and what is still open. Nothing built.
+- [`architecture/MEMORY_GIT_BANKS.md`](architecture/MEMORY_GIT_BANKS.md) (**current**): the LLM plugin's memory as encrypted commits on a separate branch: the owner's design, what is built and what is still open.
 - [`architecture/HEADLESS_MEMORY_ENGINE.md`](architecture/HEADLESS_MEMORY_ENGINE.md) (**current**): `aive memory bank|cues|drain`, the app's own memory layer run without a screen over a directory of bank files.
 - [`Memory-layer.md`](Memory-layer.md) (**current**): the memory model (banks, lineage, merge, consolidation) and the clerks.
 - [`Memory-Web.md`](Memory-Web.md) (**current**): the memory network in the world and its note panel.

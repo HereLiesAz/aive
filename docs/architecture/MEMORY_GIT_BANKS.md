@@ -1,6 +1,6 @@
-# Memory banks in git: the owner's design
+# Memory banks in git
 
-Nothing here is built. It is for the LLM plugin: git-committed banks, the workflow and the standalone process. The app keeps its own in-process memory layer and takes up any of this only if it truly benefits the app. The app and the plugin should be able to use each other's results; today they can through the bank file format of the [headless engine](HEADLESS_MEMORY_ENGINE.md). [`Memory-Layer-Owner-Design.md`](../Memory-Layer-Owner-Design.md) governs where the two disagree.
+Built for the LLM plugin on desktop, as `aive memory git` and `aive memory hook` in the CLI and the generated Claude Code plugin; see [What is built](#what-is-built). None of it has run against a live Claude Code session or a real GitHub repository yet. It is for the LLM plugin: git-committed banks, the workflow and the standalone process. The app keeps its own in-process memory layer and takes up any of this only if it truly benefits the app. The app and the plugin should be able to use each other's results; today they can through the bank file format of the [headless engine](HEADLESS_MEMORY_ENGINE.md). [`Memory-Layer-Owner-Design.md`](../Memory-Layer-Owner-Design.md) governs where the two disagree.
 
 ## What the owner proposed
 
@@ -29,9 +29,63 @@ Nothing here is built. It is for the LLM plugin: git-committed banks, the workfl
 - The workflow is a remote deep REM ([`SLEEP.md`](SLEEP.md)). The clerks are deterministic and need no model ([`MEMORY_DETERMINISTIC_SEMANTICS.md`](MEMORY_DETERMINISTIC_SEMANTICS.md)), so they can run in one.
 - It triggers on pushes to the memory branch only, and nothing on `main` triggers on it.
 - The plugin injects cues and offers no memory tools: memory is not a tool, and the only command is a bare `/remindme`.
-- [`PRIVACY.md`](../PRIVACY.md) must be updated before any of this ships.
+- [`PRIVACY.md`](../PRIVACY.md) says what is stored and sent.
+
+## What is built
+
+The memory work is the [headless engine](HEADLESS_MEMORY_ENGINE.md)'s. What is added is sealing, git and the host's hooks (`cliApp`: `GitBankStore.kt`, `GitBankCommand.kt`, `ClaudeCodeHooks.kt`, `ClaudeTranscript.kt`; `shared`: `memory/MemoryBankSeal.kt`).
+
+### On the device
+
+Each repository has one folder, `~/.aive/memory-git/<hash>/`, shared by all its checkouts:
+
+| Name | What it is |
+|---|---|
+| `banks/` | the opened bank directory `aive memory` works on, readable by its owner only |
+| `worktree/` | the memory branch's own linked worktree: sealed files only |
+| `store.json` | the commit cursor, what is not committed yet, and the user's choices |
+| `sessions/` | how much of each host session is banked, and its first prompt |
+| `neighbours/` | copies of the neighbours' banks |
+| `repo.git` | a bare local repository, only for a project that has none |
+
+### On the branch `aive-banks`
+
+`memory-index.json.sealed`, `project.sealed`, `banks/<name>.db.sealed`, `chats/<run>/<session>.jsonl.sealed` (the chat as it was banked) and `.source.sealed` (the host's own transcript, every byte of it). `heads` lists each bank's latest commit. Names are keyed hashes. What stays readable: `aive-banks.json` (the format and a fingerprint of the seed), a short README, `.gitattributes`, the workflow if it is installed, the number and size of the files, when they were committed, and which bank continues which. The author is always `memory`.
+
+There are two kinds of commits. A **branch commit** holds the whole tree; these form the line the cursor follows. A **bank commit** holds one bank and its chats; its parents are the bank's earlier commit and the commits of the banks its run continues, so its ancestry is the run lineage. A branch commit has the bank commits it brought in as further parents.
+
+Everything is written with git's plumbing and an index file of its own. The user's working tree, index, `HEAD` and branches are not touched, and the repository's hooks do not run (its pre-push check does).
+
+### Sealing and the seed
+
+The cipher and key derivation are the memory backup's (`MemoryBackupCrypto`): AES-256-GCM in 1 MiB chunks, with a key of its own for each file. A file that was changed, cut or put under another name does not open. The seed is 256 random bits, made on the device and never chosen, so one PBKDF2 round separates the keys and no slow derivation is needed. It is kept in the system's credential store, or read from `AIVE_BANK_SEED`. If the store cannot keep it, nothing is banked and the user is told. A new seed is never made while a sealed branch is in sight. `aive memory git key import` reads a seed from stdin and seals what the device already has again; the old branch is kept under another name.
+
+One seed serves every repository on the device. Whoever holds it, a repository secret included, can open all of them.
+
+### The cursor, joining and neighbours
+
+A searcher reads what the branch, or the chosen remote, holds beyond its cursor. A missed signal is caught at the next read, so no signal is needed. Only changed files are opened. When two devices wrote the same bank, one version is taken and the chats it lacks are banked into it again from the archive; the other version stays in the history.
+
+A neighbour is another repository, by folder or address. Its branch is fetched into a copy of its own and only read. A bank already held under one neighbour is not opened again under another. It must be sealed with the same seed.
+
+### Reach
+
+`aive memory git reach --back <n|all> --forward <n|all>` limits how many generations of a run's own line recall looks at. Runs beside that line are not affected. The default is all. Nothing is removed.
+
+### Sending it
+
+Nothing leaves the device until `aive memory git remote --use <name or address>`, which says what is sent and where. From then on every sync pushes, never forced. `--off` stops.
+
+### The host
+
+The Claude Code plugin's hooks bank a session and its subagents when it ends, in a process of its own; a session that was killed is banked by a later one after 12 quiet hours. A session that goes on is banked further from where it stopped. A subagent's run continues its session's run. Cues are added to each prompt without a word on how to treat them. The one command is a bare `/remindme`.
+
+### The workflow
+
+`plugins/claude/aive/workflow/aive-banks.yml` is an installation artifact. `aive memory git workflow --install <file>` puts it on the memory branch alone, because GitHub runs the workflow of the pushed commit. It opens the banks with the secret, runs `aive memory drain`, seals and pushes. Its commits carry a mark and it does not run for them. While it is installed and a remote is chosen, the device leaves consolidation to it.
 
 ## Still open
 
-- **How a searcher learns of a new bank.** There is no inbound endpoint, and a signal can be lost. Proposed: a commit cursor each searcher reads or fetches, so a missed signal is caught at the next read.
-- **Git on Android.** In-app git is JGit 5.13.5 (newer needs API 33). Local Git agents are desktop only.
+- **A published CLI archive.** The workflow downloads the CLI from the address in the repository variable `AIVE_CLI_URL` and checks it against `AIVE_CLI_SHA256`. No release publishes that archive yet; `./gradlew :cliApp:distTar` builds it.
+- **Other hosts.** Codex, Gemini CLI and Antigravity get no memory hooks: their hook and transcript formats were not verified.
+- **Android.** Out of scope. In-app git there is JGit 5.13.5 (newer needs API 33), and local agents that would load the plugin are desktop only.

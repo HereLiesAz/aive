@@ -549,7 +549,7 @@ External agents (Claude Desktop, Claude Code, any MCP client) can read and steer
 
 ### Two-way tie-in for provider hosts (desktop, opt-in with the control API)
 
-Hosts (Claude Code, Codex, Gemini CLI, Antigravity) can search memory, schedules, Store listings and repository state, file requests, and join as a session working in a role (docs/MCP.md, "Two-way tie-in"). By default it adds no listener and no network exposure: every call is a control API call, so the loopback, `Host`, `Origin` and bearer-token checks of the section above apply unchanged. Two opt-ins add to that and have their own sections below: the keeper desk of the headless engine, and joining from another computer.
+Hosts (Claude Code, Codex, Gemini CLI, Antigravity) can read schedules, Store listings and repository state, file requests, and join as a session working in a role (docs/MCP.md, "Two-way tie-in"). By default it adds no listener and no network exposure: every call is a control API call, so the loopback, `Host`, `Origin` and bearer-token checks of the section above apply unchanged. Two opt-ins add to that and have their own sections below: the keeper desk of the headless engine, and joining from another computer.
 
 **Assets.** Memory text; schedules (which start swarms unattended); the Store's install path; linked repositories; the role's instructions and the swarm's step context sent to a session; your attention (the Host desk).
 
@@ -564,6 +564,26 @@ Hosts (Claude Code, Codex, Gemini CLI, Antigravity) can search memory, schedules
 - A role kit written into your checkout is committed, overwrites something, or stays behind: only new files are created, they are excluded from commits (or nothing is written), they are recorded with a SHA-256 and removed on leave, on removal and at the next start; a file you edited is left as it is.
 
 **Not covered.** The session is another program's output on your computer: whatever it does outside The Aive (its own tools, its own file access) is outside every approval here. It is not scanned for, sandboxed or timed. The audit trail is the app's log, not a tamper-proof record. The loopback tie-in assumes the host runs on this computer; another computer uses the listener below.
+
+### Memory banks in git (`aive memory git`, the Claude Code plugin, desktop)
+
+The plugin's hooks bank whole chats, seal them and commit them to an orphan branch ([Memory banks in git](architecture/MEMORY_GIT_BANKS.md)).
+
+**Assets.** Every chat, unscrubbed, with any secret that was shown in it; the seed that opens all of them.
+
+**What holds.**
+- Chats, banks, the index and the project's name are sealed before git sees them: AES-256-GCM, a key per file, each chunk bound to its place, its file's name and the end of the file. A changed, cut or swapped file is refused.
+- The seed is random, never chosen, never printed, never an argument. `gh` gets it on stdin. A file with it is created new, for its owner only, and never inside a repository.
+- Nothing is pushed until the user names a remote. An address with a password in it is refused. Pushes are never forced.
+- Git runs with fixed arguments, no inherited `GIT_*`, no prompts, no hooks but the user's pre-push, and only the file, https and ssh transports.
+- The workflow triggers on the memory branch only, with `contents: write` and nothing else, pinned actions, and a CLI archive checked against a digest the user set.
+
+**What does not.**
+- The opened banks and the first prompt of each session are plain files under `~/.aive`. Any program running as the user can read them.
+- One seed opens every project. A repository secret holding it can be used by anyone who can change a workflow there, on any branch.
+- Sizes, times, counts and which bank continues which are visible to whoever reads the branch.
+- A person who can push to the remote can remove the branch or put back an older one. They cannot make a new sealed file, but a device that has not seen the newer commits accepts the older ones. A push that is not a fast-forward is joined, so a device that has seen them keeps them.
+- Recalled text reaches the host's model as it was said, with no note on how to treat it (the owner's ruling). What an earlier session read from an untrusted page can therefore come back as a cue.
 
 ### The keeper desk of the headless engine (`aive desk`, opt-in by running `aive serve`)
 

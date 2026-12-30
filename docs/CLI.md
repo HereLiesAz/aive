@@ -96,3 +96,5 @@ CLI results exit `0` on success, `1` on workflow failure/API refusal, `2` on inv
 ## Memory on a directory of bank files
 
 `aive memory bank | cues | drain` runs the app's own memory layer over a directory of bank files, in this process: no engine, no control API, no network. It banks a finished chat (JSON lines, in shards) as one episode of a run, prints the cue cloud the app would supply for some text, and consolidates what is queued. It has its own exit codes (0 to 6); see [Headless memory engine](architecture/HEADLESS_MEMORY_ENGINE.md).
+
+`aive memory git` keeps the same banks for a project as encrypted commits on a branch of their own, on this computer until you choose a remote. `aive memory git --help` lists its commands; `aive memory hook claude <event>` is what the Claude Code plugin's hooks call. See [Memory banks in git](architecture/MEMORY_GIT_BANKS.md).
