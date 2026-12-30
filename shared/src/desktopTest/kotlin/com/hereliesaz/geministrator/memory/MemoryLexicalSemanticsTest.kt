@@ -20,7 +20,8 @@ class MemoryLexicalSemanticsTest {
         assertTrue(nounBatch.nodesToAdd.isNotEmpty())
         assertTrue(nounBatch.nodesToAdd.all { it.kind == MemoryNodeKind.NounTag })
         assertTrue(nounBatch.edgesToAdd.all { it.relation == MemoryRelationKind.Indexes })
-        assertTrue(verbBatch.nodesToAdd.any { it.text == "persist" || it.text == "write" })
+        // A tag is in the text's own words, not their plain form.
+        assertTrue(verbBatch.nodesToAdd.any { it.text == "persists" || it.text == "writes" }, "${verbBatch.nodesToAdd.map { it.text }}")
         assertTrue(verbBatch.nodesToAdd.all { it.kind == MemoryNodeKind.VerbTag })
         assertTrue(verbBatch.nodesToAdd.all { it.createdAtEpochMillis == 1_234L })
     }

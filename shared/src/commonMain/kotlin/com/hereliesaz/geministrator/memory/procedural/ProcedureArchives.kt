@@ -1,6 +1,8 @@
 package com.hereliesaz.geministrator.memory.procedural
 
 import com.hereliesaz.geministrator.memory.MemoryEpisodeId
+import com.hereliesaz.geministrator.memory.characterCount
+import com.hereliesaz.geministrator.memory.takeCharacters
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -32,7 +34,7 @@ object ProcedureArchives {
         destinationWorkflowId: String,
         availableSourceEpisodes: Set<MemoryEpisodeId>,
     ): ProcedureSnapshot {
-        require(serialized.length <= MAX_ARCHIVE_CHARS) { "Procedure archive exceeds size limit" }
+        require(serialized.characterCount() <= MAX_ARCHIVE_CHARS) { "Procedure archive exceeds size limit" }
         val archive = json.decodeFromString(ProcedureArchive.serializer(), serialized)
         require(archive.formatVersion == 1) { "Unsupported procedural memory archive" }
         require(archive.workflowId == destinationWorkflowId) { "Cross-workflow procedure import is not permitted" }
@@ -60,9 +62,9 @@ object ProcedureArchives {
  */
 private suspend fun prefixed(prefix: String, id: String, max: Int): String {
     val whole = prefix + id
-    if (whole.length <= max) return whole
+    if (whole.characterCount() <= max) return whole
     val digest = ProcedureArtifact.fingerprint(id).removePrefix("sha256:").take(16)
-    return whole.take(max - 17) + "-" + digest
+    return whole.takeCharacters(max - 17) + "-" + digest
 }
 
 /**

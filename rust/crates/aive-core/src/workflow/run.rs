@@ -24,12 +24,14 @@ pub mod passes {
     pub const SPEND: u32 = 8;
     /// Readiness settling.
     pub const SETTLE: u32 = 16;
-    /// Executor dispatch and poll.
+    /// Executor dispatch and poll: what is asked of the integrations.
     pub const SYSTEM: u32 = 32;
     /// `dispatchReadyTasks`' asks.
     pub const DISPATCH: u32 = 64;
+    /// System tasks blocked because their integration is gone, and released when it is back. Runs just before `SYSTEM`.
+    pub const AVAILABILITY: u32 = 128;
     /// Every pass: what [`super::RunMachine::step`] runs.
-    pub const ALL: u32 = 127;
+    pub const ALL: u32 = 255;
 }
 
 /// What executes a task, as far as dispatch reads it.
@@ -897,9 +899,24 @@ struct Saved {
     unsettled: bool,
 }
 
+/// What has changed in the run since the machine was last opened over it: what [`RunMachine::reopen`] takes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reopen {
+    /// The run's status now.
+    pub status: WorkflowStatus,
+    /// The tasks whose facts differ from the ones the machine was last given; the others are as they were given.
+    pub changed: Vec<Entry>,
+    /// The run's limits and pause now.
+    pub config: Config,
+    /// Every role's token budget now; a role left out has none.
+    pub budgets: BTreeMap<String, u64>,
+}
+
 /// The machine of one run.
 #[derive(Clone, Debug)]
 pub struct RunMachine {
+    /// The tasks as the caller last gave them, in run order: what [`RunMachine::reopen`] starts from.
+    given: Vec<Entry>,
     status: WorkflowStatus,
     entries: Vec<Entry>,
     now: i64,
@@ -990,6 +1007,7 @@ impl RunMachine {
                 .collect(),
             unsettled: false,
             facts: Vec::new(),
+            given: entries.clone(),
             entries,
             now: 0,
             config: Config::default(),
@@ -1007,6 +1025,27 @@ impl RunMachine {
         let mut machine = Self::open(status, entries);
         machine.config = config;
         machine
+    }
+
+    /// Makes this the machine that [`open_with`](Self::open_with) would give over the run as it is now. The run is the
+    /// caller's, and it changes between passes (a keeper's command, a gate, an edit, what the caller did with a step's
+    /// answer), so nothing a step decided is kept: only the facts that did not change are, and need not be sent again.
+    ///
+    /// The set of tasks and their order are fixed for a machine's life. A changed task the run does not have is refused, and
+    /// nothing is changed then.
+    pub fn reopen(&mut self, run: Reopen) -> Result<(), RunError> {
+        let at = run
+            .changed
+            .iter()
+            .map(|entry| self.index(&entry.task.id))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut given = std::mem::take(&mut self.given);
+        for (at, entry) in at.into_iter().zip(run.changed) {
+            given[at] = entry;
+        }
+        *self = Self::open_with(run.status, given, run.config);
+        self.budgets = run.budgets;
+        Ok(())
     }
 
     /// Records `role`'s token budget without stepping: what a machine is opened with.
@@ -1147,8 +1186,14 @@ impl RunMachine {
         if on(passes::SETTLE) {
             self.settle(&mut effects);
         }
-        if live && on(passes::SYSTEM) {
-            self.system_executors(&mut effects);
+        // One walk over the tasks, so what is asked comes in the run's own order whichever of the two asks it.
+        for at in 0..self.entries.len() {
+            if live && on(passes::AVAILABILITY) {
+                self.executor_availability(at, &mut effects);
+            }
+            if live && on(passes::SYSTEM) {
+                self.system_executor(at, &mut effects);
+            }
         }
         if live && on(passes::DISPATCH) && !self.config.paused && !self.config.spend_stopped {
             self.dispatch(&mut effects);
@@ -1383,72 +1428,75 @@ impl RunMachine {
         Ok(())
     }
 
-    /// `recoverAvailableSystemExecutors`, `blockUnavailableSystemExecutors`, `dispatchSystemExecutors` and
-    /// `reconcileSystemExecutors`, in that order. A task whose status calls for the other question than the one it waits on is
-    /// asked that one instead.
-    fn system_executors(&mut self, effects: &mut Vec<Effect>) {
-        for at in 0..self.entries.len() {
-            if self.entries[at].spec.executor != Executor::System {
-                continue;
-            }
-            let t = &self.entries[at].task;
-            if t.status == RunStatus::Blocked && t.code == EXECUTOR_UNAVAILABLE && !t.unavailable {
-                let to = if t.external_run.is_empty() {
-                    RunStatus::Ready
-                } else {
-                    RunStatus::Running
-                };
-                if self.move_to(at, to).is_ok() {
-                    let t = &mut self.entries[at].task;
-                    t.code.clear();
-                    t.message.clear();
-                }
-            }
-            let t = &self.entries[at].task;
-            let blockable = matches!(
-                t.status,
-                RunStatus::Ready | RunStatus::Retrying | RunStatus::Running | RunStatus::Verifying
-            );
-            if blockable && t.unavailable {
-                let dispatched = matches!(t.status, RunStatus::Running | RunStatus::Verifying);
-                if dispatched && t.external_run.is_empty() && self.entries[at].spec.effectful {
-                    if self.move_to(at, RunStatus::Escalated).is_ok() {
-                        self.escalated(at, &Escalation::OutcomeUncertain);
-                        let t = &mut self.entries[at].task;
-                        set_reason(t, OUTCOME_UNCERTAIN, "");
-                        effects.push(Effect::EnsureGate {
-                            task: t.id.clone(),
-                            attempt: t.attempt,
-                        });
-                    }
-                } else if self.move_to(at, RunStatus::Blocked).is_ok() {
-                    set_reason(&mut self.entries[at].task, EXECUTOR_UNAVAILABLE, "");
-                }
-                continue;
-            }
-            let t = &self.entries[at].task;
-            if t.unavailable {
-                continue;
-            }
-            let question = match t.status {
-                RunStatus::Ready | RunStatus::Retrying if t.external_run.is_empty() => {
-                    Waiting::Dispatch
-                }
-                RunStatus::Running | RunStatus::Verifying => Waiting::Poll,
-                _ => continue,
-            };
-            let waiting = &mut self.marks[at].waiting;
-            if waiting.as_ref() == Some(&question) {
-                continue;
-            }
-            let (task, attempt) = (t.id.clone(), t.attempt);
-            effects.push(if question == Waiting::Dispatch {
-                Effect::DispatchExecutor { task, attempt }
-            } else {
-                Effect::PollExecutor { task, attempt }
-            });
-            *waiting = Some(question);
+    /// A system task parked because its integration was gone goes on once it is back; one whose integration is gone is
+    /// parked, or goes to the keeper when its effect may already have happened: it declares one, or the record stops while it
+    /// was being started.
+    fn executor_availability(&mut self, at: usize, effects: &mut Vec<Effect>) {
+        if self.entries[at].spec.executor != Executor::System {
+            return;
         }
+        let t = &self.entries[at].task;
+        if t.status == RunStatus::Blocked && t.code == EXECUTOR_UNAVAILABLE && !t.unavailable {
+            let to = if t.external_run.is_empty() {
+                RunStatus::Ready
+            } else {
+                RunStatus::Running
+            };
+            if self.move_to(at, to).is_ok() {
+                let t = &mut self.entries[at].task;
+                t.code.clear();
+                t.message.clear();
+            }
+        }
+        let t = &self.entries[at].task;
+        let blockable = matches!(
+            t.status,
+            RunStatus::Ready | RunStatus::Retrying | RunStatus::Running | RunStatus::Verifying
+        );
+        if blockable && t.unavailable {
+            let dispatched = matches!(t.status, RunStatus::Running | RunStatus::Verifying);
+            let may_have_run = self.entries[at].spec.effectful || t.code == DISPATCH_IN_FLIGHT;
+            if dispatched && t.external_run.is_empty() && may_have_run {
+                if self.move_to(at, RunStatus::Escalated).is_ok() {
+                    self.escalated(at, &Escalation::OutcomeUncertain);
+                    let t = &mut self.entries[at].task;
+                    set_reason(t, OUTCOME_UNCERTAIN, "");
+                    effects.push(Effect::EnsureGate {
+                        task: t.id.clone(),
+                        attempt: t.attempt,
+                    });
+                }
+            } else if self.move_to(at, RunStatus::Blocked).is_ok() {
+                set_reason(&mut self.entries[at].task, EXECUTOR_UNAVAILABLE, "");
+            }
+        }
+    }
+
+    /// Asks for the dispatch or the poll a system task needs. A task whose status calls for the other question than the
+    /// one it waits on is asked that one instead.
+    fn system_executor(&mut self, at: usize, effects: &mut Vec<Effect>) {
+        let t = &self.entries[at].task;
+        if self.entries[at].spec.executor != Executor::System || t.unavailable {
+            return;
+        }
+        let question = match t.status {
+            RunStatus::Ready | RunStatus::Retrying if t.external_run.is_empty() => {
+                Waiting::Dispatch
+            }
+            RunStatus::Running | RunStatus::Verifying => Waiting::Poll,
+            _ => return,
+        };
+        let waiting = &mut self.marks[at].waiting;
+        if waiting.as_ref() == Some(&question) {
+            return;
+        }
+        let (task, attempt) = (t.id.clone(), t.attempt);
+        effects.push(if question == Waiting::Dispatch {
+            Effect::DispatchExecutor { task, attempt }
+        } else {
+            Effect::PollExecutor { task, attempt }
+        });
+        *waiting = Some(question);
     }
 
     /// `SpendCircuitBreakers.runCostTrip` and the hourly cap: reported once, then Kotlin pauses the run and sends `Flags`.
@@ -2482,6 +2530,9 @@ pub fn merge_keeping_passed(
     merged
 }
 
+/// Kotlin's code on a system step while it is being started: found with no external run, it may or may not have run.
+pub const DISPATCH_IN_FLIGHT: &str = "DISPATCH_IN_FLIGHT";
+
 /// Blocking code: the task's executor integration is not available in this runtime.
 pub const EXECUTOR_UNAVAILABLE: &str = "EXECUTOR_INTEGRATION_UNAVAILABLE";
 /// Blocking code: a branch not taken.
@@ -2496,6 +2547,8 @@ pub const OUTCOME_UNCERTAIN: &str = "OUTCOME_UNCERTAIN";
 
 /// Blocking code: the step has used its whole token allowance.
 pub const STEP_ALLOWANCE_EXCEEDED: &str = "STEP_ALLOWANCE_EXCEEDED";
+/// Kotlin's code for a step sent to another device whose outcome the relay lost.
+pub const RELAY_LEASE_LOST: &str = "RELAY_LEASE_LOST";
 /// Blocking code: a spend cap stopped the run.
 pub const SPEND_CAP_STOP: &str = "SPEND_CAP_STOP";
 /// Blocking code: an input awaits the queen.
@@ -2837,6 +2890,162 @@ mod tests {
             }])
             .expect("no room");
         assert!(out.effects.is_empty(), "drafted again: {:?}", out.effects);
+    }
+
+    /// Everything a step answers and the machine holds, for comparing two machines.
+    fn run_through(machine: &mut RunMachine) -> (StepOutput, String) {
+        let out = machine.step(&[Input::Tick { now: 9 }]).unwrap();
+        (out, machine.snapshot())
+    }
+
+    #[test]
+    fn a_reopened_machine_is_the_one_a_fresh_open_would_give() {
+        let mut waits = entry("b", RunStatus::Blocked);
+        waits.spec.depends_on = vec!["a".into()];
+        waits.spec.release_check = true;
+        let config = Config {
+            max_concurrent: 1,
+            ..Config::default()
+        };
+        let mut held = RunMachine::open_with(
+            WorkflowStatus::Running,
+            vec![
+                entry("a", RunStatus::Completed),
+                waits.clone(),
+                ready_agent("c", "builder"),
+            ],
+            Config {
+                paused: true,
+                ..config.clone()
+            },
+        );
+        held.set_role_budget("builder".into(), 0);
+        // It has asked about a release, been vetoed, counted usage and named a clock: none of that may outlive the pass.
+        held.step(&[Input::Tick { now: 5 }]).unwrap();
+        held.step(&[
+            Input::Veto {
+                task: "b".into(),
+                code: "X".into(),
+                message: "no".into(),
+                cancel: false,
+            },
+            Input::Observed {
+                task: "c".into(),
+                status: RunStatus::Running,
+            },
+        ])
+        .ok();
+
+        // Meanwhile the caller moved "a" back, and nothing else.
+        let mut moved = entry("a", RunStatus::Failed);
+        moved.task.attempt = 2;
+        held.reopen(Reopen {
+            status: WorkflowStatus::AwaitingHuman,
+            changed: vec![moved.clone()],
+            config: config.clone(),
+            budgets: BTreeMap::from([("builder".into(), 50)]),
+        })
+        .unwrap();
+        let mut fresh = RunMachine::open_with(
+            WorkflowStatus::AwaitingHuman,
+            vec![moved, waits, ready_agent("c", "builder")],
+            config,
+        );
+        fresh.set_role_budget("builder".into(), 50);
+        assert_eq!(run_through(&mut held), run_through(&mut fresh));
+    }
+
+    #[test]
+    fn a_release_that_was_asked_is_asked_again_after_a_reopen_with_nothing_changed() {
+        let mut waits = entry("b", RunStatus::Blocked);
+        waits.spec.depends_on = vec!["a".into()];
+        waits.spec.release_check = true;
+        let mut machine = RunMachine::open(
+            WorkflowStatus::Running,
+            vec![entry("a", RunStatus::Completed), waits],
+        );
+        let first = machine.step(&[Input::Tick { now: 1 }]).unwrap();
+        machine
+            .reopen(Reopen {
+                status: WorkflowStatus::Running,
+                changed: Vec::new(),
+                config: Config::default(),
+                budgets: BTreeMap::new(),
+            })
+            .unwrap();
+        let second = machine.step(&[Input::Tick { now: 1 }]).unwrap();
+        assert_eq!(first.effects.len(), 1);
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn a_reopen_that_names_an_unknown_task_changes_nothing() {
+        let mut machine =
+            RunMachine::open(WorkflowStatus::Running, vec![entry("a", RunStatus::Ready)]);
+        let before = machine.snapshot();
+        let refused = machine.reopen(Reopen {
+            status: WorkflowStatus::Failed,
+            changed: vec![entry("a", RunStatus::Failed), entry("z", RunStatus::Ready)],
+            config: Config::default(),
+            budgets: BTreeMap::new(),
+        });
+        assert_eq!(refused, Err(RunError::UnknownTask("z".into())));
+        assert_eq!(machine.snapshot(), before);
+    }
+
+    #[test]
+    fn the_availability_pass_parks_and_releases_without_asking_an_integration() {
+        let system = |id: &str, status, gone| {
+            let mut e = entry(id, status);
+            e.spec.executor = Executor::System;
+            e.task.unavailable = gone;
+            e
+        };
+        let mut back = system("back", RunStatus::Blocked, false);
+        back.task.code = EXECUTOR_UNAVAILABLE.into();
+        let mut back_running = back.clone();
+        back_running.task.id = "going".into();
+        back_running.spec.id = "going".into();
+        back_running.task.external_run = "r1".into();
+        let mut uncertain = system("uncertain", RunStatus::Running, true);
+        uncertain.spec.effectful = true;
+        let mut starting = system("starting", RunStatus::Running, true);
+        starting.task.code = DISPATCH_IN_FLIGHT.into();
+        let mut machine = RunMachine::open(
+            WorkflowStatus::Running,
+            vec![
+                back,
+                back_running,
+                system("gone", RunStatus::Ready, true),
+                uncertain,
+                starting,
+            ],
+        );
+        let out = machine
+            .step_passes(&[Input::Tick { now: 1 }], passes::AVAILABILITY)
+            .unwrap();
+        let now: Vec<_> = machine
+            .entries()
+            .iter()
+            .map(|e| (e.task.status, e.task.code.as_str()))
+            .collect();
+        assert_eq!(
+            now,
+            [
+                (RunStatus::Ready, ""),
+                (RunStatus::Running, ""),
+                (RunStatus::Blocked, EXECUTOR_UNAVAILABLE),
+                (RunStatus::Escalated, OUTCOME_UNCERTAIN),
+                (RunStatus::Escalated, OUTCOME_UNCERTAIN),
+            ]
+        );
+        assert_eq!(
+            out.effects,
+            ["uncertain", "starting"].map(|task| Effect::EnsureGate {
+                task: task.into(),
+                attempt: 1
+            })
+        );
     }
 
     #[test]

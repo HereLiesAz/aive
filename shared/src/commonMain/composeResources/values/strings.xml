@@ -28,7 +28,7 @@
     <string name="mcp_server_url">Address (https://…)</string>
     <string name="mcp_server_token">Bearer token (optional)</string>
     <string name="mcp_server_command">Command that starts it</string>
-    <string name="mcp_server_command_note">Runs on this computer with your permissions, without a shell. Add only servers you trust.</string>
+    <string name="mcp_server_command_note">Runs on this computer with your permissions, without a shell. Add only servers you trust. Put no password or key in the command: keep it under Secrets, named as the variable the server reads, and let this server have it.</string>
     <string name="mcp_by_address">By address</string>
     <string name="mcp_by_command">By command</string>
     <string name="mcp_add">Add</string>
@@ -47,9 +47,28 @@
 %4$s
 
 What the server returns is treated as outside content, not instructions.</string>
+    <string name="secret_ask_title">An agent asks for %1$s</string>
+    <string name="secret_ask_purpose">It says: %1$s</string>
+    <string name="secret_ask_note">What you type is kept on this device. The agent gets only its name, and you are asked before a tool gets the value.</string>
+    <string name="secret_consent_title">Give %1$s to %2$s?</string>
+    <string name="secret_consent_body">An agent wants to call %1$s with your secret %2$s. The agent sees only its name; %3$s (%4$s) would get its value. The call:
+
+%5$s</string>
     <string name="mcp_consent_allow_run">Approve</string>
     <string name="mcp_consent_allow_always">Always</string>
     <string name="mcp_consent_deny">Deny</string>
+    <string name="secrets_title">Secrets</string>
+    <string name="secrets_none">None kept</string>
+    <string name="secrets_lead">Passwords and keys kept on this device for your agents. An agent sees a secret's name and what it is for, never its value. The value goes only to a tool you let have it.</string>
+    <string name="secrets_go_to">%1$s may have it</string>
+    <string name="secrets_go_to_tool">%1$s on %2$s may have it</string>
+    <string name="secrets_add">Keep a secret</string>
+    <string name="secrets_name">Name (GITHUB_TOKEN)</string>
+    <string name="secrets_note">What it is for (agents see this)</string>
+    <string name="secrets_value">Password or key</string>
+    <string name="secrets_keep">Keep</string>
+    <string name="secrets_remove_title">Remove %1$s?</string>
+    <string name="secrets_remove_body">It is deleted from this device. Calls that name it are refused.</string>
     <string name="mcp_script_sandbox">Script sandbox</string>
     <string name="mcp_script_sandbox_detail">Lets agents write a short script that calls these tools in one step, in a sandbox with no network, files or system access. Only the script's final result goes back to the agent. Every tool call still needs your approval for its server.</string>
     <string name="mcp_research">Queen's research</string>
@@ -398,7 +417,6 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="hud_crumb_hive">Hive</string>
     <string name="hud_place_swarm">Swarm</string>
     <string name="hud_place_memory">Memory</string>
-    <string name="hud_place_work">Work</string>
     <string name="hud_settings">Settings</string>
     <string name="hud_place_evolve">Evolve</string>
     <string name="world_evolve_adopt">Adopt</string>
@@ -573,13 +591,13 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="model_choice_no_thinking">This model takes no amount of thinking.</string>
     <string name="model_choice_undocumented">This service does not say whether it takes an amount of thinking: it may ignore one.</string>
     <string name="model_choice_needs_model">It takes an amount of thinking only with a model chosen above.</string>
-    <string name="model_choice_price">A model Aive has no price for stops a run under a dollar cap.</string>
+    <string name="model_choice_price">A model Aive has no price for stops a swarm under a dollar cap.</string>
     <string name="model_choice_web_note">Picked in the page before each question. A name the page does not show is passed over, and that is said here.</string>
     <string name="model_choice_problem_thinking">Not taken with this model. The last answer was asked for without it.</string>
     <string name="model_choice_problem_model_page">Its page showed no such model. Its own choice answered last.</string>
     <string name="model_choice_problem_thinking_page">Its page showed no such amount of thinking. It thought as it usually does.</string>
     <string name="model_choice_opencode">Model for OpenCode on GitHub Actions</string>
-    <string name="model_choice_opencode_note">Runs with no key, so only the free OpenCode Zen models answer. Their ids start with opencode/.</string>
+    <string name="model_choice_opencode_note">Works with no key, so only the free OpenCode Zen models answer. Their ids start with opencode/.</string>
     <string name="settings_sources_signin_window_failed">The sign-in window could not open.</string>
     <string name="settings_sources_waiting_signin">Waiting for the sign-in window</string>
     <string name="settings_sources_sign_in_again">Sign in again</string>

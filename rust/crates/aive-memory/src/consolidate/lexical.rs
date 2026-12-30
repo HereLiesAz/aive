@@ -3,7 +3,7 @@
 //! verb: "saved" is "save", not "persist". Ported from `MemoryLexicalSemantics.kt`, which mapped some verbs to others.
 
 use super::synthesis::memory_semantic_key as semantic_key;
-use crate::text::{is_blank, is_letter_or_digit, len16, trim};
+use crate::text::{char_count, is_blank, is_letter_or_digit, trim};
 
 const VERB_DETACHMENT_RULES: &[(&str, &str)] = &[
     ("ies", "y"),
@@ -94,7 +94,7 @@ fn normalize_known_action(value: &str) -> Option<String> {
         return Some(lower);
     }
     for (suffix, replacement) in VERB_DETACHMENT_RULES {
-        if len16(&lower) > suffix.len() + 1 && lower.ends_with(suffix) {
+        if char_count(&lower) > suffix.len() + 1 && lower.ends_with(suffix) {
             let candidate = format!("{}{replacement}", &lower[..lower.len() - suffix.len()]);
             if CANONICAL_ACTIONS.contains(&candidate.as_str()) {
                 return Some(candidate);
@@ -211,8 +211,9 @@ fn memory_words(text: &str) -> Vec<&str> {
     words
 }
 
+/// `value` is ASCII: it came from `MEMORY_WORD`.
 fn conservative_noun_lemma(value: &str) -> String {
-    let n = len16_ascii(value);
+    let n = value.len();
     let drop = |k: usize| value[..value.len() - k].to_string();
     if n > 5 && value.ends_with("ies") {
         format!("{}y", drop(3))
@@ -225,11 +226,6 @@ fn conservative_noun_lemma(value: &str) -> String {
     } else {
         value.to_string()
     }
-}
-
-/// A token is ASCII (it came from `MEMORY_WORD`), so bytes are UTF-16 units.
-fn len16_ascii(s: &str) -> usize {
-    s.len()
 }
 
 fn action_family(lemma: &str) -> &'static str {

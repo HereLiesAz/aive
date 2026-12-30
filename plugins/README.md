@@ -14,7 +14,7 @@ Skipped because a format could not be verified: Qwen Code, Cursor, Copilot, Goos
 
 ## A host on another computer
 
-Every folder above assumes the host runs on the same computer as The Aive. For a session on another computer, the person switches on *Let a program on another computer join* in The Aive (Settings, Local agents; off by default, TLS only, a one-time pairing code, an address list), and the bridge on that computer is given these environment variables instead of a control token. They are placeholders here; **nothing secret goes in a file**:
+Every folder above assumes the host runs on the same computer as The Aive. For a session on another computer, the person switches on *Let a program on another computer join* in The Aive (Evolve, Local agents; off by default, TLS only, a one-time pairing code, an address list), and the bridge on that computer is given these environment variables instead of a control token. They are placeholders here; **nothing secret goes in a file**:
 
 ```
 AIVE_REMOTE_HOST=<address of the computer running The Aive>

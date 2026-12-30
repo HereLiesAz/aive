@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 7. [MemoryConsolidator] runs the contrast step and consolidation in Rust, over a
+ * [MemoryConsolidator] runs the contrast step and consolidation in Rust, over a
  * bank with a file (Rust-owned, as the app opens it) or, for a store with none, over a Rust-owned mirror of it ([NativeBankMirror]). The same
  * consolidation run over both ends with the same memories and links.
  */

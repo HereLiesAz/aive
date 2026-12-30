@@ -13,13 +13,11 @@ import com.hereliesaz.geministrator.policy.PolicyDecision
 import com.hereliesaz.geministrator.policy.PolicyRequest
 
 /**
- * Drives the run machine for the passes `cycleLocked` has moved onto it (docs/RUST-ENGINE-RUNLOOP.md, default 48). One machine is
- * opened over the run each time a pass is asked for and closed after the step, so a run changed outside the cycle (a keeper command,
- * an edit, a gate decision) is never out of step with it; the machine holds nothing between cycles, and a pass asks for the inputs it
- * reads and nothing else. A later pass that needs the machine to remember an effect it asked (dispatch) keeps one machine open for
- * the cycle instead.
+ * Drives the run machine for the coordinator's and the engine's passes (docs/RUST-ENGINE-RUNLOOP.md, defaults 48 and 60). Each pass
+ * takes the run's machine from [machines], which brings it up to the run as it stands, so a run changed outside the cycle (a keeper
+ * command, an edit, a gate decision) is never out of step with it. A pass sends the inputs it reads and nothing else.
  */
-internal object RunMachineDriver {
+internal class RunMachineDriver(val machines: RunMachines = RunMachines()) {
     /** What the deadline pass did: the run with every clock stepped, and the creatures it stopped (their sessions are Kotlin's to stop). */
     data class DeadlineOutcome(val run: WorkflowRun, val hardStopped: Set<TaskDefinitionId>)
 
@@ -37,7 +35,7 @@ internal object RunMachineDriver {
     ): DeadlineOutcome {
         val flags = runFlagsInput(run)
         val inputs = listOf<RunInput>(RunInput.Tick(nowEpochMillis), flags) + runClockInputs(definition, run, progressAt, allowance)
-        val result = openRunMachine(definition, run, paused = flags.paused, spendStopped = flags.spendStopped).use { machine ->
+        val result = machines.open(RunOpening(definition, run, paused = flags.paused, spendStopped = flags.spendStopped)).use { machine ->
             machine.step(inputs, RunPasses.DEADLINES)
         }
         val hardStopped = result.effects
@@ -72,7 +70,7 @@ internal object RunMachineDriver {
         if (run.taskRuns.values.none { it.isHeldForRoleBudget() }) return run
         val budgets = runBudgetInputs(engine, definition, run)
         val inputs = listOf<RunInput>(RunInput.Tick(nowEpochMillis)) + budgets
-        val result = openRunMachine(definition, run, roleBudgets = runBudgetsOf(budgets)).use { machine ->
+        val result = machines.open(RunOpening(definition, run, roleBudgets = runBudgetsOf(budgets))).use { machine ->
             machine.step(inputs, RunPasses.BUDGET_HOLDS)
         }
         val released = result.changes.filter { it.status == TaskRunStatus.Ready }
@@ -84,6 +82,48 @@ internal object RunMachineDriver {
         }
         val status = if (run.status == WorkflowRunStatus.AwaitingHuman || run.status.isTerminal()) run.status else WorkflowRunStatus.Running
         return run.copy(status = status, taskRuns = next, updatedAtEpochMillis = nowEpochMillis)
+    }
+
+    /** What the availability pass did: the run with its system tasks parked or released, and the tasks whose effect may already have happened. */
+    data class AvailabilityOutcome(val run: WorkflowRun, val uncertain: List<TaskDefinitionId>)
+
+    /**
+     * Parks the system tasks whose integration this runtime does not have, and releases the ones it has again (`AVAILABILITY`).
+     * [availability] is what [runAvailabilityInputs] gathered, and [parkedBecause] words a parked task's reason. A task that was
+     * dispatched, declares an effect and has no remote run to ask about is [AvailabilityOutcome.uncertain]: the caller takes it to
+     * the keeper, and the run here still holds it as it was.
+     */
+    fun availability(
+        definition: WorkflowDefinition,
+        run: WorkflowRun,
+        availability: List<RunInput.Availability>,
+        nowEpochMillis: Long,
+        parkedBecause: (TaskDefinitionId) -> String,
+    ): AvailabilityOutcome {
+        if (availability.isEmpty()) return AvailabilityOutcome(run, emptyList())
+        val opening = RunOpening(definition, run, unavailableExecutors = runUnavailableExecutors(availability))
+        val result = machines.open(opening).use { machine ->
+            machine.step(listOf(RunInput.Tick(nowEpochMillis)), RunPasses.AVAILABILITY)
+        }
+        val uncertain = result.effects.filterIsInstance<RunEffect.EnsureGate>().map { it.taskId }
+        val next = run.taskRuns.toMutableMap()
+        for (change in result.changes) {
+            val taskRun = next[change.taskId] ?: continue
+            val status = change.status ?: continue
+            next[change.taskId] = when (status) {
+                TaskRunStatus.Blocked -> taskRun.copy(
+                    status = TaskRunStatus.Blocked,
+                    blockingReason = BlockingReason(WorkflowRunFactory.EXECUTOR_INTEGRATION_UNAVAILABLE, parkedBecause(change.taskId)),
+                    progress = null,
+                    progressMessage = null,
+                )
+                TaskRunStatus.Ready, TaskRunStatus.Running -> taskRun.copy(status = status, blockingReason = null)
+                // Uncertain: escalated by the caller, with its own words and journal.
+                else -> continue
+            }
+        }
+        if (next == run.taskRuns) return AvailabilityOutcome(run, uncertain)
+        return AvailabilityOutcome(run.copy(taskRuns = next, updatedAtEpochMillis = nowEpochMillis), uncertain)
     }
 
     /**
@@ -102,7 +142,7 @@ internal object RunMachineDriver {
         if (run.taskRuns.values.none { it.status == TaskRunStatus.Blocked }) return run
         val tasks = definition.tasks.associateBy { it.id }
         val changes = LinkedHashMap<TaskDefinitionId, RunTaskChange>()
-        openRunMachine(definition, run, undecidedFailures = undecidedFailures).use { machine ->
+        machines.open(RunOpening(definition, run, undecidedFailures = undecidedFailures)).use { machine ->
             var inputs = listOf<RunInput>(RunInput.Tick(nowEpochMillis))
             while (true) {
                 val result = machine.step(inputs, RunPasses.SETTLE)
@@ -156,7 +196,7 @@ internal object RunMachineDriver {
     ): SpendCapTrip? {
         if (caps.runCostCapUsd == null && caps.hourlySpendCapUsd == null) return null
         val inputs = listOf(RunInput.Tick(nowEpochMillis), runSpendingInput(run, caps, hourly))
-        val result = openRunMachine(definition, run).use { machine -> machine.step(inputs, RunPasses.SPEND) }
+        val result = machines.open(RunOpening(definition, run)).use { machine -> machine.step(inputs, RunPasses.SPEND) }
         val stop = result.effects.firstNotNullOfOrNull { it as? RunEffect.SpendStop } ?: return null
         return when (stop.cap) {
             RunSpendCap.RunCost -> SpendCapTrip(SpendCapKind.RunCost, requireNotNull(caps.runCostCapUsd), run.knownCostUsd())

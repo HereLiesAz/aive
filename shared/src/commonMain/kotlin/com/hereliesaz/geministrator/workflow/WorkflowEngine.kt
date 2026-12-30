@@ -97,6 +97,9 @@ class WorkflowEngine(
 ) {
     private val rolesById: Map<RoleDefinitionId, RoleDefinition> = roles.associateBy { it.id }
 
+    /** The run machine's passes, over one machine per live run ([RunMachines]). */
+    internal val runMachine = RunMachineDriver()
+
     init {
         require(rolesById.size == roles.size) { "Role IDs must be unique" }
     }
@@ -199,7 +202,7 @@ class WorkflowEngine(
             run
         }.holdForQuarantine(definition, nowEpochMillis)
         val decisions = mutableListOf<Pair<PolicyRequest, PolicyDecision>>()
-        val refreshed = RunMachineDriver.settle(definition, held, nowEpochMillis, undecidedFailures) { request, decision ->
+        val refreshed = runMachine.settle(definition, held, nowEpochMillis, undecidedFailures) { request, decision ->
             decisions += request to decision
         }
         decisions.forEach { (request, decision) -> eventSink.recordPolicyDecision(request, decision, nowEpochMillis) }
@@ -233,7 +236,7 @@ class WorkflowEngine(
      * One dispatch pass. The run machine decides which tasks are asked about and which start (the slots, the per-provider limits, the role
      * budgets with their in-flight reservations, the human-approval steps, the plan gate); Kotlin answers what only it can (the acting role, the
      * provider the gateway resolves, the request, the plan draft, the session) and applies the state and the journal as it always has
-     * (docs/RUST-ENGINE-RUNLOOP.md, default 53). The machine is opened for the pass and dropped after it.
+     * (docs/RUST-ENGINE-RUNLOOP.md, default 53). The pass keeps the run's machine to itself until it is done.
      */
     suspend fun dispatchReadyTasks(
         project: Project,
@@ -274,7 +277,7 @@ class WorkflowEngine(
         val startAsked = LinkedHashSet<TaskDefinitionId>()
         var spendTrip: SpendCapTrip? = null
 
-        openRunMachine(definition, refreshed, roleBudgets = runBudgetsOf(budgets), estimates = estimates).use { machine ->
+        runMachine.machines.open(RunOpening(definition, refreshed, roleBudgets = runBudgetsOf(budgets), estimates = estimates)).use { machine ->
             var result = machine.step(listOf(RunInput.Tick(nowEpochMillis)), RunPasses.DISPATCH)
             var rounds = 0
             // A refused task is not asked about again in the pass, so each task is asked about once and drafted at most once:
@@ -829,7 +832,7 @@ class WorkflowEngine(
         val budgets = runBudgetInputs(this, definition, run)
         val observationInputs = observations.map { it.toInput() }
         // The reports first, with no pass, so what comes back is what the reports mean; then the stops, which read the new totals.
-        val (reconcileResult, stopResult) = openRunMachine(definition, run, roleBudgets = runBudgetsOf(budgets)).use { machine ->
+        val (reconcileResult, stopResult) = runMachine.machines.open(RunOpening(definition, run, roleBudgets = runBudgetsOf(budgets))).use { machine ->
             val reports = machine.step(listOf<RunInput>(RunInput.Tick(nowEpochMillis)) + budgets + observationInputs, 0)
             reports to machine.step(emptyList(), RunPasses.STOPS)
         }
@@ -1219,7 +1222,7 @@ class WorkflowEngine(
             "Task run ${taskDefinitionId.value} is missing"
         }
         // What the failure decides (retry, escalate, reassign, fail the run, who waited on it, and the journal) is one call
-        // into Rust (docs/RUST-ENGINE-RUNLOOP.md, slice 1); what it changes is applied here, and every text stays Kotlin's.
+        // into Rust (docs/RUST-ENGINE-RUNLOOP.md); what it changes is applied here, and every text stays Kotlin's.
         val step = failureStep(definition, run, taskDefinitionId, retryReason, nowEpochMillis, allowRetry, allowReassign)
         for (entry in step.entries) {
             eventSink.append(

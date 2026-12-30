@@ -6,8 +6,8 @@ Prompt caching is a provider optimization. It is not workflow semantics and a ca
 
 A task request is divided into two ordered regions:
 
-1. `stablePrefix` — standing instructions, role instructions, repository conventions, approved specifications, architecture, approved verification contracts, and other context expected to repeat.
-2. `dynamicContext` — the current task objective, current artifacts, retry-specific failure context, recent events, and other volatile information.
+1. `stablePrefix`: standing instructions, role instructions, repository conventions, approved specifications, architecture, approved verification contracts, and other context expected to repeat.
+2. `dynamicContext`: the current task objective, current artifacts, retry-specific failure context, recent events, and other volatile information.
 
 Stable context should remain deterministic and come first when provider behavior permits it. Dynamic material belongs after it.
 
@@ -25,9 +25,7 @@ Provider capability reporting may describe mechanisms such as:
 
 The workflow engine may prefer reuse but must behave identically when no cache exists.
 
-## Providers without cache controls
-
-A provider that documents no prompt-cache resource or cache-hit controls must not fabricate cache telemetry. The Aive still keeps stable prompt structure deterministic so provider-side reuse remains possible without becoming a dependency.
+A provider that documents no cache controls must not invent cache telemetry.
 
 ## Hosted text providers
 
@@ -48,34 +46,14 @@ A future provider may map the same neutral structure onto explicit cached-conten
 
 Those mappings belong inside provider adapters. Provider cache IDs never become domain identity.
 
-## Good stable-prefix candidates
+## What belongs where
 
-- swarm-wide operating rules
-- role definitions and standing instructions
-- repository conventions
-- architecture constraints
-- approved product specifications
-- approved pre-code verification contracts
-- tool-use rules
-- unchanged environment specifications
+| Stable prefix | Dynamic context |
+| --- | --- |
+| swarm-wide rules, role definitions, standing instructions, tool-use rules | the current task's own request |
+| repository conventions, architecture constraints, unchanged environment specifications | branch and pull-request state, timestamps |
+| approved product specifications and verification contracts | retry errors, the latest test output, recent provider messages |
 
-## Poor stable-prefix candidates
+An approved verification contract is especially worth reusing: implementation, testing, review and recovery all read the same one. If it changes, it is a new version with a new cache identity.
 
-- current retry errors
-- latest test output
-- timestamps
-- volatile branch/PR state
-- current task-specific requests
-- recent provider messages
-
-## Approved verification artifacts
-
-Approved pre-code verification artifacts are particularly useful reusable context because the same specification and verification contract may be consumed by implementation, Crash Test Dummy, QA, review, and recovery work.
-
-If an approved artifact changes, that is a new logical version and therefore a new cache identity.
-
-## Observability
-
-When a provider exposes cache metrics, The Aive may record operational values such as reusable input tokens, cache-hit tokens, cache writes, estimated cost difference, and latency impact.
-
-These metrics are diagnostic only. They must never change task correctness, approval state, or verification requirements.
+Cache metrics are diagnostic. They must never change a task's correctness, approval state or verification.

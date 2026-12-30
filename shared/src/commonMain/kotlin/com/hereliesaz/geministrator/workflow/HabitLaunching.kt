@@ -9,7 +9,6 @@ import com.hereliesaz.geministrator.domain.TestDesignPolicy
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.memory.MemoryRuntimeBridge
-import com.hereliesaz.geministrator.memory.procedural.ActionHabits
 import com.hereliesaz.geministrator.memory.procedural.HabitInvocation
 import com.hereliesaz.geministrator.memory.procedural.HabitSequences
 
@@ -19,12 +18,12 @@ import com.hereliesaz.geministrator.memory.procedural.HabitSequences
  * ([HabitLaunch]); effects exist only as tasks in a run, so the habit becomes a run of its own: one workflow whose only step is the
  * habit's, built by the same [WorkflowCompositionService.addProposedTasks] every added habit goes through.
  *
- * Nothing here is a gate of its own. The step is behind its human-approval task unless every earlier use of the habit ran ungated
- * (no consent asked, no effect declared: a macro of that kind only reads, and a read needs no one's permission) or the keeper has
- * approved its continued use, and the graph rules that force an approval ahead of an effect still do. The step's call goes through
- * the MCP host's consent gate like an agent's. So a macro that only reads starts on its own and posts what it read to the keeper's chat
- * with no model call and no approval (the owner's ruling: a text-only macro just posts to chat; [ChatPostStep.replayPostTask], the one
- * narrow exemption the graph validator makes), and every other macro waits for a person and keeps its result as the run's artifact.
+ * Nothing here is a gate of its own. The step is behind a human-approval task only when [HabitApproval] says the habit asks (it handled
+ * something that looks like a credential, and the keeper has not approved its continued use) or the graph rules force an approval ahead of an
+ * effect. The step's call goes through the MCP host's consent gate like an agent's. A macro that only reads posts what it read to the
+ * keeper's chat with no model call and no approval (the owner's ruling: a text-only macro just posts to chat;
+ * [ChatPostStep.replayPostTask], the one narrow exemption the graph validator makes); every other macro keeps its result as the run's
+ * artifact.
  *
  * It decides nothing about merit: the habit was already recalled, and found eligible (`HabitStepReplay.eligible`: uses, no recent
  * failure, no open contrast, no override), where the event was read.
@@ -38,10 +37,7 @@ class HabitLaunching(
     private val proposeSequence: suspend (workflowId: String, ref: String, idPrefix: String) -> HabitInvocation.SequenceResult = { workflowId, ref, idPrefix ->
         MemoryRuntimeBridge.habitSequenceProposer?.invoke(workflowId, ref, idPrefix) ?: HabitInvocation.SequenceResult.Refused("Habit replay is off.")
     },
-    /** As in [HabitLiveFiring]: whether any earlier use needed consent or declared an effect; false means none did. */
-    private val needsApproval: suspend (operation: String) -> Boolean? = { operation ->
-        MemoryRuntimeBridge.actionHabitNeedsApproval?.invoke(operation)
-    },
+    private val approval: HabitApproval = HabitApproval(),
 ) {
     sealed interface Plan {
         /** The run to start: [definition] holds the habit's step (behind its approval task unless none is needed). */
@@ -63,9 +59,7 @@ class HabitLaunching(
                 is HabitInvocation.Result.Proposed -> listOf(result.task)
             }
         }
-        // A step's operation is what follows the colon of its name: "Habit: op" or "Habit step n of m: op".
-        val operations = steps.map { it.name.substringAfter(": ") }
-        val ungated = operations.filter { ActionHabits.isAction(it) && needsApproval(it) == false }.toSet()
+        val operations = steps.mapNotNull { HabitApproval.operationOf(it.name) }
         val seed = WorkflowDefinition(
             id = definitionId,
             name = steps.first().name.take(80),
@@ -75,17 +69,14 @@ class HabitLaunching(
             testDesignPolicy = TestDesignPolicy.None,
         )
         val definition = try {
-            composition.addProposedTasks(
-                seed, steps,
-                continuedUse = { op -> op in ungated || MemoryRuntimeBridge.replayLedger?.isContinuedUseApproved(op) == true },
-            )
+            composition.addProposedTasks(seed, steps, unasked = approval.unasked(steps))
         } catch (refusal: IllegalArgumentException) {
             return Plan.Refused(refusal.message ?: "the run could not take it.")
         }
-        // A macro that only reads (every step ungated, so no approval task was added) posts what it read to the keeper's chat, with no model
+        // A macro that only reads (so no approval task was added) posts what it read to the keeper's chat, with no model
         // call and no approval: the one exemption the graph validator makes (ChatPostStep.isReadReplayPost). Every other macro keeps its
         // result as the run's artifact.
-        val readsOnly = operations.all { it in ungated } && definition.tasks.none { it.executor is TaskExecutor.HumanApproval }
+        val readsOnly = approval.onlyReads(steps) && definition.tasks.none { it.executor is TaskExecutor.HumanApproval }
         val last = definition.tasks.lastOrNull { it.id in steps.map(TaskDefinition::id) }
         val posted = if (readsOnly && last != null) {
             try {

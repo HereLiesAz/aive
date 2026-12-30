@@ -1,7 +1,5 @@
 # Compound inference architecture
 
-This document defines The Aive's compound-inference architecture derived from the ideas evaluated in `../Composite Frontier Model Architectures.md` and the current runtime contracts.
-
 The workflow DAG remains runtime truth. Compound inference is the governed execution fabric used by model-backed work inside that DAG; it is not a second workflow engine.
 
 ## Architectural invariant: memory remains human-like and non-epistemic
@@ -12,7 +10,7 @@ The Aive manages conflicting memories by keeping related traces available, surfa
 
 Memory clerks therefore continue to organize, consolidate, and retrieve what was thought, said, observed, requested, done, or produced. They do not decide which conflicting trace is true. Genealogy and compound inference strengthen provenance and reasoning without moving epistemic authority into the memory layer.
 
-## Target architecture
+## Architecture
 
 ~~~text
                          THE AIVE
@@ -79,7 +77,7 @@ Each concrete model invocation has an invocation identity plus ancestry such as 
 
 `WorkflowEngine` supplies real project, workflow-run, workflow-definition, task, and role coordinates before provider dispatch. Dependency artifacts contribute producing task-run IDs, artifact IDs, and, when present, the exact inference invocation IDs that produced those artifacts.
 
-Runtime genealogy governance is implemented. `GovernedCompoundInferenceFabric` registers every prepared concrete provider invocation in `InferenceGenealogyGovernanceRuntime` before provider execution. The deterministic evaluator can report:
+`GovernedCompoundInferenceFabric` registers every prepared concrete provider invocation in `InferenceGenealogyGovernanceRuntime` before provider execution. The deterministic evaluator can report:
 
 - missing genealogy
 - missing evidence when policy requires evidence
@@ -97,8 +95,6 @@ The production genealogy graph is durable. `SettingsInferenceGenealogyGraph` per
 
 ## Blueprint inference infrastructure
 
-The Blueprint layer is a real runtime subsystem, not only a design target.
-
 Each `AgentProviderRegistry` owns a durable `SettingsCompoundInferenceFabric`, bootstrapped with the reusable local-model library and then wrapped by genealogy governance. The provider-backed session gateway routes every started provider-backed session through that shared fabric before `provider.start(...)`.
 
 Workflow state, memory, repositories, provider sessions, and durable artifacts remain authoritative in their existing stores. The inference fabric indexes and coordinates those systems rather than duplicating their payload ownership.
@@ -115,7 +111,7 @@ Workflow state, memory, repositories, provider sessions, and durable artifacts r
 - capabilities
 - release digest
 
-The registry is durably persisted through `SettingsInferenceStateStore`. The reusable local-model library now populates it lazily through `LocalModelBootstrapInferenceFabric`: the first model-registry read or provider dispatch registers the current local artifact catalog into the durable registry exactly once for that runtime. Provider-backed remote agents still do not fabricate portable local model identities.
+The registry is durably persisted through `SettingsInferenceStateStore`. The reusable local-model library populates it lazily through `LocalModelBootstrapInferenceFabric`: the first model-registry read or provider dispatch registers the current local artifact catalog into the durable registry exactly once for that runtime. Provider-backed remote agents still do not fabricate portable local model identities.
 
 ### Agent registry
 
@@ -172,9 +168,7 @@ This keeps topology choice visible in the normal workflow DAG rather than hiding
 
 Telemetry does not affect workflow correctness, evidence truth, or completion claims.
 
-### Current Blueprint limitations
-
-The current subsystem is still intentionally bounded:
+### Limits
 
 - local shared-base adapter execution is capability-gated and only selected when a concrete runtime explicitly reports safe adapter switching; otherwise the planner chooses a verified merged artifact
 - resource-aware selection currently chooses only between `Single` and centralized MoA; other declared strategy shapes are not selected automatically
@@ -241,35 +235,9 @@ the concrete local runtime without weakening the descriptor's cryptographic iden
 
 `AgentProviderRegistry` installs the library into the durable inference fabric through `withLocalModelLibrary(...)`. Registration is lazy and mutex-guarded by `LocalModelBootstrapInferenceFabric`, so the first registry access or provider dispatch persists the catalog once per runtime and existing durable model identities remain stable across restarts.
 
-The shared-base residency shape is therefore available to backends that can prove safe adapter switching:
+The same contract serves a model for any of the nine orchestration utilities ([Orchestration_layer.md](../Orchestration_layer.md#models-for-these-roles)). None is released.
 
-~~~text
-shared local base model
-    +-- Sectioner adapter
-    +-- Salience adapter
-    +-- Noun adapter
-    +-- Verb adapter
-    +-- Phrase adapter
-    +-- Summary adapter
-    +-- Category adapter
-    +-- Consolidation adapter
-~~~
-
-The same library contract is intended to serve future orchestration utilities:
-
-- Memory Query Composer
-- Context Packer
-- Agent Router
-- Tool Router
-- Handoff Composer
-- Escalation Gate
-- Completion Gate
-- Execution State Summarizer
-- Verification Planner
-
-Planner and Plan Repair remain a larger reasoning tier when necessary.
-
-Runtime artifact requirements remain versioned identity, cryptographic verification, tokenizer/base compatibility, merged-model fallback when hot adapter switching is unavailable or unproven, hardware-aware placement, and measured execution reporting rather than assumed accelerator use. The generalized catalog and load planner now enforce the identity/fallback side of that contract; backend-specific download, verification, placement, and execution remain the responsibility of the concrete local runtime.
+Runtime artifact requirements remain versioned identity, cryptographic verification, tokenizer/base compatibility, merged-model fallback when hot adapter switching is unavailable or unproven, hardware-aware placement, and measured execution reporting rather than assumed accelerator use. The generalized catalog and load planner enforce the identity/fallback side of that contract; backend-specific download, verification, placement, and execution remain the responsibility of the concrete local runtime.
 
 ## DSPy-optimized small models
 
@@ -292,11 +260,9 @@ Small models should be optimized against the exact structured function they perf
 
 BitNet b1.58 and other ternary families remain experimental backend/model-family directions, not drop-in post-training quantization flags for existing Qwen artifacts.
 
-The BITCOS storage/runtime foundation is now implemented in `native/bitcos` and documented in [BITCOS.md](BITCOS.md). The Aive can losslessly pack already-ternary tensors into the versioned HBCS container, inspect/unpack them, decode through Rust on Android/Desktop, and capability-gate `bitcos-v1` artifacts in `LocalModelLibrary`. Existing runtimes cannot select BITCOS unless they explicitly advertise that weight encoding.
+The BITCOS storage and decode engine is in `native/bitcos` and documented in [BITCOS.md](BITCOS.md). The Aive can losslessly pack already-ternary tensors into the versioned HBCS container, inspect/unpack them, decode through Rust on Android/Desktop, and capability-gate `bitcos-v1` artifacts in `LocalModelLibrary`. Existing runtimes cannot select BITCOS unless they explicitly advertise that weight encoding.
 
-This does not yet make a ternary family production-ready. Adoption still requires a verified released ternary checkpoint, tokenizer/transformer execution, optimized architecture-specific kernels, and benchmarking against the existing specialist family for task accuracy, latency, RAM, energy/thermals, startup time, supported hardware, and runtime portability.
-
-Existing Qwen/ONNX paths remain the production default until a ternary model demonstrates an actual advantage for the relevant specialist workload.
+No ternary model is in use. Adoption requires a verified released ternary checkpoint, tokenizer/transformer execution, optimized architecture-specific kernels, and benchmarking against the existing specialist family for task accuracy, latency, RAM, energy/thermals, startup time, supported hardware, and runtime portability.
 
 ## Skeleton-of-Thought
 
@@ -338,77 +304,14 @@ objective
 - **Memory stays non-epistemic.** The ladder is orchestration. Gates judge plans; memory clerks keep filing and linking what each level produced and never decide which level was right.
 - **Runtime truth.** Levels are tasks in the workflow DAG. No second scheduler or state machine is introduced, and the UI projects levels from the runtime like any other task.
 
-- **Gates state a verdict, and the engine reads it.** A task that requires a `Verification` artifact is a gate. Its artifact states `VERDICT: approve` or `VERDICT: reject` on its first line (or as the `verdict` metadata value; `revise` also turns the work back). A non-approving verdict marks the gate task failed with the blocking reason `gate-verdict-blocked`, so every finer level, the original task and the verifier stay blocked. An artifact that states no verdict changes nothing, so reviewing tasks that never stated one behave as before. A failed gate is handled like any failed task: its retry and escalation policy decides whether it runs again, and a retry re-reviews the same level rather than re-running it. The Skeleton-of-Thought independence review and the ladder gates now ask for the verdict line; the code is `ArtifactVerdict.kt` and the hook in `WorkflowEngine.reconcile`.
-- **Structured levels (opt-in).** A level set `structured` answers with an `aive.ladder.level.v1` JSON document (`workflow/refinement/LadderArtifact.kt`) instead of prose: a summary, numbered decisions that each `refine` decisions of the coarser level, and, at the finest level, steps whose optional operations are held to the `ProcedureStep` bounds. `LadderArtifactValidator` checks it, including that every coarser decision is refined and that steps depend only on earlier steps. The validator is not run by the engine; today it labels the training data, and the gate reviewer is told to check the same rule. Running it as a deterministic gate is the next step.
-- **Training data (opt-in).** With capture switched on, each finished level is recorded with its objective, answer, validation result and gate verdict, and each ladder with how it ended (`LadderDataset.kt`, [privacy](../PRIVACY.md#refinement-ladder-training-data-off-by-default)). The verdict comes from a reviewing agent, not an exact checker, so a corpus built from it carries that weakness; `tools/refinement_training` builds the corpus.
+- **Gates state a verdict, and the engine reads it.** A task that requires a `Verification` artifact is a gate. Its artifact states `VERDICT: approve` or `VERDICT: reject` on its first line (or as the `verdict` metadata value; `revise` also turns the work back). A non-approving verdict marks the gate task failed with the blocking reason `gate-verdict-blocked`, so every finer level, the original task and the verifier stay blocked. An artifact that states no verdict changes nothing, so reviewing tasks that never stated one behave as before. A failed gate is handled like any failed task: its retry and escalation policy decides whether it runs again, and a retry re-reviews the same level rather than re-running it. The Skeleton-of-Thought independence review and the ladder gates ask for the verdict line; the code is `ArtifactVerdict.kt` and the hook in `WorkflowEngine.reconcile`.
+- **Structured levels (opt-in).** A level set `structured` answers with an `aive.ladder.level.v1` JSON document (`workflow/refinement/LadderArtifact.kt`) instead of prose: a summary, numbered decisions that each `refine` decisions of the coarser level, and, at the finest level, steps whose optional operations are held to the `ProcedureStep` bounds. `LadderArtifactValidator` checks it, including that every coarser decision is refined and that steps depend only on earlier steps. The engine does not run the validator: it only labels the training data, and the gate reviewer is told to check the same rule.
+- **Training data (opt-in).** With capture switched on (no control in the app does this today), each finished level is recorded with its objective, answer, validation result and gate verdict, and each ladder with how it ended (`LadderDataset.kt`, [privacy](../PRIVACY.md#refinement-ladder-training-data-off-by-default)). The verdict comes from a reviewing agent, not an exact checker, so a corpus built from it carries that weakness; `tools/refinement_training` builds the corpus.
 
 Procedures captured as procedural memory fit the same shape: the coarse levels are a procedure's skeleton, and the finest level supplies its typed parameter bindings.
 
-## Implementation sequence
+## Not built
 
-1. Compound inference + direct genealogy foundation — implemented.
-2. Durable Blueprint inference fabric — implemented for registries, typed streams, resource history, and provider-run bindings.
-3. Durable runtime genealogy governance — implemented with Settings-backed structural ancestry persistence.
-4. Centralized MoA proposer → genealogy gate → aggregator → verifier execution — implemented.
-5. Resource-aware selection between implemented safe topologies — implemented with explicit authorization and conservative fallback.
-6. Generalized local specialist/LoRA library registered into the model registry — implemented with capability-gated shared-base adapter planning and merged-model fallback.
-7. DSPy optimization pipeline — partially implemented with GEPA/MIPROv2, held-out/adversarial gates, immutable manifests, and a centralized manual workflow; specialist training/export, catalog registration, and runtime consumption remain.
-8. Local orchestration utility family — all nine deterministic utilities are wired into production memory/context preparation, provider/executor routing, and provider handoff/control context. `ApplicationRuntime.create` exposes a single injectable utility-family seam; trained specialist releases still remain.
-9. Ternary/BitNet experiments — deployment-readiness assessment, BITCOS codec, native packaging, and capability-gated artifact support exist; task-equivalent BitNet-vs-Qwen benchmarking, production model-family execution, and optimized kernels remain experimental.
-10. Skeleton-of-Thought governed DAG execution — implemented.
-11. Refinement ladder (N gated reasoning levels before the original task) — implemented as a DAG expansion; per-workflow measurement of gate savings remains.
-
-## Current implementation status
-
-Implemented and called by production runtime:
-
-- `CompoundInferenceStrategy`
-- `InferenceGenealogy`
-- `CompoundInferenceContext`
-- workflow/project/task/role orchestration coordinates on provider dispatch
-- automatic dependency artifact ancestry and inference-invocation ancestry
-- durable `SettingsCompoundInferenceFabric`
-- durable `InferenceModelRegistry`
-- durable `InferenceAgentRegistry`
-- durable `InferenceDataRegistry`
-- durable `InferenceStreamFabric`
-- durable `InferenceResourceTelemetry`
-- `CompoundInferenceTaskPlanner`
-- provider-session preparation through the fabric
-- provider-run binding and retry-safe artifact/usage/terminal stream recording
-- durable `SettingsInferenceGenealogyGraph`
-- `InferenceGenealogyGovernanceRuntime`
-- deterministic common-ancestry, cycle, evidence, independence, and consensus governance
-- direct non-agent executor evidence indexing
-- `CompoundInferencePolicy.CentralizedMixtureOfAgents`
-- `CompoundInferencePolicy.ResourceAware`
-- `CompoundInferencePolicy.SkeletonOfThought`
-- `CompoundInferencePolicy.RefinementLadder`
-- `ResourceAwareCompoundInferencePolicyResolver`
-- `CentralizedMixtureOfAgentsExpander`
-- `SkeletonOfThoughtExpander`
-- `RefinementLadderExpander`
-- `GenealogyGovernanceExecutorIntegration`
-- centralized runtime registration of the genealogy gate
-- explicit proposer → governance → aggregator → verifier DAG execution
-- explicit skeleton → independence review → parallel expansion → aggregator → verifier DAG execution
-- explicit gated level → … → original task → verifier DAG execution (refinement ladder)
-- advisory false-consensus detection without blocking legitimate shared-input synthesis
-- resource-aware selection using persisted cost/latency history with conservative `Single` fallback
-- `LocalModelArtifactDescriptor`, `LocalModelSpecialistDescriptor`, and `LocalModelRuntimeCapabilities`
-- `LocalModelLibrary` and capability-gated `LocalModelLoadPlan`
-- `MemoryEmbeddingModel`, the memory layer's vector model
-- lazy durable model-registry bootstrap through `LocalModelBootstrapInferenceFabric`
-- production wiring for Memory Query Composer and Context Packer before provider dispatch
-- production Agent Router and Tool Router selection at provider/executor boundaries
-- production Handoff Composer, Escalation Gate, Completion Gate, Execution State Summarizer, and Verification Planner context generation from durable workflow truth
-- injectable `LocalOrchestrationUtilityFamily` runtime seam for future trained specialist implementations
-
-Not yet implemented:
-
-- specialist training/export, local-model catalog registration, and runtime consumption of optimized specialist releases
-- trained orchestration specialist releases plus runtime selection of those releases through the utility-family seam
-- task-equivalent BitNet b1.58 specialists and same-machine BitNet-vs-Qwen quality/performance benchmarking
-- released ternary/BitNet model family with tokenizer/transformer execution and fused BITCOS compute kernels
-
-Physical-device/real-provider end-to-end verification remains separate from CI and is not claimed by this document.
+- The ladder's structured levels are not checked by code as a gate, and whether gating saves money has not been measured.
+- No released specialist for an orchestration utility, and no DSPy-optimized release (`tools/specialist_optimization` produces one offline; nothing trains, registers or loads it).
+- No ternary model family: no tokenizer or transformer execution, no fused BITCOS kernels, and no same-machine comparison with the Qwen family.

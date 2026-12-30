@@ -1,11 +1,11 @@
 ---
 name: aive-store-packages
-description: "Look at Store packages; ask the person to look. Search the Store and read a listing. You cannot install anything: a package request only asks the person to look, and they read who signed it and what it asks for in Settings, then install it themselves. Use when: The user asks what packages The Aive's Store has, or wants a package you found considered."
+description: "Look at Store packages; ask the person to look. Search the Store and read a listing. You cannot install anything: a package request only asks the person to look, and they read who signed it and what it asks for in the Store, then install it themselves. Use when: The user asks what packages The Aive's Store has, or wants a package you found considered."
 ---
 
 # Look at Store packages; ask the person to look
 
-Search the Store and read a listing. You cannot install anything: a package request only asks the person to look, and they read who signed it and what it asks for in Settings, then install it themselves.
+Search the Store and read a listing. You cannot install anything: a package request only asks the person to look, and they read who signed it and what it asks for in the Store, then install it themselves.
 
 ## When to use
 
@@ -26,7 +26,7 @@ The user asks what packages The Aive's Store has, or wants a package you found c
 ## Steps
 
 1. Search with `aive_packages_list`, read one with `aive_package_inspect`.
-2. If the user wants it, call `aive_package_request` and tell them to open Settings, Store, and read the signature and permissions before installing it themselves.
+2. If the user wants it, call `aive_package_request` and tell them to open Evolve, Store, and read the signature and permissions before installing it themselves.
 
 ## Safety
 

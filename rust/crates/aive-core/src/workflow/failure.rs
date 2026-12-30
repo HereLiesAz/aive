@@ -1,11 +1,14 @@
 //! `WorkflowEngine.handleFailure` and `FailurePolicyEvaluator.decide` (`shared/.../workflow`): what one task's failure does to
-//! the run. Slice 1 of `docs/RUST-ENGINE-RUNLOOP.md`. Pure: the caller hands over the run's facts and gets back the decision,
+//! the run. See `docs/RUST-ENGINE-RUNLOOP.md`. Pure: the caller hands over the run's facts and gets back the decision,
 //! the journal entries in order (kind and task only; Kotlin builds the `WorkflowEvent`s and the wording) and what changed
 //! on the task, on the run, and on the tasks that waited on it. Kotlin applies the answer with `copy` and keeps every text.
 
 use super::backoff::retry_backoff_millis;
 use super::downstream::{downstream_of, Node};
 use super::readiness::RunStatus;
+use super::run::{
+    OUTPUT_CONTRACT_VIOLATION, RELAY_LEASE_LOST, STEP_ALLOWANCE_EXCEEDED, TASK_OUTPUT_REJECTED,
+};
 use super::status::WorkflowStatus;
 use super::transitions::can_transition;
 use std::collections::HashSet;
@@ -23,6 +26,55 @@ pub enum Reason {
     TestsFailed,
     /// `IntegrationConflict`.
     IntegrationConflict,
+}
+
+/// A creature that took longer than allowed this many times goes to the keeper.
+pub const MAX_TIMEOUTS: u32 = 2;
+
+/// A task that has just failed, as far as [`route`] reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct JustFailed<'a> {
+    /// `TaskDefinition.optional`.
+    pub optional: bool,
+    /// `TaskRun.timedOutAttempts`, this one included.
+    pub timed_out_attempts: u32,
+    /// `blockingReason.code`, empty for none.
+    pub code: &'a str,
+    /// Its status before it failed, when it had a run.
+    pub was: Option<RunStatus>,
+}
+
+/// Where a failure goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Route {
+    /// Slow twice: the keeper decides, whatever the step's escalation policy says.
+    TimedOut,
+    /// Its policy, with no retry and no other creature: it used its whole token allowance, which another attempt would spend
+    /// again, or ran on another device and may already have had its side effects.
+    NoSecondTry,
+    /// Its policy, for a verification failure: the output was turned back for what it is, and the blocking message says what
+    /// to fix.
+    OutputRejected,
+    /// Its policy, for this reason. A `ProviderFailure` may move to another provider first.
+    Policy(Reason),
+}
+
+/// Which way a task that has just failed goes, before its policy is applied ([`handle_failure`]).
+pub fn route(failed: &JustFailed) -> Route {
+    // An optional creature is never a reason to ask the keeper: slow twice, it goes through its policy and is set aside.
+    if !failed.optional && failed.timed_out_attempts >= MAX_TIMEOUTS {
+        return Route::TimedOut;
+    }
+    match failed.code {
+        STEP_ALLOWANCE_EXCEEDED | RELAY_LEASE_LOST => return Route::NoSecondTry,
+        TASK_OUTPUT_REJECTED | OUTPUT_CONTRACT_VIOLATION => return Route::OutputRejected,
+        _ => {}
+    }
+    Route::Policy(match failed.was {
+        Some(RunStatus::Verifying) => Reason::VerificationFailed,
+        Some(RunStatus::Planning) => Reason::PlanRejected,
+        _ => Reason::ProviderFailure,
+    })
 }
 
 /// `EscalationPolicy`.
@@ -326,6 +378,60 @@ pub fn handle_failure(input: &Input) -> Result<Outcome, IllegalTransition> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn failed(code: &str) -> JustFailed<'_> {
+        JustFailed {
+            optional: false,
+            timed_out_attempts: 0,
+            code,
+            was: Some(RunStatus::Running),
+        }
+    }
+
+    #[test]
+    fn the_status_before_a_failure_says_why_it_failed() {
+        for (was, reason) in [
+            (Some(RunStatus::Verifying), Reason::VerificationFailed),
+            (Some(RunStatus::Planning), Reason::PlanRejected),
+            (Some(RunStatus::Running), Reason::ProviderFailure),
+            (Some(RunStatus::Ready), Reason::ProviderFailure),
+            (None, Reason::ProviderFailure),
+        ] {
+            assert_eq!(
+                route(&JustFailed { was, ..failed("") }),
+                Route::Policy(reason)
+            );
+        }
+    }
+
+    #[test]
+    fn a_code_that_says_what_happened_wins_over_the_status_before() {
+        for code in [STEP_ALLOWANCE_EXCEEDED, RELAY_LEASE_LOST] {
+            assert_eq!(route(&failed(code)), Route::NoSecondTry);
+        }
+        for code in [TASK_OUTPUT_REJECTED, OUTPUT_CONTRACT_VIOLATION] {
+            let planning = JustFailed {
+                was: Some(RunStatus::Planning),
+                ..failed(code)
+            };
+            assert_eq!(route(&planning), Route::OutputRejected);
+        }
+    }
+
+    #[test]
+    fn slow_twice_goes_to_the_keeper_unless_the_step_is_optional() {
+        let slow = |timed_out_attempts, optional| {
+            route(&JustFailed {
+                timed_out_attempts,
+                optional,
+                ..failed(STEP_ALLOWANCE_EXCEEDED)
+            })
+        };
+        assert_eq!(slow(1, false), Route::NoSecondTry);
+        assert_eq!(slow(2, false), Route::TimedOut);
+        assert_eq!(slow(3, false), Route::TimedOut);
+        assert_eq!(slow(3, true), Route::NoSecondTry);
+    }
 
     fn policy(max: i32, escalation: Escalation) -> Policy {
         Policy {

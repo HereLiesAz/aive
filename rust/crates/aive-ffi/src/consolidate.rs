@@ -1,7 +1,7 @@
-//! The consolidation passes across the boundary, slice 5 of `docs/archive/RUST-MEMORY-SWITCHOVER.md`: one entry point per pass family.
+//! The consolidation passes across the boundary: one entry point per pass family.
 //!
-//! Each is a pure function. The bank is read through a **read-only connection opened for the call** (the same rule slice 1's
-//! recall follows until slice 4 gives Rust the connection), the pass runs over what it needs of the bank ([`slice`]), and the add-only result comes
+//! Each is a pure function. The bank is read through a **read-only connection opened for the call**, as recall's
+//! is, the pass runs over what it needs of the bank ([`slice`]), and the add-only result comes
 //! back as the bank's own JSON record bodies (`ConsolidationBatch`), which Kotlin decodes with the store's codec and commits
 //! through the store it still holds, under its own revision check. **Rust writes nothing here**: a commit that raced another
 //! writer is Kotlin's to retry, exactly as it is today.

@@ -1,10 +1,6 @@
 # Live runtime acceptance
 
-This branch exists to exercise Aive's provider-neutral live runtime acceptance gate through the
-centralized workflow system.
-
-The acceptance test must use a configured real provider through the normal provider contract and
-prove the complete durable lifecycle:
+Live runtime acceptance runs one workflow against a real provider, through the normal provider contract, and proves the complete durable lifecycle:
 
 1. create a project and materialize a workflow definition;
 2. define the workflow objective;
@@ -21,31 +17,30 @@ prove the complete durable lifecycle:
 13. reach a completed workflow state; and
 14. reconstruct the runtime again and prove the terminal result remains completed.
 
-The workflow is intentionally provider-neutral. It may use OpenAI, Anthropic, Gemini, or xAI when
-the corresponding credential is configured, or a keyless provider (`kilo`, `llm7`, `ovhcloud`) when
-the `provider` dispatch input names one. Pull-request runs from `acceptance/live-runtime-verification`
-take no input and use `kilo`. When a manual run names no provider and no hosted-provider credential
-is available, the central acceptance workflow bootstraps a real local Ollama server and exercises Aive's existing
-OpenAI-compatible provider transport against SmolLM2.
+The test is `ProviderNeutralLiveRuntimeVerificationTest` in `providers/llm/src/commonTest`. Beside the lifecycle test it has `launchFromObjectiveThroughTheLivePlanner`: a project name and an objective go through `launchOrchestratedWorkflow` with the live provider as the planner, and the planned work is dispatched.
 
-`AIVE_LIVE_PROVIDER` may also name any hosted OpenAI-compatible provider (for example `groq` or
-`kilo`). Its key comes from `AIVE_LIVE_HOSTED_CREDENTIAL` and its model from
-`AIVE_LIVE_HOSTED_MODEL`; the keyless providers (`kilo`, `llm7`, `ovhcloud`) need neither. Run it
-locally with:
+It prints `[live]` lines to the report's system-out: the time to each gate, the plan, and the kind of each artifact. If the provider's task fails while a plan or an escalation is awaited, the test stops at once with the provider's reason.
+
+## Choosing the provider
+
+The test skips unless `AIVE_LIVE_RUNTIME_VERIFICATION` is set, and a live run never reuses a cached Gradle result. `AIVE_LIVE_PROVIDER` names the provider:
+
+- `openai`, `anthropic`, `gemini` or `xai`, when its credential is configured;
+- a keyless provider: `kilo`, `llm7` or `ovhcloud`;
+- any other hosted OpenAI-compatible provider, for example `groq`, with its key in `AIVE_LIVE_HOSTED_CREDENTIAL` and its model in `AIVE_LIVE_HOSTED_MODEL`.
+
+Anonymous keyless tiers answer HTTP 429 and 503 too often to be a gate. Kilo has been the steadiest, but its router picks a different model for each request.
+
+## Running it
+
+**Desktop**, with settings from the environment:
 
 ~~~
 AIVE_LIVE_RUNTIME_VERIFICATION=1 AIVE_LIVE_PROVIDER=kilo \
   ./gradlew :providers:llm:desktopTest --tests '*ProviderNeutralLiveRuntimeVerificationTest'
 ~~~
 
-The test lives in `providers/llm/src/commonTest` and runs on every target (desktop and Android; the browser targets (JS, then Wasm) no longer exist, so the recorded 2026-09-29 browser runs below are history). Each target reads the
-same settings from a different place: desktop from the process environment and an Android device from
-instrumentation arguments. With
-`AIVE_LIVE_RUNTIME_VERIFICATION` unset the test skips on every target, and a live run never reuses an
-up-to-date or cached Gradle test result.
-
-On an Android device or emulator the settings are instrumentation runner arguments. Kilo is usable there. CI can run this on an emulator: dispatch *Android CI* (`android-ci.yml`) and read the
-`android-live-acceptance` job (non-blocking, added 2026-12-20, not run yet). No device run has been recorded yet:
+**An Android device or emulator**, with settings as instrumentation arguments:
 
 ~~~
 ./gradlew :providers:llm:connectedAndroidDeviceTest \
@@ -54,89 +49,15 @@ On an Android device or emulator the settings are instrumentation runner argumen
   -Pandroid.testInstrumentationRunnerArguments.class=com.hereliesaz.geministrator.providers.llm.ProviderNeutralLiveRuntimeVerificationTest
 ~~~
 
-The test prints `[live]` lines (time to each gate, the provider's plan, and the kind of each provider
-artifact) to the test report's system-out. If the provider task fails while a plan or escalation is
-awaited, the test stops at once and reports the provider's reason instead of waiting out the
-timeout.
+A manual dispatch of *Android CI* runs this on an emulator, in the non-blocking `android-live-acceptance` job. No device or emulator run is recorded.
 
-### Recorded local runs
+**Centrally**, which is the evidence that counts: dispatch `HereLiesAz/workflows` → *Central workflow gateway* with `repository` = `aive`, `source_workflow_path` = `live-runtime-verification.yml` and, for a keyless run, `inputs_json` = `{"provider":"kilo"}`. Dispatching `live-runtime-verification.yml` in this repository runs only its hand-off job. When no provider is named and no credential is available, the central run starts a local Ollama server and uses SmolLM2 through the OpenAI-compatible transport.
 
-- 2026-09-26, desktop JVM, Kilo Gateway (`kilo-auto/free`, no key): all 14 steps passed in 1 m 37 s.
-  Plan gate reached in 12–18 s; the provider's artifact was a `TaskPlan`.
-- 2026-09-26, desktop JVM, LLM7 (no key): passed once (8.2 s), then failed on HTTP 503 and later
-  HTTP 429 "Daily token quota exceeded". Anonymous keyless tiers are not reliable enough for a gate.
-- 2026-09-28, desktop JVM in a cloud container, Kilo Gateway (no key), `main` at `dccfa26a`: passed
-  in 26 s. Plan gate after 12.5 s, failure escalation after 10.3 s; the provider's artifact was a
-  `TaskPlan`.
-
-- 2026-09-29, JS in headless Chromium 141 (Karma, through the container's HTTPS proxy), LLM7 with
-  `AIVE_LIVE_HOSTED_MODEL=default` (no key): passed. Plan gate after 4.2 s, failure escalation after
-  3.3 s, release gate after 3.0 s; the provider's artifact was a `TaskPlan`.
-- 2026-09-29, Wasm in headless Chromium 141, same LLM7 setup: passed. Plan gate after 2.1 s, failure
-  escalation after 1.0 s, release gate after 3.1 s; the provider's artifact was a `TaskPlan`.
-- 2026-09-29, JS in headless Chromium, LLM7 with its catalog default model: failed at once with
-  HTTP 400 "Model 'GLM-5.3-Flash' is currently unavailable" (`model_unavailable`).
-- 2026-09-29, JS and Wasm in headless Chromium, OVHcloud (no key, default
-  `Qwen3-Coder-30B-A3B-Instruct`): failed. OVHcloud answered HTTP 429 "API rate limit exceeded"
-  (checked from the same browser and with curl), and the provider task stayed in `Planning` with no
-  progress message until the 300 s plan-gate timeout, instead of failing with the provider's reason.
-  A JS retry after the limit had briefly cleared timed out the same way. Fixed since: a hosted
-  text provider's refusal now ends the run as `Failed` with the provider's reason (for example
-  "OVHcloud: HTTP 429 …") instead of reaching the gateway as an observer fault that it retried with
-  backoff.
-- 2026-09-29, desktop JVM, Kilo Gateway (no key), after the move to the common test tree: passed.
-  Plan gate after 11.5 s, failure escalation after 60.6 s; the provider's artifact was a `TaskPlan`.
-- 2026-09-29, desktop JVM, Kilo Gateway (no key), `launchFromObjectiveThroughTheLivePlanner`:
-  project name and objective through `launchOrchestratedWorkflow` with Kilo as the planner, the
-  planned DAG persisted, and its task dispatched to Kilo: passed twice (8.5 s and 12.5 s to the
-  first provider response). Earlier attempts failed twice. Once, `kilo-auto` returned an empty
-  reply ("did not contain assistant text"). The router picks a different model per request; this
-  did not recur, and the launch reports it as a failure rather than retrying. Three times, the plan
-  used a role no linked provider could staff ("No agent provider satisfies required capabilities
-  [Research]"). Fixed: the planner is now offered only roles a linked provider can staff.
-- Same day, both live tests after test runtimes stopped sharing the platform's durable inference
-  store (each workflow store now carries its own): the lifecycle test passed in 25 s.
-- 2026-10-03, desktop JVM in a cloud container, Kilo Gateway (no key), after the move to the
-  engine-owned plan gate: passed in 88 s. The drafted plan was held after 23.6 s with no provider
-  run, restored unchanged after the restart, and executed after approval; failure escalation after
-  44.6 s.
-
-These are local runs, not the centralized verification below.
-
-### Centralized runs
-
-- 2026-09-29, pull-request run from `acceptance/live-runtime-verification` at `00f9bb6b`, Kilo
-  Gateway (no key): passed. Central run
-  [36508417915](https://github.com/HereLiesAz/workflows/actions/runs/36508417915); the Gradle build
-  including the lifecycle test took 4 m 52 s.
-- 2026-10-03, manual dispatch on `main` at `715489be`, Kilo Gateway (no key): passed, both the
-  lifecycle test (with the engine-owned plan gate) and `launchFromObjectiveThroughTheLivePlanner`.
-  Central run [37149991506](https://github.com/HereLiesAz/workflows/actions/runs/37149991506); the
-  verification job took 5 m 23 s.
-
-A manual run is started from the central gateway, not from this repository: dispatch
-`HereLiesAz/workflows` → *Central workflow gateway* with `repository` = `aive`,
-`source_workflow_path` = `live-runtime-verification.yml` and, for a keyless run,
-`inputs_json` = `{"provider":"kilo"}`. Dispatching `live-runtime-verification.yml` in this repository
-only runs its hand-off job, and pull requests from any branch other than
-`acceptance/live-runtime-verification` skip the verification job while reporting success.
-
-A successful centralized Live Runtime Verification run against this branch is the evidence required
-before the matching roadmap items in [`../roadmap.md`](../roadmap.md) are marked complete: the on-runtime verification item
-under "Runtime integrity audit" and the "Make one complete workflow actually work end-to-end" section.
-Other checked P0 items record implementation with automated test coverage, not live verification.
-
-
-## Browser memory banks
-
-The browser build and its memory-bank check (`tools/web_memory_banks/verify.mjs`) were removed on 2026-12-20. The one recorded run (2026-10-05, JS and Wasm development bundles, headless Chromium 141: all 16 checks passed, each bank on its own worker with its own OPFS pool) is history; Android and desktop were not covered by it.
+The last recorded central run is of 2026-10-03, on `main` at `715489be` with Kilo and no key. Both tests passed: [run 37149991506](https://github.com/HereLiesAz/workflows/actions/runs/37149991506). It predates the Rust run machine.
 
 ## Manual acceptance runs
 
-Two roadmap items need a person, a device or a real repository, and cannot be proved by the central
-workflow. Record each run below with its date, build and evidence. The app is the 3D world with its HUD:
-there are no screens, so each step names the in-world control (the feed line, the rail's Evolve and
-Swarm places, the mailbox, the creature's card). No run has been recorded since the screens were replaced (0.91).
+These two need a person, a device or a real repository, and the central workflow cannot prove them. Neither has a recorded run. Record each below with its date, build and evidence.
 
 ### Android, in the app
 
@@ -151,7 +72,7 @@ On a phone with the GitHub-flavor APK of the current build:
 4. **Restart:** force-stop the app from Android settings and reopen it. The run, its plan and its
    state must come back unchanged; no second plan is drafted.
 5. **Approve** the plan from the card. The creature works and completes; its card's Steps tab says
-   it made an artifact (the world has no artifact viewer yet).
+   it made an artifact.
 6. **Terminal state:** approve any remaining asks until the run reads Completed. Force-stop and
    reopen once more; it must still read Completed.
 
@@ -161,11 +82,9 @@ runs as an instrumented test (`connectedAndroidDeviceTest`, above).
 
 ### GitHub dispatch, through the app
 
-**From the app.** Swarm → Repositories keeps the token for a repository service; the **Repository** line under the goal field attaches the test repository to the first goal (search, then pick it), so a run can be started on it through the app. These steps are the flow to verify.
-
 With a GitHub token that can push to and run workflows on a test repository (`HereLiesAz/test`):
 
-1. **Swarm → Repositories:** add the token; link the test repository to the goal (planned).
+1. **Swarm → Repositories:** add the token. Then, on the **Repository** line under the goal field, search for the test repository and pick it.
 2. **Feed the hive** on that repository, with an objective that needs a code change, for example
    fixing a planted bug, and the OpenCode agent on GitHub Actions as the executor.
 3. **Workflow install:** the plan the agent drafts discloses installing its workflow file in the
@@ -182,16 +101,6 @@ With a GitHub token that can push to and run workflows on a test repository (`He
 Evidence: the Actions run URL, the branch name, and the Actions tab showing a single run for the
 task.
 
-## Android runtime recovery expectations
+## Reading a failure
 
-A runtime retry must not restart a large local-model transfer from byte zero. Memory and
-orchestration artifacts use the resumable Android downloader described in
-[`PERSISTENCE.md`](PERSISTENCE.md): retained `.download` bytes are resumed with HTTP Range
-requests and the final file is accepted only after size/digest verification.
-
-The acceptance surface should distinguish provider/runtime state failure from artifact transport
-failure. A transport message such as a request timeout or incomplete `Content-Length` is actionable
-download state; it must not be misreported as a completed model install or an empty workflow run.
-
-The Asks stack and the mailbox likewise reflect runtime truth. It may report the download/runtime failure, but a partial
-asset is not a task artifact and is never evidence of task completion.
+A failed model download is not a runtime failure and is reported as download state: a timeout or a short transfer must never read as an installed model or an empty run, and a partial file is never an artifact. Downloads resume as described in [Persistence](PERSISTENCE.md#model-downloads).

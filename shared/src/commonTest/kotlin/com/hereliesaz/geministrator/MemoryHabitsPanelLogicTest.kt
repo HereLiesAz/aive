@@ -1,9 +1,12 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.memory.procedural.ActionHabits
+import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
 import com.hereliesaz.geministrator.memory.procedural.ProcedureKind
 import com.hereliesaz.geministrator.memory.procedural.ProcedurePattern
 import com.hereliesaz.geministrator.memory.procedural.ProcedurePatternStep
 import com.hereliesaz.geministrator.memory.procedural.ProcedureSideEffect
+import com.hereliesaz.geministrator.memory.procedural.formHabitsNatively
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -79,5 +82,20 @@ class MemoryHabitsPanelLogicTest {
         val habit = ledger.state.value.habits.single()
         assertEquals(0, ledger.versions(habit.id).size)
         assertEquals(null, habit.lastDeclineAtEpochMillis)
+    }
+
+    @Test
+    fun onlyAHabitThatAsksOrWasApprovedIsListedForContinuedUse() {
+        fun habit(digit: Char, sensitive: Boolean) = formHabitsNatively(
+            (1..3).map { i ->
+                ActionHabits.receipt("w", "p", "call-$digit-$i", "sha256:" + digit.toString().repeat(64), false, i.toLong(), gated = true, sensitive = sensitive)
+            },
+        ).single()
+        val asks = habit('a', sensitive = true)
+        val plain = habit('b', sensitive = false)
+        val ledger = HabitReplayLedger()
+        assertEquals(listOf(asks), MemoryHabitsPanelLogic.replayCandidates(listOf(asks, plain), ledger.state.value))
+        ledger.approveContinuedUse(plain.operation)
+        assertEquals(listOf(asks, plain), MemoryHabitsPanelLogic.replayCandidates(listOf(asks, plain), ledger.state.value))
     }
 }

@@ -2,7 +2,6 @@ package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.ErrorKind
 import com.hereliesaz.geministrator.classifyError
-import com.hereliesaz.geministrator.distributed.RELAY_LEASE_LOST
 import com.hereliesaz.geministrator.domain.ApprovalGateId
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactKind
@@ -112,7 +111,7 @@ class WorkflowRuntimeCoordinator(
      */
     private val deadlineSample: (TaskDefinition, TaskRun, Long) -> Unit = { _, _, _ -> },
     /**
-     * The four habit observers behind one native call per event (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 6). When set it is what reads every
+     * The four habit observers behind one native call per event. When set it is what reads every
      * persisted run; when null (tests without the native core) only the Kotlin [HabitFlagObserver] runs.
      */
     private val nativeHabitObservers: NativeWorkflowHabitObservers? = null,
@@ -248,9 +247,24 @@ class WorkflowRuntimeCoordinator(
             state = authoritativeState,
             nowEpochMillis = nowEpochMillis,
             artifactIdFactory = artifactIdFactory,
-        )
+        ).also { if (it.run.status.isTerminal()) engine.runMachine.machines.forget(it.run.id) }
     }
 
+    /** What one cycle works from: the hive, the state it began with, and its clock. */
+    private class Cycle(
+        val project: Project,
+        val definition: WorkflowDefinition,
+        val start: WorkflowRuntimeState,
+        val now: Long,
+        val artifactIdFactory: (TaskRun, ProviderArtifact, Int) -> ArtifactId,
+    )
+
+    /**
+     * One cycle, in phases: what a stopped run still owes, what the keeper decided, what the sessions and executors report, what each
+     * failure comes to, what the spend caps say, and what starts. The rules are the run machine's (docs/RUST-ENGINE-RUNLOOP.md, default
+     * 60); each phase asks it, does what it says through the gateway, the integrations, the gate store and the journal, and hands the
+     * next phase the run.
+     */
     private suspend fun cycleLocked(
         project: Project,
         definition: WorkflowDefinition,
@@ -258,325 +272,278 @@ class WorkflowRuntimeCoordinator(
         nowEpochMillis: Long,
         artifactIdFactory: (TaskRun, ProviderArtifact, Int) -> ArtifactId,
     ): WorkflowRuntimeState {
-        // Failed outside the cycle (a rejected escalation): its other work is still to be ended.
-        if (state.run.hasUnsettledFailure()) {
-            return terminate(project, definition, state.run, state.handles, nowEpochMillis)
-        }
-        if (state.run.status.isTerminal()) {
-            // A run made terminal outside the cycle (an escalation decision) must not leave its
-            // provider sessions running and billing.
-            if (state.handles.isEmpty()) return state
-            // A session that would not stop stays on the state, and is asked again next cycle.
-            return stopRemainingSessions(state, nowEpochMillis)
-        }
-        if (state.run.spendPause != null) {
-            // Stopped by a spend cap: nothing runs or starts until the keeper lifts the stop.
-            if (state.handles.isEmpty()) return state
-            return stopRemainingSessions(state, nowEpochMillis)
-        }
+        val cycle = Cycle(project, definition, state, nowEpochMillis, artifactIdFactory)
+        settleStoppedRun(cycle)?.let { return it }
 
-        if (state.run.globalPause != null) {
-            // The freeze reaches the sessions of nested child runs too, on every cycle until one is left to stop.
-            var frozen = holdNestedRunsForFreeze(project, definition, state.run, nowEpochMillis)
-            if (frozen != state.run) {
-                frozen = frozen.copy(updatedAtEpochMillis = decisionTime(nowEpochMillis, state.run))
-            }
-            // A globally paused run holds only sessions the pause has not managed to stop yet.
-            if (state.handles.isNotEmpty()) {
-                val stop = stopSessions(frozen, state.handles, nowEpochMillis)
-                val stopped = (state.handles.keys - stop.askAgain.keys)
-                    .fold(frozen.withStoppedUsage(stop.usage)) { run, taskId -> run.withoutProviderSession(taskId) }
-                val pausedState = WorkflowRuntimeState(stopped, stop.askAgain)
-                if (stopped != state.run) persist(project, definition, pausedState)
-                return pausedState
-            }
-            if (frozen != state.run) {
-                val pausedState = WorkflowRuntimeState(frozen)
-                persist(project, definition, pausedState)
-                return pausedState
-            }
-        }
+        val decided = applyDecisions(cycle)
+        if (decided.status.isTerminal()) return terminate(project, definition, decided, state.handles, nowEpochMillis)
+        if (cycle.waitsOnTheKeeperAlone(decided)) return state
 
-        var nextRun = reconcileResolvedApprovalGates(definition, state.run, nowEpochMillis)
-        if (nextRun.status.isTerminal()) {
-            return terminate(project, definition, nextRun, state.handles, nowEpochMillis)
-        }
-        // A role whose budget the keeper raised (or cleared) takes work again.
-        nextRun = RunMachineDriver.releaseBudgetHolds(engine, definition, nextRun, nowEpochMillis)
+        val observed = observe(cycle, decided)
+        val settled = settleFailures(cycle, observed.run, before = state.run) { run, taskId -> applyFailure(cycle, run, taskId) }
+        if (settled.status.isTerminal()) return terminate(project, definition, settled, state.handles, nowEpochMillis)
 
-        nextRun = recoverAvailableSystemExecutors(project, definition, nextRun, nowEpochMillis)
-        ensureMissingFailureEscalationGates(nextRun, nowEpochMillis)
-        ensurePlanApprovalGates(definition, nextRun, nowEpochMillis)
-
-        if (
-            nextRun == state.run &&
-            nextRun.status == WorkflowRunStatus.AwaitingHuman &&
-            state.handles.isEmpty() &&
-            nextRun.taskRuns.values.none {
-                it.status in setOf(
-                    TaskRunStatus.Ready,
-                    TaskRunStatus.Retrying,
-                    TaskRunStatus.Running,
-                    TaskRunStatus.Verifying,
-                )
-            }
-        ) {
-            return state
-        }
-
-        nextRun = engine.reconcile(
-            definition = definition,
-            run = nextRun,
-            handles = state.handles,
-            nowEpochMillis = nowEpochMillis,
-            artifactIdFactory = artifactIdFactory,
-        )
-        nextRun = preserveArtifactTimestamps(state.run, nextRun)
-        nextRun = reconcileSystemExecutors(project, definition, nextRun, nowEpochMillis)
-        val beforeDeadlines = nextRun
-        val progress = progressSeen(state.handles, nowEpochMillis)
-        val deadlines = RunMachineDriver.deadlines(
-            definition, nextRun, nowEpochMillis, progressAt = { progress[it] }, allowance = deadlineAllowance,
-        )
-        nextRun = deadlines.run
-        val hardStopped = deadlines.hardStopped
-        if (hardStopped.isNotEmpty()) {
-            nextRun = stopForDeadlines(project, definition, beforeDeadlines, nextRun, state.handles, hardStopped, nowEpochMillis)
-        }
-        recordDeadlineSamples(definition, state.run, deadlines.run, hardStopped, nowEpochMillis)
-        persistArtifacts(nextRun)
-
-        val newlyFailedTaskIds = nextRun.taskRuns
-            .filter { (taskId, taskRun) ->
-                taskRun.status == TaskRunStatus.Failed &&
-                    state.run.taskRuns[taskId]?.status != TaskRunStatus.Failed
-            }
-            .keys
-        // What waits on a failure (an on-failure handler, an any-outcome task) is released only after
-        // the failure policy below has decided: a task about to be retried has not failed for good.
-        nextRun = refreshAfterSystemExecution(definition, nextRun, nowEpochMillis, newlyFailedTaskIds)
-
-        if (newlyFailedTaskIds.isNotEmpty() && nextRun.status == WorkflowRunStatus.Failed) {
-            nextRun = nextRun.copy(status = WorkflowRunStatus.Running)
-        }
-
-        for (taskId in newlyFailedTaskIds) {
-            if (nextRun.status.isTerminal()) break
-            // An optional creature is never a reason to ask the keeper: slow twice, it goes through the failure policy and is set aside.
-            val optionalStep = definition.tasks.firstOrNull { it.id == taskId }?.optional == true
-            if (!optionalStep && (nextRun.taskRuns[taskId]?.timedOutAttempts ?: 0) >= MAX_TIMEOUTS) {
-                // Slow twice: the keeper decides, whatever the step's escalation policy says.
-                val reason = "Took longer than allowed twice. ${nextRun.taskRuns[taskId]?.progressMessage.orEmpty()}".trim()
-                nextRun = engine.escalateTimedOut(nextRun, taskId, reason, nowEpochMillis)
-                ensureFailureEscalationGate(run = nextRun, taskId = taskId, reason = reason, now = nowEpochMillis)
-                continue
-            }
-            // Not tried again: a step that used its whole token allowance (another attempt would spend it again), and one
-            // sent to another device whose outcome the relay lost (it may already have had its side effects).
-            val noRetryStop = nextRun.taskRuns[taskId]?.blockingReason
-                ?.takeIf { it.code == STEP_ALLOWANCE_EXCEEDED || it.code == RELAY_LEASE_LOST }
-            if (noRetryStop != null) {
-                nextRun = engine.handleFailure(
-                    definition = definition,
-                    run = nextRun,
-                    taskDefinitionId = taskId,
-                    retryReason = RetryReason.ProviderFailure,
-                    reason = noRetryStop.message,
-                    nowEpochMillis = nowEpochMillis,
-                    allowRetry = false,
-                    allowReassign = false,
-                )
-                if (nextRun.taskRuns[taskId]?.status == TaskRunStatus.Escalated) {
-                    ensureFailureEscalationGate(run = nextRun, taskId = taskId, reason = noRetryStop.message, now = nowEpochMillis)
-                }
-                continue
-            }
-            val previousStatus = state.run.taskRuns[taskId]?.status
-            // Output turned back for what it is (a check it failed, a contract it broke) says so and is tried
-            // again as a verification failure; it is not "Executor failed", which hid why a lesson step ran four times.
-            val outputRejected = nextRun.taskRuns[taskId]?.blockingReason?.takeIf {
-                it.code == TASK_OUTPUT_REJECTED || it.code == OUTPUT_CONTRACT_VIOLATION
-            }
-            val retryReason = when {
-                outputRejected != null -> RetryReason.VerificationFailed
-                previousStatus == TaskRunStatus.Verifying -> RetryReason.VerificationFailed
-                previousStatus == TaskRunStatus.Planning -> RetryReason.PlanRejected
-                else -> RetryReason.ProviderFailure
-            }
-            // The executor's last status line; for provider sessions this is the provider's failure reason.
-            var failureReason = nextRun.taskRuns[taskId]?.progressMessage
-                ?.takeIf { it.isNotBlank() }
-                ?.let { "Executor failed. Last status: $it" }
-                ?: "Executor failed"
-            // A turned-back output says what to fix, not that the executor failed.
-            outputRejected?.let { failureReason = it.message }
-            // Set when the failure is a provider's own, so the journal (and the score ledger) does not blame the step.
-            var providerFault = false
-            // A provider's own failure (credit, key, rate limit, offline, 5xx) mid-task restarts the
-            // task on another provider when the keeper left the choice to the app; a pinned
-            // creature, or one with nothing left to switch to, fails with a message naming who and what to do.
-            if (retryReason == RetryReason.ProviderFailure) {
-                val failedProvider = state.handles[taskId]?.providerId ?: state.run.taskRuns[taskId]?.assignedProviderId
-                val selection = engine.selectionFor(project, definition, nextRun, taskId)
-                if (selection != null) {
-                    providerFault = ProviderFailover.shouldFailOver(nextRun.taskRuns[taskId]?.progressMessage)
-                    val failover = engine.failOver(
-                        run = nextRun,
-                        taskDefinitionId = taskId,
-                        failedProviderId = failedProvider,
-                        reason = nextRun.taskRuns[taskId]?.progressMessage,
-                        selection = selection,
-                        nowEpochMillis = nowEpochMillis,
-                    )
-                    failover.restarted?.let { nextRun = it; continue }
-                    failover.stopMessage?.let { failureReason = "Executor failed. $it" }
-                }
-            }
-            // A request longer than the source takes is no better on the next try: with no other source to move to, it is
-            // not retried on this one (it was, five times over, with the same message).
-            val neverFitsThisSource = retryReason == RetryReason.ProviderFailure &&
-                classifyError(nextRun.taskRuns[taskId]?.progressMessage) == ErrorKind.InputTooLong
-            nextRun = engine.handleFailure(
-                definition = definition,
-                run = nextRun,
-                taskDefinitionId = taskId,
-                retryReason = retryReason,
-                reason = failureReason,
-                nowEpochMillis = nowEpochMillis,
-                allowRetry = !neverFitsThisSource,
-                providerFault = providerFault,
-            )
-            if (nextRun.taskRuns[taskId]?.status == TaskRunStatus.Escalated) {
-                ensureFailureEscalationGate(
-                    run = nextRun,
-                    taskId = taskId,
-                    reason = failureReason,
-                    now = nowEpochMillis,
-                )
-            }
-        }
-
-        if (nextRun.status.isTerminal()) {
-            return terminate(project, definition, nextRun, state.handles, nowEpochMillis)
-        }
-
-        ensureMissingFailureEscalationGates(nextRun, nowEpochMillis)
-        nextRun = holdTaintedPrivilegedTasks(definition, nextRun, nowEpochMillis)
-
-        if (
-            nextRun.taskRuns.values.any {
-                it.status == TaskRunStatus.AwaitingApproval || it.status == TaskRunStatus.Escalated
-            }
-        ) {
-            nextRun = nextRun.copy(status = WorkflowRunStatus.AwaitingHuman)
-        }
-
-        var nextHandles = (state.handles - hardStopped).filterKeys { taskId ->
-            nextRun.taskRuns[taskId]?.status !in setOf(
-                TaskRunStatus.Completed,
-                TaskRunStatus.Failed,
-                TaskRunStatus.Cancelled,
-                TaskRunStatus.Retrying,
-                TaskRunStatus.Escalated,
-                // Parked (a role over its budget): its session was cancelled, and a handle kept on a parked
-                // task would read that session as Failed and fail the task it only paused.
-                TaskRunStatus.Blocked,
-            )
-        }
-
-        // A handle the run no longer follows has read all it will: what it last reported is counted, and the
-        // gateway forgets the session.
-        nextRun = settleDroppedHandles(nextRun, (state.handles - hardStopped).filterKeys { it !in nextHandles }, nowEpochMillis)
-
+        val followed = followSessions(cycle, holdForKeeper(cycle, settled), observed.hardStopped)
         // Spend circuit breakers: a reached cap stops the whole run before anything else starts.
-        (spendCapTrip(definition, previous = state.run, run = nextRun, nowEpochMillis = nowEpochMillis)
-            ?: nestedSpendStop(definition, nextRun))?.let { trip ->
-            return stopForSpendCap(project, definition, nextRun, nextHandles, trip, nowEpochMillis)
+        (spendCapTrip(definition, previous = state.run, run = followed.run, nowEpochMillis = nowEpochMillis)
+            ?: nestedSpendStop(definition, followed.run))?.let { trip ->
+            return stopForSpendCap(project, definition, followed.run, followed.handles, trip, nowEpochMillis)
         }
+        return start(cycle, followed)
+    }
 
-        // The keeper's pause: what already runs is reconciled above and finishes; nothing new starts.
-        val keeperPaused = nextRun.keeperPause != null
-        nextRun = blockUnavailableSystemExecutors(project, definition, nextRun, nowEpochMillis)
-        ensurePlanApprovalGates(definition, nextRun, nowEpochMillis)
+    /** What a run that ended, or that a spend cap or a global pause stopped, still owes: its sessions. Null for a run that goes on. */
+    private suspend fun settleStoppedRun(cycle: Cycle): WorkflowRuntimeState? {
+        val (project, definition, state) = Triple(cycle.project, cycle.definition, cycle.start)
+        // Failed outside the cycle (a rejected escalation): its other work is still to be ended.
+        if (state.run.hasUnsettledFailure()) return terminate(project, definition, state.run, state.handles, cycle.now)
+        // A run made terminal outside the cycle (an escalation decision) must not leave its provider sessions running and billing,
+        // and nothing of a run stopped by a spend cap runs or starts until the keeper lifts the stop. A session that would not stop
+        // stays on the state, and is asked again next cycle.
+        if (state.run.status.isTerminal() || state.run.spendPause != null) {
+            return if (state.handles.isEmpty()) state else stopRemainingSessions(state, cycle.now)
+        }
+        if (state.run.globalPause == null) return null
 
-        var nextState = WorkflowRuntimeState(nextRun, nextHandles)
-        persist(project, definition, nextState)
+        // The freeze reaches the sessions of nested child runs too, on every cycle until one is left to stop.
+        var frozen = holdNestedRunsForFreeze(project, definition, state.run, cycle.now)
+        if (frozen != state.run) frozen = frozen.copy(updatedAtEpochMillis = decisionTime(cycle.now, state.run))
+        // A globally paused run holds only sessions the pause has not managed to stop yet.
+        if (state.handles.isNotEmpty()) {
+            val stop = stopSessions(frozen, state.handles, cycle.now)
+            val stopped = (state.handles.keys - stop.askAgain.keys)
+                .fold(frozen.withStoppedUsage(stop.usage)) { run, taskId -> run.withoutProviderSession(taskId) }
+            val pausedState = WorkflowRuntimeState(stopped, stop.askAgain)
+            if (stopped != state.run) persist(project, definition, pausedState)
+            return pausedState
+        }
+        if (frozen == state.run) return null
+        return WorkflowRuntimeState(frozen).also { persist(project, definition, it) }
+    }
 
-        val beforeSystemDispatch = nextRun
-        if (!keeperPaused) nextRun = dispatchSystemExecutors(project, definition, nextRun, nowEpochMillis)
+    /** The gates that were decided since the last cycle, the holds that no longer apply, and the gates that are missing. */
+    private suspend fun applyDecisions(cycle: Cycle): WorkflowRun {
+        var run = reconcileResolvedApprovalGates(cycle.definition, cycle.start.run, cycle.now)
+        if (run.status.isTerminal()) return run
+        // A role whose budget the keeper raised (or cleared) takes work again.
+        run = engine.runMachine.releaseBudgetHolds(engine, cycle.definition, run, cycle.now)
+        run = settleExecutorAvailability(cycle, run)
+        ensureMissingFailureEscalationGates(run, cycle.now)
+        ensurePlanApprovalGates(cycle.definition, run, cycle.now)
+        return run
+    }
 
-        val dispatchFailedTaskIds = nextRun.taskRuns
-            .filter { (taskId, taskRun) ->
-                taskRun.status == TaskRunStatus.Failed &&
-                    beforeSystemDispatch.taskRuns[taskId]?.status != TaskRunStatus.Failed
+    /** Nothing was decided, nothing runs and nothing can start: the cycle has nothing to do. */
+    private fun Cycle.waitsOnTheKeeperAlone(run: WorkflowRun): Boolean =
+        run == start.run && run.status == WorkflowRunStatus.AwaitingHuman && start.handles.isEmpty() &&
+            run.taskRuns.values.none {
+                it.status in setOf(TaskRunStatus.Ready, TaskRunStatus.Retrying, TaskRunStatus.Running, TaskRunStatus.Verifying)
             }
+
+    /** The run with every report in, and the creatures whose sessions were stopped for taking too long. */
+    private class Observed(val run: WorkflowRun, val hardStopped: Set<TaskDefinitionId>)
+
+    /** What the sessions and the executors report, and the clocks of the creatures still working. */
+    private suspend fun observe(cycle: Cycle, from: WorkflowRun): Observed {
+        val state = cycle.start
+        var run = engine.reconcile(
+            definition = cycle.definition,
+            run = from,
+            handles = state.handles,
+            nowEpochMillis = cycle.now,
+            artifactIdFactory = cycle.artifactIdFactory,
+        )
+        run = preserveArtifactTimestamps(state.run, run)
+        run = reconcileSystemExecutors(cycle.project, cycle.definition, run, cycle.now)
+        val beforeDeadlines = run
+        val progress = progressSeen(state.handles, cycle.now)
+        val deadlines = engine.runMachine.deadlines(
+            cycle.definition, run, cycle.now, progressAt = { progress[it] }, allowance = deadlineAllowance,
+        )
+        run = deadlines.run
+        if (deadlines.hardStopped.isNotEmpty()) {
+            run = stopForDeadlines(cycle.project, cycle.definition, beforeDeadlines, run, state.handles, deadlines.hardStopped, cycle.now)
+        }
+        recordDeadlineSamples(cycle.definition, state.run, deadlines.run, deadlines.hardStopped, cycle.now)
+        persistArtifacts(run)
+        return Observed(run, deadlines.hardStopped)
+    }
+
+    /** What a failure came to, and the words its gate opens with when it went to the keeper. */
+    private class FailureHandled(val run: WorkflowRun, val reason: String)
+
+    /**
+     * Takes every task of [run] that failed since [before] through [policy], and opens the gate of each one that went to the keeper.
+     *
+     * What waits on a failure (an on-failure handler, an any-outcome task) is released only after its policy has decided: a task about
+     * to be retried has not failed for good.
+     */
+    private suspend fun settleFailures(
+        cycle: Cycle,
+        run: WorkflowRun,
+        before: WorkflowRun,
+        policy: suspend (WorkflowRun, TaskDefinitionId) -> FailureHandled,
+    ): WorkflowRun {
+        val failed = run.taskRuns
+            .filter { (id, taskRun) -> taskRun.status == TaskRunStatus.Failed && before.taskRuns[id]?.status != TaskRunStatus.Failed }
             .keys
-        nextRun = refreshAfterSystemExecution(definition, nextRun, nowEpochMillis, dispatchFailedTaskIds)
-        if (dispatchFailedTaskIds.isNotEmpty() && nextRun.status == WorkflowRunStatus.Failed) {
-            nextRun = nextRun.copy(status = WorkflowRunStatus.Running)
-        }
-        for (taskId in dispatchFailedTaskIds) {
-            if (nextRun.status.isTerminal()) break
-            val task = definition.tasks.firstOrNull { it.id == taskId }
-            val taskRun = nextRun.taskRuns[taskId]
-            val executor = taskRun?.executor ?: task?.effectiveExecutor()
-            val allowRetry = executor
-                ?.let { executorIntegrations.integrationFor(it, project)?.retryDispatchFailures }
-                ?: true
-            nextRun = engine.handleFailure(
-                definition = definition,
-                run = nextRun,
-                taskDefinitionId = taskId,
-                retryReason = RetryReason.ProviderFailure,
-                reason = nextRun.taskRuns[taskId]?.progressMessage ?: "Executor dispatch failed",
-                nowEpochMillis = nowEpochMillis,
-                allowRetry = allowRetry,
-            )
-            if (nextRun.taskRuns[taskId]?.status == TaskRunStatus.Escalated) {
-                ensureFailureEscalationGate(
-                    run = nextRun,
-                    taskId = taskId,
-                    reason = nextRun.taskRuns[taskId]?.progressMessage ?: "Executor dispatch failed",
-                    now = nowEpochMillis,
-                )
+        var next = refreshAfterSystemExecution(cycle.definition, run, cycle.now, failed)
+        if (failed.isNotEmpty() && next.status == WorkflowRunStatus.Failed) next = next.copy(status = WorkflowRunStatus.Running)
+        for (taskId in failed) {
+            if (next.status.isTerminal()) break
+            val handled = policy(next, taskId)
+            next = handled.run
+            if (next.taskRuns[taskId]?.status == TaskRunStatus.Escalated) {
+                ensureFailureEscalationGate(run = next, taskId = taskId, reason = handled.reason, now = cycle.now)
             }
         }
+        return next
+    }
 
-        if (nextRun.status.isTerminal()) {
-            return terminate(project, definition, nextRun, nextHandles, nowEpochMillis)
+    /** One failure of work that was under way: the machine's table says which way it goes ([failureRoute]); the words are here. */
+    private suspend fun applyFailure(cycle: Cycle, run: WorkflowRun, taskId: TaskDefinitionId): FailureHandled {
+        val taskRun = run.taskRuns.getValue(taskId)
+        val optional = cycle.definition.tasks.firstOrNull { it.id == taskId }?.optional == true
+        val blocked = taskRun.blockingReason?.message.orEmpty()
+        return when (val route = failureRoute(taskRun, cycle.start.run.taskRuns[taskId]?.status, optional)) {
+            FailureRoute.TimedOut -> {
+                val reason = "Took longer than allowed twice. ${taskRun.progressMessage.orEmpty()}".trim()
+                FailureHandled(engine.escalateTimedOut(run, taskId, reason, cycle.now), reason)
+            }
+            FailureRoute.NoSecondTry -> FailureHandled(
+                engine.handleFailure(
+                    cycle.definition, run, taskId, RetryReason.ProviderFailure, blocked, cycle.now,
+                    allowRetry = false, allowReassign = false,
+                ),
+                blocked,
+            )
+            // It says what to fix, not that the executor failed.
+            FailureRoute.OutputRejected -> FailureHandled(
+                engine.handleFailure(cycle.definition, run, taskId, RetryReason.VerificationFailed, blocked, cycle.now),
+                blocked,
+            )
+            is FailureRoute.Policy -> applyExecutorFailure(cycle, run, taskId, route.reason)
         }
+    }
+
+    /**
+     * A failure of what executed the task. A provider's own failure (credit, key, rate limit, offline, 5xx) mid-task restarts the task
+     * on another provider when the keeper left the choice to the app; a pinned creature, or one with nothing left to switch to, fails
+     * with a message naming who and what to do.
+     */
+    private suspend fun applyExecutorFailure(
+        cycle: Cycle,
+        run: WorkflowRun,
+        taskId: TaskDefinitionId,
+        retryReason: RetryReason,
+    ): FailureHandled {
+        // The executor's last status line; for provider sessions this is the provider's failure reason.
+        val said = run.taskRuns[taskId]?.progressMessage
+        var reason = said?.takeIf { it.isNotBlank() }?.let { "Executor failed. Last status: $it" } ?: "Executor failed"
+        // Set when the failure is a provider's own, so the journal (and the score ledger) does not blame the step.
+        var providerFault = false
+        // A request longer than the source takes is no better on the next try: with no other source to move to, it is
+        // not retried on this one (it was, five times over, with the same message).
+        var allowRetry = true
+        if (retryReason == RetryReason.ProviderFailure) {
+            allowRetry = classifyError(said) != ErrorKind.InputTooLong
+            engine.selectionFor(cycle.project, cycle.definition, run, taskId)?.let { selection ->
+                providerFault = ProviderFailover.shouldFailOver(said)
+                val failover = engine.failOver(
+                    run = run,
+                    taskDefinitionId = taskId,
+                    failedProviderId = cycle.start.handles[taskId]?.providerId ?: cycle.start.run.taskRuns[taskId]?.assignedProviderId,
+                    reason = said,
+                    selection = selection,
+                    nowEpochMillis = cycle.now,
+                )
+                failover.restarted?.let { return FailureHandled(it, reason) }
+                failover.stopMessage?.let { reason = "Executor failed. $it" }
+            }
+        }
+        val handled = engine.handleFailure(
+            cycle.definition, run, taskId, retryReason, reason, cycle.now,
+            allowRetry = allowRetry, providerFault = providerFault,
+        )
+        return FailureHandled(handled, reason)
+    }
+
+    /** The gates of what escalated and of ready work with untrusted inputs; a run with either waits on the keeper. */
+    private suspend fun holdForKeeper(cycle: Cycle, from: WorkflowRun): WorkflowRun {
+        ensureMissingFailureEscalationGates(from, cycle.now)
+        val run = holdTaintedPrivilegedTasks(cycle.definition, from, cycle.now)
+        val waits = run.taskRuns.values.any { it.status == TaskRunStatus.AwaitingApproval || it.status == TaskRunStatus.Escalated }
+        return if (waits) run.copy(status = WorkflowRunStatus.AwaitingHuman) else run
+    }
+
+    /**
+     * Keeps the sessions [run] still follows. One it no longer follows has read all it will: what it last reported is counted, and the
+     * gateway forgets it.
+     */
+    private suspend fun followSessions(cycle: Cycle, run: WorkflowRun, hardStopped: Set<TaskDefinitionId>): WorkflowRuntimeState {
+        val (dropped, kept) = (cycle.start.handles - hardStopped).entries.partition { (taskId, _) ->
+            run.taskRuns[taskId]?.status in SESSION_ENDED_STATUSES
+        }
+        val counted = settleDroppedHandles(run, dropped.associate { it.toPair() }, cycle.now)
+        return WorkflowRuntimeState(counted, kept.associate { it.toPair() })
+    }
+
+    /** What starts: the system executors first, then the agents their results made ready. Under the keeper's pause, nothing. */
+    private suspend fun start(cycle: Cycle, from: WorkflowRuntimeState): WorkflowRuntimeState {
+        val (project, definition, now) = Triple(cycle.project, cycle.definition, cycle.now)
+        // What already runs was observed above and finishes.
+        val keeperPaused = from.run.keeperPause != null
+        var run = settleExecutorAvailability(cycle, from.run)
+        ensurePlanApprovalGates(definition, run, now)
+        persist(project, definition, WorkflowRuntimeState(run, from.handles))
+
+        val beforeDispatch = run
+        if (!keeperPaused) run = dispatchSystemExecutors(project, definition, run, now)
+        run = settleFailures(cycle, run, before = beforeDispatch) { failing, taskId -> applyDispatchFailure(cycle, failing, taskId) }
+        if (run.status.isTerminal()) return terminate(project, definition, run, from.handles, now)
         // Tasks that system executors made ready in this cycle pass the same gate before agents start.
         // A failure handled above can have settled what a task waits on (an any-outcome or on-failure
         // task behind a creature that just escalated): that task is released now, so the gate sees it,
         // instead of by the dispatch below, which would start it with nothing between.
-        nextRun = engine.refreshReadiness(definition, nextRun, nowEpochMillis)
-        nextRun = holdTaintedPrivilegedTasks(definition, nextRun, nowEpochMillis)
+        run = engine.refreshReadiness(definition, run, now)
+        run = holdTaintedPrivilegedTasks(definition, run, now)
 
+        var handles = from.handles
         if (!keeperPaused) {
             val dispatched = engine.dispatchReadyTasks(
                 project = project,
                 definition = definition,
-                run = nextRun,
-                existingHandles = nextHandles,
-                nowEpochMillis = nowEpochMillis,
-                spendGuard = spendGuardForDispatch(definition, nextRun, nowEpochMillis),
+                run = run,
+                existingHandles = handles,
+                nowEpochMillis = now,
+                spendGuard = spendGuardForDispatch(definition, run, now),
             )
             // A cap reached by usage that landed after this cycle's own check: nothing started, and the run stops.
             dispatched.spendTrip?.let { trip ->
-                return stopForSpendCap(project, definition, dispatched.run, dispatched.handles, trip, nowEpochMillis)
+                return stopForSpendCap(project, definition, dispatched.run, dispatched.handles, trip, now)
             }
-            nextRun = dispatched.run
-            if (nextRun.status.isTerminal()) {
-                return terminate(project, definition, nextRun, dispatched.handles, nowEpochMillis)
-            }
-            nextHandles = dispatched.handles.filterKeys { taskId ->
-                nextRun.taskRuns[taskId]?.status?.isActiveProviderStatus() == true
-            }
-            nextRun = settleDroppedHandles(nextRun, dispatched.handles.filterKeys { it !in nextHandles }, nowEpochMillis)
+            run = dispatched.run
+            if (run.status.isTerminal()) return terminate(project, definition, run, dispatched.handles, now)
+            handles = dispatched.handles.filterKeys { taskId -> run.taskRuns[taskId]?.status?.isActiveProviderStatus() == true }
+            run = settleDroppedHandles(run, dispatched.handles - handles.keys, now)
         }
-        nextState = WorkflowRuntimeState(nextRun, nextHandles)
-        persistWhatStarted(project, definition, nextState, started = nextHandles.filterKeys { it !in state.handles }, nowEpochMillis)
-        return nextState
+        val next = WorkflowRuntimeState(run, handles)
+        persistWhatStarted(project, definition, next, started = handles - cycle.start.handles.keys, now)
+        return next
+    }
+
+    /** A system executor that could not be started: its policy, retried only if its integration says a failed start may be. */
+    private suspend fun applyDispatchFailure(cycle: Cycle, run: WorkflowRun, taskId: TaskDefinitionId): FailureHandled {
+        val taskRun = run.taskRuns[taskId]
+        val executor = taskRun?.executor ?: cycle.definition.tasks.firstOrNull { it.id == taskId }?.effectiveExecutor()
+        val reason = taskRun?.progressMessage ?: "Executor dispatch failed"
+        val handled = engine.handleFailure(
+            cycle.definition, run, taskId, RetryReason.ProviderFailure, reason, cycle.now,
+            allowRetry = executor
+                ?.let { executorIntegrations.integrationFor(it, cycle.project)?.retryDispatchFailures }
+                ?: true,
+        )
+        return FailureHandled(handled, reason)
     }
 
     /**
@@ -868,7 +835,7 @@ class WorkflowRuntimeCoordinator(
                 hourly = hourlySpend(persistence, nowEpochMillis, alsoRunId = run.id, ambient = ambientSpend)
             }
         }
-        return RunMachineDriver.spendTrip(definition, run, caps, hourly, nowEpochMillis)
+        return engine.runMachine.spendTrip(definition, run, caps, hourly, nowEpochMillis)
     }
 
     /**
@@ -1980,94 +1947,25 @@ class WorkflowRuntimeCoordinator(
         )
     }
 
-    private fun recoverAvailableSystemExecutors(
-        project: Project,
-        definition: WorkflowDefinition,
-        run: WorkflowRun,
-        now: Long,
-    ): WorkflowRun {
-        val definitions = definition.tasks.associateBy { it.id }
-        var changed = false
-        val taskRuns = run.taskRuns.mapValues { (id, taskRun) ->
-            if (
-                taskRun.status != TaskRunStatus.Blocked ||
-                taskRun.blockingReason?.code != WorkflowRunFactory.EXECUTOR_INTEGRATION_UNAVAILABLE
-            ) {
-                return@mapValues taskRun
-            }
-            val executor = taskRun.executor ?: definitions[id]?.executor ?: return@mapValues taskRun
-            if (!executor.isSystemExecutor() || !executorIntegrations.isAvailable(executor, project)) {
-                return@mapValues taskRun
-            }
-            val recovered = if (taskRun.externalRunId != null) {
-                TaskRunStatus.Running
-            } else {
-                TaskRunStatus.Ready
-            }
-            TaskRunTransitions.requireAllowed(TaskRunStatus.Blocked, recovered)
-            changed = true
-            taskRun.copy(status = recovered, blockingReason = null)
+    /**
+     * Parks the system tasks whose integration this runtime does not have and releases the ones it has again. One that was dispatched,
+     * declares an effect and has nothing to ask about its outcome goes to the keeper instead: returning it to Ready later would run
+     * the effect a second time.
+     */
+    private suspend fun settleExecutorAvailability(cycle: Cycle, from: WorkflowRun): WorkflowRun {
+        val tasks = cycle.definition.tasks.associateBy { it.id }
+        fun executorOf(id: TaskDefinitionId): TaskExecutor =
+            from.taskRuns.getValue(id).executor ?: tasks.getValue(id).effectiveExecutor()
+        val settled = engine.runMachine.availability(
+            cycle.definition, from, runAvailabilityInputs(cycle.project, cycle.definition, from, executorIntegrations), cycle.now,
+        ) { id -> "${executorOf(id).displayLabel()} is not available in this runtime." }
+        var run = settled.run
+        for (id in settled.uncertain) {
+            val reason = outcomeUnknownReason(executorOf(id), tasks.getValue(id))
+            run = engine.escalateOutcomeUncertain(run, id, reason, cycle.now)
+            ensureFailureEscalationGate(run = run, taskId = id, reason = reason, now = cycle.now)
         }
-        return if (changed) {
-            run.copy(taskRuns = taskRuns, updatedAtEpochMillis = now)
-        } else {
-            run
-        }
-    }
-
-    private suspend fun blockUnavailableSystemExecutors(
-        project: Project,
-        definition: WorkflowDefinition,
-        run: WorkflowRun,
-        now: Long,
-    ): WorkflowRun {
-        val definitions = definition.tasks.associateBy { it.id }
-        var next = run
-        var changed = false
-        for ((id, taskRun) in run.taskRuns) {
-            val executor = taskRun.executor ?: definitions[id]?.executor
-            val blockable = taskRun.status in setOf(
-                TaskRunStatus.Ready,
-                TaskRunStatus.Retrying,
-                TaskRunStatus.Running,
-                TaskRunStatus.Verifying,
-            )
-            if (
-                !blockable ||
-                executor == null ||
-                !executor.isSystemExecutor() ||
-                executorIntegrations.isAvailable(executor, project)
-            ) {
-                continue
-            }
-            val dispatched = taskRun.status == TaskRunStatus.Running || taskRun.status == TaskRunStatus.Verifying
-            if (dispatched && taskRun.externalRunId == null && definitions[id]?.isEffectfulStep() == true) {
-                // Dispatched, effectful, and nothing to ask about its outcome: returning it to Ready later would
-                // run the effect a second time. The keeper decides (retry or fail), knowing it may have happened.
-                val reason = outcomeUnknownReason(executor, definitions.getValue(id))
-                next = engine.escalateOutcomeUncertain(next, id, reason, now)
-                ensureFailureEscalationGate(run = next, taskId = id, reason = reason, now = now)
-                changed = true
-                continue
-            }
-            TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Blocked)
-            changed = true
-            next = next.copy(
-                taskRuns = next.taskRuns + (
-                    id to taskRun.copy(
-                        status = TaskRunStatus.Blocked,
-                        blockingReason = BlockingReason(
-                            WorkflowRunFactory.EXECUTOR_INTEGRATION_UNAVAILABLE,
-                            "${executor.displayLabel()} is not available in this runtime.",
-                        ),
-                        progress = null,
-                        progressMessage = null,
-                    )
-                ),
-                updatedAtEpochMillis = now,
-            )
-        }
-        return if (changed) next.copy(updatedAtEpochMillis = now) else run
+        return run
     }
 
     private fun outcomeUnknownReason(executor: TaskExecutor, task: TaskDefinition): String =
@@ -2098,8 +1996,17 @@ class WorkflowRuntimeCoordinator(
         /** On a Running system step with no external run id: it was being started when the record stops. */
         const val DISPATCH_IN_FLIGHT: String = "DISPATCH_IN_FLIGHT"
 
-        /** A creature that took longer than allowed this many times goes to the keeper. */
-        const val MAX_TIMEOUTS: Int = 2
+        /** A task in one of these has done with its session. */
+        val SESSION_ENDED_STATUSES: Set<TaskRunStatus> = setOf(
+            TaskRunStatus.Completed,
+            TaskRunStatus.Failed,
+            TaskRunStatus.Cancelled,
+            TaskRunStatus.Retrying,
+            TaskRunStatus.Escalated,
+            // Parked (a role over its budget): its session was cancelled, and a handle kept on a parked
+            // task would read that session as Failed and fail the task it only paused.
+            TaskRunStatus.Blocked,
+        )
     }
 
     private fun TaskRunStatus.isActiveProviderStatus(): Boolean = this in setOf(

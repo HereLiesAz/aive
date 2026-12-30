@@ -3,18 +3,16 @@
 A role is the semantic identity and governance boundary. Its **execution source** is the mechanism
 which performs the role's task. They are deliberately separate.
 
-A role definition carries an execution source (`RoleDefinition.executionSource`) and its attached surfaces (`RoleDefinition.surfaces`). **No screen edits either today:** the role editor was removed with the old screens (consolidation C1, 0.91), and the creature card's Role tab edits only an agent role's standing instructions and preferred Source. The contract below is what the runtime still honours for a role definition that carries them (from the catalog, a setup file or an imported project). No replacement editor is planned yet.
+A role definition carries an execution source (`RoleDefinition.executionSource`) and its attached surfaces (`RoleDefinition.surfaces`). They come from the role catalog, a setup file or an imported project. **The world has no editor for either.** The Role tab of a creature's card edits only an agent role's standing instructions and preferred Source.
 
 The execution sources are:
 
-- **Agent / provider** — the existing provider-selection path.
-- **GitHub Actions** — dispatches a selected workflow and supplies an Aive task envelope.
-- **JavaScript** — runs either in the device's isolated JavaScript sandbox (AndroidX JavaScriptEngine on Android, QuickJS in WebAssembly on the desktop) or through GitHub Actions.
-- **Python** — runs through a GitHub Actions script runner.
+- **Agent**: a provider, chosen as for any agent work.
+- **GitHub Actions**: dispatches a named workflow with an Aive task envelope.
+- **JavaScript**: runs in the device's sandbox (AndroidX JavaScriptEngine on Android, QuickJS in WebAssembly on the desktop) or through GitHub Actions.
+- **Python**: runs through a GitHub Actions script runner.
 
-A task with no explicit executor inherits its role's execution source when a workflow run is created.
-The run keeps `assignedRoleId`, so changing the execution mechanism does not erase role identity,
-authority, instructions, or historical attribution. An explicit task executor still wins.
+A task with no explicit executor takes its role's execution source when the run is created. The run keeps `assignedRoleId`, so the mechanism does not erase the role's identity, authority, instructions or history. An explicit task executor wins.
 
 ## Aive task envelope
 
@@ -27,15 +25,14 @@ kinds are removed, and objective/role instructions are replaced with `[REDACTED]
 
 GitHub Actions defaults to the input name `aive_context`. Script runners additionally receive:
 
-- `aive_script` — the user's source text.
-- `aive_language` — `javascript` or `python`.
+- `aive_script`: the user's source text.
+- `aive_language`: `javascript` or `python`.
 
 All three input names are fields of the role's execution source.
 
 ## Local JavaScript contract
 
-Local JavaScript is executed through AndroidX JavaScriptEngine's isolated sandbox on Android and through the QuickJS WebAssembly sandbox on the desktop (`DesktopJavaScriptExecutorIntegration`; synchronous, so a returned promise fails the step). The script body
-receives a frozen `aive` object. It should return:
+The script body receives a frozen `aive` object. On the desktop the sandbox is synchronous, so a returned promise fails the step. It should return:
 
 ~~~javascript
 return {
@@ -59,7 +56,7 @@ artifact, and returned artifacts enter the normal workflow artifact/evidence pat
 
 ## JavaScript and Python through GitHub Actions
 
-Use `docs/examples/aive-script-runner.yml` as a starting workflow. It executes the supplied script
+Use [`docs/examples/aive-script-runner.yml`](../examples/aive-script-runner.yml) as a starting workflow. It executes the supplied script
 without interpolating script text into shell syntax, writes `aive-result.json`, and uploads it as the
 `aive-result` artifact.
 
@@ -74,23 +71,20 @@ but role scripts receive only the permissions/secrets the selected workflow expl
 
 Centralized MoA, Skeleton-of-Thought, resource-aware compound inference, and agent environment
 planning require an **Agent** execution source. A scripted or Actions-backed role is never silently
-converted back to a provider/model-backed role during workflow preparation.
-
+turned back into an agent while a workflow is prepared.
 
 ## Attached role surfaces
 
 Execution source and attached surfaces are independent. A role may use an AI provider, GitHub Actions,
 local JavaScript, or a GitHub-backed JavaScript/Python runner while simultaneously exposing any
-number of named data/logic surfaces.
+number of named data/logic surfaces:
 
-The surface kinds a role definition can carry:
-
-- **Spreadsheet** — CSV, TSV, or XLSX from an app-owned file, inline delimited data, a document URI,
+- **Spreadsheet**: CSV, TSV, or XLSX from an app-owned file, inline delimited data, a document URI,
   HTTPS, or a public Google Sheet. App-owned files and writable document URIs can accept controlled
   row mutations. Public Google Sheets resolve through Google's CSV export and remain read-only.
-- **SQL database** — SQLite query surfaces backed by an app-owned database or read-only document URI.
+- **SQL database**: SQLite query surfaces backed by an app-owned database or read-only document URI.
   App-owned SQLite databases can accept explicit SQL mutations.
-- **Flowchart** — a native Mermaid-style `flowchart` / `graph` surface. The Aive parses the
+- **Flowchart**: a native Mermaid-style `flowchart` / `graph` surface. The Aive parses the
   supported flowchart subset itself into nodes and edges; no WebView is required.
 
 Resolved surfaces appear in the executor envelope:
@@ -173,28 +167,12 @@ bounded before parsing.
 
 ### SQL boundary
 
-The first SQL implementation is SQLite because Android ships a native SQLite runtime (the desktop reads the same surfaces through its JDBC SQLite driver). Read queries
-are bounded by the configured row limit. Only app-owned SQLite databases may be mutated; imported
-document-URI databases are copied to a temporary read-only file for the query and deleted afterward.
-This keeps database-server credentials and arbitrary remote SQL transports out of the first surface
-contract while leaving `RoleSurface.Sql`/dialect routing extensible.
+SQL surfaces are SQLite, through the system runtime on Android and the JDBC driver on the desktop. Read queries stop at the surface's row limit. Only an app-owned database can be changed. A database opened from a document URI is copied to a temporary read-only file for the query and deleted afterwards. Database servers are left out on purpose: the contract carries no server credentials and no remote SQL transport.
 
-### Native flowchart scripting
+### Flowcharts
 
-The first native flowchart language is the Mermaid flowchart subset. Supported syntax includes
-`flowchart` / `graph` direction headers, ordinary/rounded/circle/decision/stadium nodes, arrow,
-line, dotted edges, and labeled arrows. Unsupported statements are reported as parser warnings or
-validation failures rather than being passed to a browser renderer.
+The flowchart language is a subset of Mermaid: `flowchart` / `graph` headers with a direction, plain, rounded, circle, decision and stadium nodes, arrows, lines, dotted edges and labeled arrows. An unsupported statement is a parser warning or a validation failure; nothing is passed to a browser. The graph is read-only at run time, and a script can combine it with spreadsheet and SQL data.
 
-Because the parsed graph is a normal role surface, a script can combine deterministic flow topology
-with spreadsheet/SQL data in the same execution. The graph is intentionally read-only at runtime;
-editing happens in the surface's source text on the role definition.
+## Adding a surface kind
 
-
-## Surface extension point
-
-`RoleSurface` is deliberately independent from `RoleExecutionSource`. New surfaces only need a
-serializable role-surface definition plus a `RoleSurfaceIntegration` that resolves it into an
-`AiveRoleSurfaceEnvelope` and optionally applies bounded mutations. This keeps future surfaces such
-as key/value stores, document collections, vector stores, REST/GraphQL endpoints, calendars, or
-domain-specific canvases from becoming new executor types.
+`RoleSurface` is independent of `RoleExecutionSource`. A new surface needs a serializable definition and a `RoleSurfaceIntegration` that resolves it into an `AiveRoleSurfaceEnvelope` and may apply bounded mutations. It does not need a new executor type.

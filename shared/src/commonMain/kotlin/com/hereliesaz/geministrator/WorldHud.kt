@@ -96,7 +96,6 @@ import com.hereliesaz.geministrator.resources.hud_place_swarm
 import com.hereliesaz.geministrator.resources.hud_place_evolve
 import com.hereliesaz.geministrator.resources.hud_place_memory
 import com.hereliesaz.geministrator.resources.hud_place_train
-import com.hereliesaz.geministrator.resources.hud_place_work
 import com.hereliesaz.geministrator.resources.hud_settings
 import com.hereliesaz.geministrator.resources.places_waiting
 import com.hereliesaz.geministrator.resources.hud_wordmark
@@ -115,8 +114,8 @@ import kotlin.math.sin
 
 /**
  * The world's HUD, from the keeper's concept art: a thin layer over the 3D world, in two layouts. A desktop window gets the workspace
- * (wordmark and places along the top, a rail of verbs, an inspector for the selected creature, a toolbar); a phone, a tablet and the
- * web get the immersive one (breadcrumb, an arc of round buttons, the creature's own card beside it, a bar of places). Only what has
+ * (wordmark and places along the top, a rail of verbs, an inspector for the selected creature, a toolbar); a phone and a
+ * tablet get the immersive one (breadcrumb, an arc of round buttons, the creature's own card beside it, a bar of places). Only what has
  * something behind it works; the rest is drawn dimmed and does nothing. It draws no data of its own: everything shown is passed in.
  */
 internal enum class HudPlace { Swarm, Train, Memory, Evolve }
@@ -495,7 +494,7 @@ internal fun HudSlider(value: Float, onChange: (Float) -> Unit, name: String, pe
     }
 }
 
-// ---- Immersive (phone, tablet, web) ------------------------------------------------------------------------------------------
+// ---- Immersive (phone, tablet) ------------------------------------------------------------------------------------------
 
 @Composable
 private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {

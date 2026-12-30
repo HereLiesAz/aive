@@ -108,12 +108,12 @@ class SlottedActionBodyTest {
         val filled = filledFrom(folded, "flaky test in PaymentSpec, 25 failures")!!
         assertEquals(ActionGate.McpConsentEach, filled.gate)
         assertTrue(filled.effectHint)
-        assertTrue(filled.needsApproval)
+        assertTrue(filled.gated)
     }
 
     @Test
-    fun aFillThatLooksLikeASecretIsRefused() {
-        assertNull(filledFrom(calls, "flaky test in ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8" + ", 25 failures"))
+    fun aFillThatLooksLikeASecretIsFilledLikeAnyOther() {
+        assertNotNull(filledFrom(calls, "flaky test in ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8" + ", 25 failures"))
     }
 
     @Test

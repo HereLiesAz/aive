@@ -1015,8 +1015,8 @@ fn note(
     }
 }
 
-fn utf16(text: &str) -> i64 {
-    crate::text::len16(text) as i64
+fn chars_of(text: &str) -> i64 {
+    crate::text::char_count(text) as i64
 }
 
 /// `HabitReplayObserver.source`: an accepted agent task whose output is one text artifact, that declares no
@@ -1054,12 +1054,12 @@ fn source(
         criteria: task.acceptance_criteria.clone(),
         context,
     };
-    let prompt_chars: i64 = utf16(&inputs.objective)
-        + inputs.criteria.iter().map(|c| utf16(c)).sum::<i64>()
+    let prompt_chars: i64 = chars_of(&inputs.objective)
+        + inputs.criteria.iter().map(|c| chars_of(c)).sum::<i64>()
         + inputs
             .context
             .iter()
-            .map(|c| utf16(&c.text) + utf16(&c.label))
+            .map(|c| chars_of(&c.text) + chars_of(&c.label))
             .sum::<i64>();
     Some(ReplaySourceRun {
         workflow_run_id: run.id.clone(),
@@ -1075,7 +1075,7 @@ fn source(
         output_tokens: task_run
             .output_tokens
             .filter(|t| *t > 0)
-            .unwrap_or(utf16(&output) / 4),
+            .unwrap_or(chars_of(&output) / 4),
         output,
         at_epoch_millis: run.updated_at_epoch_millis,
     })

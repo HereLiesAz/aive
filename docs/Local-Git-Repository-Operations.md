@@ -1,28 +1,30 @@
 # Local Git repository operations
 
-On Desktop, The Aive can link a local Git working tree and execute bounded repository operations through `TaskExecutor.RepositoryOperation`.
+The Aive can link a local Git repository and run bounded operations on it through `TaskExecutor.RepositoryOperation`. On Desktop it is the folder itself; on Android it is a copy imported into app storage.
 
-**Status: built, and a first goal can carry a Local Git folder.** The **Repository** line under the goal field in the world (`RepositoryChooser`) offers **Choose a folder** where the platform has a folder picker (Desktop; Android through its import), and the chosen folder becomes the goal's repository (`parseRepositoryRef`). Settings › Repositories holds only the GitHub and GitLab tokens, not a folder.
+The **Repository** line under the goal field (`RepositoryChooser`) offers **Choose a folder**, and the chosen folder becomes the goal's repository (`parseRepositoryRef`). Swarm › Repositories holds only the GitHub and GitLab connections, not a folder. The desktop picker checks the folder with `git rev-parse --show-toplevel` first.
+
+On Android, `fetch`, `pull`, `push` and `push-set-upstream` are refused in words (an imported copy has no credentials for the remote; use `export` and push from the original folder), and so are the two Entire operations.
 
 Supported operation strings:
 
 - `status`
 - `fetch`
-- `read-file-proposal-context` — read-only immutable snapshot of literal regular-file paths in committed HEAD; also supported by Android imports
-- `commit-files:<proposal-task-id>:<new-aive-branch>` (or `:auto`) — approved changes in a new branch, without touching the checkout or index; also supported by Android imports
+- `read-file-proposal-context`: a read-only immutable snapshot of literal regular-file paths in committed HEAD
+- `commit-files:<proposal-task-id>:<new-aive-branch>` (or `:auto`): approved changes in a new branch, without touching the checkout or index
 - `pull`
 - `add-all`
 - `push`
 - `checkout:<ref>`
 - `create-branch:<branch>`
-- `worktree-branch:<branch>[@<base>]` — creates the branch from `<base>` (HEAD when omitted) in a new worktree at `<repo>-worktrees/<branch>` beside the repository, leaving the user's checkout, branch and uncommitted changes untouched; the artifact's `worktreePath`, `branch` and `headCommit` describe the new worktree
+- `worktree-branch:<branch>[@<base>]`: creates the branch from `<base>` (HEAD when omitted) in a new worktree at `<repo>-worktrees/<branch>` beside the repository, leaving the user's checkout, branch and uncommitted changes untouched; the artifact's `worktreePath`, `branch` and `headCommit` describe the new worktree
 - `commit:<message>`
 - `push-set-upstream:<branch>`
-- `export[:<branch>]` — Android only: writes a branch's committed files (the current branch when omitted) back to the folder the repository was imported from, since an imported copy lives in app storage
-- `entire-trail:<title>` — publishes the current branch to Entire and opens a Trail for it (`entire trail create`); see `Entire.md`
-- `entire-mirror:</gh|et/owner/repo>` — mirrors a repository onto Entire (`entire repo mirror add --no-wait`); see `Entire.md`
+- `export[:<branch>]`: Android only: writes a branch's committed files (the current branch when omitted) back to the folder the repository was imported from, since an imported copy lives in app storage
+- `entire-trail:<title>`: publishes the current branch to Entire and opens a Trail for it (`entire trail create`); see [Entire](Entire.md)
+- `entire-mirror:</gh|et/owner/repo>`: mirrors a repository onto Entire (`entire repo mirror add --no-wait`); see [Entire](Entire.md)
 
-Desktop command operations are parsed into fixed `ProcessBuilder` argument lists (the Entire operations run the `entire` command in the repository). The snapshot uses the existing platform reader (Git CLI or JGit) and produces a bounded JSON artifact; it never reads uncommitted contents, follows symlinks, or invokes a checkout. Repository operations are not arbitrary shell commands.
+Desktop command operations are parsed into fixed `ProcessBuilder` argument lists (the Entire operations run the `entire` command in the repository). The snapshot uses the platform reader (Git CLI or JGit) and produces a bounded JSON artifact; it never reads uncommitted contents, follows symlinks, or invokes a checkout. Repository operations are not arbitrary shell commands.
 
 Each operation emits a `CommandOutput` artifact carrying repository metadata used by the orchestration UI:
 
@@ -49,14 +51,10 @@ Aive-Task-Run: <task run id>
 
 - The commit then lands on the run's branch, `aive/run-<run id>`: the first task's commit creates it, and each later task whose base is still that branch's tip fast-forwards it. A task that started elsewhere (a parallel sibling got there first), or a run branch checked out in some worktree, keeps the commit on the task's own `aive/<task run>-<id>` branch instead. Branches only ever move by compare-and-swap, with hooks disabled.
 - A task whose patch leaves the repository unchanged makes no commit and no checkpoint; its `CommandOutput` artifact carries the unchanged `headCommit`, so later tasks continue from it.
-- The task's `CodeChange` artifact records `checkpointCommit` (the commit's sha), `headCommit`, `branch`, and, inside a workflow run, `workflowRunId` and `taskName`. No surface in the world shows the sha and branch today: the creature card's Steps tab lists only the attempt, the tokens and how many artifacts the step made.
-- With Entire recording on, each task's commit is attached as its own Entire checkpoint (`Entire.md`).
+- The task's `CodeChange` artifact records `checkpointCommit` (the commit's sha), `headCommit`, `branch`, and, inside a workflow run, `workflowRunId` and `taskName`. No screen shows the sha and branch: the creature card's Steps tab lists only the attempt, the tokens and how many artifacts the step made.
+- With Entire recording on, each task's commit is attached as its own Entire checkpoint ([Entire](Entire.md)).
 
-Nothing is pushed. This is Desktop only: Android has no Local Git and make no checkpoints, and other providers are unchanged.
-
-The desktop folder picker verifies a selected directory with `git rev-parse --show-toplevel` before storing it as a Local Git project repository.
-
-Local Git execution is intentionally desktop-only because the Android runtime does not have arbitrary filesystem access to a desktop working tree.
+Nothing is pushed. The Local Git workspace agent is Desktop only, so Android makes no checkpoints.
 
 ## Running tests (`TaskExecutor.TestRunner`)
 

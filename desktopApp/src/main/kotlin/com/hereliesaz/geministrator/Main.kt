@@ -252,7 +252,7 @@ fun main() {
     val controlDrafter = java.util.concurrent.atomic.AtomicReference<(suspend (String) -> com.hereliesaz.geministrator.control.ControlDraftOutcome)?>(null)
     val controlApi = DesktopControlApi()
     // Two-way tie-in for provider hosts (docs/MCP.md): schedules, Store, repositories and sessions working as roles. It reads, and files
-    // requests that wait on the Host desk (Settings > Local agents); only that screen answers them, never the control API.
+    // requests that wait on the Host desk (Evolve > Local agents); only that screen answers them, never the control API.
     val hostBridge = com.hereliesaz.geministrator.DesktopHostServices.create(
         runtime = controlRuntime::get,
         schedules = com.hereliesaz.geministrator.workflow.schedule.SettingsWorkflowScheduleStore(),
@@ -888,6 +888,8 @@ fun main() {
         localPlanner.close()
         // Stops local MCP server processes.
         kotlinx.coroutines.runBlocking { mcpHost.close() }
+        // After everything that uses it.
+        runCatching { NativeAsyncRuntime.shutdown() }
         httpClient.close()
     }
 }

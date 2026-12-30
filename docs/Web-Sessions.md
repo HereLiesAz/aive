@@ -1,13 +1,12 @@
 # Web sessions: chat sites through your own account
 
-The unofficial desktop and phone apps for Claude, ChatGPT and Gemini make no API calls. They hold the session a browser gets when a person signs in,
-and either speak the site's own chat service with it or drive the site's page. The Aive does the same, as three Sources that are separate from the
-vendors' API-key Sources: **Claude (your account)**, **ChatGPT (your account)** and **Gemini (your account)** (Evolve › Sources; each vendor's own
-Source page links to its account).
+The unofficial desktop and phone apps for the chat sites make no API calls. They hold the session a browser gets when a person signs in, and either
+speak the site's own chat service with it or drive the site's page. The Aive does the same with your own account on seven sites: Claude, ChatGPT,
+Gemini, Grok, Perplexity, Le Chat (Mistral) and Kimi. Each is a Source of its own (Evolve › Sources; the vendor's page links to its account), apart
+from the vendor's API-key Source.
 
-Status: the code is covered by tests against recorded-shape fixtures and a pretend site. It has **not** been run against the live sites or on a
-phone (no account or device in the build sandbox). The three private routes are what each site's page did when they were written; the page driver reads
-each page's own markup. Either can break the day a site changes, and the page fallback exists for that reason.
+It has been tested against fixtures and a pretend site only, **not** against the live sites or on a phone. The private routes are what each site's page did
+when they were written, and the page driver reads each page's own markup. Either can break the day a site changes, which is why there are two.
 
 ## What it is
 
@@ -16,16 +15,15 @@ each page's own markup. Either can break the day a site changes, and the page fa
   keep their login in the page's local storage, which this design does not keep.
 - **Instead of the API.** A signed-in, enabled account takes its company's API key's place for every step it can do, including a role set to that
   key's Source. The key is the fallback: for a step that needs more than chat, and when the account fails or is benched.
-
 - **Where.** Android (a WebView) and desktop (the keeper's own Chromium-based browser). Not in the headless CLI.
 - **Billing.** `ProviderBilling.Subscription`: your plan pays, nothing is metered, and the spend caps never count it. It is not `keyless` (it is not a free
   gateway: no pacing, no "free first" ordering). "Use my subscriptions first" prefers it, after a vendor's own command-line agent.
 - **What it can do.** Chat and research, like Google AI Mode: one message in, one answer out, no tools and no structured output; it can take the whole
-  rendered prompt (it is posted, not put in an address). Used by a role that names it; never chosen automatically.
+  rendered prompt (it is posted, not put in an address). It is given no MCP tools: a signed-in chat page is not a tool-calling API.
 
 ## Signing in
 
-Evolve › Sources › the account › **Sign in to Claude** (or ChatGPT, Gemini).
+Evolve › Sources › the account › **Sign in to Claude** (or the site's own name).
 
 - Android: a window with the site's own sign-in page. The password is typed into the site, never into the app. **Done** reads the cookies the site set,
   seals them with the Android Keystore (the same key and store as an API key; `AndroidProviderCredentialStore.writeSession`), and wipes the WebView's own copy.
@@ -63,12 +61,11 @@ A signed-in account's row on its Source page opens **Model and thinking**. Type 
 - A name the page does not show is passed over: the site's own choice answers, the row says which name was missing, and the log says so once.
 - The menu selectors (`WebVendor.modelSelector`) are **not** checked against the live sites. Guest chats and Google AI Mode have no choice.
 
-## Decisions made without the keeper (change them if wrong)
+## Choices to know when changing it
 
 - Separate Sources, not a mode of the API-key Sources: a different billing class, a different failure ("sign in again" instead of "replace the key"), and
-  independent switches. The vendor's own page links to its account.
-- Chat only. A signed-in chat page is not a tool-calling API, so these are never given MCP tools.
-- Off by default and not part of the keyless defaults; the keeper adds one on purpose.
+  independent switches.
+- The keeper adds one on purpose: a web account is never one of the keyless defaults.
 - Desktop cookies are read at sign-in and replayed (not a persistent profile), so both platforms keep the session in the same kind of place and the hidden
   page starts clean every time.
 
@@ -77,7 +74,8 @@ A signed-in account's row on its Source page opens **Model and thinking**. Type 
 - These are not official APIs. Each site's terms may forbid automated use of an account, a site may ask for a human check, rate limit more tightly than
   its own page does, or ban an account that looks automated. The Source's own description says so before the keeper signs in. The vendors' command-line agents
   (Evolve › Local agents) are the sanctioned way to use the same subscription; prefer them where they run.
-- Google may refuse to sign in inside an embedded view; the Android window presents a browser identity without the embedded-view marker, which usually passes.
+- Google may refuse to sign in inside an embedded view. On Android the sign-in and chat views identify as Chrome (user agent and client hints,
+  `ChromeIdentity.kt`), and Google may still refuse; use the site's email sign-in then.
 - A kept session is as powerful as the account. It sits in the platform's protected store and is read at the moment it is used.
 
 ## Where it lives
@@ -91,8 +89,6 @@ A signed-in account's row on its Source page opens **Model and thinking**. Type 
 
 `chatgpt-guest` and `perplexity-guest` drive the same unseen page with no session: no key, no account, nothing stored. The site caps
 what a visitor may ask and may demand a sign-in, which is reported as such. Not verified against the live sites.
-
-On Android the sign-in and chat views identify as Chrome (user agent and client hints, `ChromeIdentity.kt`). Google may still refuse.
 
 ## Sign in from your own browser (desktop)
 

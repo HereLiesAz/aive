@@ -8,9 +8,9 @@ import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 /*
  * The live swarm's per-frame render state, as one whole (`aive_core::live::LiveState::step`, through `NativeLiveSwarm` in rust/crates/aive-ffi):
  * the beat clocks, the glow of a used memory, the motion phase and the lights. Rust keeps the clocks between frames and advances them in ONE
- * call per frame, never one per creature; this file only says what goes in (flat facts the run already holds) and what comes back. The
- * readers of the run's own records (SpatialSignals.kt: memory uses, deliveries, bursts, the context parse) stay here, since they take the
- * domain types and run once per change, not once per frame.
+ * call per frame, never one per creature; this file only says what goes in (flat facts the run already holds) and what comes back. What the
+ * run's own records say (SpatialSignals.kt: memory uses, deliveries, bursts, the context parse) is read in a call of its own, once per change
+ * of the run, not once per frame.
  */
 
 /** What a task's status says about its light: planning, running, verifying and retrying work; completed is finished; the rest is idle. */
@@ -39,14 +39,13 @@ internal fun swarmRunFacts(run: WorkflowRun?): SwarmRunFacts? =
 
 /**
  * What a frame's step is worked out from besides the time: the run's facts, each task's by its id (the id of its body), the frame and the
- * scene's tethers, and the run's uses, deliveries and bursts. [settingUp] is the hive being made (the queen beats before the run is under
+ * scene's tethers, and what the run's records say ([signals]). [settingUp] is the hive being made (the queen beats before the run is under
  * way); [editingCopy] draws no beat; [motionScale] is the keeper's motion range.
  */
 internal class SwarmWorld(
     val run: SwarmRunFacts?, val tasks: Map<String, SwarmTaskFacts>, val queenId: String,
     val frame: SpatialRenderFrame, val connections: List<SpatialConnection>,
-    val uses: List<SporeUse>, val pulses: List<TransferPulse>, val bursts: List<CompletionBurst>,
-    val settingUp: Boolean, val editingCopy: Boolean, val motionScale: Float,
+    val signals: RunSignals, val settingUp: Boolean, val editingCopy: Boolean, val motionScale: Float,
 )
 
 /**

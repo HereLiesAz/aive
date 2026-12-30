@@ -690,7 +690,7 @@ pub struct MemoryStoreMutation {
 #[derive(Clone, Debug, PartialEq)]
 pub struct StoredVector {
     pub node_id: String,
-    /// Java's `String.hashCode()` of the text it was made from.
+    /// [`super::codec::text_hash`] of the text it was made from.
     pub text_hash: i32,
     pub vector: Vec<f32>,
 }

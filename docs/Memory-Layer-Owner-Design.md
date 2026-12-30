@@ -60,10 +60,9 @@ layer (the clerks' searching of the chat's ongoing text) is not banked.
   text is supplied without a note on how to treat it, as `Memory-layer.md` says.
 - There is no memory wipe, and there should be none: "There is no memory wipe. There SHOULD BE NO MEMORY WIPE."
 
-## Open points
+## Where the code stands
 
 - Restoring a backup and importing one swarm's memory from a file replace nothing: both only add beside what is held
   (`MemoryAdditiveImport.kt`), so neither is a wipe.
-- Where `Memory-layer.md` disagrees with this page, the two need reconciling, with this page governing. The repository-level
-  collective is described there and built, and recall before a prompt stops at heredity, as this page says (the owner's
-  ruling, 2026-12-25).
+- The project and repository collectives are built, and recall before a prompt stops at heredity
+  ([Workflow banks and lineage](Memory-layer.md#workflow-banks-and-lineage)).

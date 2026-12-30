@@ -1,25 +1,29 @@
 # The Aive: Rust workspace
 
-A Cargo workspace that will own The Aive's simulation truth and terminal
-rendering, per [`docs/RUST-CENTRIC-BLUEPRINT.md`](../docs/RUST-CENTRIC-BLUEPRINT.md)
-and [`docs/FULL-UI-CLI.md`](../docs/FULL-UI-CLI.md). It sits beside the older
-standalone crates in `native/` (`bitcos`, `djl-tokenizer`), which are unchanged,
-and is **not** part of the Gradle build, except `aive-ffi`, which `shared` and `androidApp` build for Kotlin (`docs/NATIVE-LIBRARIES.md`).
+The Cargo workspace that holds what The Aive's Kotlin app calls for its runs, memory and world, and the terminal
+client. The rules it follows are in [`docs/RUST-CENTRIC-BLUEPRINT.md`](../docs/RUST-CENTRIC-BLUEPRINT.md). Gradle builds
+one crate of it, `aive-ffi`, for `shared` and `androidApp` ([`docs/NATIVE-LIBRARIES.md`](../docs/NATIVE-LIBRARIES.md)).
+The standalone crates in `native/` (`bitcos`, `djl-tokenizer`) are not part of it.
 
 ## Crate map
 
 | Crate | Role | `unsafe` |
 |---|---|---|
-| `aive-core` | Pure deterministic state: generational arena, lifecycle, `RenderSnapshot`, event ring, `DetRng`, canonical hashing. No async, network or terminal. | forbidden |
-| `aive-ascii` | 3D ASCII SDF renderer; depends only on `RenderSnapshot`. | forbidden |
-| `aive-rules` | The pure failure rules (classify, failover, cooldown, backoff, `Retry-After`) with no dependencies; `aive-ffi` links this, and `aive-runtime` re-exports it as `llm::errors`. | forbidden |
-| `aive-runtime` | Executes `DomainEffect`s, feeds typed events back to the core. | forbidden |
-| `aive-cli` | Native CLI binary (`aive-cli`). | forbidden |
-| `aive-memory` | The memory layer: bank format and store, recall, consolidation (`consolidate`: merging memories that say the same thing, contrast and the variant register, sectioning, the text analyzer and the clerks), the vector models (hashing, and MiniLM behind the `minilm` feature), the [graph of tags](../docs/architecture/GRAPH_OF_TAGS.md), habits and macros, and the workflow observers that turn a run into habit receipts (`habits::observers`, reading `aive_core::workflow` statuses). Each pass is tested against the Kotlin one (a Java transcription, the real JSON library, or the real Kotlin jar wrote the fixtures); the Kotlin code and its tests stay the oracle. | forbidden |
-| `aive-ffi` | The one boundary crate for Kotlin: UniFFI proc-macros, `cdylib` + `rlib`; exports Echo advancement, the world's memory selection, the memory network's mesh, the failure rules (from `aive-rules`, not `aive-runtime`: the classifier, failover, conclusive, cooldown, backoff and `Retry-After`), the memory layer's recall over bank files (`recall_lineage` and its siblings, `memory.rs`; whole-bank reads and the Rust-owned bank, `bank.rs`) and the consolidation entry points (`consolidate.rs`: the clerks, contrast and the merge of memories that say the same thing, each returning a batch for Kotlin to commit), the native procedure store and the habit observers' event call (`habits.rs`), habit formation and the offer (`habits_formation.rs`), replay (`habits_replay.rs`), decisions and the macro maker's pure pieces (`habits_macros.rs`) and an ABI version (`docs/NATIVE-LIBRARIES.md`). | forbidden in its own code; UniFFI's generated glue carries the `unsafe` |
+| `aive-core` | Pure and deterministic. The run machine (`workflow`), the live world's state, light and meshes, and the swarm simulation. No async, network or terminal. | forbidden |
+| `aive-memory` | The memory layer: bank, recall, consolidation, habits and macros, the [graph of tags](../docs/architecture/GRAPH_OF_TAGS.md). See [its README](crates/aive-memory/README.md). | none |
+| `aive-rules` | The pure rules for provider failures, pacing, generation, reasoning and prompt-injection scanning. No dependencies. | none |
+| `aive-runtime` | Subprocesses, local MCP servers and model streams on tokio. See [`docs/RUST-RUNTIME-DESIGN.md`](../docs/RUST-RUNTIME-DESIGN.md). | forbidden |
+| `aive-ffi` | The one boundary crate for Kotlin (UniFFI, `cdylib` and `rlib`). | forbidden; UniFFI's generated glue carries it |
+| `aive-ascii` | The ASCII renderer. Depends only on `RenderSnapshot`. | forbidden |
+| `aive-cli` | The terminal client for the simulation. | forbidden |
 
-`aive-core` modules: `arena`, `kotlin_random` (Kotlin's `Random(seed)`), `lifecycle`, `memory_draw` (which memory spores and links the world draws), `mesh` (vertex format, tube and speck primitives, the memory network's mycelium built from them, the near biosphere's layout, the deep water's cells and the bokeh (`substrate`) and the tissue cords (`cords`); parity rule in `docs/RUST-FLOAT-PARITY.md`), `snapshot`, `ring`, `rng`, `hash`, `workflow` (the workflow engine's pure kernel; `graph` is `WorkflowGraphValidator` and `readiness` is the dependency half of `WorkflowRunFactory.refreshReadiness`, `status` is `deriveWorkflowStatus`, `downstream` is `downstreamOf`, `cancel` is `cancelledRunView`, `backoff` is `retryBackoffMillis`, `chain` is `EventChain.fold` (the one `aive-core` module with a dependency beyond serde: `sha2`); each tested against a Java transcription of the Kotlin rule), `sim` (pure step), `synth` (seeded `hygiene_cascade` generator), `replay` (`.aive-replay.jsonl` write, read, verify, rewind, fork). `aive-runtime` has `mcp` (stdio MCP client and its JSON-RPC, command-line and bounded line-reader pieces), `llm` (streaming decoders and failure rules), `supervisor` (cancellable, process-group, bounded-output subprocess runs), `executor` (`EffectExecutor`, `WorkerExecutor`) and `runtime_loop` (`RuntimeLoop`, the single owner of `State`); design in `docs/RUST-RUNTIME-DESIGN.md`. `aive-ffi` has real exports (`advance_echo_balances`, `drawn_memory_indices`, `build_mycelium_mesh`, `build_mycelium_mesh_between`, `validate_workflow_graph`, `settle_task_readiness`, `derive_workflow_status`, `tasks_downstream_of`, `cancelled_task_flags`, `retry_backoff_millis`, `fold_event_chain`) and is the only crate Gradle builds; the rest of `rust/` is still not part of the Gradle build.
-`aive-core` modules: `arena`, `kotlin_random` (Kotlin's `Random(seed)`), `lifecycle`, `memory_draw` (which memory spores and links the world draws), `frame` (the world's render frame: Kotlin `SpatialHiveScene.renderFrame`), `lights` (the live world's light for one frame) and `live` (the swarm's whole per-frame render state, the beat clocks and motion phase included, in one `LiveState::step`: Kotlin `SpatialHiveField`'s clocks, deleted), `mesh` (vertex format, tube and speck primitives, the memory network's mycelium built from them, and the near biosphere's layout, the deep water's cells and the bokeh (`substrate`); parity rule in `docs/RUST-FLOAT-PARITY.md`), `snapshot`, `ring`, `rng`, `hash`, `workflow` (the workflow engine's pure kernel; `graph` is `WorkflowGraphValidator` and `readiness` is the dependency half of `WorkflowRunFactory.refreshReadiness`, `status` is `deriveWorkflowStatus`, `downstream` is `downstreamOf`, `cancel` is `cancelledRunView`, `backoff` is `retryBackoffMillis`, `chain` is `EventChain.fold` (the one `aive-core` module with a dependency beyond serde: `sha2`); each tested against a Java transcription of the Kotlin rule), `sim` (pure step), `synth` (seeded `hygiene_cascade` generator), `replay` (`.aive-replay.jsonl` write, read, verify, rewind, fork). `aive-runtime` has `mcp` (stdio MCP client and its JSON-RPC, command-line and bounded line-reader pieces), `llm` (streaming decoders and failure rules), `supervisor` (cancellable, process-group, bounded-output subprocess runs), `executor` (`EffectExecutor`, `WorkerExecutor`) and `runtime_loop` (`RuntimeLoop`, the single owner of `State`); design in `docs/RUST-RUNTIME-DESIGN.md`. `aive-ffi` has real exports (`advance_echo_balances`, `drawn_memory_indices`, `build_render_frame`, `build_spatial_lights`, `build_mycelium_mesh`, `build_mycelium_mesh_between`, `validate_workflow_graph`, `settle_task_readiness`, `derive_workflow_status`, `tasks_downstream_of`, `cancelled_task_flags`, `retry_backoff_millis`, `fold_event_chain`) and is the only crate Gradle builds; the rest of `rust/` is still not part of the Gradle build.
+`aive-core` modules:
+
+- **Runs:** `workflow` (`run` is the run machine, [`docs/RUST-ENGINE-RUNLOOP.md`](../docs/RUST-ENGINE-RUNLOOP.md); beside it the graph validator, readiness, status, failure, backoff, cancelling, the journal's hash chain and the timeline).
+- **The world:** `frame` (what is drawn), `live` (the per-frame state), `signals` (what a run's records say to the light), `lights`, `memory_draw` (which memories are drawn), `mesh` (bodies, mycelium, cords, biosphere; [`docs/RUST-FLOAT-PARITY.md`](../docs/RUST-FLOAT-PARITY.md)), `kotlin_random` (Kotlin's `Random(seed)`).
+- **The simulation:** `arena`, `lifecycle`, `hygiene` ([`docs/RUST-HYGIENE-RULES.md`](../docs/RUST-HYGIENE-RULES.md)), `sim`, `synth`, `replay`, `snapshot`, `ring`, `rng`, `hash`.
+
+Where a crate replaced Kotlin, the `jvm_*_parity` tests hold the JVM's answers as frozen fixtures. The rule for changing one is in [`docs/RUST-DE-JAVA.md`](../docs/RUST-DE-JAVA.md).
 
 ## Build and test
 
@@ -35,4 +39,4 @@ CI runs the same three commands plus a check that the committed Kotlin bindings 
 ## Termux / Android
 
 The pure crates build on Termux with the stock `rust` package. Notes for the
-terminal renderer are in `docs/FULL-UI-CLI.md`. `cargo check --target aarch64-linux-android` passes for `aive-core`, `aive-ascii`, `aive-cli` and `aive-runtime` with no NDK (CI job `android-check`); linking for Android would need the NDK linker and is not tested.
+terminal renderer are in [`docs/FULL-UI-CLI.md`](../docs/FULL-UI-CLI.md). `cargo check --target aarch64-linux-android` passes for `aive-core`, `aive-ascii`, `aive-cli` and `aive-runtime` with no NDK (CI job `android-check`). Only `aive-ffi` is linked for Android, by `cargo ndk`.

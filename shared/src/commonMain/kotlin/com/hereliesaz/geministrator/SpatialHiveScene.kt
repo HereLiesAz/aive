@@ -40,7 +40,7 @@ internal data class SpatialConnection(
     val knot: String? = null,
 )
 
-/** Marks on a creature, from the tissue's own records (docs/Swarm-OS.md): its Echo state, a held output, waiting on the keeper. */
+/** Marks on a creature, from the tissue's own records (docs/Ecology-and-the-Swarm.md): its Echo state, a held output, waiting on the keeper. */
 internal const val SPATIAL_MARK_INSANE = "Insane"
 internal const val SPATIAL_MARK_FEVERED = "Fevered"
 internal const val SPATIAL_MARK_HELD = "Held"

@@ -159,7 +159,7 @@ internal class DesktopA2aServer(
             }
         }
 
-    /** The keeper's explicit **Describe my providers in the card** choice; null until the switch is pressed. */
+    /** The keeper's explicit **Describe my Sources in the card** choice; null until the switch is pressed. */
     var describeProvidersChoice: Boolean?
         get() = parseA2aServerChoice(runCatching { preferences.get(DESCRIBE_PROVIDERS_KEY, null) }.getOrNull())
         set(value) {

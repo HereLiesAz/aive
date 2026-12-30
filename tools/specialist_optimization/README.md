@@ -2,7 +2,7 @@
 
 This directory is the offline model-development boundary for The Aive's small specialist and control models. Runtime workflow correctness never invokes an optimizer.
 
-The pipeline supports the roadmap's two current DSPy prompt optimizers, **GEPA** and **MIPROv2**. A release run consumes a typed JSON config plus a JSONL evaluation corpus, optimizes an `input_text -> output_text` DSPy program, evaluates untouched test and adversarial splits, then emits:
+The pipeline supports two DSPy prompt optimizers, **GEPA** and **MIPROv2**. A release run consumes a typed JSON config plus a JSONL evaluation corpus, optimizes an `input_text -> output_text` DSPy program, evaluates untouched test and adversarial splits, then emits:
 
 - `optimized-program.json` — the DSPy program/instructions/examples;
 - `adapter-training.jsonl` — supervised material suitable for a later LoRA/adapter training stage;
@@ -54,5 +54,7 @@ python tools/specialist_optimization/pipeline.py \
 ~~~
 
 CI validates the release contract without model keys: `multiplatform.yml` runs `test_pipeline.py` on every merge to main. No workflow in this repository performs the real optimization; run `pipeline.py` by hand with provider keys, offline from the app.
+
+Nothing in the app loads a release from this pipeline, and none has been made.
 
 DSPy is pinned to stable 3.3.1 so optimizer behavior cannot silently drift underneath an evaluation corpus.

@@ -86,7 +86,7 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The creature's panel, in three (docs/Keepers-Room.md, stage 3): what it needs from you (once the
+ * The creature's panel, in three (docs/Keepers-Room.md): what it needs from you (once the
  * Inbox), its work and what it made (once Artifacts), and its mind (once the Swarm's role editor).
  */
 enum class CreatureTab { Needs, Work, Mind }

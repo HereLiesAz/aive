@@ -4,14 +4,14 @@ The Aive uses four-part numeric versions:
 
 `MAJOR.MINOR.PATCH.BUILD`
 
-Examples: `0.92.54.1`, `0.92.55.3370`, `0.93.0.3371`, `1.0.0.900`. The current line is `0.105` (see `versionName` in `version.properties`).
+For example `0.105.53.3847`. The current line is `0.105` (see `versionName` in `version.properties`).
 
 The first three components describe the product release line. The fourth component identifies the
 exact build. Every release build therefore has a unique immutable version even when several builds
 belong to the same patch line.
 
 The checked-in `app.versionName` uses build `0` (for example `0.105.0.0`) as the local/development
-baseline. GitHub and desktop builds: CI replaces only the fourth component with `github.run_number`. Play builds are different: the central release run passes its own whole version name (the `version.properties` line, for example `0.60.7.1`) as `app.versionName`, so a Play install carries that number, not `gradle.properties`'s. The world shows no version of its own at present; Android's App info, the installer metadata and the file names carry the version the build was given. Re-running the same
+baseline. GitHub and desktop builds: CI replaces only the fourth component with `github.run_number`. Play builds are different: the central release run passes its own whole version name (the `version.properties` line, for example `0.60.7.1`) as `app.versionName`, so a Play install carries that number, not `gradle.properties`'s. The world shows no version of its own; Android's App info, the installer metadata and the file names carry the version the build was given. Re-running the same
 workflow run keeps the same build identity; a new workflow run receives a new build number.
 
 Maturity is encoded by the version number itself, not by prerelease suffixes:
@@ -84,7 +84,7 @@ version/release semantics to the centralized workflow repository.
 Android `versionName` uses the full four-part version. Android `versionCode` is a separate
 monotonic integer required by Google Play. There is one scheme for both flavors (one application id): the counter
 in `version.properties` (`versionCode=`), which the central Play release increments by one per release. The GitHub
-build in `multiplatform.yml` reads that same value; it no longer derives one from the clock.
+build in `multiplatform.yml` reads that same value.
 
 Native desktop packaging tools impose stricter three-part numeric-version rules. Installer metadata
 therefore uses `1.(MAJOR×200+MINOR).BUILD`, preserving a monotonically increasing package version

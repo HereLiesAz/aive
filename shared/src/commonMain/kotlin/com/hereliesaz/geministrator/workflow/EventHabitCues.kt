@@ -13,16 +13,15 @@ import kotlinx.coroutines.sync.withLock
  * The engine as a second reader of the cue cloud (macro-capture design, section 5): a session event, not an agent, recalls an
  * action habit. [MemoryRuntimeBridge.eventCueSink] reads the event's cue text ([EventCues.nativeCueTextOf]) against the habits that
  * have formed and answers the references of the ones it recalls. Each becomes a [HabitChoice] chosen by the event, which
- * [HabitLiveFiring] acts on exactly as it does for a choice an agent wrote: the step is added behind its own approval task (or
- * with none, for a habit whose every use ran ungated or whose continued use the keeper approved), after the task the event is
+ * [HabitLiveFiring] acts on exactly as it does for a choice an agent wrote: the step is added (behind its own approval task only when
+ * the habit asks, [HabitApproval]), after the task the event is
  * about, and only once that task is finished.
  *
  * Once per event and habit: the key is the event's own identity and the reference, so a repeated report of the same event, or
  * the story line the firing itself writes, does not fire a habit twice. An event that names no task has nothing to follow, and an
  * event of a run that has already finished has nothing to be added to (and neither has a keeper's message, which is a cue too): each becomes a [HabitLaunch] instead, which
  * `ApplicationRuntime` acts on once no run is unfinished, by starting a minimal run of that one habit's step ([HabitLaunching]):
- * behind its approval task unless every earlier use ran ungated or the keeper approved its continued use, exactly as an added
- * step is. A task a habit itself added (its id starts with [HABIT_TASK_PREFIX]) is never a source of cues: a macro's own events
+ * behind an approval task exactly when an added step would be. A task a habit itself added (its id starts with [HABIT_TASK_PREFIX]) is never a source of cues: a macro's own events
  * do not call another macro up.
  * It never fails an append and never changes the run.
  */
@@ -76,7 +75,7 @@ class EventHabitCues(
             emptyList()
         }
         if (refs.isEmpty()) return
-        val identity = "keeper:${runId.value}:${text.hashCode()}:$atEpochMillis"
+        val identity = "keeper:${runId.value}:${com.hereliesaz.geministrator.memory.stableHash(text)}:$atEpochMillis"
         lock.withLock {
             for (ref in refs.distinct()) {
                 if (!seen.add("$identity|$ref")) continue
@@ -111,7 +110,7 @@ class EventHabitCues(
 
         /** A habit reference as it can appear in a task id: its name made safe, and for a sequence (many long names) a short hash of them. */
         fun refTag(ref: String): String =
-            if (ref.startsWith(com.hereliesaz.geministrator.memory.procedural.HabitSequences.REF_PREFIX)) "seq-" + ref.hashCode().toUInt().toString(16)
+            if (ref.startsWith(com.hereliesaz.geministrator.memory.procedural.HabitSequences.REF_PREFIX)) "seq-" + com.hereliesaz.geministrator.memory.stableHash(ref)
             else ref.removePrefix("proc:").map { if (it.isLetterOrDigit() || it == '.' || it == '_') it else '-' }.joinToString("")
 
         /** The id prefix of every task a habit adds to a run ([HabitLiveFiring], [HabitLaunching]). */

@@ -5,11 +5,11 @@ import com.hereliesaz.geministrator.NativeCoreUnavailable
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.TaskCondition
+import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
+import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
-import com.hereliesaz.geministrator.domain.WorkflowDefinition
-import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.domain.effectiveExecutor
 import java.util.concurrent.atomic.AtomicLong
@@ -29,6 +29,7 @@ import uniffi.aive_ffi.RunFresh
 import uniffi.aive_ffi.RunRestore
 import uniffi.aive_ffi.RunMachineTask
 import uniffi.aive_ffi.RunObservation
+import uniffi.aive_ffi.RunReopen
 import uniffi.aive_ffi.SessionStatusKind
 import uniffi.aive_ffi.VerdictKind
 import uniffi.aive_ffi.RunStepInput
@@ -39,7 +40,7 @@ import uniffi.aive_ffi.TaskRunStatusKind
 import uniffi.aive_ffi.UsageReportKind
 import uniffi.aive_ffi.WorkflowRunStatusKind
 
-/** How many calls into the run machine the process has made (slice 0's counter; the baseline of section 9 of docs/RUST-ENGINE-RUNLOOP.md). */
+/** How many calls into the run machine the process has made (section 9 of docs/RUST-ENGINE-RUNLOOP.md). */
 internal object RunMachineCrossings {
     private val calls = AtomicLong()
     val count: Long get() = calls.get()
@@ -48,95 +49,110 @@ internal object RunMachineCrossings {
     }
 }
 
-internal actual fun openRunMachine(
-    definition: WorkflowDefinition,
-    run: WorkflowRun,
-    undecidedFailures: Set<TaskDefinitionId>,
-    roleBudgets: Map<String, Long>,
-    paused: Boolean,
-    spendStopped: Boolean,
-    unavailableExecutors: Set<TaskDefinitionId>,
-    estimates: Map<TaskDefinitionId, Long>,
-): RunMachineHandle {
+internal actual fun openRunMachine(opening: RunOpening): RunMachineHandle {
     NativeCore.require()
-    val definitions = definition.tasks.associateBy { it.id }
-    val tasks = run.taskRuns.map { (id, taskRun) ->
-        val task = definitions[id]
-        val condition = task?.condition
-        RunMachineTask(
-            id = id.value,
-            status = nativeStatus(taskRun.status),
-            attempt = taskRun.attempt.toUInt(),
-            code = taskRun.blockingReason?.code.orEmpty(),
-            message = taskRun.blockingReason?.message.orEmpty(),
-            undecidedFailure = id in undecidedFailures,
-            dependsOn = task?.dependsOn?.map { it.value }.orEmpty(),
-            condition = when (condition) {
-                is TaskCondition.OnAnyOutcome -> ConditionKind.ON_ANY_OUTCOME
-                is TaskCondition.OnFailure -> ConditionKind.ON_FAILURE
-                else -> ConditionKind.ALWAYS
-            },
-            conditionTarget = when (condition) {
-                is TaskCondition.OnAnyOutcome -> condition.ofTask.value
-                is TaskCondition.OnFailure -> condition.ofTask.value
-                else -> null
-            },
-            humanApproval = task?.executor is TaskExecutor.HumanApproval,
-            releaseCheck = task != null && releaseCheckNeeded(task),
-            role = taskRun.assignedRoleId?.value.orEmpty(),
-            tokens = (taskRun.usage?.totalTokens ?: 0L).toULong(),
-            heldAttempts = taskRun.heldAttempts.toUInt(),
-            timedOutAttempts = taskRun.timedOutAttempts.toUInt(),
-            executor = when (taskRun.executor ?: task?.effectiveExecutor()) {
-                is TaskExecutor.RoleAgent -> ExecutorKind.ROLE_AGENT
-                is TaskExecutor.HumanApproval -> ExecutorKind.HUMAN_APPROVAL
-                else -> if ((taskRun.executor ?: task?.effectiveExecutor())?.isSystemExecutor() == true) ExecutorKind.SYSTEM else ExecutorKind.OTHER
-            },
-            budgetRole = (taskRun.assignedRoleId ?: task?.roleId)?.value.orEmpty(),
-            provider = taskRun.assignedProviderId?.value.orEmpty(),
-            providerRun = taskRun.providerRunId?.value.orEmpty(),
-            retryNotBefore = taskRun.retryNotBefore,
-            estimate = (estimates[id] ?: 0L).toULong(),
-            effectful = task?.isEffectfulStep() == true,
-            timeLimit = when (val limit = task?.timeLimit) {
-                is TimeLimit.Minutes -> TimeLimitKind.Minutes(limit.value.toUInt())
-                TimeLimit.Off -> TimeLimitKind.Off
-                else -> TimeLimitKind.Auto
-            },
-            clock = taskRun.clock?.let { c ->
-                ClockFact(
-                    attempt = c.attempt.toUInt(), startedAt = c.startedAtEpochMillis, autoMillis = c.autoMillis, autoHardMillis = c.autoHardMillis,
-                    waitedMillis = c.waitedMillis, waitingSince = c.waitingSinceEpochMillis, lastSeen = c.lastSeenEpochMillis,
-                    progressAt = c.progressAtEpochMillis, softAt = c.softAtEpochMillis, activeAtEnd = c.activeMillisAtEnd,
-                )
-            },
-            progressAt = null,
-            autoMillis = 0L,
-            autoHardMillis = 0L,
-            awaits = false,
-            externalRun = taskRun.externalRunId.orEmpty(),
-            unavailable = id in unavailableExecutors,
-            allowance = allowanceOf(task)?.toULong(),
-            artifacts = taskRun.artifacts.map { RunArtifact(it.id.value, artifactKey(it), it.metadata[ARTIFACT_NOT_PASSED_METADATA] != null) },
-        )
-    }
     RunMachineCrossings.record()
-    return NativeRunHandle(NativeRunMachine.open(nativeRunStatus(run.status), tasks, roleBudgets.map { (role, budget) -> RoleBudgetFact(role, budget.toULong()) }, RunConfigFacts(
-        maxConcurrent = definition.concurrencyPolicy.maxConcurrentTasks.toUInt(),
-        providerLimits = definition.concurrencyPolicy.perProviderLimits.map { (id, limit) -> ProviderLimitFact(id.value, limit.toUInt()) },
-        paused = paused,
-        spendStopped = spendStopped,
-        takeover = run.takeover?.let {
+    return NativeRunHandle(
+        NativeRunMachine.open(
+            nativeRunStatus(opening.run.status),
+            nativeTasks(opening, opening.run.taskRuns.keys),
+            nativeBudgets(opening),
+            nativeConfig(opening),
+        ),
+    )
+}
+
+/** The tasks named by [ids], each with everything the machine is told of it, in run order. */
+private fun nativeTasks(opening: RunOpening, ids: Set<TaskDefinitionId>): List<RunMachineTask> {
+    if (ids.isEmpty()) return emptyList()
+    val definitions = opening.definition.tasks.associateBy { it.id }
+    return opening.run.taskRuns.filterKeys { it in ids }.map { (id, taskRun) -> nativeTask(opening, id, taskRun, definitions[id]) }
+}
+
+private fun nativeBudgets(opening: RunOpening): List<RoleBudgetFact> =
+    opening.roleBudgets.map { (role, budget) -> RoleBudgetFact(role, budget.toULong()) }
+
+private fun nativeConfig(opening: RunOpening): RunConfigFacts {
+    val policy = opening.definition.concurrencyPolicy
+    return RunConfigFacts(
+        maxConcurrent = policy.maxConcurrentTasks.toUInt(),
+        providerLimits = policy.perProviderLimits.map { (id, limit) -> ProviderLimitFact(id.value, limit.toUInt()) },
+        paused = opening.paused,
+        spendStopped = opening.spendStopped,
+        takeover = opening.run.takeover?.let {
             RunTakeoverFact(BuiltInRoles.Antagonist.id.value, it.hostRoleId.value, it.antagonistTokenCeiling?.toULong(), it.hostTokensSpentAtGrant.toULong())
         },
-    )))
+    )
+}
+
+private fun nativeTask(opening: RunOpening, id: TaskDefinitionId, taskRun: TaskRun, task: TaskDefinition?): RunMachineTask {
+    val condition = task?.condition
+    return RunMachineTask(
+        id = id.value,
+        status = nativeStatus(taskRun.status),
+        attempt = taskRun.attempt.toUInt(),
+        code = taskRun.blockingReason?.code.orEmpty(),
+        message = taskRun.blockingReason?.message.orEmpty(),
+        undecidedFailure = id in opening.undecidedFailures,
+        dependsOn = task?.dependsOn?.map { it.value }.orEmpty(),
+        condition = when (condition) {
+            is TaskCondition.OnAnyOutcome -> ConditionKind.ON_ANY_OUTCOME
+            is TaskCondition.OnFailure -> ConditionKind.ON_FAILURE
+            else -> ConditionKind.ALWAYS
+        },
+        conditionTarget = when (condition) {
+            is TaskCondition.OnAnyOutcome -> condition.ofTask.value
+            is TaskCondition.OnFailure -> condition.ofTask.value
+            else -> null
+        },
+        humanApproval = task?.executor is TaskExecutor.HumanApproval,
+        releaseCheck = task != null && releaseCheckNeeded(task),
+        role = taskRun.assignedRoleId?.value.orEmpty(),
+        tokens = (taskRun.usage?.totalTokens ?: 0L).toULong(),
+        heldAttempts = taskRun.heldAttempts.toUInt(),
+        timedOutAttempts = taskRun.timedOutAttempts.toUInt(),
+        executor = when (taskRun.executor ?: task?.effectiveExecutor()) {
+            is TaskExecutor.RoleAgent -> ExecutorKind.ROLE_AGENT
+            is TaskExecutor.HumanApproval -> ExecutorKind.HUMAN_APPROVAL
+            else -> if ((taskRun.executor ?: task?.effectiveExecutor())?.isSystemExecutor() == true) ExecutorKind.SYSTEM else ExecutorKind.OTHER
+        },
+        budgetRole = (taskRun.assignedRoleId ?: task?.roleId)?.value.orEmpty(),
+        provider = taskRun.assignedProviderId?.value.orEmpty(),
+        providerRun = taskRun.providerRunId?.value.orEmpty(),
+        retryNotBefore = taskRun.retryNotBefore,
+        estimate = (opening.estimates[id] ?: 0L).toULong(),
+        effectful = task?.isEffectfulStep() == true,
+        timeLimit = when (val limit = task?.timeLimit) {
+            is TimeLimit.Minutes -> TimeLimitKind.Minutes(limit.value.toUInt())
+            TimeLimit.Off -> TimeLimitKind.Off
+            else -> TimeLimitKind.Auto
+        },
+        clock = taskRun.clock?.let { c ->
+            ClockFact(
+                attempt = c.attempt.toUInt(), startedAt = c.startedAtEpochMillis, autoMillis = c.autoMillis, autoHardMillis = c.autoHardMillis,
+                waitedMillis = c.waitedMillis, waitingSince = c.waitingSinceEpochMillis, lastSeen = c.lastSeenEpochMillis,
+                progressAt = c.progressAtEpochMillis, softAt = c.softAtEpochMillis, activeAtEnd = c.activeMillisAtEnd,
+            )
+        },
+        progressAt = null,
+        autoMillis = 0L,
+        autoHardMillis = 0L,
+        awaits = false,
+        externalRun = taskRun.externalRunId.orEmpty(),
+        unavailable = id in opening.unavailableExecutors,
+        allowance = allowanceOf(task)?.toULong(),
+        artifacts = taskRun.artifacts.map { RunArtifact(it.id.value, artifactKey(it), it.metadata[ARTIFACT_NOT_PASSED_METADATA] != null) },
+    )
 }
 
 private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachineHandle {
-    override fun step(inputs: List<RunInput>, passes: Int): RunStepResult {
+    override fun step(inputs: List<RunInput>, passes: Int, reopen: RunReopening?): RunStepResult {
         RunMachineCrossings.record()
         val out = try {
             machine.stepPasses(
+                reopen?.let { (opening, changed) ->
+                    RunReopen(nativeRunStatus(opening.run.status), nativeTasks(opening, changed), nativeBudgets(opening), nativeConfig(opening))
+                },
                 inputs.map {
                     when (it) {
                         is RunInput.Tick -> RunStepInput.Tick(it.nowEpochMillis)

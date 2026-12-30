@@ -2,7 +2,7 @@
 
 Eighteen hives for working on code, shipped as plain definitions (`CodingWorkflowSuite`, `workflow/CodingWorkflowSuite.kt`). They use only the built-in roles, agent steps and a person's approval: no provider, no repository operation, no executor that needs a desktop. They run on whatever you connected.
 
-**Status: defined and tested; offered in the world through Orchestrate.** **Add the coding suite's schedules**, in the Schedules section of the Swarm dialog, puts them on the device as hives you authored (`WorkflowLibraryHost.installCodingSuite`, which leaves a hive already there alone) and lists the seven suggested schedules, off. Your copy of a suite hive is the one Orchestrate and the schedules start. The **Orchestrate** screen in the Swarm dialog lists the built-in hives and starts one whether or not you added them. A hive saved by hand can be started with the MCP `aive_start_run` ([MCP](MCP.md)).
+**Add the coding suite's schedules**, in Swarm › Schedules, puts them on the device as hives you authored (`WorkflowLibraryHost.installCodingSuite`, which leaves a hive already there alone) and lists the seven suggested schedules, off. Your copy of a suite hive is the one Orchestrate and the schedules start. Swarm › **Orchestrate** lists the built-in hives and starts one whether or not you added them. A saved hive can also be started with the MCP `aive_start_run` ([MCP](MCP.md)).
 
 Two rules shape all of them:
 
@@ -34,7 +34,7 @@ Two rules shape all of them:
 
 ## On a schedule: read, report, change nothing
 
-Each comes with a suggested schedule, off until turned on (see [Scheduled workflows](Scheduled-Workflows.md), which is not running in the app today). All times are UTC.
+Each comes with a suggested schedule, off until turned on (see [Scheduled workflows](Scheduled-Workflows.md)). Times are read on this device's own clock.
 
 | Hive | Suggested |
 |---|---|
@@ -48,9 +48,9 @@ Each comes with a suggested schedule, off until turned on (see [Scheduled workfl
 
 The self-improvement cycle is described in [Self-improvement](architecture/SELF_IMPROVEMENT.md): it examines the swarm from its run history, examines itself, and ends in proposals only you can adopt.
 
-## Open decisions
+## What they leave out
 
-- **No test or lint runner step.** The desktop `TestRunner` executor needs a local repository and an approval ahead of it, and runs only on desktop; a hive using it would not run on a phone. Verification here is an agent that runs and reports. It is wrong if you want a command's exit code to decide: add a `TestRunner` step to your copy.
-- **No repository operations.** The hives do not branch, commit or open pull requests themselves; the implementing agent's provider does. Remote and local operation strings need branch names a template cannot know. It is wrong if you want a pull request opened by the hive: add an approved `RepositoryOperation` step.
+- **No test or lint runner step.** The desktop `TestRunner` executor needs a local repository and an approval ahead of it, and runs only on desktop; a hive using it would not run on a phone. Verification here is an agent that runs and reports. If you want a command's exit code to decide, your copy needs a `TestRunner` step.
+- **No repository operations.** The hives do not branch, commit or open pull requests themselves; the implementing agent's provider does. Remote and local operation strings need branch names a template cannot know. If you want the hive to open a pull request, your copy needs an approved `RepositoryOperation` step.
 - **The report goes where the hive's artifacts go.** A scheduled hive's report is its final step's text artifact, which the finished run keeps (the creature card's Steps tab lists a step's artifacts). Sending it elsewhere (a file, an issue, a message) is not built.
-- **The wording is a first draft.** Each step's objective is a few sentences. Which ones help, and which need your project's words, only use will show. There is no hive editor in the world; the MCP `aive_update_creature` changes a saved copy.
+- **Changing one.** Swarm › Orchestrate › **Edit a copy** renames, duplicates, adds and removes steps and changes what waits for what. It does not edit a step's objective; the MCP `aive_update_creature` changes that in a saved copy.

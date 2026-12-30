@@ -3,7 +3,6 @@
 //! Nothing here is a summary or a score; it is what was recorded.
 
 use super::trace::*;
-use crate::bank::codec::cmp_utf16;
 use crate::text::squash_spaces;
 use std::collections::HashSet;
 
@@ -78,7 +77,7 @@ impl HabitLogEntry {
 pub fn order(a: &HabitLogEntry, b: &HabitLogEntry) -> std::cmp::Ordering {
     b.at_epoch_millis
         .cmp(&a.at_epoch_millis)
-        .then_with(|| cmp_utf16(&a.text, &b.text))
+        .then_with(|| a.text.cmp(&b.text))
 }
 
 fn quoted(text: &str) -> String {

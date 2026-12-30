@@ -4,7 +4,7 @@ The keeper can reach The Aive from a direct message to a Telegram bot or a Disco
 
 1. **Notifications.** What needs the keeper (the creatures that wait on them, the ones the mailbox lists) and how a run ended are sent to the keeper's paired chat as short plain text.
 2. **Status and control.** `/status`, `/hives`, `/runs`, `/run <hive> <objective>`, `/stop` then `/stop confirm`, `/help`.
-3. **A creature that talks to chat.** The step **Post to my chat** sends a bounded, scrubbed text from an earlier step to the paired chat, after the keeper allows it in the app.
+3. **A creature that talks to chat** (engine only, [no screen adds it](#post-to-my-chat)). The step **Post to my chat** sends a bounded, scrubbed text from an earlier step to the paired chat, after the keeper allows it in the app.
 
 **Never offered: approving from chat.** No message, command or button in a chat approves, rejects or releases a plan, a gate or a spend stop. A run started from chat stops at its plan approval, in the app. Every reply that could suggest otherwise says "Open The Aive to approve." ([Threat model](THREAT_MODEL.md), invariant 8).
 
@@ -14,7 +14,7 @@ The desktop app, and `aive serve` (the headless engine). Not on Android: a phone
 
 Both connections are **outbound only**. There is no open port and no webhook.
 
-**Status.** Built, with a control on the desktop: Settings › **Chat bots** shows each platform (Telegram, Discord): paste the bot token (kept in the system keychain, never shown again), turn **Listen** on, read the link's state (connecting, listening, failed, token refused) and the one-time pairing code to send in the chat, **Unpair**, **Forget token**. Where the keys come from the environment the section says so and offers no token field. Android and the web have no bot host, so no section. `aive serve` works as described below, from the environment.
+On the desktop, Settings › **Chat bots** shows each platform (Telegram, Discord): paste the bot token (kept in the system keychain, never shown again), turn **Listen** on, read the link's state (connecting, listening, failed, token refused) and the one-time pairing code to send in the chat, **Unpair**, **Forget token**. Where the keys come from the environment the section says so and offers no token field. `aive serve` is set up from the environment, below.
 
 | | Telegram | Discord |
 |---|---|---|
@@ -81,7 +81,7 @@ Pacing: at Quiet at least 60 seconds between messages and six an hour; at Helpfu
 
 ## Post to my chat
 
-A hive can carry two creatures for it (`TerrariumNewcomer.PostToChat`, offered only where a chat bot can run; nothing in the world adds them since the hive editor was removed): **Allow posting to my chat?** (a human-approval gate, the keeper's consent for this run, asked in the app like any outward step) and **Post to my chat**, which waits for it. Wire the creature that writes the text to the post step.
+**No screen adds this step.** The code that makes it is `TerrariumNewcomer.PostToChat`; the hive editor (Swarm › Orchestrate › Edit a copy) adds steps from agent roles only. A hive that carries it has two creatures: **Allow posting to my chat?** (a human-approval gate, the keeper's consent for this run, asked in the app like any outward step) and **Post to my chat**, which waits for it. Wire the creature that writes the text to the post step.
 
 - It sends the text of the creatures it waits for, scrubbed, with links removed, at most 3,000 characters, to the paired chat of each platform that is on, and to no other chat.
 - The graph validator refuses a post step with no unconditional approval before it, and the executor refuses to send unless that gate was approved in this run.
@@ -92,7 +92,6 @@ A hive can carry two creatures for it (`TerrariumNewcomer.PostToChat`, offered o
 
 - No approval from chat, by design.
 - No group chats, no channels, no Discord slash commands or buttons, no attachments.
-- No Android and no web.
-- The control is Settings › Chat bots on the desktop only (see Status).
+- Not on Android.
 - The paired account is kept in the user's per-user preferences, not in the keychain: it identifies the keeper to the bot, and it is not a secret.
-- The Discord Gateway and the Telegram long poll are written from the vendors' documentation and were not run against the live services in the session that wrote them; see the change log.
+- The Discord Gateway and the Telegram long poll are written from the vendors' documentation and have not been run against the live services.

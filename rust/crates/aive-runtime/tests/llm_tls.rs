@@ -1,37 +1,51 @@
 //! A real TLS 1.3 handshake: the client (rustls + graviola) talks to a local
-//! rustls server (also graviola) with a self-signed certificate generated here,
-//! in the test only. Nothing leaves 127.0.0.1.
+//! rustls server with a self-signed ECDSA P-256 certificate generated here, in
+//! the test only. Nothing leaves 127.0.0.1. The server runs on graviola and, for
+//! an implementation that shares no code with the client's, on ring: a mistake
+//! graviola makes the same way at both ends would pass against itself.
 
 use aive_runtime::llm::{
     build_client, build_client_with_roots, stream_chat, ChatRequest, StreamLimits,
 };
-use rcgen::{CertificateParams, KeyPair, SanType};
+use rcgen::{CertificateParams, KeyPair, SanType, PKCS_ECDSA_P256_SHA256};
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
+use tokio_rustls::rustls::crypto::CryptoProvider;
 use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
-use tokio_rustls::rustls::ServerConfig;
+use tokio_rustls::rustls::version::{TLS12, TLS13};
+use tokio_rustls::rustls::{
+    ProtocolVersion, ServerConfig, SupportedProtocolVersion, DEFAULT_VERSIONS,
+};
 use tokio_rustls::TlsAcceptor;
 
 struct TlsFake {
     url: String,
     cert_der: Vec<u8>,
     handshakes: Arc<std::sync::atomic::AtomicUsize>,
+    /// The version of each finished handshake.
+    versions: Arc<std::sync::Mutex<Vec<ProtocolVersion>>>,
 }
 
 const BODY: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"secure hello\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
 
 async fn serve_tls() -> TlsFake {
-    let key = KeyPair::generate().unwrap();
+    serve_tls_with(rustls_graviola::default_provider(), DEFAULT_VERSIONS).await
+}
+
+async fn serve_tls_with(
+    provider: CryptoProvider,
+    versions: &[&'static SupportedProtocolVersion],
+) -> TlsFake {
+    let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
     let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
     params.subject_alt_names = vec![SanType::IpAddress(IpAddr::V4(Ipv4Addr::LOCALHOST))];
     let cert = params.self_signed(&key).unwrap();
     let cert_der = cert.der().to_vec();
-    let provider = Arc::new(rustls_graviola::default_provider());
-    let config = ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
+    let config = ServerConfig::builder_with_provider(Arc::new(provider))
+        .with_protocol_versions(versions)
         .unwrap()
         .with_no_client_auth()
         .with_single_cert(
@@ -46,18 +60,20 @@ async fn serve_tls() -> TlsFake {
         listener.local_addr().unwrap().port()
     );
     let handshakes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let h = handshakes.clone();
+    let versions = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (h, v) = (handshakes.clone(), versions.clone());
     tokio::spawn(async move {
         loop {
             let Ok((sock, _)) = listener.accept().await else {
                 return;
             };
-            let (acceptor, h) = (acceptor.clone(), h.clone());
+            let (acceptor, h, v) = (acceptor.clone(), h.clone(), v.clone());
             tokio::spawn(async move {
                 let Ok(mut tls) = acceptor.accept(sock).await else {
                     return;
                 };
                 h.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                v.lock().unwrap().extend(tls.get_ref().1.protocol_version());
                 let mut seen = Vec::new();
                 let mut buf = [0u8; 4096];
                 while !seen.windows(4).any(|w| w == b"\r\n\r\n") {
@@ -81,6 +97,7 @@ async fn serve_tls() -> TlsFake {
         url,
         cert_der,
         handshakes,
+        versions,
     }
 }
 
@@ -89,7 +106,9 @@ fn request(url: &str) -> ChatRequest {
         url: url.into(),
         api_key: Some("k".into()),
         headers: vec![],
-        body: serde_json::json!({"model":"m","messages":[{"role":"user","content":"hi"}],"stream":true}),
+        body: serde_json::json!({"model":"m","messages":[{"role":"user","content":"hi"}],"stream":true})
+            .to_string()
+            .into_bytes(),
     }
 }
 
@@ -124,6 +143,11 @@ async fn an_untrusted_certificate_is_refused_and_no_request_is_sent() {
         "the failure is before any HTTP response: {}",
         err.message
     );
+    assert!(
+        err.transport && err.message.contains("secure connection"),
+        "an untrusted server is not an offline one: {}",
+        err.message
+    );
     assert_eq!(
         fake.handshakes.load(std::sync::atomic::Ordering::SeqCst),
         0,
@@ -142,4 +166,34 @@ async fn a_different_trusted_certificate_does_not_vouch_for_this_server() {
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn the_client_talks_to_a_server_on_another_crypto_library_in_both_versions() {
+    // Deprecated for lacking post-quantum key exchange, which is not what is tested here.
+    #[allow(deprecated)]
+    let ring = tokio_rustls::rustls::crypto::ring::default_provider;
+    for (version, name) in [
+        (&TLS13, ProtocolVersion::TLSv1_3),
+        (&TLS12, ProtocolVersion::TLSv1_2),
+    ] {
+        let fake = serve_tls_with(ring(), &[version]).await;
+        let client = build_client_with_roots(std::slice::from_ref(&fake.cert_der)).unwrap();
+        let (tx, _rx) = mpsc::channel(8);
+        let result = stream_chat(&client, &request(&fake.url), &StreamLimits::default(), &tx)
+            .await
+            .unwrap_or_else(|e| panic!("{name:?}: {e}"));
+        assert_eq!(result.text, "secure hello", "{name:?}");
+        assert_eq!(*fake.versions.lock().unwrap(), vec![name]);
+        // The certificate is still what decides, whichever library signed with it.
+        let stranger = build_client().unwrap();
+        assert!(stream_chat(
+            &stranger,
+            &request(&fake.url),
+            &StreamLimits::default(),
+            &tx
+        )
+        .await
+        .is_err());
+    }
 }

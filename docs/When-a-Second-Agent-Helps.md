@@ -27,7 +27,8 @@ A second agent that gives none of these is one agent's work at a higher price. E
 
 ## Where The Aive already agrees
 
-- The Echo rule (`Ecology-and-the-Swarm.md`) treats a model reviewing its own output, or agents of one model and one prompt checking each other, as the most dangerous failure, and asks for challenge from a different model, provider, prompt lineage or tool set.
+- The Echo rule ([The ecology is the swarm](Ecology-and-the-Swarm.md)) treats a model reviewing its own output, or agents of one model and one prompt checking each other, as the most dangerous failure, and asks for challenge from a different model, provider, prompt lineage or tool set.
+- A step that must hand back a review or a verification is given a provider other than the ones that made the work it checks, when another is eligible (`workflow/CheckerIndependence.kt`). It is a preference: with only one eligible, the check still runs.
 - The takeover is one per run, and a plea that persuades no one spends nothing (`queen/AntagonistTakeover.kt`). The Antagonist may challenge as much as it likes, and make three pleas a run.
 
 ## What a reviewer or gate must do

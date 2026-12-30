@@ -5,8 +5,7 @@
 use super::formation::{FormedHabit, HabitSettings};
 use super::sequences::FormedSequence;
 use super::trace::ProcedureDeliberationOutcome;
-use crate::bank::codec::cmp_utf16;
-use crate::text::{is_blank, len16, squash_spaces, take16};
+use crate::text::{char_count, is_blank, squash_spaces, take_chars};
 use std::collections::HashSet;
 
 /// A prompt has a size: this is how much of it one habits block may take. What does not fit is counted and named
@@ -79,7 +78,7 @@ pub fn select<'a>(habits: &'a [FormedHabit], objective: &str) -> Vec<HabitOffer<
             .len()
             .cmp(&a.matched_cues.len())
             .then(b.habit.uses.cmp(&a.habit.uses))
-            .then_with(|| cmp_utf16(&a.habit.operation, &b.habit.operation))
+            .then_with(|| a.habit.operation.cmp(&b.habit.operation))
     });
     offers
 }
@@ -109,14 +108,14 @@ pub fn fit(header: &str, entries: &[(String, String)]) -> String {
         .chain(entries.iter().map(|e| e.1.as_str()))
         .collect::<Vec<_>>()
         .join("\n");
-    if len16(&whole) <= MAX_CHARS {
+    if char_count(&whole) <= MAX_CHARS {
         return whole;
     }
     let room = MAX_CHARS - NOTE;
     let mut out = header.to_string();
     let mut shown = 0;
     for (_, text) in entries {
-        if len16(&out) + 1 + len16(text) > room {
+        if char_count(&out) + 1 + char_count(text) > room {
             break;
         }
         out.push('\n');
@@ -124,9 +123,9 @@ pub fn fit(header: &str, entries: &[(String, String)]) -> String {
         shown += 1;
     }
     if shown == 0 {
-        let left = room.saturating_sub(len16(&out) + 1);
+        let left = room.saturating_sub(char_count(&out) + 1);
         out.push('\n');
-        out.push_str(take16(&entries[0].1, left));
+        out.push_str(take_chars(&entries[0].1, left));
         out.push_str(" ... (cut here for length)");
         shown = 1;
     }
@@ -134,8 +133,8 @@ pub fn fit(header: &str, entries: &[(String, String)]) -> String {
     if !rest.is_empty() {
         let names = rest.join(", ");
         let most = NOTE - 80;
-        let named = if len16(&names) > most {
-            format!("{} ...", take16(&names, most))
+        let named = if char_count(&names) > most {
+            format!("{} ...", take_chars(&names, most))
         } else {
             names
         };

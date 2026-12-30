@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.memory.procedural.ActionHabits
 import com.hereliesaz.geministrator.memory.procedural.FormedHabit
 import com.hereliesaz.geministrator.memory.procedural.HabitStepReplay
 import com.hereliesaz.geministrator.memory.procedural.ProcedureOperationDescriptor
@@ -27,14 +28,20 @@ internal object MemoryHabitsPanelLogic {
             (habit.lastDeliberation?.text?.lowercase()?.contains(needle) == true)
     }
 
-    /** The habits whose proposed steps can be approved to replay: offered and approved enough times since the last decline. */
-    fun replayCandidates(habits: List<FormedHabit>): List<FormedHabit> =
-        habits.filter { it.offered && it.verifiedUses >= HabitStepReplay.MIN_VERIFIED_USES }
+    /**
+     * The habits whose continued use is the keeper's to decide: ready to replay, and asking first because they handled something that looks
+     * like a credential ([ActionHabits.needsApproval]). One already approved stays listed, so that it can be revoked. Any other habit replays
+     * without asking.
+     */
+    fun replayCandidates(habits: List<FormedHabit>, state: ReplayLedgerState): List<FormedHabit> = habits.filter {
+        ActionHabits.isAction(it.operation) && it.offered &&
+            (state.continuedUseApproved(it.operation) || (ActionHabits.needsApproval(it) && HabitStepReplay.eligible(it, state)))
+    }
 
     /** Whether the keeper has approved [habit]'s continued use: its reruns are then added without a fresh approval task. */
     fun continuedUseApproved(habit: FormedHabit, state: ReplayLedgerState): Boolean = state.continuedUseApproved(habit.operation)
 
-    /** How many habits replay now: active text habits (no approval needed), plus effect habits whose continued use the keeper approved. */
+    /** How many habits replay now: active text habits (no approval needed), plus step habits whose continued use the keeper approved. */
     fun approvedCount(habits: List<FormedHabit>, state: ReplayLedgerState): Int {
         val text = state.habits.count { it.status == com.hereliesaz.geministrator.memory.procedural.ReplayStatus.Active }
         val steps = habits.count { state.continuedUseApproved(it.operation) }

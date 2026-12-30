@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 pub mod assoc_web;
+pub mod async_runtime;
 pub mod bank;
 pub mod consolidate;
 pub mod habits;
@@ -38,10 +39,11 @@ uniffi::setup_scaffolding!();
 pub mod creatures;
 pub mod frame;
 pub mod lights;
+pub mod signals;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 63;
+pub const ABI_VERSION: u32 = 65;
 
 /// The ABI version this library was built with.
 #[uniffi::export]

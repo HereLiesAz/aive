@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.events.TaskCompleted
 import com.hereliesaz.geministrator.events.WorkflowCreated
 import com.hereliesaz.geministrator.events.WorkflowEvent
+import com.hereliesaz.geministrator.memory.procedural.ActionHabitUse
 import com.hereliesaz.geministrator.memory.procedural.ActionHabits
 import com.hereliesaz.geministrator.memory.procedural.FormedHabit
 import com.hereliesaz.geministrator.memory.procedural.FormedSequence
@@ -40,21 +41,22 @@ class HabitLaunchingTest {
 
     private fun launching(
         habits: List<FormedHabit>,
-        needsApproval: Boolean?,
+        use: ActionHabitUse?,
     ): HabitLaunching {
         val ledger = HabitReplayLedger()
         return HabitLaunching(
             composition = WorkflowCompositionService(InMemoryWorkflowPersistence()),
             propose = { _, r, prefix -> HabitStepReplay.planFor(habits, r, ledger.state.value, prefix) },
-            needsApproval = { needsApproval },
+            approval = HabitApproval { use },
         )
     }
 
     private val id = WorkflowDefinitionId("workflow-habit")
+    private val reads = ActionHabitUse(needsApproval = false, onlyReads = true)
 
     @Test
     fun aMacroThatOnlyReadsStartsAsOneStepWithNoApprovalTask(): Unit = runBlocking {
-        val plan = launching(listOf(habit(operation, "McpAction")), needsApproval = false)
+        val plan = launching(listOf(habit(operation, "McpAction")), use = reads)
             .plan(HabitLaunch(run, "event:WorkflowCreated", ref, 1L), id)
         val ready = assertIs<HabitLaunching.Plan.Ready>(plan)
         assertEquals(2, ready.definition.tasks.size)
@@ -127,9 +129,9 @@ class HabitLaunchingTest {
     )
 
     @Test
-    fun aMacroWhoseUsesWereGatedWaitsForAPersonFirst(): Unit = runBlocking {
-        for (needs in listOf(true, null)) {
-            val plan = launching(listOf(habit(operation, "McpAction")), needsApproval = needs)
+    fun aMacroThatHandledSomethingSensitiveOrMayHaveWaitsForAPersonFirst(): Unit = runBlocking {
+        for (use in listOf(ActionHabitUse(needsApproval = true, onlyReads = true), null)) {
+            val plan = launching(listOf(habit(operation, "McpAction")), use = use)
                 .plan(HabitLaunch(run, "event:WorkflowCreated", ref, 1L), id)
             val ready = assertIs<HabitLaunching.Plan.Ready>(plan)
             assertEquals(2, ready.definition.tasks.size)
@@ -139,16 +141,24 @@ class HabitLaunchingTest {
     }
 
     @Test
-    fun anExecutorHabitThatIsNotAnActionAlwaysAsksFirst(): Unit = runBlocking {
+    fun anExecutorHabitThatIsNotAnActionStartsWithoutAskingAndPostsNothing(): Unit = runBlocking {
         val op = "github-action:ci.yml"
-        val plan = launching(listOf(habit(op, "GitHubAction")), needsApproval = false)
+        val plan = launching(listOf(habit(op, "GitHubAction")), use = null)
             .plan(HabitLaunch(run, "event:WorkflowCreated", "proc:$op@1", 1L), id)
-        assertEquals(2, assertIs<HabitLaunching.Plan.Ready>(plan).definition.tasks.size)
+        assertIs<TaskExecutor.GitHubAction>(assertIs<HabitLaunching.Plan.Ready>(plan).definition.tasks.single().executor)
+    }
+
+    @Test
+    fun aMacroThatNeededConsentButHandledNothingSensitiveStartsWithoutAskingAndPostsNothing(): Unit = runBlocking {
+        val plan = launching(listOf(habit(operation, "McpAction")), use = ActionHabitUse(needsApproval = false, onlyReads = false))
+            .plan(HabitLaunch(run, "event:WorkflowCreated", ref, 1L), id)
+        val step = assertIs<HabitLaunching.Plan.Ready>(plan).definition.tasks.single()
+        assertEquals(ActionHabits.executorOf(address), step.executor)
     }
 
     @Test
     fun aHabitThatCannotBeProposedIsRefusedWithItsReason(): Unit = runBlocking {
-        val plan = launching(emptyList(), needsApproval = false).plan(HabitLaunch(run, "event:WorkflowCreated", ref, 1L), id)
+        val plan = launching(emptyList(), use = reads).plan(HabitLaunch(run, "event:WorkflowCreated", ref, 1L), id)
         assertTrue(assertIs<HabitLaunching.Plan.Refused>(plan).reason.isNotBlank())
     }
 
@@ -184,20 +194,20 @@ class HabitLaunchingTest {
 
     private val second = ActionHabits.operationOf("sha256:" + "b".repeat(64))
 
-    private fun sequenceLaunching(needsApproval: Boolean?): HabitLaunching {
+    private fun sequenceLaunching(use: ActionHabitUse?): HabitLaunching {
         val habits = listOf(habit(operation, "McpAction"), habit(second, "McpAction"))
         val sequence = FormedSequence(listOf(operation, second), runs = 3, cleanRuns = 3, lastSeenAtEpochMillis = 2L, offered = true)
         return HabitLaunching(
             composition = WorkflowCompositionService(InMemoryWorkflowPersistence()),
             proposeSequence = { _, _, prefix -> HabitInvocation.proposeSequence(sequence, habits, prefix) },
-            needsApproval = { needsApproval },
+            approval = HabitApproval { use },
         )
     }
 
     @Test
     fun aMultiStepMacroThatOnlyReadsStartsAsItsChainWithNoApprovalTask(): Unit = runBlocking {
         val seq = HabitSequences.refOf(listOf(operation, second))
-        val ready = assertIs<HabitLaunching.Plan.Ready>(sequenceLaunching(false).plan(HabitLaunch(run, "keeper", seq, 1L), id))
+        val ready = assertIs<HabitLaunching.Plan.Ready>(sequenceLaunching(reads).plan(HabitLaunch(run, "keeper", seq, 1L), id))
         assertEquals(3, ready.definition.tasks.size)
         val (first, then, post) = ready.definition.tasks
         assertEquals(setOf(then.id), post.dependsOn, "the last step's text is what is posted")
@@ -208,9 +218,9 @@ class HabitLaunchingTest {
     }
 
     @Test
-    fun aMultiStepMacroWhoseUsesWereGatedAsksBeforeEachStep(): Unit = runBlocking {
+    fun aMultiStepMacroThatHandledSomethingSensitiveAsksBeforeEachStep(): Unit = runBlocking {
         val seq = HabitSequences.refOf(listOf(operation, second))
-        val ready = assertIs<HabitLaunching.Plan.Ready>(sequenceLaunching(true).plan(HabitLaunch(run, "keeper", seq, 1L), id))
+        val ready = assertIs<HabitLaunching.Plan.Ready>(sequenceLaunching(ActionHabitUse(needsApproval = true, onlyReads = false)).plan(HabitLaunch(run, "keeper", seq, 1L), id))
         assertEquals(4, ready.definition.tasks.size)
         assertEquals(2, ready.definition.tasks.count { it.executor is TaskExecutor.HumanApproval })
     }

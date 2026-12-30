@@ -104,21 +104,19 @@ class WorkflowCompositionService(
     /**
      * Adds tasks a habit proposed (see HabitInvocation) to [definition]: the first of them may wait on
      * [connectFrom], the rest keep the dependencies they came with. Task ids must be new. The result is
-     * validated and returned, not saved, like every other method here; the proposal's own approval
-     * policy is untouched, but the engine honors that policy only for an agent's plan, so every added
-     * step also gets its own human-approval task right before it, until the keeper has approved that habit's
-     * continued use ([continuedUse], by the habit's operation): then its step is added without a fresh approval
-     * task. Completing that task is itself the keeper's approval of the habit's continued use (the native replay observer
-     * records it), so the keeper is asked each time until they approve. An approval given earlier does not reach
-     * a step already saved into a workflow without its task.
+     * validated and returned, not saved, like every other method here.
+     *
+     * A habit's step gets its own human-approval task right before it unless its operation is in [unasked]
+     * ([HabitApproval.unasked]: the habit handled nothing that looks like a credential, or the keeper approved its
+     * continued use); a proposed task that is no habit's step always gets one. Completing that task is itself the
+     * keeper's approval of the habit's continued use (the native replay observer records it). A step the graph rules
+     * put behind an approval keeps its task whatever [unasked] says.
      */
     fun addProposedTasks(
         definition: WorkflowDefinition,
         tasks: List<TaskDefinition>,
         connectFrom: Set<TaskDefinitionId> = emptySet(),
-        continuedUse: (operation: String) -> Boolean = { op ->
-            com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.replayLedger?.isContinuedUseApproved(op) == true
-        },
+        unasked: Set<String> = emptySet(),
     ): WorkflowDefinition {
         require(tasks.isNotEmpty()) { "There is nothing to add." }
         val taken = definition.tasks.map { it.id }.toSet()
@@ -127,13 +125,13 @@ class WorkflowCompositionService(
         require(tasks.map { it.id }.distinct().size == tasks.size) { "Proposed task ids repeat." }
         val missing = connectFrom.filter { it !in taken }
         require(missing.isEmpty()) { "Cannot follow undefined tasks: ${missing.joinToString { it.value }}" }
-        fun build(skipApproved: Boolean): WorkflowDefinition {
+        fun build(skipUnasked: Boolean): WorkflowDefinition {
             val added = mutableListOf<TaskDefinition>()
             tasks.forEachIndexed { index, proposed ->
                 val task = if (index == 0) proposed.copy(dependsOn = proposed.dependsOn + connectFrom) else proposed
                 val gateId = TaskDefinitionId("${task.id.value}-approval")
-                val operation = habitOperationOf(task.name)
-                if (skipApproved && operation != null && continuedUse(operation)) {
+                val operation = HabitApproval.operationOf(task.name)
+                if (skipUnasked && operation in unasked) {
                     added += task
                     return@forEachIndexed
                 }
@@ -144,7 +142,11 @@ class WorkflowCompositionService(
                     id = gateId,
                     name = "Approve: ${task.name}",
                     objective = "A person approves before ${task.name} runs." +
-                        if (operation != null) " Approving also approves this habit's continued use: later reruns are added without asking again. Turn that off in the Habits panel." else "",
+                        when {
+                            operation == null -> ""
+                            operation in unasked -> " This kind of step always waits for you."
+                            else -> " Approving also approves this habit's continued use: later reruns are added without asking again. Turn that off in the Habits panel."
+                        },
                     roleId = null,
                     executor = TaskExecutor.HumanApproval(),
                     dependsOn = task.dependsOn,
@@ -154,19 +156,14 @@ class WorkflowCompositionService(
             return validated(definition.copy(tasks = definition.tasks + added))
         }
         // A step the graph rules say must sit behind an approval (a repository mutation, a declared effect, a chat post)
-        // keeps its approval task even for an approved habit: the approval of continued use never lifts those rules.
-        val anyApproved = tasks.any { t -> habitOperationOf(t.name)?.let(continuedUse) == true }
-        if (!anyApproved) return build(skipApproved = false)
+        // keeps its approval task whatever the habit handled: nothing about a habit lifts those rules.
+        if (tasks.none { HabitApproval.operationOf(it.name) in unasked }) return build(skipUnasked = false)
         return try {
-            build(skipApproved = true)
+            build(skipUnasked = true)
         } catch (_: IllegalArgumentException) {
-            build(skipApproved = false)
+            build(skipUnasked = false)
         }
     }
-
-    /** The operation of a habit step by its task name ("Habit: op" or "Habit step n of m: op"), else null. */
-    private fun habitOperationOf(name: String): String? =
-        if (name.startsWith("Habit: ") || name.startsWith("Habit step ")) name.substringAfter(": ").trim().ifBlank { null } else null
 
     /**
      * [tasks] with their ids made new for [definition]: the same ids when none is in use, else every id

@@ -7,7 +7,7 @@ use super::assoc::{fan_damping, weighted_traversal_score};
 use super::bm25::{self, Bm25Scoring, Fields, Lengths};
 use super::index::{keyword_forms, Key, Lineage};
 use super::vectors::{dot, TextEmbedder};
-use crate::bank::codec::{cmp_utf16, java_string_hash, normalized};
+use crate::bank::codec::{normalized, text_hash};
 use crate::bank::model::*;
 use crate::bank::reading::{with_readings, Reading};
 use crate::bank::store::SqlMemoryStore;
@@ -309,7 +309,7 @@ fn by_id<'k>(lineage: &Lineage<'_, '_>, keys: impl Iterator<Item = &'k Key>) -> 
     for key in keys {
         named.push((lineage.id(*key)?, *key));
     }
-    named.sort_by(|a, b| cmp_utf16(&a.0, &b.0));
+    named.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(named.into_iter().map(|(_, key)| key).collect())
 }
 
@@ -330,7 +330,7 @@ fn settle_ties<T: Copy>(
             for item in &sorted[from..until] {
                 named.push((lineage.id(key(item))?, *item));
             }
-            named.sort_by(|a, b| cmp_utf16(&a.0, &b.0));
+            named.sort_by(|a, b| a.0.cmp(&b.0));
             for (place, (_, item)) in sorted[from..until].iter_mut().zip(named) {
                 *place = item;
             }
@@ -433,7 +433,7 @@ impl GraphRecall {
             if i == 0 && bank.is_writable() {
                 let made: Vec<StoredVector> = made
                     .map(|((node_id, text), vector)| StoredVector {
-                        text_hash: java_string_hash(&text),
+                        text_hash: text_hash(&text),
                         node_id,
                         vector,
                     })
@@ -506,7 +506,7 @@ impl GraphRecall {
                 continue;
             }
             let node = lineage.node(key)?;
-            if hash.is_none_or(|h| h == java_string_hash(&node.text)) {
+            if hash.is_none_or(|h| h == text_hash(&node.text)) {
                 nearest.insert(key, closeness);
             } else if embedder.embeds_memories() {
                 let made = embedder.embed(std::slice::from_ref(&node.text));
@@ -518,7 +518,7 @@ impl GraphRecall {
                     if lineage.place(key)?.is_some_and(|p| p.bank == 0) {
                         remade.push(StoredVector {
                             node_id: node.id.value.clone(),
-                            text_hash: java_string_hash(&node.text),
+                            text_hash: text_hash(&node.text),
                             vector,
                         });
                     }

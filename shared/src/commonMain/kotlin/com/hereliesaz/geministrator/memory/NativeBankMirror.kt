@@ -5,7 +5,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * A Rust-owned bank in a temporary file that follows a [MemoryStore] which has no file of its own (an in-memory store, a store in settings): the
- * file Rust recalls over for it. Recall is Rust's everywhere (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 7), so a store with nothing for Rust to open is
+ * file Rust recalls over for it. Recall is Rust's everywhere, so a store with nothing for Rust to open is
  * copied into one. The source is add-only, so each [path] call appends the rows added since the last; a source that no longer holds everything copied
  * (a restore replaced it) is copied again into a fresh file. Vectors the source holds are copied by [syncVectors].
  */

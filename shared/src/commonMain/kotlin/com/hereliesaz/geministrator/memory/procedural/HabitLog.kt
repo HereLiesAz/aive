@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.memory.procedural
 
+import com.hereliesaz.geministrator.memory.CHARACTER_ORDER
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
@@ -35,7 +36,7 @@ object HabitLog {
     const val DEFAULT_LIMIT = 100
 
     /** Newest first; equal instants by text. */
-    internal val ORDER: Comparator<HabitLogEntry> = compareByDescending<HabitLogEntry> { it.atEpochMillis }.thenBy { it.text }
+    internal val ORDER: Comparator<HabitLogEntry> = compareByDescending<HabitLogEntry> { it.atEpochMillis }.thenBy(CHARACTER_ORDER) { it.text }
 
     /**
      * The receipts for [operation] (all named operations when null), newest first, at most [limit].

@@ -22,13 +22,13 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 
 /**
- * Measures the Settings and SQL workflow stores against the triggers in docs/architecture/STORAGE_SCALE.md.
+ * Measures the Settings and SQL workflow stores against the triggers in docs/architecture/PERSISTENCE.md.
  * The snapshot holds every run, so per-write cost grows with history, not with the active run.
  * Results go to build/reports/storage-scale.txt; the test only fails if persistence itself fails.
  *
  * The Settings store rewrites its whole snapshot on every write, so the full sweep is quadratic and
  * takes most of an hour. Ordinary test runs do a small smoke sweep; set AIVE_STORAGE_SCALE=full to
- * take the measurements recorded in STORAGE_SCALE.md.
+ * take the measurements recorded in PERSISTENCE.md.
  */
 class StorageScaleMeasurementTest {
     @Test

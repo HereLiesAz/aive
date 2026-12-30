@@ -34,7 +34,7 @@ new problem ─▶ models argue ─▶ a way that holds ─▶ repeated ─▶ r
                     └────────── it falls short, however late ──────┘
 ~~~
 
-Part of this exists. A formed, read-only text habit replays with no model call ([`HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md)), and programmatic steps already have a body in the world, the neuron. What is missing is the pressure that turns more of the work into reflexes, and the way back when one goes wrong. *Proposed:*
+Part of this exists. A habit replays with no model call, and without asking unless it handled something sensitive ([`HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md)), and programmatic steps already have a body in the world, the neuron. What is missing is the pressure that turns more of the work into reflexes, and the way back when one goes wrong. *Proposed:*
 
 - **How a step is carried out is one more thing the generator can change:** a large model, a small one, a habit, or code. Doing without a model is a mutation to try like any other, and the model is the old way to compare it with.
 - **Reflexes are built out of reflexes.** This is where complexity comes from without more tokens: what was once a whole argument becomes one step of the next one.
@@ -43,9 +43,9 @@ Part of this exists. A formed, read-only text habit replays with no model call (
 - **A reflex agreeing with itself is not evidence.** Running the same code a thousand times raises no confidence in it. Results that go on holding do.
 - **A hive that is all reflex is stagnant,** and looks as if it is doing well. Constant mutation is what keeps it from settling there.
 
-### What would count as rudimentary AGI (*proposed*)
+### What would count as rudimentary AGI
 
-Not a cleverer model, since the models are rented. It would be the hive itself getting more able at **kinds of work it has never done**, while using **less model** to do it, without anyone redesigning it. All three can be measured: on the held-back families, in tokens for each result that holds, and by whether a person changed the arrangement.
+Approved by the owner, 2026-12-30. Not a cleverer model, since the models are rented. It would be the hive itself getting more able at **kinds of work it has never done**, while using **less model** to do it, without anyone redesigning it. All three can be measured: on the held-back families, in tokens for each result that holds, and by whether a person changed the arrangement.
 
 A hive that only gets cheaper at what it already does is automation. That is worth having, and it is not the same thing.
 

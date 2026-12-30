@@ -41,7 +41,7 @@ class OutputQuarantineTest {
         qTaskRun("b", TaskRunStatus.Blocked),
     )
 
-    private fun settle(run: WorkflowRun) = RunMachineDriver.settle(definition, run, 10, emptySet()) { _, _ -> }
+    private fun settle(run: WorkflowRun) = RunMachineDriver().settle(definition, run, 10, emptySet()) { _, _ -> }
 
     private fun held() = run().quarantineSeptic(definition, setOf(engineerRole.id), 5).holdForQuarantine(definition, 5)
 

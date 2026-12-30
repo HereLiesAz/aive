@@ -9,7 +9,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use aive_memory::bank::codec::java_string_hash;
 use aive_memory::recall::embedder::BuiltInTextEmbedder;
 use aive_memory::recall::minilm::{normalize, pool_embeddings};
 use aive_memory::recall::model_embedder::{Clock, EmbedModel, ModelTextEmbedder};
@@ -23,13 +22,15 @@ fn dec(h: &str) -> String {
     String::from_utf8(bytes).unwrap()
 }
 
+/// Java's `String.hashCode`: the scripted model of the generator is made from it.
+fn java_hash(text: &str) -> i32 {
+    text.encode_utf16().fold(0i32, |hash, unit| {
+        hash.wrapping_mul(31).wrapping_add(i32::from(unit))
+    })
+}
+
 fn model_value(text: &str, j: usize) -> f32 {
-    (((java_string_hash(text)
-        .wrapping_mul(31)
-        .wrapping_add(j as i32))
-        % 17)
-        - 8) as f32
-        / 4.0
+    (((java_hash(text).wrapping_mul(31).wrapping_add(j as i32)) % 17) - 8) as f32 / 4.0
 }
 
 /// The generator's scripted model.

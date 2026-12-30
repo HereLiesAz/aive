@@ -1,7 +1,8 @@
 # BitNet pre-adoption benchmark
 
-This benchmark answers a narrow roadmap question before any BitNet family is allowed to replace the
-published Epoch-8 Qwen/ONNX specialists.
+This benchmark compares BitNet with a Qwen/ONNX specialist on one task before any BitNet family is adopted
+([the gate review](../../docs/architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md) turned it down on other grounds). It has not
+been run. The app itself no longer uses the epoch-8 specialists; their release files are only the control here.
 
 The control is the published INT8 Epoch-8 NounTagger
 (`Qwen/Qwen2.5-0.5B-Instruct`, merged ONNX specialist). The candidate is Microsoft's native

@@ -19,6 +19,7 @@ pub mod replay;
 pub mod ring;
 pub mod rng;
 pub mod secret_shape;
+pub mod signals;
 pub mod sim;
 pub mod snapshot;
 pub mod synth;

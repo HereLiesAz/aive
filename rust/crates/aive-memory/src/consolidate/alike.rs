@@ -9,7 +9,6 @@
 use std::collections::{HashMap, HashSet};
 
 use super::model::{Bank, Edge, NodeKind, Relation};
-use crate::bank::codec::cmp_utf16;
 use crate::bank::model::Result;
 use crate::bank::store::SqlMemoryStore;
 use crate::recall::vectors::{rescore_exact, BinaryIndex, BINARY_RERANK_FACTOR};
@@ -92,7 +91,7 @@ pub fn alike(store: &SqlMemoryStore, bank: &Bank) -> Result<Vec<Edge>> {
                 }
             };
             for hit in rescore_exact(&vector, &near, &exact, PER_MEMORY) {
-                let (a, b) = if cmp_utf16(id, &hit.id).is_lt() {
+                let (a, b) = if *id < *hit.id {
                     (id, hit.id.as_str())
                 } else {
                     (hit.id.as_str(), id)

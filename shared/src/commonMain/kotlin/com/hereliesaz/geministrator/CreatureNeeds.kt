@@ -21,7 +21,7 @@ import com.hereliesaz.geministrator.workflow.HALL_MONITOR_REVIEW_VERDICT_METADAT
 import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
- * Swarm OS step 2 (docs/Swarm-OS.md): a creature's four needs, read from the run and nothing else
+ * The swarm as an ecology (docs/Ecology-and-the-Swarm.md): a creature's four needs, read from the run and nothing else
  * (docs/Ecology-and-the-Swarm.md, the binding rule). A need with no data behind it is null and shown
  * as not reported, never estimated.
  *
@@ -124,7 +124,10 @@ internal fun reportedArtifactDeliveries(run: WorkflowRun, reports: List<Provider
         events.flatMap { it.deliveredArtifactIds.orEmpty() }.toSet()
     }
 
-/** Null means unreported; only exact current producer artifact IDs can match. */
+/**
+ * Null means unreported; only exact current producer artifact IDs can match. The hive's light reads the same rule's "yes" in Rust
+ * (`aive_core::signals`); NativeRunSignalsTest holds the two together.
+ */
 internal fun artifactDelivered(
     run: WorkflowRun, producer: TaskDefinitionId, consumer: TaskDefinitionId,
     deliveries: Map<TaskDefinitionId, Set<String>>,

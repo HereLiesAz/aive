@@ -905,6 +905,75 @@ class NativeCoreParityTest {
         assertTrue(withReasons > 100, "only $withReasons tasks had a blocking reason")
     }
 
+    /** A run machine kept between passes and told only what changed answers what one opened fresh over the same run does. */
+    @Test
+    fun aKeptRunMachineAnswersAsAFreshOneAfterTheRunChangedOutsideIt() {
+        var answered = 0
+        for (seed in 1..300) {
+            val rng = Random(seed)
+            val tasks = (0 until 2 + rng.nextInt(6)).map { i ->
+                TaskDefinition(
+                    id = TaskDefinitionId("t$i"), name = "task $i", objective = "do $i", roleId = RoleDefinitionId("role"),
+                    dependsOn = (0 until i).filter { rng.nextInt(3) == 0 }.map { TaskDefinitionId("t$it") }.toSet(),
+                )
+            }
+            val definition = definitionOf(tasks)
+            fun taskRun(id: TaskDefinitionId) = TaskRun(
+                id = TaskRunId("r${id.value}-$seed"), taskDefinitionId = id, status = TaskRunStatus.entries[rng.nextInt(TaskRunStatus.entries.size)],
+                attempt = 1 + rng.nextInt(3), assignedRoleId = null,
+            )
+            var run = WorkflowRun(
+                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+                status = WorkflowRunStatus.Running, taskRuns = tasks.associate { it.id to taskRun(it.id) }, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+            )
+            val machines = com.hereliesaz.geministrator.workflow.RunMachines()
+            repeat(6) { round ->
+                val undecided = tasks.map { it.id }.filter { rng.nextInt(8) == 0 }.toSet()
+                val opening = com.hereliesaz.geministrator.workflow.RunOpening(definition, run, undecidedFailures = undecided)
+                val tick = listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(5_000L + round))
+                val fresh = com.hereliesaz.geministrator.workflow.openRunMachine(opening).use { it.step(tick) to it.snapshot() }
+                val before = com.hereliesaz.geministrator.workflow.RunMachineCrossings.count
+                val kept = machines.open(opening).use { machine ->
+                    val answer = machine.step(tick)
+                    assertEquals(
+                        if (round == 0) 2L else 1L, com.hereliesaz.geministrator.workflow.RunMachineCrossings.count - before,
+                        "a pass over a kept machine is one crossing (seed $seed round $round)",
+                    )
+                    answer to machine.snapshot()
+                }
+                assertEquals(fresh, kept, "a kept machine and a fresh one disagree for seed $seed round $round")
+                if (kept.first.persist) answered++
+                // Something other than the machine writes some of the tasks.
+                run = run.copy(taskRuns = run.taskRuns.mapValues { (id, now) -> if (rng.nextInt(3) == 0) taskRun(id) else now })
+            }
+        }
+        assertTrue(answered > 200, "only $answered steps changed anything")
+    }
+
+    @Test
+    fun aFailureIsRoutedByItsCodeThenByWhatTheTaskWasDoing() {
+        fun route(code: String?, was: TaskRunStatus?, timedOut: Int = 0, optional: Boolean = false) = com.hereliesaz.geministrator.workflow.failureRoute(
+            TaskRun(
+                id = TaskRunId("r"), taskDefinitionId = TaskDefinitionId("t"), status = TaskRunStatus.Failed, assignedRoleId = null,
+                blockingReason = code?.let { BlockingReason(it, "why") }, timedOutAttempts = timedOut,
+            ),
+            was, optional,
+        )
+        fun policy(reason: RetryReason) = com.hereliesaz.geministrator.workflow.FailureRoute.Policy(reason)
+        val noSecondTry = com.hereliesaz.geministrator.workflow.FailureRoute.NoSecondTry
+        val outputRejected = com.hereliesaz.geministrator.workflow.FailureRoute.OutputRejected
+
+        assertEquals(policy(RetryReason.VerificationFailed), route(null, TaskRunStatus.Verifying))
+        assertEquals(policy(RetryReason.PlanRejected), route(null, TaskRunStatus.Planning))
+        assertEquals(policy(RetryReason.ProviderFailure), route(null, TaskRunStatus.Running))
+        assertEquals(policy(RetryReason.ProviderFailure), route(null, null))
+        assertEquals(noSecondTry, route(com.hereliesaz.geministrator.workflow.STEP_ALLOWANCE_EXCEEDED, TaskRunStatus.Running))
+        assertEquals(noSecondTry, route(com.hereliesaz.geministrator.distributed.RELAY_LEASE_LOST, TaskRunStatus.Running))
+        assertEquals(outputRejected, route(com.hereliesaz.geministrator.workflow.TASK_OUTPUT_REJECTED, TaskRunStatus.Planning))
+        assertEquals(com.hereliesaz.geministrator.workflow.FailureRoute.TimedOut, route(null, TaskRunStatus.Running, timedOut = 2))
+        assertEquals(policy(RetryReason.ProviderFailure), route(null, TaskRunStatus.Running, timedOut = 2, optional = true))
+    }
+
     @Test
     fun aRunMachineSettlesBlockedTasksAsKotlinsReadinessRuleDoesToAFixedPoint() {
         var released = 0
@@ -1288,7 +1357,7 @@ class NativeCoreParityTest {
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------
-    // Slice 6 of docs/archive/RUST-MEMORY-SWITCHOVER.md: the native procedure store and one call per workflow observer event.
+    // The native procedure store and one call per workflow observer event.
     // ---------------------------------------------------------------------------------------------------------------------------------
 
     private fun procedureReceipt(workflow: String, run: String, at: Long) = ProcedureTrace(
@@ -1783,17 +1852,17 @@ class NativeCoreParityTest {
             val body = assertNotNull(ActionBody.parse(native.source))
             assertEquals(body.source(), native.source)
             assertEquals(body.address(), native.address)
-            assertEquals(body.needsApproval, native.needsApproval)
+            assertEquals(body.gated, native.gated)
+            assertEquals(body.sensitive(), native.sensitive)
             assertEquals(native.source, assertNotNull(actionBodyParseNatively(body.source())).source)
         }
         // The same call is the same address whatever the order its arguments came in.
         val reordered = buildJsonObject { put("count", 3L); put("repo", "acme/app"); put("title", "Fix login") }
         assertEquals(actionBodyOfNatively(calls[0])?.address, actionBodyOfNatively(action("mcp:github/create_issue", reordered))?.address)
-        // What must not become a body: a CLI agent's own call, the script sandbox, a secret-shaped argument.
+        // What must not become a body: a CLI agent's own call, the script sandbox.
         val refused = listOf(
             action("cli:claude/Bash", issueArgs("x", 1)),
             action("mcp:aive-script-sandbox/run_script", issueArgs("x", 1)),
-            action("mcp:github/create_issue", buildJsonObject { put("api_key", "abc") }),
         )
         for (call in refused) {
             assertEquals(null, actionBodyOfNatively(call))
@@ -2000,7 +2069,7 @@ class NativeCoreParityTest {
 
     private suspend fun recallReceipts(body: ActionBody, uses: Int, from: Long) = (0 until uses).map { u ->
         com.hereliesaz.geministrator.memory.procedural.ActionHabits.receipt(
-            "wf", "p", "call-$from-$u", body.address(), failed = false, atEpochMillis = from + u, needsApproval = body.needsApproval,
+            "wf", "p", "call-$from-$u", body.address(), failed = false, atEpochMillis = from + u, gated = body.gated, sensitive = body.sensitive(),
         )
     }
 

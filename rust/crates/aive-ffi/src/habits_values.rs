@@ -1,5 +1,5 @@
-//! The habit logic that reads formed values rather than receipts, across the boundary (slice 6 of `docs/archive/RUST-MEMORY-SWITCHOVER.md`, fifth
-//! step): whether a habit is eligible to be proposed as a step, the stand-in habit of a slotted fold, which habits and sequences an
+//! The habit logic that reads formed values rather than receipts, across the boundary:
+//! whether a habit is eligible to be proposed as a step, the stand-in habit of a slotted fold, which habits and sequences an
 //! objective names, the counts the Habits panel shows, the `seq:` reference format, a body's frame, and an action body read back as its
 //! fields. Every call is pure: values in (the flat records `habits_formation` hands out), answers out.
 //!
@@ -291,7 +291,9 @@ pub struct ActionBodyFieldsRecord {
     /// The body's one canonical text and its sidecar address (none when over one artifact).
     pub source: String,
     pub address: Option<String>,
-    pub needs_approval: bool,
+    pub gated: bool,
+    /// Whether the arguments hold something that looks like a credential.
+    pub sensitive: bool,
     pub description: String,
     /// What the body is a call of: the tool and the argument names (Kotlin `SlottedActionBody.frameOf`).
     pub frame: String,
@@ -308,7 +310,8 @@ pub fn action_body_fields(source: String) -> Option<ActionBodyFieldsRecord> {
         effect_hint: body.effect_hint,
         source: body.source(),
         address: body.address(),
-        needs_approval: body.needs_approval(),
+        gated: body.gated(),
+        sensitive: body.sensitive(),
         description: body.describe(),
         frame: frame_of(&body),
     })
@@ -501,9 +504,10 @@ mod tests {
                 f.operation.as_str(),
                 f.gate.as_str(),
                 f.effect_hint,
-                f.needs_approval
+                f.gated,
+                f.sensitive
             ),
-            ("mcp:srv/search", "McpConsentRun", true, true)
+            ("mcp:srv/search", "McpConsentRun", true, true, false)
         );
         assert_eq!(f.args, r#"{"limit":5,"query":"x"}"#);
         assert_eq!(f.frame, "mcp:srv/search\u{1f}limit\u{1e}query");

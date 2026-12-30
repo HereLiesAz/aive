@@ -938,7 +938,7 @@ class MemoryLayerController(
         }
         val store = readOnlyBank(banks.store(bank))
         val embedder = if (withEmbedder) AgentMemoryLayer.embedderFor(agents) else null
-        // Rust reads the bank's file (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 7).
+        // Rust reads the bank's file.
         val tool: MemoryTool = NativeBackedMemoryTool(store, MemoryConsolidationQueue(store), embedder = embedder)
         val recall = ReadOnlyRecall(agents, tool)
         readOnlyTools[key] = recall
@@ -1868,7 +1868,7 @@ class MemoryLayerController(
     ): Boolean {
         if (!operation.matches(com.hereliesaz.geministrator.memory.procedural.ProcedureTrace.OPERATION)) return false
         val quote = com.hereliesaz.geministrator.control.ControlRedaction.scrub(text.trim())
-        if (quote.isBlank() || author.isBlank() || author.length > 128) return false
+        if (quote.isBlank() || author.isBlank() || author.characterCount() > 128) return false
         val isOverride = outcome == com.hereliesaz.geministrator.memory.procedural.ProcedureDeliberationOutcome.Overrides
         val instead = alternative?.let {
             com.hereliesaz.geministrator.control.ControlRedaction.scrub(it.trim())
@@ -1904,8 +1904,8 @@ class MemoryLayerController(
 
     /**
      * A task someone may add to a workflow to do what a formed habit does, or a refusal. It runs
-     * nothing: the result is an ordinary task that a person's approval gates once it is added to a workflow
-     * (WorkflowCompositionService.addProposedTasks puts an approval task in front of it) and is then
+     * nothing: the result is an ordinary task, which WorkflowCompositionService.addProposedTasks adds to a workflow
+     * (behind an approval task when the habit asks, HabitApproval) and which is then
      * run, or not, by the workflow engine under its own gates (see HabitInvocation).
      */
     suspend fun proposeHabitTask(
@@ -1987,10 +1987,30 @@ class MemoryLayerController(
     }
 
     /**
+     * What the uses of the action habit [operation] were, or null when there is no such habit nor body. A call a slotted fold made has no habit
+     * of its own: its body carries the strictest gate and effect of the fold's calls, and it is sensitive when its own arguments are, or any use
+     * of a call of its frame was.
+     */
+    private suspend fun actionHabitUse(workflow: String, operation: String): com.hereliesaz.geministrator.memory.procedural.ActionHabitUse? {
+        val actions = com.hereliesaz.geministrator.memory.procedural.ActionHabits
+        val habits = formedHabits(workflow)
+        habits.firstOrNull { it.operation == operation }?.let {
+            return com.hereliesaz.geministrator.memory.procedural.ActionHabitUse(actions.needsApproval(it), actions.onlyReads(it))
+        }
+        val body = actions.addressOf(operation)?.let { actionBody(workflow, it) } ?: return null
+        val frame = body.frame()
+        val needsApproval = body.sensitive() || habits.any { habit ->
+            val address = actions.addressOf(habit.operation)
+            address != null && actions.needsApproval(habit) && actionBody(workflow, address)?.frame() == frame
+        }
+        return com.hereliesaz.geministrator.memory.procedural.ActionHabitUse(needsApproval, onlyReads = !body.gated)
+    }
+
+    /**
      * One thing an agent did (an MCP call), kept so it can be replayed: its exact body goes to the procedure sidecar of
      * [workflow], content-addressed, and a receipt makes the call one use of the habit named by that address
      * ([com.hereliesaz.geministrator.memory.procedural.ActionHabits]). It is written to the sidecar alone: the action is banked
-     * once already, as the chat's own `Action` part. A call that must not become a body (secret-shaped arguments, or too large)
+     * once already, as the chat's own `Action` part. A call that must not become a body (a CLI agent's own, or too large)
      * is banked and nothing more.
      */
     private suspend fun recordAction(workflow: String, handle: ManagedSessionHandle, action: com.hereliesaz.geministrator.providers.ActionRecord) {
@@ -2007,7 +2027,8 @@ class MemoryLayerController(
             address = artifact.digest,
             failed = action.isError,
             atEpochMillis = action.finishedAt,
-            needsApproval = body.needsApproval,
+            gated = native.gated,
+            sensitive = native.sensitive,
         )
         bank.addMissing(ProcedureMutation(tracesToAdd = listOf(trace), artifactsToAdd = listOf(artifact)))
     }
@@ -3281,15 +3302,7 @@ class MemoryLayerController(
             habitsRead("The habits an objective names") { selectedWorkflow()?.let { habitStepTasks(it, objective) } }.orEmpty()
         }
         MemoryRuntimeBridge.actionBodyReader = { workflowId, address -> actionBody(workflowId, address) }
-        MemoryRuntimeBridge.actionHabitNeedsApproval = { operation ->
-            selectedWorkflow()?.let { workflow ->
-                formedHabits(workflow).firstOrNull { it.operation == operation }
-                    ?.let(com.hereliesaz.geministrator.memory.procedural.ActionHabits::needsApproval)
-                    // A call a slotted fold made has no habit of its own: its body carries the strictest gate and effect of the fold's calls.
-                    ?: com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(operation)
-                        ?.let { address -> actionBody(workflow, address)?.needsApproval }
-            }
-        }
+        MemoryRuntimeBridge.actionHabitUse = { operation -> selectedWorkflow()?.let { actionHabitUse(it, operation) } }
         MemoryRuntimeBridge.eventCueSink = { event -> habitsRead("The habits an event recalls") { eventHabitRefs(event) }.orEmpty() }
         MemoryRuntimeBridge.textCueSink = { workflowId, text -> habitsRead("The habits a message recalls") { habitRefsFor(workflowId, text) }.orEmpty() }
         MemoryRuntimeBridge.workflowEventCue = { event -> eventQueue.trySend(event) }

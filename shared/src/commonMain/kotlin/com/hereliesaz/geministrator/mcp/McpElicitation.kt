@@ -151,6 +151,29 @@ sealed interface McpElicitationRequest {
         val suspicious: Boolean,
     ) : McpElicitationRequest
 
+    /**
+     * An agent's own request, through The Aive's [McpHost.ASK_FOR_SECRET] tool, for a password or key to be kept as [secret]
+     * ([KeptSecrets]). Not a server's: the answer's `value` goes to the credential store and nowhere else, and [parse] never makes one.
+     */
+    data class Secret(
+        /** The name the agent proposes, already made legal. */
+        val secret: String,
+        /** What it is for, in the agent's words. */
+        override val message: String,
+        override val runKey: String,
+    ) : McpElicitationRequest {
+        override val serverId: String get() = McpHost.OWN_SERVER_ID
+        override val serverName: String get() = McpHost.OWN_SERVER_NAME
+        override val serverLocation: String get() = ""
+        override val toolName: String get() = McpHost.ASK_FOR_SECRET
+
+        companion object {
+            const val VALUE = "value"
+
+            fun answer(value: String) = McpElicitationResponse(McpElicitationAction.Accept, buildJsonObject { put(VALUE, value) })
+        }
+    }
+
     companion object {
         const val MAX_MESSAGE_CHARS = 2_000
         const val MAX_FIELDS = 32

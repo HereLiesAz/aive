@@ -1,5 +1,5 @@
 //! The WordNet contrast lexicon (`MemoryContrastLexicon`) and the contrast detector that reads it, against the real Kotlin jar driven from Java
-//! (`scripts/gen-jvm-memory-contrast-lexicon-fixture.java`), both reading the repository's own WordNet resource: 1,500 synonym pairs, 2,500 word-list pairs
+//! (the Kotlin and the generator are gone; the fixture is frozen), both reading the repository's own WordNet resource: 1,500 synonym pairs, 2,500 word-list pairs
 //! (`sameWords`, `siblings`) and 3,000 pairs of statements through `between` and `contrasts`, each with WordNet loaded.
 //! Then break-tests: the same pairs without the lexicon must differ somewhere (the lexicon changes answers), and a sibling needs a common hypernym.
 

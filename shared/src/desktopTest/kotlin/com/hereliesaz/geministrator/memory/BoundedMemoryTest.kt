@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 /**
  * Recall must not hold a bank: a phone's heap is capped at 512 MB and a long-lived bank
- * filled it (see the CHANGELOG entries on recall indexes).
+ * filled it (docs/architecture/BOUNDED_MEMORY.md).
  *
  * This runs recall over a synthetic bank, in a fresh store opened from its file (as the
  * app does at start), in a JVM whose heap is held small by the `desktopBoundedMemoryTest` Gradle task. An

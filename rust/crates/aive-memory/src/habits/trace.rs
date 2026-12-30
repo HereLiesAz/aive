@@ -4,8 +4,8 @@
 
 use super::hit;
 use super::invalid::Invalid;
-use crate::bank::codec::string_hash_hex;
-use crate::text::{is_blank, len16};
+use crate::bank::codec::stable_hash;
+use crate::text::{char_count, is_blank};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -145,7 +145,7 @@ impl ProcedureTraceDeliberation {
     }
 
     pub fn validate(&self) -> Result<(), Invalid> {
-        if is_blank(&self.author) || len16(&self.author) > 128 {
+        if is_blank(&self.author) || char_count(&self.author) > 128 {
             return Err(Invalid::Value("Invalid deliberation author"));
         }
         if is_blank(&self.text) {
@@ -199,7 +199,7 @@ impl ProcedureTraceFlag {
     }
 
     pub fn validate(&self) -> Result<(), Invalid> {
-        if is_blank(&self.author) || len16(&self.author) > 128 {
+        if is_blank(&self.author) || char_count(&self.author) > 128 {
             return Err(Invalid::Value("Invalid flag author"));
         }
         if is_blank(&self.text) {
@@ -223,7 +223,7 @@ pub const MAX_SLOTS: usize = 16;
 
 /// A long run with no separator reads as a key, not a name.
 pub fn looks_like_key(value: &str) -> bool {
-    len16(value) >= 20 && !value.chars().any(|c| matches!(c, '.' | '-' | '_' | '/'))
+    char_count(value) >= 20 && !value.chars().any(|c| matches!(c, '.' | '-' | '_' | '/'))
 }
 
 impl ProcedureTraceSlot {
@@ -487,7 +487,7 @@ impl ProcedureTrace {
                     key.push_str(&format!(
                         ":{}:{about}:{}",
                         f.source.name(),
-                        string_hash_hex(&f.text)
+                        stable_hash(&f.text)
                     ));
                 }
             }
@@ -497,7 +497,7 @@ impl ProcedureTrace {
                     key.push_str(&format!(
                         ":{}:{about}:{}",
                         d.outcome.name(),
-                        string_hash_hex(&d.text)
+                        stable_hash(&d.text)
                     ));
                 }
             }

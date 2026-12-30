@@ -1,6 +1,6 @@
 # The graph of tags
 
-Status: current (2026-12-29). Code: `aive_memory::bank::tags`; recall uses it in `GraphRecall::with_tags`.
+**As built.** Code: `aive_memory::bank::tags`; recall uses it in `GraphRecall::with_tags`.
 
 ## What is a node
 
@@ -23,7 +23,7 @@ The graph decides; no number does. Two tags alike in meaning at all (by the vect
 
 ## Weight
 
-A memory's weight on a tag is how many memories it was folded from that held it. A merged memory holds every tag of its members, so repeats make a tag heavier and a rare tag is never lost.
+A merged memory holds every tag of its members, each at the sum of the weights they held it with. So a memory's weight on a tag grows with how many of the memories it was made from held it, and a rare tag is never lost.
 
 ## Recall
 
@@ -44,21 +44,21 @@ On disk. A tag's vector is read only when a new tag is linked. Recall reads the 
 | `memory_tag_link` | the links |
 | `memory_term` | which memory holds which word |
 
-A bank from before this is changed in place when it is opened: the many records of one tag become one, and derived links and summaries of links go. Memories stay. A tag counts as part of every project that says it.
+A bank of an older schema is brought to this layout in place when it is opened; every memory stays. A tag counts as part of every project that says it.
 
 ## Measured
 
 One real chat of 172 KB (751 memories, 73 questions; an answer counts when a result is from the same goal as the question):
 
-| | Before | Now |
-|---|---|---|
-| RAM for the bank and recall | 187 MB | 0.3 MB (12 MB before recall read from disk) |
-| File, before vectors | 26.4 MB | 2.7 MB |
-| File, with the vectors of memories and tags and the tag links | not measured | 4.8 MB, 28 times the chat: 1.3 MB tag vectors, 0.8 MB text and ids, 0.4 MB word index, 0.4 MB tag links, 0.3 MB memory vectors, the rest records and indexes |
-| Questions answered | 84% (of 37) | 92% (of 73) |
-| Time per question | 820 ms | 43 ms |
+| | |
+|---|---|
+| RAM for the bank and recall | 0.3 MB |
+| File, before vectors | 2.7 MB |
+| File, with the vectors of memories and tags and the tag links | 4.8 MB, 28 times the chat: 1.3 MB tag vectors, 0.8 MB text and ids, 0.4 MB word index, 0.4 MB tag links, 0.3 MB memory vectors, the rest records and indexes |
+| Questions answered | 92% |
+| Time per question | 43 ms |
 
-- With the same 37 questions and the same contexts, removing the stored links raised answers from 84% to 89%.
+- Why memories are not linked to each other: with stored links between them, the same 37 questions were answered 84% of the time, and 89% without.
 - The tags add little on top of the contexts on this chat: 92% to 92–93%.
-- On a word list, the graph's own limit found 37% of related words and a flat ten links each found 41%. The graph's needs no chosen number.
+- Why no chosen number of links: on a word list, the graph's own limit found 37% of related words and a flat ten links each found 41%. The graph's needs no number to be picked.
 - Finding the pairs to consolidate took 0.2 s at 751 memories and 6.5 s at 6,008.

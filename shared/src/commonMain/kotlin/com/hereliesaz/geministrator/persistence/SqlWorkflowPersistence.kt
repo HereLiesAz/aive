@@ -36,7 +36,7 @@ import kotlinx.serialization.json.Json
 /**
  * Workflow state in SQLite, one row per record (see Workflow.sq). A write touches only the rows it
  * changes, so its cost no longer grows with the user's run history the way the Settings snapshot's
- * did (docs/architecture/STORAGE_SCALE.md). Rows hold the same JSON as the Settings snapshot, so
+ * did (docs/architecture/PERSISTENCE.md). Rows hold the same JSON as the Settings snapshot, so
  * export, import and .ive files are identical across backends.
  *
  * One writer at a time, as before: every operation holds [mutex], and multi-row changes are one

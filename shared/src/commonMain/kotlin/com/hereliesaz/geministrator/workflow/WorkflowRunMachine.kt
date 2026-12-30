@@ -303,13 +303,35 @@ internal object RunPasses {
     const val SETTLE = 16
     const val SYSTEM = 32
     const val DISPATCH = 64
-    const val ALL = 127
+    const val AVAILABILITY = 128
+    const val ALL = 255
 }
+
+/** A run as a machine is opened over it: the run, its definition, and the facts a pass reads that the run does not hold. */
+internal data class RunOpening(
+    val definition: WorkflowDefinition,
+    val run: WorkflowRun,
+    /** Failures whose policy has not run: for what waits on them they still count as working. */
+    val undecidedFailures: Set<TaskDefinitionId> = emptySet(),
+    val roleBudgets: Map<String, Long> = emptyMap(),
+    val paused: Boolean = false,
+    val spendStopped: Boolean = false,
+    /** System tasks whose executor integration is not available in this runtime. */
+    val unavailableExecutors: Set<TaskDefinitionId> = emptySet(),
+    /** What each task under way that has reported no usage is expected to spend (the estimate of its input), for the role budgets' reservations. */
+    val estimates: Map<TaskDefinitionId, Long> = emptyMap(),
+)
+
+/** [opening] is the run now, and [changed] the tasks whose facts differ from what the machine was last given; only those cross. */
+internal data class RunReopening(val opening: RunOpening, val changed: Set<TaskDefinitionId>)
 
 /** A machine opened over one run. Close it when the run is dropped. */
 internal interface RunMachineHandle : AutoCloseable {
-    /** One crossing: the inputs of a cycle in, what to do out. Throws `IllegalArgumentException("Illegal task transition: ...")` as `TaskRunTransitions.requireAllowed` does. */
-    fun step(inputs: List<RunInput>, passes: Int = RunPasses.ALL): RunStepResult
+    /**
+     * One crossing: the inputs of a cycle in, what to do out. Throws `IllegalArgumentException("Illegal task transition: ...")` as `TaskRunTransitions.requireAllowed` does.
+     * With [reopen] the machine is first made the one a fresh open over the run as it is now would give; [RunMachines] sends it.
+     */
+    fun step(inputs: List<RunInput>, passes: Int = RunPasses.ALL, reopen: RunReopening? = null): RunStepResult
 
     /** The canonical snapshot ([runSnapshotInKotlin] is the oracle for it). */
     fun snapshot(): String
@@ -319,18 +341,21 @@ internal interface RunMachineHandle : AutoCloseable {
  * Opens a machine over [run]. On Android and the desktop this is a native object; if the library cannot be loaded it throws
  * `NativeCoreUnavailable` and does not fall back.
  */
-internal expect fun openRunMachine(
+internal expect fun openRunMachine(opening: RunOpening): RunMachineHandle
+
+/** [openRunMachine] over [run] with the facts named one by one. */
+internal fun openRunMachine(
     definition: WorkflowDefinition,
     run: WorkflowRun,
     undecidedFailures: Set<TaskDefinitionId> = emptySet(),
     roleBudgets: Map<String, Long> = emptyMap(),
     paused: Boolean = false,
     spendStopped: Boolean = false,
-    /** System tasks whose executor integration is not available in this runtime. */
     unavailableExecutors: Set<TaskDefinitionId> = emptySet(),
-    /** What each task under way that has reported no usage is expected to spend (the estimate of its input), for the role budgets' reservations. */
     estimates: Map<TaskDefinitionId, Long> = emptyMap(),
-): RunMachineHandle
+): RunMachineHandle = openRunMachine(
+    RunOpening(definition, run, undecidedFailures, roleBudgets, paused, spendStopped, unavailableExecutors, estimates),
+)
 
 /** Whether Kotlin may veto this task's release (`WorkflowRunFactory.refreshReadiness`'s policy, input and check-work checks). */
 internal fun releaseCheckNeeded(task: TaskDefinition): Boolean {

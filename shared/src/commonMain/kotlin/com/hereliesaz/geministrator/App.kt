@@ -400,7 +400,7 @@ fun App(
         stableHost.claim(breedPurchases, paid)
     }
 
-    // Breeding (docs/Swarm-OS.md step 6): when the live run clears, it hatches one config from the
+    // Breeding (docs/Node-Creature-Genome.md "Birth"): when the live run clears, it hatches one config from the
     // agents that did its work, kept unadopted in the roster. The child's id is the run's, so a
     // run hatches once however often this effect runs.
     val liveRun = (runtimeState as? ApplicationRuntimeState.Live)?.presentation
@@ -467,7 +467,7 @@ fun App(
 
     // Self-updating procedural memory (docs/architecture/PROCEDURAL_MEMORY.md §10): the live run's
     // failures, fixes and executor receipts redraft proposed edits of its roles' instructions. This
-    // only queues proposals on each creature's Mind tab; a role changes only when the keeper approves.
+    // only queues proposals on the Improvement screen; a role changes only when the keeper approves.
     val liveRunForKeeperNotes by rememberUpdatedState(liveRun)
     DisposableEffect(memoryLayer) {
         // A keeper's message to a running session is an observation of the role that held the task.

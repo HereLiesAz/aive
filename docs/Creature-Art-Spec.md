@@ -1,6 +1,6 @@
 # Creature and world art: what the keeper's references show
 
-Written from four sets of the keeper's images (2026-12-01). The keeper's words: "the creature art, you keep getting wrong". Each line below is what the images show, then where it lands in the app. **Status:** it is built in `SpatialHiveMesh.kt`, the 3D world's mesh builder: the agents (pear, saucer, cluster and twin-eyed bodies with periscope eyes, a horn on some, veils, a honeycomb patch of pores on some, bead swellings on the stalk and tiny armoured hitchhikers riding it on some), the queen's starburst, the mycelium, the clerks, the Antagonist, the stalk links and the water. Whether each matches the references is the keeper's call; where an image and this prose differ, the image wins.
+The creatures and the world as the keeper's images show them, and where each lands in the app. The look is neurological and fungal, and the bodies are drawn in 3D by `SpatialHiveMesh.kt`. **Where an image and this prose differ, the image wins**, and whether a body matches the references is the keeper's call.
 
 ## The agents (the creatures)
 
@@ -16,16 +16,14 @@ A small soft body on a long thin stalk, in deep water, never a spiked or crusted
 - **Stalk.** One long, S-curved stalk. The skin runs on from the body without a seam, flaring like a funnel where it joins, and tapers to a thread, shading teal to orange along its length. The crooked-eyestalk, porous many-eyed, plumed, sail, and fan forms join their tails to outgoing hive tissue. Their tails taper to a thread when there is no outgoing strand.
 - **Hair.** Sparse, hair-thin and curling, in orange-red and cyan. It branches like capillaries, forms a crest on top or a plume swept one way, and grows as dense blue root fuzz at the stalk's base. Some have a short fringe along a cap's edge.
 - **Details.** A small pink-purple horn on some. A honeycomb patch of pores on some bodies. Tiny armoured hitchhikers on a stalk.
-- **Where it lands.** `agent()` in `SpatialHiveMesh.kt`, the body, stalk, eye and hair builder; the creature's seed chooses walnut, saucer, cluster, onion, crooked-eyestalk, porous many-eyed, plumed, sail, or fan. Hair keeps the tip lag already in the shader.
+- **Where it lands.** `agent()` in `SpatialHiveMesh.kt`, the body, stalk, eye and hair builder. The creature's seed chooses one of nine bodies: walnut, saucer, cluster, onion, crooked-eyestalk, porous many-eyed, plumed, sail or fan. The tips of the hair lag in the shader.
   - **Pores.** About a quarter of agents (`spatialAgentHasPores(seed)`, rolled apart from the body kind and the veils) carry a patch of shallow hexagonal pores: seven in a Lean world, nineteen otherwise. The patch sits clear of the eyes and veils on the face's side of the body and is laid out on the body's own surface (so it follows the lobes and creases of the walnut and the cluster). Each pore is a dark dish with a faint pale rim. The skin is opaque, so the dish rests a hair above it rather than being cut into it: it reads as sunk within its rim, and is not a hole.
   - **Hitchhikers.** A little under a third of agents (`spatialAgentHasHitchhikers(seed)`) have two to four (five on Cinematic) riding the stalk: each a dark-teal shell of scalloped plates lying along the thread, gripped on by two small feet, with a lit rim and a cyan bead at its head. A Lean world draws none.
-  - **Stalk colour.** The stalk reads teal at the body and orange at the foot. `agent()` tints the skin from the family's teal (nudged a little toward the creature's cool pop, so it differs by seed but stays a teal or blue-green; `agentStalkEnds()`) at the funnel and the top of the stalk to an orange warmed toward its second warm pop at the foot, and hands the shader how much teal each ring keeps through the skin's third material value (`spatialSkin()`: 0 on the body, 1 at the stalk's top, back to 0 by about the stalk's middle; on the skin it is not light). The fragment shader lets the amber under-light off by that much (`amberLet`) and lights the teal with the skin's own pigment, so the under-light that washes a belly orange no longer buries a stalk's top. The body's look is the same (its skin carries 0 until the last tenth of its length, the neck's funnel), and the bead swellings take the stalk's colour where they sit. The links between creatures (`axon()`) run teal to orange in the vertices but are hair-thin and dim in a standalone render; they were not changed.
-  - **Seen** (standalone render of the exact mesh and shader, not the running app): the pore patch on a walnut, a cluster, an onion and a saucer, from several angles; hitchhikers on a walnut, an onion and a cluster.
-  - **Seen, stalk colour** (the same standalone render, with no depth-of-field pass): a walnut, a saucer, a cluster and an onion from the front and the side, over two seeds of each: the stalk is clearly teal from the funnel to about its first bead, then shades through the second bead to a dark orange-red thread. The thin lower thread reads dark red more than bright orange; that is the shader's under-light on a thread a few pixels wide.
+  - **Stalk colour.** The stalk reads teal at the body and orange at the foot. `agent()` tints the skin from the family's teal (nudged a little toward the creature's cool pop, so it differs by seed but stays a teal or blue-green; `agentStalkEnds()`) at the funnel and the top of the stalk to an orange warmed toward its second warm pop at the foot, and hands the shader how much teal each ring keeps through the skin's third material value (`spatialSkin()`: 0 on the body, 1 at the stalk's top, back to 0 by about the stalk's middle; on the skin it is not light). The fragment shader lets the amber under-light off by that much (`amberLet`) and lights the teal with the skin's own pigment, so the under-light that washes a belly orange no longer buries a stalk's top. The body's look is the same (its skin carries 0 until the last tenth of its length, the neck's funnel), and the bead swellings take the stalk's colour where they sit. The links between creatures (`axon()`) run teal to orange in the vertices but are hair-thin.
 
 ## The queen (the nucleus)
 
-The first sets showed a large cluster of glowing orange pockets under translucent skin. The keeper's workspace HUD mockups (last section) replace it with a small starburst with a luminous amber core, purple-tipped rays, and a soft external halo, which `queen()` in `SpatialHiveMesh.kt` draws.
+A small starburst with a luminous amber core, purple-tipped rays and a soft external halo, drawn by `queen()` in `SpatialHiveMesh.kt`. It follows the workspace HUD mockups (last section), which overrule the cluster of glowing pockets in the first images.
 
 ## The mycelium (the memory)
 
@@ -43,12 +41,12 @@ A black, wet, glossy, tightly ribbed worm with a ring of long, thin, forward-ang
 
 Teal-green, with purple-blue haze in places and warm orange glows behind; heavy blur on whatever is near; large soft orange bokeh; orange sparks drifting.
 
-## Settled with the keeper (2026-12-01)
+## Settled with the keeper
 
 - The eight-legged glowing body is ignored. Of the tardigrade images, the other one is the better, and it is the clerk's look.
 - The glowing beads on the hyphae are background, scenery that may sit among everything else, not data.
 - Spores ARE drawn, individually, when the creatures release them. The mycelium does not draw its spores, except the few blue ones, here and there, that show where the memory layer is pulling from now.
-- Links between creatures become what they are in the images: thin, long, S-curved stalks that flare where they meet a body and shade from teal to orange (`axon()` in `SpatialHiveMesh.kt`).
+- Links between creatures are what they are in the images: thin, long, S-curved stalks that flare where they meet a body and shade from teal to orange (`axon()` in `SpatialHiveMesh.kt`).
 
 ## Reference plates
 
@@ -134,7 +132,7 @@ Every image the keeper sent, kept in `references/creatures/`. Where an image con
 
 ### Neuron-creature studies, second batch (22)
 
-Three archives, `neuron_creatures1` (sent twice, identical), `2` and `3`, kept in `references/neurons/` and converted from PNG to WebP (longest side at most 1600 px) to keep the repository small. Ten images in the archives were already kept above as the earlier plates (the 2048 × 2048 "Nov 26, 09:12:55 PM" image is a higher-resolution original of `set4-04`); only the 22 new ones are here.
+Kept in `references/neurons/`, converted from PNG to WebP with the longest side at most 1600 px.
 
 ![alien-microbe-in-a-teal-neural-forest-1](references/neurons/alien-microbe-in-a-teal-neural-forest-1.webp)
 

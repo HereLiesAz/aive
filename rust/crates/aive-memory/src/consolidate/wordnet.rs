@@ -193,10 +193,9 @@ impl PackedWordNet {
 
     /// The suffix detachments of `lower` as `pos`, in rule order (a rule applies only to a longer word).
     fn detached(lower: &str, pos: Pos) -> Vec<String> {
-        let units = lower.encode_utf16().count();
         rules(pos)
             .iter()
-            .filter(|(suffix, _)| units > suffix.len() && lower.ends_with(suffix))
+            .filter(|(suffix, _)| lower.len() > suffix.len() && lower.ends_with(suffix))
             .map(|(suffix, ending)| format!("{}{ending}", &lower[..lower.len() - suffix.len()]))
             .collect()
     }

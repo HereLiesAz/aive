@@ -1,8 +1,8 @@
-# Platform parity: distributed compute and remote access
+# Platform parity
 
-What each build of The Aive can do for **distributed compute** (a pool of the keeper's own devices) and **remote access** (reaching this device from another one). Written from the code and checked against the [roadmap](roadmap.md), `PRIVACY.md`, [DISTRIBUTED_COMPUTE](architecture/DISTRIBUTED_COMPUTE.md), [Remote API](Remote-API.md), [A2A](A2A.md) and [CLI](CLI.md).
+What each build of The Aive can do: **distributed compute** (a pool of the keeper's own devices), **remote access** (reaching this device from another one), local CLI agents, chat bots, role surfaces and local models. How each works: [DISTRIBUTED_COMPUTE](architecture/DISTRIBUTED_COMPUTE.md), [Remote API](Remote-API.md), [A2A](A2A.md), [CLI](CLI.md).
 
-Legend: **yes** it works; **limit** the platform cannot do it, and the app says so in Settings (This device for remote access, Other devices for compute pools); **decision** the owner chose to leave it out of that build (a release decision, not a platform rule); **not built** it could exist and does not yet (see "What remains").
+Legend: **yes** it works; **limit** the platform cannot do it, and the app says so in Settings (This device for remote access, Other devices for compute pools); **decision** the owner chose to leave it out of that build (a release decision, not a platform rule); **not built** it could exist and does not.
 
 Builds: **Play** is the Android Google Play build; **GitHub** is the Android GitHub release build; **Desktop** is the JVM app; **CLI** is `aive serve` / `aive run`.
 
@@ -26,8 +26,8 @@ Builds: **Play** is the Android Google Play build; **GitHub** is the Android Git
 
 Notes.
 
-- **Why Play is a decision.** The 1.0 scope ([roadmap](roadmap.md)) holds distributed compute back from the Play build. An older code comment blamed the shared-token trust model; per-node identity has since replaced it, so the honest wording is "the owner has not released it in Play 1.0". The Other devices section is reduced to one line saying compute pools are not in the Play version.
-- **One rule everywhere.** `computeWorkDecision` (shared, pure, `ComputeWorkGateTest`) decides sharing, heat, network and power the same way on every platform. A platform that cannot tell passes `null`. Each hold is published as a node capability; showing the reason under the device's row in Other devices is not built.
+- **Why Play is a decision.** The owner has not released compute pools in Play 1.0 (`DISTRIBUTED_COMPUTE_AVAILABLE = false` in `androidApp/src/play`). The Other devices section is reduced to one line saying compute pools are not in the Play version.
+- **One rule everywhere.** `computeWorkDecision` (shared, pure, `ComputeWorkGateTest`) decides sharing, heat, network and power the same way on every platform. A platform that cannot tell passes `null`. Each hold is published as a node capability; nothing draws the reason.
 
 ## Remote access
 
@@ -44,6 +44,10 @@ Notes.
 Notes.
 
 - **Relay Worker.** The default relay `https://aive-relay.hereliesaz.workers.dev` is deployed (`relay/`, by the central Cloudflare Worker Deploy workflow); a keeper can enter their own in the **Relay address** field.
+- **Play remote access** needs the Play Console foreground-service (`specialUse`) declaration with a video; then `REMOTE_ACCESS_AVAILABLE = true` in `androidApp/src/play`, with the manifest entries moved.
+- **Relay host on desktop and CLI.** `RelayHostLink` and `RelayHostRouter` are plain JVM code in the Android module; a source set the hosts share would have to hold them.
+- **A2A server.** The core is shared (`a2a/A2aServer.kt`); only desktop hosts it. Android would need a foreground service.
+- **CLI pool worker.** `aive serve` joins a pool ([CLI](CLI.md#compute-pool)), but its worker runs work only for repositories linked to a project in the headless store, and nothing in the CLI links one.
 - **Workflows over the relay** run on the runtime tied to the app's UI, so a `launch` is queued in memory and starts when the app is next opened on that device (Remote API, "Limitation"). Prompts run at once.
 
 ## Local CLI agents
@@ -57,7 +61,7 @@ Notes.
 | Remove the runtime | n/a | Evolve › Local agents | n/a | n/a |
 | Not offered on a phone | n/a | Grok Build, Cursor, OpenCode, Aider (no known Android route) | n/a | n/a |
 
-Notes. **Play has no Linux runtime** (derived default, overrulable: set `CLI_RUNTIME_AVAILABLE = true` in `androidApp/src/play` and put the `github` source set's proot `jniLibs` back on `main`). Google Play's Device and Network Abuse policy forbids an app from downloading executable code from outside Play, and the runtime fetches a Termux bootstrap, packages and vendor CLIs after install. The Play build therefore packages no proot libraries, never constructs the runtime, offers no Local agents section and no "Run on this phone" for Store models, and says so in one line under This device. The GitHub build, the desktop and the CLI keep them.
+Notes. **Play has no Linux runtime** (a default the owner may overrule: set `CLI_RUNTIME_AVAILABLE = true` in `androidApp/src/play` and put the `github` source set's proot `jniLibs` back on `main`). Google Play's Device and Network Abuse policy forbids an app from downloading executable code from outside Play, and the runtime fetches a Termux bootstrap, packages and vendor CLIs after install. The Play build therefore packages no proot libraries, never constructs the runtime, offers no Local agents section and no "Run on this phone" for Store models, and says so in one line under This device. The GitHub build, the desktop and the CLI keep them.
 
 ## Reporting offensive AI output
 
@@ -67,7 +71,7 @@ Google Play's AI-generated content policy expects an in-app way to report offens
 |---|---|---|---|---|
 | Report link under what a creature said (log lines of agents and their thinking) | yes: opens the share sheet with the output, speaker and creature id pre-filled; nothing is sent by the app itself | not built (not required) | not built (not required) | not built (not required) |
 
-Notes. It lives in the existing log (`WorldLogView`), as one link under an agent's line, through `LocalAiOutputReport`; no new screen, no new setting. The keeper reads the pre-filled text and sends it where they choose; the recipient is the keeper's choice until the owner enters a support address in `AiOutputReporting.SUPPORT_EMAIL` (`androidApp/src/play`). It carries no key and no other log line.
+Notes. It is one link under an agent's line in the log (`WorldLogView`), through `LocalAiOutputReport`. The keeper reads the pre-filled text and sends it where they choose; the recipient is the keeper's choice until the owner enters a support address in `AiOutputReporting.SUPPORT_EMAIL` (`androidApp/src/play`). It carries no key and no other log line.
 
 ## Sharing with the maintainer
 
@@ -108,16 +112,9 @@ Notes.
 - The XLSX reader and writer is one class, `XlsxCodec` (`shared/src/jvmArchiveMain`), compiled into both JVM targets.
 - A desktop script that returns a promise fails the step (local scripts stay synchronous there); on Android it completes with no output.
 
-## What remains, and why
+## Local model inference
 
-Each needs an owner decision or a larger build than a parity pass:
-
-1. **Remote access in Play**: needs the Play Console foreground-service (`specialUse`) declaration with a video; then set `REMOTE_ACCESS_AVAILABLE = true` in `androidApp/src/play` and move the manifest entries.
-2. **Distributed compute in Play**: the owner's 1.0 release decision; set `DISTRIBUTED_COMPUTE_AVAILABLE = true` in `androidApp/src/play` when it should ship.
-3. **Desktop and CLI relay host (Remote access)**: `RelayHostLink`, `RelayHostRouter` and `RelaySealedFrames` are plain JVM code but live in the Android module. Moving them to a JVM source set both hosts can share is the closest equivalent; not done because it cannot be compiled or exercised here.
-4. **Linking a repository to the CLI engine**: `aive serve` joins a pool ([CLI](CLI.md#compute-pool)), but its worker runs work only for repositories linked to a project in the headless store, and nothing in the CLI links one. How the keeper says which repositories that engine trusts is an owner decision.
-5. **A2A server on Android and CLI**: the server core is shared (`a2a/A2aServer.kt`); only desktop hosts it. Android would need a foreground service; the CLI could host it directly.
-6. **Workflows over the relay while the app is closed**: needs the runtime to run headless on Android.
+Android and Desktop run ONNX models through the native ONNX Runtime ([Memory layer](Memory-layer.md)) and small text tasks through LiteRT-LM.
 
 | Feature | Android | Desktop |
 |---|---|---|
@@ -125,10 +122,6 @@ Each needs an owner decision or a larger build than a parity pass:
 | LiteRT-LM prompt-prefix reuse (cloned primed session per role) | Yes (same engine) | Yes (same engine) |
 | ONNX Runtime prompt-prefix reuse (held `present.*` of the role head, small tasks only; shared `OrtPrefixReuse`) | Yes (multi-token tail on the cache branch not yet run on a device) | Yes (same chunked cache-branch reads the plain path already does) |
 | Prompt-reuse status shown in Settings > This device | Not drawn (the figures are kept, `LocalPlannerSetting.promptReuse`) | Not drawn |
-
-## Local model inference (ONNX)
-
-Android and Desktop run ONNX models through the native ONNX Runtime. See [Memory layer](Memory-layer.md).
 
 ## World layout: phone and desktop window
 

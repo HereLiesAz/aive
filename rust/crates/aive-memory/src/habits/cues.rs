@@ -4,8 +4,8 @@
 //! A number, flag or null is not a cue (a timestamp is not a topic).
 
 use super::json::Jv;
-use crate::bank::codec::{java_string_hash, string_hash_hex};
-use crate::text::{is_blank, take16};
+use crate::bank::codec::stable_hash;
+use crate::text::{is_blank, take_chars};
 use std::collections::{HashSet, VecDeque};
 
 pub const MAX_CHARS: usize = 2_000;
@@ -55,7 +55,7 @@ pub fn cue_text_of(type_name: Option<&str>, element: &Jv) -> String {
         .chain(leaves)
         .filter(|s| !is_blank(s))
         .collect();
-    take16(&all.join("\n"), MAX_CHARS).to_string()
+    take_chars(&all.join("\n"), MAX_CHARS).to_string()
 }
 
 fn collect_said(element: &Jv, out: &mut Vec<String>) {
@@ -78,7 +78,7 @@ fn collect_said(element: &Jv, out: &mut Vec<String>) {
 pub fn fill_text_of(element: &Jv) -> String {
     let mut leaves = Vec::new();
     collect_said(element, &mut leaves);
-    take16(&leaves.join("\n"), MAX_CHARS).to_string()
+    take_chars(&leaves.join("\n"), MAX_CHARS).to_string()
 }
 
 fn leaf_of(element: Option<&Jv>) -> Option<String> {
@@ -187,7 +187,7 @@ pub fn safe_id_part(text: &str) -> String {
 /// names) a short hash of them.
 pub fn ref_tag(reference: &str) -> String {
     if reference.starts_with(super::sequences::REF_PREFIX) {
-        format!("seq-{}", string_hash_hex(reference))
+        format!("seq-{}", stable_hash(reference))
     } else {
         safe_id_part(reference.strip_prefix("proc:").unwrap_or(reference))
     }
@@ -292,10 +292,7 @@ impl EventHabitCues {
         if is_blank(text) || refs.is_empty() {
             return;
         }
-        let identity = format!(
-            "keeper:{run_id}:{}:{at_epoch_millis}",
-            java_string_hash(text)
-        );
+        let identity = format!("keeper:{run_id}:{}:{at_epoch_millis}", stable_hash(text));
         let mut distinct: Vec<&String> = Vec::new();
         for r in refs {
             if !distinct.contains(&r) {

@@ -380,8 +380,8 @@ private fun ReplayScreen(controller: MemoryLayerController, bank: String, revisi
 }
 
 /**
- * Approve and Revoke for replay. A text habit the swarm generalised replays without asking until it is revoked. An executor habit's approval is
- * for its operation's continued use: its step waits behind an approval task each time until then, and reruns with none after.
+ * Approve and Revoke for replay. A text habit the swarm generalised replays without asking until it is revoked. So does a step, except one that
+ * handled something that looks like a credential: that one waits behind an approval task each time until its continued use is approved here.
  */
 @OptIn(ExperimentalTime::class)
 @Composable
@@ -394,7 +394,7 @@ private fun ReplayApprovals(habits: List<FormedHabit>) {
         Text(stringResource(if (ledger.readable == null) Res.string.habits_replay_unreadable else Res.string.habits_replay_unsaved, said), style = deviceDim)
     }
     if (ledger.readable == null) return
-    val candidates = MemoryHabitsPanelLogic.replayCandidates(habits)
+    val candidates = MemoryHabitsPanelLogic.replayCandidates(habits, state)
     if (state.habits.isEmpty() && candidates.isEmpty()) {
         Text(stringResource(Res.string.memhabits_replay_none), style = deviceDim)
         return

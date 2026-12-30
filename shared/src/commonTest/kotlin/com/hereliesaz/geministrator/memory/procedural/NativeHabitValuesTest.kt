@@ -6,7 +6,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The habit logic over formed values, answered by the native core (slice 6 of docs/archive/RUST-MEMORY-SWITCHOVER.md, fifth step). */
+/** The habit logic over formed values, answered by the native core. */
 class NativeHabitValuesTest {
     private fun habit(operation: String, uses: Int, verified: Int) = FormedHabit(
         executorKind = "GitHubAction", operation = operation, uses = uses, completedUses = uses, failedUses = 0, verifiedUses = verified,
@@ -51,7 +51,8 @@ class NativeHabitValuesTest {
         val source = """{"operation":"mcp:srv/search","args":{"query":"x","limit":5},"gate":"McpConsentRun","effectHint":true}"""
         val read = assertNotNull(actionBodyReadNatively(source))
         assertEquals("mcp:srv/search", read.body.operation)
-        assertTrue(read.body.needsApproval)
+        assertTrue(read.body.gated)
+        assertEquals(false, read.sensitive)
         assertEquals("mcp:srv/search\u001flimit\u001equery", read.frame)
         assertNull(actionBodyReadNatively("{}"))
     }

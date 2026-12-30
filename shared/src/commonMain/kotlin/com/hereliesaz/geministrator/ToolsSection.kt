@@ -70,7 +70,8 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * What the keeper can do about the tools agents may call: the MCP servers (add, check, allow, remove) where the platform has a host, the
  * script sandbox over them where it has one, and the queen's research. A token typed here goes straight to the platform's credential
- * store (docs/architecture/MCP_HOST.md); nothing secret is kept in general settings.
+ * store (docs/architecture/MCP_HOST.md); nothing secret is kept in general settings. So does a password or key kept for the agents
+ * ([secretsScreen]).
  */
 internal class ToolsActions(
     val host: McpHost,
@@ -144,7 +145,7 @@ internal fun ToolsSection(tools: ToolsActions) {
         AddServer(host) { openScreen.value = null }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SubScreens(serverRows + listOfNotNull(add, switches), openTag = openScreen)
+        SubScreens(serverRows + listOfNotNull(add, secretsScreen(host), switches), openTag = openScreen)
     }
 }
 
@@ -254,8 +255,8 @@ private fun AddServer(host: McpHost, onAdded: () -> Unit) {
     }
 }
 
-private val toolsInk: TextStyle
+internal val toolsInk: TextStyle
     @Composable get() = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudInk)
 
-private val toolsDim: TextStyle
+internal val toolsDim: TextStyle
     @Composable get() = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)

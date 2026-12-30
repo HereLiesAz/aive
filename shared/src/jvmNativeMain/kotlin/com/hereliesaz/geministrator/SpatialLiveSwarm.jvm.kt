@@ -55,9 +55,9 @@ private class NativeLiveSwarmHandle : LiveSwarm {
                 },
                 frame.spores.map { LightSporeRecord(it.id, it.position.record(), it.radius) },
                 world.connections.map { LightLinkRecord(it.from, it.to) },
-                world.uses.map { LightUseRecord(it.sporeId, it.atEpochMillis) },
-                world.pulses.map { LightPulseRecord(it.from.value, it.to.value, it.atEpochMillis) },
-                world.bursts.map { LightBurstRecord(it.task.value, it.atEpochMillis) },
+                world.signals.uses.map { LightUseRecord(it.sporeId, it.atEpochMillis) },
+                world.signals.pulses.map { LightPulseRecord(it.from.value, it.to.value, it.atEpochMillis) },
+                world.signals.bursts.map { LightBurstRecord(it.task.value, it.atEpochMillis) },
             ),
         )
         return SwarmSnapshot(

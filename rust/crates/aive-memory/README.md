@@ -1,6 +1,6 @@
 # aive-memory
 
-Rust port of the Aive memory layer. The Kotlin recall engine, SQL store, clerks and consolidation passes it replaced are removed (the `jvm_*` tests keep their frozen outputs). Kotlin keeps the queue, the order of the stages and what a screen reads.
+The Aive's memory layer. Rust holds the one connection to a bank's file, and there is no Kotlin fallback. Kotlin keeps the queue, the order of the stages and what a screen reads. The `jvm_*` tests hold frozen outputs of the Kotlin code this replaced.
 
 | Module | Role |
 |---|---|
@@ -13,7 +13,7 @@ Rust port of the Aive memory layer. The Kotlin recall engine, SQL store, clerks 
 
 ## Bank format
 
-`bank::store::SCHEMA` is the Rust-native layout (schema 4; a test holds a fresh bank to it). A bank is a SQLite file in WAL mode whose rows carry their record as a compact binary `postcard` blob in `body` next to typed columns (`kind`, `relation`, `stage`, `status` as small integers, `weight` as a real, `clerk` as a flag, a partial index on `created_at` for the newest-first page); JSON is only the export format (`read_raw`). Tags are in the file once each (`memory_tag`), with their links (`memory_tag_link`) and which memories hold them (`memory_tagged`); the words of every memory are in `memory_term`, which recall reads, so no word index is held in RAM. Opening an older Rust bank brings it to this schema and removes the links between memories it held. A bank in the retired Kotlin layout (schema 1) is refused with a re-import message, nothing is migrated. Vector blobs are a tag byte (1 float32, 3 int8) then little-endian components; `text_hash` is Java's `String.hashCode()`; bank files are `w-<fnv hash>-<readable>.db` next to `memory-index.json`.
+`bank::store::SCHEMA` is the Rust-native layout (schema 5; a test holds a fresh bank to it). A bank is a SQLite file in WAL mode whose rows carry their record as a compact binary `postcard` blob in `body` next to typed columns (`kind`, `relation`, `stage`, `status` as small integers, `weight` as a real, `clerk` as a flag, a partial index on `created_at` for the newest-first page); JSON is only the export format (`read_raw`). Tags are in the file once each (`memory_tag`), with their links (`memory_tag_link`) and which memories hold them (`memory_tagged`); the words of every memory are in `memory_term`, which recall reads, so no word index is held in RAM. Opening an older Rust bank (schema 2 or 4) brings it to this schema in one transaction: from schema 2 the links between memories go; from either, the words, lengths and vector hashes are worked out again over characters and UTF-8. No memory is changed and no file is deleted. A bank in the retired Kotlin layout (schema 1) is not migrated: a writer moves it to `<name>.schema1` and starts an empty bank, and a reader refuses it with a re-import message. Vector blobs are a tag byte (1 float32, 3 int8) then little-endian components; `text_hash` is 64-bit FNV-1a over the UTF-8 of the text, folded into 32 (`bank::codec::text_hash`, Kotlin `memoryTextHash`); bank files are `w-<fnv hash>-<readable>.db` next to `memory-index.json`. The procedure store has its own `user_version`, 1: a store of version 0 gets the keys of its flags and deliberations rewritten when it is opened.
 
 ## Bounded RAM
 
@@ -21,11 +21,11 @@ A store holds no copy of its bank, and neither does recall: `recall::index::Line
 
 ## Recall order (deterministic)
 
-Seeds sort by score, salience, confidence (descending); ties stay in candidate order (own bank first, then rowid order), which is what Kotlin's stable sorts give. The final ranking ends in the memory id in UTF-16 order, so it is total. No hash-map iteration order reaches a result.
+Seeds sort by score, salience, confidence (descending); ties stay in candidate order (own bank first, then rowid order). The final ranking ends in the memory id in `str` order, so it is total. No hash-map iteration order reaches a result.
 
-## Not ported yet
+## MiniLM
 
-Not ported: the keyed subgraph recall (removed from Kotlin too, 2026-12-21), the generations reach (likewise removed) and the downloader of the MiniLM archive. The summarizer chain's embedding-centroid engine (`SummarizerChain::with_embedder`) is built. The MiniLM embedder is `recall::model_embedder::ModelTextEmbedder` (Kotlin's wrapper, with the fallback and the five-minute retry; `tests/jvm_model_embedder_parity.rs`) over `recall::minilm` and, with `--features minilm`, `recall::minilm_ort` (`ort` with `load-dynamic`: set `ORT_DYLIB_PATH` to ONNX Runtime 1.31 or newer; the model is read from the directory the desktop app installs it in).
+`recall::model_embedder::ModelTextEmbedder` wraps a model with the built-in embedder as its fallback and retries the model after five minutes. The model is `recall::minilm` and, with `--features minilm`, `recall::minilm_ort` (`ort` with `load-dynamic`: set `ORT_DYLIB_PATH` to ONNX Runtime 1.31 or newer). It is read from the directory the desktop app installs it in; nothing here downloads it.
 
 ## Test
 

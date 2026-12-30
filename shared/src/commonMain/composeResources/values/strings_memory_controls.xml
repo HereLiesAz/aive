@@ -58,7 +58,7 @@
     <string name="memhabits_offers_row">Offers awaiting a decision</string>
     <string name="memhabits_offers_none">No habit is waiting for a decision.</string>
     <string name="memhabits_formed_row">Formed habits</string>
-    <string name="memhabits_replay_none">No habit is ready to be approved for replay.</string>
+    <string name="memhabits_replay_none">No habit needs your approval to replay.</string>
     <string name="memhabits_formation_row">Formation</string>
     <string name="memwrite_mechanisms_none">No suggestion is waiting.</string>
     <string name="memwiden_none">There is only one neighborhood, so there is nothing to widen.</string>

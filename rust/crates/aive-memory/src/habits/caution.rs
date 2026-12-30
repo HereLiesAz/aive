@@ -79,7 +79,7 @@ fn sentences(text: &str) -> Vec<String> {
     split_sentences(text)
         .into_iter()
         .map(|s| trim(s).to_string())
-        .filter(|s| s.encode_utf16().count() >= MIN_SENTENCE_CHARS)
+        .filter(|s| s.chars().count() >= MIN_SENTENCE_CHARS)
         .collect()
 }
 

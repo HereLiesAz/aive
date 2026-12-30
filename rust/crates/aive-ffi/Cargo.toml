@@ -26,9 +26,11 @@ required-features = ["bindgen"]
 aive-core = { workspace = true }
 aive-memory = { path = "../aive-memory" }
 aive-rules = { workspace = true }
+aive-runtime = { workspace = true }
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = "1"
 serde_json = { version = "1", features = ["float_roundtrip"] }
+tokio = { version = "1.54.2", default-features = false, features = ["rt-multi-thread", "sync", "time"] }
 uniffi = { version = "0.33.0" }
 
 [lints]

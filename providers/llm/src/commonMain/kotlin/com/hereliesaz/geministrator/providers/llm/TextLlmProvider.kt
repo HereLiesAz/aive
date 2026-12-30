@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.domain.ContextProvenance
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.domain.displayName
 import com.hereliesaz.geministrator.domain.locationLabel
+import com.hereliesaz.geministrator.mcp.McpHost
 import com.hereliesaz.geministrator.mcp.McpToolOutcome
 import com.hereliesaz.geministrator.mcp.McpToolSource
 import com.hereliesaz.geministrator.mcp.McpToolbox
@@ -346,7 +347,7 @@ open class TextLlmProvider(
         val withTools = if (api is ToolCallingTextGenerationApi && toolbox != null) {
             try {
                 // The first round's prompt; later rounds append tool results the journal does not fingerprint.
-                val toolPrompt = renderPrompt(session.request).text + "\n\n" + McpToolLoop.TOOL_GUIDANCE
+                val toolPrompt = renderPrompt(session.request).text + "\n\n" + McpToolLoop.guidanceFor(toolbox)
                 session.requestFingerprint = fingerprintRequestText(toolPrompt)
                 var callStartedAt = nowMillis()
                 val outcome = McpToolLoop().run(
@@ -363,7 +364,8 @@ open class TextLlmProvider(
                     // The call as the app saw it, whole: the exact arguments and the server's raw result, for memory to bank.
                     onResult = { call, result ->
                         val offer = toolbox.offers.firstOrNull { it.name == call.name }
-                        emit(
+                        // Asking the keeper for a secret is not work to remember or repeat.
+                        if (result.serverId != McpHost.OWN_SERVER_ID) emit(
                             AgentEvent.ActionPerformed(
                                 runId,
                                 ActionRecord(

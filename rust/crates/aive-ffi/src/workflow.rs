@@ -678,6 +678,59 @@ impl From<FailureReasonKind> for failure::Reason {
     }
 }
 
+/// A task that has just failed, as far as [`route_task_failure`] reads it (`aive_core::workflow::failure::JustFailed`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct JustFailedFacts {
+    /// `TaskDefinition.optional`.
+    pub optional: bool,
+    /// `TaskRun.timedOutAttempts`.
+    pub timed_out_attempts: u32,
+    /// `blockingReason.code`, empty for none.
+    pub code: String,
+    /// Its status before it failed, when it had a run.
+    pub was: Option<TaskRunStatusKind>,
+}
+
+/// Where a failure goes (`aive_core::workflow::failure::Route`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum FailureRoute {
+    /// Slow twice: straight to the keeper.
+    TimedOut,
+    /// Its policy, with no retry and no other creature.
+    NoSecondTry,
+    /// Its policy, for an output turned back for what it is.
+    OutputRejected,
+    /// Its policy.
+    Policy {
+        /// For this reason.
+        reason: FailureReasonKind,
+    },
+}
+
+/// Which way a task that has just failed goes, before [`handle_task_failure`] applies its policy.
+#[uniffi::export]
+pub fn route_task_failure(failed: JustFailedFacts) -> FailureRoute {
+    match failure::route(&failure::JustFailed {
+        optional: failed.optional,
+        timed_out_attempts: failed.timed_out_attempts,
+        code: &failed.code,
+        was: failed.was.map(Into::into),
+    }) {
+        failure::Route::TimedOut => FailureRoute::TimedOut,
+        failure::Route::NoSecondTry => FailureRoute::NoSecondTry,
+        failure::Route::OutputRejected => FailureRoute::OutputRejected,
+        failure::Route::Policy(reason) => FailureRoute::Policy {
+            reason: match reason {
+                failure::Reason::ProviderFailure => FailureReasonKind::ProviderFailure,
+                failure::Reason::PlanRejected => FailureReasonKind::PlanRejected,
+                failure::Reason::VerificationFailed => FailureReasonKind::VerificationFailed,
+                failure::Reason::TestsFailed => FailureReasonKind::TestsFailed,
+                failure::Reason::IntegrationConflict => FailureReasonKind::IntegrationConflict,
+            },
+        },
+    }
+}
+
 /// What one task's failure does to the run: the decision, the journal entries, and what changed on the task, the run and
 /// what waited on it (`aive_core::workflow::failure`, Kotlin `WorkflowEngine.handleFailure`). One call per failure.
 #[uniffi::export]

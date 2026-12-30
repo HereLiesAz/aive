@@ -1,94 +1,54 @@
 # Sleep: short-term memory while awake, consolidation while asleep
 
-Status: **partly built.** The design is the owner's proposal of 2026-12-15; what is built is marked **Built** below, and what is not is marked **Not built**. Everything else is still design: the plan the owner asked to see before any code.
+Consolidation is slow, costly work, so it runs when it is in nobody's way. The owner's metaphor: chat and context are processed into short-term memories while awake, and short-term memories into long-term memories in sleep, as in people (see [`RECONSOLIDATION.md`](RECONSOLIDATION.md)).
 
-## The idea
+Sleep is the app's and the swarm's state, not the memory layer's. The owner: "Sleep is not a state for the memory layer." The layer only consults it to decide when heavy work may run. There is no command to sleep, pause or consolidate. The owner: "The memory layer is not a tool."
 
-The owner's model (see [`RECONSOLIDATION.md`](RECONSOLIDATION.md)): consolidation is what sleep is for, and it is slow, costly work. So the app should do the same.
+Sleep changes *when* the stages run, not what they do. Memory stays add-only, the queue is the single source of work, and interrupted sleep resumes from the queue.
 
-- **Awake** (the app is open): it builds *short-term memory*. Experience is banked as it happens and can be recalled at once, but it is not yet consolidated. (The owner's three sleep states below refine this: "awake" in the code is only the time a swarm is performing a run.)
-- **Asleep** (the app is closed, or the device is idle and charging): a background service does the *heavy consolidation*, exactly as designed, with no keeper waiting on it. (In the three states below this is the last, deep REM; with the app open the layer also sleeps and naps.)
+## The states
 
-## Why this fits what we found
-
-On the phone, the memory layer's own consolidation (`MemoryLayerController`'s drain looping `consolidateOne` while the app is open) is what filled the heap and froze the screen. Whole-bank passes ran beside the keeper's work. Moving them out of the foreground removes the contention rather than tuning it.
-
-## Short-term is the workflow's own bank; long-term is read, not loaded
-
-The owner's refinement (2026-12-15): consolidation while the app runs concerns only what happened during that time, and may *read* the long-term bank without loading it. This is the structure the memory layer already has on paper ([`Memory-layer.md`](../Memory-layer.md#workflow-banks-and-lineage)): a workflow writes only its own bank (short-term), and reads its ancestors' banks through (long-term), never writing into them.
-
-So:
-
-- Awake consolidators take the workflow's **own** bank as their snapshot (small, bounded by what this run did).
-- Whatever they need from long-term they ask for by key: `MemoryStore.nodesByIds`, `edgesTouching`, `tagsByWords`, and the vector index (`MemoryVectorStore.fetch`). See [`BOUNDED_MEMORY.md`](BOUNDED_MEMORY.md).
-- What they need from long-term is narrow: which old memories say the same thing as this one, and does it diverge from one.
-- Writes stay in the workflow's own bank, as now.
-
-Sleep is then the pass that works across the lineage: it opens the long-term banks, consolidates the finished short-term records into them (consolidation across old and new), and is the only time the long-term bank is read whole.
-
-**Built (step 1).** The memory layer's consolidators now work on the workflow's own bank (`ShortTermView`), by key; recall reaches the whole lineage (`recallStore`). `LineageMemoryStore.commit` checks ids against the own bank and looks up what an edge cites in an ancestor by key (`nodesByIds`), instead of merging the lineage. Two consequences, both intended for now: awake consolidation no longer sees ancestors' memories, so nothing is merged across banks until a sleep pass exists (the lineage merge's contrasts wait for it); and a duplicate id against an ancestor is no longer caught at commit (ids embed the episode id, which is unique). Still read whole: the Memory Web.
-
-## What stays awake and what sleeps
-
-Awake (cheap, bounded, per episode): deposit the episode and its sections; the quick clerks that give an episode its first tags and phrases; recall by recency, keyword triggers and the saved vectors; the recollection record (what was recalled is banked with the session).
-
-Asleep (heavy, whole-bank or model-bound): consolidation across banks; embedding new memories and tags; linking the tags; vector compaction.
-
-The split follows the queue: an episode's early stages are awake work, its later stages and every whole-bank pass are sleep work. The exact stage boundary is the first thing to settle against `MemoryQueueEntry.stage`.
-
-## Where sleep runs
-
-- **Android:** a periodic `WorkManager` job with constraints: charging, device idle, battery not low. It opens each bank (they are separate SQLite files) and runs the same `AgentMemoryLayer.consolidateOne` loop, then stops. A hosted clerk (a model reached over the network) additionally needs an unmetered connection, and the keeper's hosted-consent setting still governs it.
-- **Desktop:** on a quit that the keeper allows, and on a schedule while idle, through the same loop; a small background process or the app's own idle timer.
-- **While the app is open:** the same states apply (napping, then sleeping, whenever the swarm is not performing a run). There is no keeper command to sleep: the memory layer is not a tool, and sleep is not something the keeper or an agent asks the layer to do.
-
-## What does not change
-
-Memory is add-only; clerks add and never judge truth; a memory never grows; every memory stays; the queue is the single source of work and survives a kill. Sleep changes *when* the stages run, not what they do. An interrupted sleep resumes from the queue, as a failed drain does now.
-
-## Settled by the owner (formerly open questions)
-
-1. **Does recall while awake see short-term memories that have not been consolidated?** Yes. Awake, experience is "banked as it happens and can be recalled at once"; it is not yet consolidated.
-2. **Can a keeper say "sleep now"?** No. The owner: "The memory layer is not a tool." There is no sleep command. The keeper's **Consolidate now** button and **Pause consolidation** switch are removed: the owner said he did not add them and the layer consolidates by itself.
-3. **Do hosted clerks run only while asleep, or may awake work use them?** The question assumed the layer sleeps. The owner: "Sleep is not a state for the memory layer." Sleep is what the app and the swarm are doing (`SleepState` is computed from whether the app is running, whether the swarm is performing a run and whether a backlog is left); the layer only consults it to decide when heavy work may run. Which stages use a hosted clerk is the keeper's per-stage engine setting and hosted-consent setting, as for any stage; it is not a sleep matter.
-4. **How long may short-term memory wait before the app insists on a sleep?** There is no cap. Storage space is never a concern, and the layer's own banked memories (`Next` packets) are always worked; the rest of the backlog waits for the swarm to stop, as the drain's gates already do.
-
-## The second embedding stage
-
-`MemoryReembedder` gives memories a second vector from a better embedder (MiniLM) in that embedder's own space. The drain runs it when idle, one batch of 32 per step on the first bank with memories left, and `MemoryLayerController`'s `secondEmbedder` supplies the embedder (by default the installed MiniLM, taken from the platform's `AssociationLinker` role through `SecondModelEmbedder`, which returns nothing until the model can answer, so nothing runs without it). A waiting packet stops it between batches. Recall re-ranks its top seeds with the second vectors where they exist (a seed with a second vector gains a quarter of its similarity to the query; one without keeps its score). Tags get theirs in the same step and are linked by them ([The graph of tags](GRAPH_OF_TAGS.md)); memories are not linked.
-
-## Three kinds of sleep (the owner, 2026-12-15)
-
-The owner's definitions, verbatim: sleeping, napping and deep REM.
+The owner's definitions, verbatim:
 
 > Napping is where the app allows the backlog of processes to catch up. ... if the backlog completes, napping turns into sleeping. Sleep allows for heavy but short work to be done. Heavy and long processes are allowed, too, but only after all the heavy but shorter processes have completed first. And if the app is closed with any processing still not completed, then we use a (schedulable) background notification process
 
-The metaphor, as the owner put it: chat and context are processed into short-term memories while awake, and short-term memories into long-term memories in sleep, as in people.
+`SleepState.of(appRunning, swarmWorking, backlogPending)` picks one:
 
-While the swarm performs a run the app is **awake**, and the layer works only the keeper's own banked memories (`Next` packets). Sleep is the app's and the swarm's state, not a state of the memory layer; the layer consults it. When the swarm stops working (no run, or a run paused for the keeper), sleep begins and runs through three states (`SleepState`, chosen by `SleepState.of(appRunning, swarmWorking, backlogPending)`):
+| State | When | What the drain works |
+| --- | --- | --- |
+| **Awake** | The swarm performs a run. | Only the keeper's own banked memories (`Next` packets). |
+| **Napping** | The app is open, no run is being performed, and queued work is left. | The backlog. |
+| **Sleeping** | As napping, with the backlog done. | Upkeep expected to take under 30 s, by the learned cost; then, once none is left, long upkeep, the second embedding stage and the mycelial layout. |
+| **Deep REM** | The app is not running; a background process is. | All of that, then each bank's upkeep once (`runLongTermWhileDeepRem`). |
 
-- **Napping**: the app is open, the swarm is not working, and a backlog of queued processes is left. The backlog catches up.
-- **Sleeping**: the app is open, the swarm is not working, and the backlog is done. Heavy but short work runs (upkeep passes expected to take under 30 s, by the learned cost); heavy and long work (long upkeep, the second embedding stage, the mycelial layout) runs only once no short heavy work is left.
-- **Deep REM**: the app is not running and a background process is. That process completes the processing left, and may open the long-term banks across the lineage.
+- A run paused for the keeper is not being performed, so the layer naps, then sleeps.
+- `App.kt` feeds the state through `MemoryLayerController.setSwarm`; background processes call `setAppRunning(false)`. A swarm that stops working starts the drain.
+- Experience banked while awake can be recalled at once, before it is consolidated. The backlog has no deadline.
+- The idle responsibilities (habit review, procedure review, memory sort) run in the same idle time.
+- The device's strain can also stop the drain ([`ADAPTIVE_RESOURCES.md`](ADAPTIVE_RESOURCES.md)); the order inside it is in [`SCHEDULING.md`](SCHEDULING.md).
+- Which stages use a hosted clerk is the keeper's per-stage and hosted-consent setting, not a sleep matter.
 
-**Built.** The state; the app's feed of it (`MemoryLayerController.setSwarm`, polled every 5 s from `App.kt`, and `setAppRunning` for the background processes; a swarm that stops working starts the drain); and the gates in the drain (backlog beyond `Next` packets waits for the swarm to stop; heavy upkeep needs sleeping or deep REM, short before long; the second stage and the mycelial layout need that too and run only when the drain has nothing else). `MemoryLayerController.pendingSleepWork()` reports what is left (queued packets, banks waiting for short or long upkeep, memories the second stage has not vectored to 1,000 a bank, banks with no mycelial layout), and `PendingSleepWork.schedule()` says whether the background process must be scheduled when the app closes, and that long heavy work waits for charging and idle.
+## Short-term is the workflow's own bank
 
-**Deep REM's own pass** (`SleepState.allowsLongTerm`, `runLongTermWhileDeepRem`) runs each bank's upkeep once. **Not built:** consolidation across the banks of a lineage.
+A workflow writes only its own bank and reads its ancestors' ([`Memory-layer.md`](../Memory-layer.md#workflow-banks-and-lineage)). Consolidation works on the workflow's own bank and asks for anything else by key ([`BOUNDED_MEMORY.md`](BOUNDED_MEMORY.md)). Recall reaches the whole lineage.
 
-### Settled by the owner's definitions (code against them)
+Not built: consolidation across the banks of a lineage, which the owner's model gives to deep REM.
 
-Each of these was once written as a question. The owner's own words answer them.
+## Deep REM's process
 
-1. **A swarm paused for the keeper.** The owner first said sleep is determined by "the app while running but the swarm not performing a run" (sleeping) and "the app while running and the swarm is paused" (napping), then refined it: "there's really two states of that. Napping is where the app allows the backlog of processes to catch up ... if the backlog of processes completes, then napping turns into sleeping." Both readings agree: a paused swarm is a swarm that is not performing a run, so the layer naps while a backlog is left and sleeps when it is done. That is what `setSwarm` and `SleepState.of(appRunning, swarmWorking, backlogPending)` do.
-2. **Short before long.** The owner's rule is "Heavy and long processes are allowed, too, but only after all the heavy but shorter processes have completed first." The state allows both from sleeping on and the drain enforces the order, which is where the owner's rule says it applies.
-3. **The second embedding stage runs from sleeping on.** "From napping on" was an assignment of work to state written for the owner to correct, and the owner's definition replaced it: heavy and long work, which the second stage is, waits for sleeping and for the short heavy work to finish.
-4. **What the long-term passes are.** The owner: "Part of the long, heavy work needs to be the generation of the 3d mycelial network", and the design above ("Short-term is the workflow's own bank; long-term is read, not loaded") says sleep is the pass that opens the long-term banks across the lineage: consolidation across old and new. The layout is built; consolidation across banks is specified and **not built**.
-5. **The desktop background process.** The owner: "A tray process is fine, unless an OS scheduler is better." A tray process started when the window closes with work left is the decision; nothing more is asked.
+`MemoryLayerController.pendingSleepWork()` reports what is left: queued packets, banks waiting for upkeep, memories the second stage has not vectored (counted to 1,000 a bank) and banks with no mycelial layout. `PendingSleepWork.schedule()` says whether a process is needed, and that long heavy work waits for charging and idle.
 
-**Deep REM on Android (built, 2026-12-15).** `MainActivity.onStop` asks `AndroidMemoryLayerRuntime.scheduleDeepRemIfNeeded()`; if `pendingSleepWork().schedule()` says work is left it enqueues one WorkManager job (`DeepRemScheduler`, unique, battery-not-low; long heavy work also needs charging and idle), otherwise it cancels any. `DeepRemWorker` builds the memory layer with no screen, calls `setAppRunning(false)` (state: deep REM) and drains. The job is not scheduled if the process is killed before `onStop` runs.
+- **Android.** `MainActivity.onStop` calls `AndroidMemoryLayerRuntime.scheduleDeepRemIfNeeded()`, which enqueues one unique WorkManager job (`DeepRemScheduler`: battery not low; charging and device idle for long heavy work) or cancels any. `DeepRemWorker` builds the memory layer with no screen and drains. While a screen of the app is open it does nothing and asks to be retried, so two layers never consolidate the same banks. A process killed before `onStop` schedules nothing.
+- **Desktop.** The owner: "A tray process is fine, unless an OS scheduler is better." A tray process is one implementation instead of cron, launchd and Task Scheduler, and the layer is already loaded. Closing the window with work left hides it, shows a tray icon ("Quit now" ends the process at once), drains and exits. With nothing left it exits. A process killed mid-drain resumes at the next launch.
 
-**Deep REM on desktop (built, 2026-12-15).** The owner allowed a tray process unless an OS scheduler were better. A tray process wins: one implementation instead of cron, launchd and Task Scheduler (each untestable here, the Windows one least of all), and the memory layer is already loaded, so nothing relaunches models. Closing the window with processing left (`pendingSleepWork().any`) hides it, shows a tray icon ("Quit now" ends the process at once), puts the layer in deep REM (`setAppRunning(false)`), drains, and exits. With nothing left it exits as before. Not covered: the process being killed (logout, shutdown) mid-drain, so work resumes at the next launch; no wake from the tray after an idle exit, since the process ends when it is done. The owner's "schedulable" background process is, on desktop, this tray process (see the settled items above).
+## The second embedding stage
 
-## The 3D mycelial network is made in sleep (the owner, 2026-12-15)
+`MemoryReembedder` gives memories and tags a second vector from a better embedder (MiniLM), in that embedder's own space, 32 a batch, one batch per idle step on the first bank with some left. A waiting packet stops it between batches. The embedder is `MemoryLayerController`'s `secondEmbedder`, or the installed model through `SecondModelEmbedder`; without one, nothing runs.
 
-Part of the long, heavy work is generating the 3D mycelial network, so that the finished model is there for the next hive. Its expensive part is the force layout of the memory web (`MemoryWebLayout.layout`, up to 6,000 memories, 90 to 240 iterations); the rest of the projection (spore positions on the plane, hypha curves) is cheap and is rebuilt on display. The model need not be precise (the owner): `MycelialLayoutCache` keeps the layout in the bank's vector store (space `mycelium-layout-v1`, one row per memory) and an older layout is used as it is: memories it knows keep their places, ones added since are set beside a neighbour they are linked to (or on a ring), so the web grows without moving. Only when more than a fifth of the memories are new (`MAX_NEW_FRACTION`) is a fresh layout needed. `MemoryLayerController.buildMycelium()` makes one bank's fresh layout per idle step when the sleep state allows heavy and long work; `SpatialHiveField` asks `cachedMycelialLayout` first and computes only when there is none close enough. The hive keeps a layout it had to compute (`saveMycelialLayout`), and `PendingSleepWork` counts banks with no layout and the memories the second stage has not vectored (to 1,000 a bank), both as long heavy work for deep REM. The finished model is the layout only: hypha curves and meshes are still rebuilt.
+Recall re-orders its top seeds with the second vectors where they exist: a seed gains a quarter of its similarity to the query, and one without keeps its score. Tags are linked by theirs ([The graph of tags](GRAPH_OF_TAGS.md)); memories are not linked.
+
+## The 3D mycelial network
+
+The owner: "Part of the long, heavy work needs to be the generation of the 3d mycelial network", so that it is there for the next hive. The expensive part is the force layout of the memory web, and that is what is kept. Hypha curves and meshes are rebuilt on display.
+
+`MycelialLayoutCache` keeps the layout in the bank's vector store, one row per memory. It need not be precise: memories it knows keep their places, and ones added since are set beside a neighbour they are linked to, or on a ring, so the web grows without moving. A fresh layout is made only when more than a fifth of the memories are new (`MAX_NEW_FRACTION`). `buildMycelium()` makes one bank's per idle step. `SpatialHiveField` asks `cachedMycelialLayout` first, computes only when none is close enough, and keeps what it computed (`saveMycelialLayout`).

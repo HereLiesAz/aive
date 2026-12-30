@@ -9,10 +9,11 @@ All in `shared/.../mcp/` unless noted.
 | Type | Role |
 |---|---|
 | `McpJsonRpc`, `McpProtocol` | JSON-RPC 2.0 framing, protocol constants, header-value encoding |
-| `McpTransport` | A message pipe: `McpStreamableHttpTransport` (every platform); `McpStdioTransport` (desktop, `desktopMain`) |
+| `McpTransport` | A message pipe: `McpStreamableHttpTransport` (every platform); `McpStdioTransport` (desktop, `desktopMain`), a thin adapter over the Rust client in `aive-runtime` (`mcp::McpStdioClient`) |
 | `McpClient` | One server: era detection, `listTools`, `callTool` |
 | `McpServerConfig`, `McpServerStore` | The keeper's servers, as JSON in general settings (no secrets) |
-| `McpCredentialVault` | Bearer tokens, per platform: `AndroidMcpCredentialStore` (Keystore), `DesktopMcpCredentialStore` (Keychain, Secret Service, DPAPI) |
+| `KeptSecrets` | The keeper's passwords and keys for the agents: names, notes and grants in general settings, values in the vault. See [Secrets](#secrets) |
+| `McpCredentialVault` | Bearer tokens and secrets, per platform: `AndroidMcpCredentialStore` (Keystore), `DesktopMcpCredentialStore` (Keychain, Secret Service, DPAPI) |
 | `McpConsentGate`, `PromptingMcpConsentGate` | The approval gate |
 | `McpElicitationRequest`, `McpElicitationGate`, `PromptingMcpElicitationGate` | A server's request for the keeper's input, its form fields and validation, and the queue behind its card (an Ask in the world's stack; `WorldAsks.kt`) |
 | `McpHost` (`McpToolSource`) | Servers, clients, consent; hands a run its `McpToolbox` of `McpToolOffer`s |
@@ -57,59 +58,29 @@ Evolve › **Tools** (`ToolsSection.kt`). A server is added by address and an op
 
 - An address must be `https://`, or `http://` to this device or a private network (`CleartextPolicy`), and may not embed a user name or password. **On Android** cleartext reaches only `127.0.0.1` and `localhost`: `network_security_config.xml` refuses it everywhere else, so an `http://` address on a private network is accepted here and then fails to connect.
 - **A phone starts no local MCP server programs** (owner ruling, 2026-12-25). Android dials servers over HTTP, including ones another app on the phone serves, for example MCPserved at `http://127.0.0.1:8791/mcp` with its bearer token. Both checks above allow that address; it has not been tried on a phone.
-- A command is split into a fixed argument list (`McpCommandLine`: quotes only; no variables, globs, pipes or redirection) and started directly in the home folder, never through a shell. Its stderr is discarded.
-- Tokens are not part of the setup file.
+- A command is split into a fixed argument list (`McpCommandLine`: quotes only; no variables, globs, pipes or redirection) and started directly in the home folder, never through a shell. Rust owns the process, its pipes and the calls waiting on it. The program gets a short allowlist of environment variables (`ChildProcessEnvironment.allowed`) and the secrets the keeper gave it, and its stderr is kept only to quote in an error. Closing asks it to end, then kills it and everything it started. Cancelling a call tells the server to stop working on it.
+- Tokens and secrets are not part of the setup file.
 
-## Read-only MCP catalog discovery
+## Secrets
 
-Settings › Tools › **Add an MCP server** offers an
-explicit **Search catalog** action for public MCP servers. The query is sent
-only on keeper action (at least three characters), over HTTPS to
-`https://azphalt.store/api/mcp/servers?search=...`. The Store's adapter
-consumes the standard MCP Registry v0.1 read API, supporting public and
-deployer-configured compatible registry origins. Search does not contact the
-advertised server, run tools, send a bearer token or add a connection.
+An agent that needs a password or key names it and never holds it. `KeptSecrets` keeps the value; an agent writes `{{secret:GITHUB_TOKEN}}` in a tool call's arguments, and `McpHost` puts the value in as the call leaves.
 
-`mcp/McpRegistryDirectory.kt` accepts only `schema:1`,
-`source:mcp-registry-v0.1`, `kind:mcp-server`, `installable:false`,
-`verification:registry_metadata_only` entries with a usable public HTTPS
-Streamable HTTP endpoint. It rejects credential-bearing or private URLs,
-forged verification status and non-HTTP transports. Publisher versions are
-opaque strings retained as metadata, not converted into ANS identities.
-Search results are leads only; **Use address** fills the existing name and
-address fields and **clears any previously entered bearer token or command**
-so credentials intended for another destination cannot follow the selection.
-**Add** is still required to connect. The existing per-run MCP tool consent
-remains unchanged.
+- **Keeping one.** Evolve › Tools › **Secrets**: a name (`GITHUB_TOKEN`: capitals, digits, `_`), what it is for, the value (typed hidden, 4 to 4,096 characters, one line, never shown again). Typing an existing name replaces its value and keeps its grants. **Remove** asks once.
+- **An agent can ask.** Where there is a keeper to ask, every toolbox ends with The Aive's own tool, `ask_for_secret(name, purpose)`. The keeper sees a card with a hidden field; the agent gets back only the reference. A name already in use gets a number (`API_KEY_2`), so an agent cannot replace a secret. The call is not remembered and never becomes a habit. Keeping a secret this way lets no tool have it.
+- **What agents are told.** The names and what each is for, after the tool guidance (`KeptSecrets.guidance`). Never a value.
+- **Who gets it.** Leave to call a server is not leave to have a secret. The first call that would send one asks, naming the secret, the tool and the server: **Approve** is for this swarm, **Always** is for that one tool. A switch per server on the secret's screen gives it to every tool of that server. Anything else, or a name nothing is kept under, is refused and nothing is sent. Removing a server removes its grants.
+- **Local servers.** A secret given to a whole local server is also in that program's environment under its own name when it starts, so it need not stand in its command. Changing that starts the server again. A secret never replaces a variable the program is given anyway, such as `PATH`.
+- **On the way back.** Results, failures and tool descriptions from a server have the secrets it was given put back as references before the model, the story or memory sees them: the value as it is, and as JSON, a URL and base64 write it.
+- **Memory and habits** hold the reference, because that is what the agent wrote. A habit whose call names a secret counts as handling something sensitive, so it asks until its continued use is approved; its replay goes through the same gate.
+- **Not covered.** Only calls the host makes. A vendor's own CLI agent, a remote agent and a browser agent use their own tools and sign-ins; none of them is offered a secret, and the question form ([Agent questions](../Agent-UI.md)) tells them not to ask for one, because an answer reaches them as plain text. The headless command line connects no MCP servers and has no secrets.
 
-There is no vendor-branded execution runtime, automatic installation,
-provider promotion, tool-permission inheritance or mandatory external
-control plane. This keeps the architecture compatible with external
-Kubernetes-native agents and gateways through standard MCP and A2A, while
-Aive retains its native execution and authority model.
+## Searching the public catalog
 
-## Interoperability with external MCP registries and gateways
+Evolve › Tools › **Add an MCP server** has **Search catalog**. The query is sent only when the keeper presses it (at least three characters), over HTTPS to `https://azphalt.store/api/mcp/servers?search=...`, which reads the standard MCP Registry v0.1 API. Searching contacts no advertised server, runs no tool, sends no token and adds no connection.
 
-The [agentregistry](https://github.com/agentregistry-dev/agentregistry)
-implementation provides an **opt-in** MCP Registry v0.1 compatibility
-read API. It is disabled by default; an operator enabling
-`AGENT_REGISTRY_MCP_REGISTRY_COMPAT_ENABLED=true` can configure the
-Azphalt storefront's fixed `MCP_REGISTRY_BASE_URL` to the public HTTPS
-registry base (including the optional compatibility path prefix).
-Azphalt then queries `/v0.1/servers`. Aive's existing **Search catalog**
-shows credential-stripped public Streamable HTTP leads. **Use address**
-only fills the connection form and clears previous credentials; adding
-a server and granting per-run tool consent are separate actions.
+`mcp/McpRegistryDirectory.kt` accepts only `schema:1`, `source:mcp-registry-v0.1`, `kind:mcp-server`, `installable:false`, `verification:registry_metadata_only` entries with a public HTTPS Streamable HTTP endpoint. It rejects private or credential-bearing URLs, forged verification and other transports. Versions are opaque strings. A result is a lead only: **Use address** fills the name and address and **clears any token or command already entered**, so a credential meant for one place cannot follow the selection to another. **Add** is still needed to connect, and the per-swarm consent is unchanged.
 
-AgentRegistry's `/v0/agents`, `/v0/skills` and `/v0/prompts` are its
-native resource APIs, not MCP server connection URLs. Its server catalogue
-may contain synthesized localhost endpoints: these are intentionally
-discarded by Azphalt and Aive's public URL filters. The upstream
-[agentgateway](https://github.com/agentgateway/agentgateway) can front an
-MCP server; Aive connects through a keeper-approved HTTPS Streamable HTTP
-endpoint exposed by that gateway, without adopting its own authentication
-or policy decisions as Aive permissions. Neither project is a mandatory
-runtime or privileged control plane for Aive.
+**Other registries and gateways.** The Azphalt storefront's `MCP_REGISTRY_BASE_URL` can point at any public HTTPS registry with the v0.1 read API, for example [agentregistry](https://github.com/agentregistry-dev/agentregistry) with `AGENT_REGISTRY_MCP_REGISTRY_COMPAT_ENABLED=true` (off by default there). Its `/v0/agents`, `/v0/skills` and `/v0/prompts` are not MCP servers, and the localhost endpoints it may list are discarded. A server behind [agentgateway](https://github.com/agentgateway/agentgateway) is connected by its HTTPS address like any other; the gateway's own policy decisions grant nothing in The Aive. Neither is required, and neither is a control plane for The Aive.
 
 ## The loop
 
@@ -129,13 +100,13 @@ runtime or privileged control plane for Aive.
 - **Elicitation is the keeper's own disclosure.** It reaches only calls the keeper already allowed. The Aive sends what the keeper types or picks to that server only, never to the model or into run artifacts (a result the server returns may repeat it, and is fenced like any other). A URL is opened only on the keeper's tap, in the system browser.
 - **Results are external content.** Each one is fenced (`⟦external tool result · MCP server "…" · tool "…"⟧ … ⟦end external tool result⟧`), so a server cannot close the fence early, and the model is told to treat it as data. The Aive never executes it (invariant 3).
 - **Repository invariant 4 is unchanged.** MCP calls are not `RepositoryOperation` tasks and never receive The Aive's repository credentials. A server that changes a repository with its own credentials is the keeper's explicit choice, gated by the consent above. Workspace agents, which write branches, get no MCP tools.
-- Tool arguments are written by the model from the already redacted task payload (invariant 5); the consent question shows them.
+- Tool arguments are written by the model from the already redacted task payload (invariant 5); the consent question shows them, with a secret as its reference.
 
 ## Code execution
 
 Instead of calling tools turn by turn, a model can write one short script that calls the run's tools as functions; only the script's final value goes back to it. Intermediate results (a long listing, a page of search hits) stay in the sandbox, which saves tokens and rounds.
 
-- **Opt-in.** Settings › Tools › **Script sandbox**, off by default (`CodeExecutionSettings`, `aive.mcp.codeExecution.enabled.v1` in general settings). Shown only where a sandbox exists.
+- **Opt-in.** Evolve › Tools › **Script sandbox**, off by default (`CodeExecutionSettings`, `aive.mcp.codeExecution.enabled.v1` in general settings). Shown only where a sandbox exists.
 - **Shape.** `CodeExecutionToolSource` wraps the `McpHost` and is what the desktop and Android hand the text providers. When it is on and the run has at least one MCP tool, it adds `run_script` (first, within the 64-tool cap) with one string argument, `script`. Off, or with no MCP tools, the run sees exactly what the host offers.
 - **Script.** JavaScript, the body of an async function: `return` the final value (a string, or anything `JSON.stringify` accepts). Each of the run's other offers is `tools.<offer name>(args)`, synchronous, returning that tool's text (`JSON.parse` it for JSON); a refused or failed call throws. The script cannot call `run_script`.
 - **Parallel calls.** `tools.<offer name>.async(args)` returns a promise. The calls queued before the script next yields are one batch, run side by side, at most 4 at once (`await Promise.all([...])`); a refused or failed one rejects. Each counts against the 16 bridged calls. An uncaught rejection fails the script, and so does awaiting a promise that never settles.
@@ -149,22 +120,19 @@ Instead of calling tools turn by turn, a model can write one short script that c
   - Why API 33: quickjs4j calls `ByteArrayOutputStream.toString(Charset)` when a script does not compile or traps, and Android has that overload only from 33.
   - Only `quickjs4j-core` is shipped, with the sandbox's own string codec (no Jackson) and a silent logger (Endive's default needs `java.lang.System.Logger`, which Android lacks).
   - The APK drops the `THIRD-PARTY.txt` each Endive jar carries at its root (four files of one name fail the merge), and release builds keep `io.roastedroot.quickjs4j.**` and `run.endive.**` from R8.
-  - Checked without a device (2026-12-25): no code is generated at run time (quickjs4j ships QuickJS already translated to classes, plus `JavyPluginModule.meta`); `d8 --min-api 26` dexes the jars without error, about 2.8 MB of dex before R8; the largest translated method is under 7,000 code units; the Android configuration passes its tests on a desktop JVM. **Nothing has run it on ART**, and CI runs no `androidApp` instrumented tests, so start-up time, speed, memory use and whether it runs at all on a phone are unmeasured.
+  - No code is generated at run time: quickjs4j ships QuickJS already translated to classes, about 2.8 MB of dex before R8. The Android configuration is tested on a desktop JVM only. **Nothing has run it on ART**, so start-up time, speed, memory use and whether it runs on a phone at all are unmeasured.
 - **Measuring it.** Every run writes one line to the app's diagnostic log (the **Log** tab; logcat on Android) under `Script sandbox`, on every platform that has the sandbox: how it ended (`completed`, `failed (ErrorName)`, `stopped by a limit (…)` or `cancelled`), the milliseconds in all and outside tool calls (approval waits are inside tool calls), the number of tool calls and the script's length. Never the script, its result or a tool's arguments.
 
-## Follow-ups
+## Not built
 
-- Elicitation (MRTR `input_required`) and the Tasks extension build on `McpClient` and `McpInputRequiredException`.
-- Measure code execution on a phone, and decide whether to offer it below Android 13 (see Code execution).
-- Sampling and roots are not declared and are not planned without their own consent design.
-- Durable task ids (to resume polling after a restart) and `notifications/tasks` over `subscriptions/listen`.
-- A code-execution sandbox can be offered as another `McpToolSource`.
-- Azphalt `kind:"mcp"` packages: the manifest's `mcp` block is untyped (`JsonElement`) and the store refuses it in `llm` packages. Registering servers from a package needs that block specified (transport, address or command, install inputs, signing of the command) before `McpHost` can accept `packageId` entries.
-- Per-role server selection (needs a control to choose them). Android starts no local servers (owner ruling, 2026-12-25).
+- Sampling and roots. They need their own consent design first.
+- Task ids that survive a restart, and `notifications/tasks` over `subscriptions/listen`.
+- Azphalt `kind:"mcp"` packages. The manifest's `mcp` block is untyped and the Store refuses it in `llm` packages; transport, address or command, install inputs and the signing of a command must be specified before `McpHost` can take servers from a package.
+- Choosing servers per role.
 
 ## Verification
 
-`shared/src/commonTest/.../mcp/`: framing and header encoding (`McpJsonRpcTest`); the modern exchange with `_meta`, mirrored headers and SSE, the legacy fallback, and modern-error handling (`McpClientTest`); multi round-trip elicitation (answers, `requestState` echo, new ids, the round cap, refusing sampling), form parsing and validation, URL vetting, the prompting gate and the host's labelling (`McpElicitationTest`); task polling, `tasks/update` deduplication, `Mcp-Name` routing, backoff, failure, the cap, and `tasks/cancel` on cancellation (`McpTaskTest`); offers, the consent gate, Always allow persistence and fencing (`McpHostTest`). `providers/llm/.../McpToolLoopTest`: a round trip through `TextLlmProvider`, the bound, Anthropic over HTTP, and the OpenAI-compatible and Gemini wire formats. `CodeExecutionToolSourceTest`: off by default, the offer, result-only return and its fence, the bridged-call bound, recursion and unknown names refused, consent through a real `McpHost`, script and result size limits. `desktopTest/.../QuickJsScriptSandboxTest`: the real sandbox with a fake bridge (values, synchronous tool functions and thrown refusals, no network or process globals, the time limit, bridge waits not counted, the memory cap, script errors). `androidApp/src/test/.../AndroidScriptSandboxTest`: the sandbox as Android builds it, on the host JVM (not ART).
+Tests: `shared/src/commonTest/.../mcp/`, `providers/llm/.../McpToolLoopTest`, `desktopTest/.../QuickJsScriptSandboxTest` and `androidApp/src/test/.../AndroidScriptSandboxTest` (the Android build of the sandbox on the host JVM, not ART).
 
 **Live server.** `desktopTest/.../McpLiveServerTest` speaks to a real server and is skipped unless one is named, so it proves nothing until someone runs it:
 

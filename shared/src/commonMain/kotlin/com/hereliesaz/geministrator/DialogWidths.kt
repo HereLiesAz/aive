@@ -5,7 +5,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * The one place every dialog and floating panel gets its width. No two share one: they are not meant to overlap, but a distinct width
- * makes each easy to tell apart if they ever do. Steps are a few dp; docs/UI-Dialog-Widths.md lists them.
+ * makes each easy to tell apart if they ever do. Steps are a few dp; docs/UI-Conventions.md lists them.
  */
 internal object DialogWidths {
     val SideColumn: Dp = 320.dp

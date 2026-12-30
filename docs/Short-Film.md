@@ -2,11 +2,9 @@
 
 An objective becomes a short film made of **still frames**: a concept, a storyboard, one style sheet, one picture per shot from the image model, a review that can send single shots back, an `.mp4` that ffmpeg assembles from them, and your approval. The result is a `Media` artifact of type `video/mp4`.
 
-**This swarm needs the desktop app.** The frames step needs an OpenAI connection and the assemble step runs ffmpeg on your computer. On Android the two steps have no executor, and the engine blocks them as "not available in this runtime" instead of waiting for them. It also **spends money** (one image per shot), so it runs only when you start it: it has no suggested schedule and is not part of the coding suite.
+**This swarm needs the desktop app.** The frames step needs an OpenAI connection and the assemble step runs ffmpeg on your computer. On Android the two steps have no executor, and the engine blocks them as "not available in this runtime" instead of waiting for them. It also **spends money** (one image per shot), so it runs only when you start it: a schedule refuses a swarm with the frames or assemble step (`ScheduleVetting`), and it is not part of the coding suite.
 
-It is never run on a schedule: it spends money, so a schedule refuses a swarm with the frames or assemble step (`ScheduleVetting`), and the coding suite never includes it.
-
-**Status: start it from Swarm › Orchestrate.** The short-film swarm is listed there by name where this app can run its two film steps (the desktop, where `Main.kt` registers them); pick it, type the objective (*a film about a lighthouse keeper who finds a letter*) and it starts. Elsewhere it is not offered. It cannot be scheduled (`ScheduleVetting` refuses it, said in words when a schedule is turned on).
+**To start it:** Swarm › Orchestrate lists it by name where the app can run its two film steps (the desktop, where `Main.kt` registers them). Pick it and type the objective (*a film about a lighthouse keeper who finds a letter*). Elsewhere it is not offered.
 
 ## The steps
 
@@ -100,31 +98,25 @@ It is run through the same argument-list runner as the CLI agents (`CliProcessRu
 | Swarm, storyboard parser, limits, review parser | `shared/…/workflow/ShortFilmWorkflow.kt`, `FilmStoryboard.kt`, `FilmFrameStore.kt` |
 | Frames step | `providers/llm/…/FilmFramesExecutorIntegration.kt` (uses `OpenAiNodeCharacterImageApi`, the node-character pipeline's client) |
 | Assemble step, ffmpeg plan, file store | `desktopApp/…/FilmAssembleExecutorIntegration.kt`, `FfmpegFilmPlan.kt`, `FileFilmFrameStore.kt` |
-| Registration | `desktopApp/…/Main.kt`, beside the test runner (see Open decisions) |
+| Registration | `desktopApp/…/Main.kt`, beside the test runner |
 | Tests | `FilmStoryboardTest`, `ShortFilmWorkflowTest`, `FilmFramesExecutorIntegrationTest`, `FfmpegFilmPlanTest`, `FileFilmFrameStoreTest`, `FilmAssembleExecutorIntegrationTest` |
 
-## What is verified, and what is not
+## Checked, and not checked
 
-- Verified by tests: the parser (fenced, malformed, over limits, hostile text), the swarm's graph and order, the budget and the retries with a fake image API, three-at-a-time, partial regeneration, the argument builder, the path checks (including a link out of the folder), and the assemble step with a scripted runner.
-- Verified against a real ffmpeg: `FfmpegFilmPlanTest` runs the command with the ffmpeg on the computer that runs the tests, when there is one, and checks codec, pixel format, dimensions, length and the absence of audio with ffprobe. It was run with ffmpeg 6.1.1; other versions are not tested (the build is the same one the flags are written for, but `zoompan`, `xfade` and `-pattern_type` have changed between releases).
-- **Not verified: the image API.** No call to OpenAI was made while building this. The request is the node-character pipeline's, with a landscape size (`1536x1024`) and an opaque background; whether the model names that pipeline uses accept those sizes is not known.
-- **Not verified: the whole swarm end to end** in the running app, with real agents writing the storyboard.
+`FfmpegFilmPlanTest` runs the command with the ffmpeg on the computer that runs the tests, when there is one, and checks codec, pixel format, dimensions, length and the absence of audio with ffprobe. The flags were checked with ffmpeg 6.1.1; `zoompan`, `xfade` and `-pattern_type` have changed between releases.
 
-## Open decisions
+No test calls the image API. The request uses a landscape size (`1536x1024`) and an opaque background; whether each image model accepts that size is not known. The whole swarm, with real agents writing the storyboard, has not been recorded as run end to end.
 
-Each is a default chosen to keep moving. **Wrong if** says what would show it is wrong.
+## Defaults the owner may overrule
 
-- **Frames are filed by what they are drawn from, not by run.** Wrong if you start a new run with an identical storyboard and style and expect new pictures: you get the old ones back, free. Change a prompt, name the shots in `regenerate-shots`, or delete the film's folder.
-- **Editing one shot's prompt redraws every frame**, because the film's name includes every prompt. Wrong if you edit storyboards a shot at a time and want the other frames kept.
-- **The frame review is a text step.** It is given each shot's prompt and the frame's file location, not its pixels. Wrong if you expect it to find a six-fingered hand: only a source that opens image files can. Your approval of the film is where eyes land; there, send shots back with `regenerate-shots` in the frames step's objective.
-- **The gate is the assemble step, not the review step.** The review is not made to require a Verification artifact, because a failed review could not then record which shots to redraw. Wrong if you want the review step itself to show as failed.
-- **The budget counts every attempt, per run, in memory.** Wrong if a failed call is free with your source (it overcounts), or you want a daily or per-film cap, or a setting in the app instead of an environment variable.
-- **40 images is lower than the 60 shots allowed.** A film of 41 to 60 shots needs the budget raised first. Wrong if you mean to make long films: raise the default.
-- **Frames are 3:2 and cropped to 16:9.** About a sixth of each picture's height is trimmed. Wrong if you want portrait or a different shape: change `FILM_FRAME_SIZE` and `FfmpegFilmPlan.DEFAULT_*`.
-- **Look: 8 % zoom, half-second crossfade, 25 fps, crf 20, 1280 x 720, silent.** Wrong if you want cuts, no motion, higher resolution or sound. Narration is kept in the storyboard but never drawn, spoken or sent to ffmpeg.
-- **Parallelism 3, two retries.** Wrong if your image quota is lower (rate-limit failures will show as failed shots) or higher.
-- **The two film steps are registered for this computer only,** beside the test runner and not with the node-character pipeline, because they read and write local files and run ffmpeg. Wrong if you want a pool node to draw the frames: the files would have to travel with it.
-- **Films and frames are not cleaned up.** `~/.aive/film` grows by a few megabytes per frame. Wrong if disk space matters: delete old folders by hand.
-- **No creative roles.** The swarm reuses Product Manager, UX Designer and Adversarial Reviewer. Wrong if you want a storyboard artist or an art director: add the roles to your copy of the swarm.
-- **OpenAI only.** The frames step uses the image tool the node-character pipeline already uses. Wrong if you want another image source: implement `FilmImageApi`.
-- **Its own way to start.** It is not in the coding suite, since it needs a desktop and spends money. Wrong if you would rather have it appear with the other suites.
+- **Frames are filed by what they are drawn from, not by run.** An identical storyboard and style gives the old pictures back, free. For new ones, change a prompt, name the shots in `regenerate-shots`, or delete the film's folder.
+- **Editing one shot's prompt redraws every frame**, because the film's name includes every prompt.
+- **The frame review is a text step.** It is given each shot's prompt and the frame's file location, not its pixels, so only a source that opens image files can find a six-fingered hand. Your approval of the film is where eyes land.
+- **The gate is the assemble step, not the review step**, because a failed review could not then record which shots to redraw.
+- **The budget counts every attempt, per run.** There is no daily or per-film cap, and it is set by an environment variable, not in the app.
+- **40 images is lower than the 60 shots allowed.** A film of 41 to 60 shots needs the budget raised first.
+- **Frames are 3:2 and cropped to 16:9**, which trims about a sixth of each picture's height (`FILM_FRAME_SIZE`, `FfmpegFilmPlan.DEFAULT_*`).
+- **8 % zoom, half-second crossfade, 25 fps, crf 20, 1280 x 720, silent.** Narration is kept in the storyboard and never drawn, spoken or sent to ffmpeg.
+- **The two film steps run on this computer only**, not on a pool node, because they read and write local files.
+- **Films and frames are not cleaned up.** `~/.aive/film` grows by a few megabytes per frame; delete old folders by hand.
+- **OpenAI only.** Another image source implements `FilmImageApi`.

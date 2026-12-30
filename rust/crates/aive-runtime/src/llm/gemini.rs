@@ -4,7 +4,7 @@
 
 use super::chat::{ChatFailure, ChatResult, LlmChunk, Usage};
 use super::client::ChatRequest;
-use super::decode::{require_terminated, OutputCap, StreamDecoder};
+use super::decode::{parse_event, require_terminated, OutputCap, StreamDecoder};
 use serde_json::Value;
 
 /// A request for `{base_url}/models/{model}:streamGenerateContent?alt=sse`
@@ -33,7 +33,7 @@ pub fn gemini_request(
         ),
         api_key: None,
         headers: vec![("x-goog-api-key".into(), api_key.into())],
-        body,
+        body: body.to_string().into_bytes(),
     })
 }
 
@@ -77,14 +77,13 @@ impl StreamDecoder for GeminiDecoder {
         data: &str,
         out: &mut Vec<LlmChunk>,
     ) -> Result<(), ChatFailure> {
-        let v: Value = serde_json::from_str(data)
-            .map_err(|e| ChatFailure(format!("Gemini stream sent unreadable data: {e}")))?;
+        let v: Value = parse_event(data, "Gemini")?;
         if let Some(err) = v.get("error").filter(|e| !e.is_null()) {
             let msg = err
                 .get("message")
                 .and_then(Value::as_str)
                 .map_or_else(|| data.chars().take(300).collect(), String::from);
-            return Err(ChatFailure(format!("Gemini stream error: {msg}")));
+            return Err(ChatFailure::plain(format!("Gemini stream error: {msg}")));
         }
         if let Some(u) = v.get("usageMetadata").filter(|u| u.is_object()) {
             let n = |k: &str| u.get(k).and_then(Value::as_u64);
@@ -134,18 +133,23 @@ impl StreamDecoder for GeminiDecoder {
         match self.finish_reason.as_deref() {
             Some("STOP" | "FINISH_REASON_UNSPECIFIED") | None => {}
             Some("MAX_TOKENS") => {
-                return Err(ChatFailure(
-                    "Gemini response was truncated at the token limit; output is incomplete".into(),
+                return Err(ChatFailure::truncated(
+                    "Gemini response was truncated at the token limit; output is incomplete",
+                    self.usage,
                 ))
             }
             Some(other) => {
-                return Err(ChatFailure(format!(
-                    "Gemini response stopped early ({other}); output is incomplete"
-                )))
+                return Err(ChatFailure::spent(
+                    format!("Gemini response stopped early ({other}); output is incomplete"),
+                    self.usage,
+                ))
             }
         }
         if self.text.trim().is_empty() {
-            return Err(ChatFailure("Gemini response did not contain text".into()));
+            return Err(ChatFailure::spent(
+                "Gemini response did not contain text",
+                self.usage,
+            ));
         }
         let thinking = self.reasoning.trim();
         Ok(ChatResult {
@@ -159,6 +163,7 @@ impl StreamDecoder for GeminiDecoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::llm::chat::FailureNature::{Plain, Spent, Truncated};
 
     fn run(events: &[&str]) -> (Vec<LlmChunk>, Result<ChatResult, ChatFailure>) {
         let mut d: Box<dyn StreamDecoder> = Box::new(GeminiDecoder::new(1000));
@@ -207,18 +212,21 @@ mod tests {
         assert!(run(&[&body("MAX_TOKENS")])
             .1
             .unwrap_err()
-            .0
+            .message
             .contains("truncated at the token limit"));
         assert_eq!(
-            run(&[&body("SAFETY")]).1.unwrap_err().0,
+            run(&[&body("SAFETY")]).1.unwrap_err().message,
             "Gemini response stopped early (SAFETY); output is incomplete"
         );
         let cut = run(&[r#"{"candidates":[{"content":{"parts":[{"text":"x"}]}}]}"#]).1;
-        assert!(cut.unwrap_err().0.contains("output is incomplete"));
+        assert!(cut.unwrap_err().message.contains("output is incomplete"));
         let empty = run(&[r#"{"candidates":[{"finishReason":"STOP"}]}"#]).1;
-        assert_eq!(empty.unwrap_err().0, "Gemini response did not contain text");
+        assert_eq!(
+            empty.unwrap_err().message,
+            "Gemini response did not contain text"
+        );
         let err = run(&[r#"{"error":{"message":"quota"}}"#]).1;
-        assert_eq!(err.unwrap_err().0, "Gemini stream error: quota");
+        assert_eq!(err.unwrap_err().message, "Gemini stream error: quota");
     }
 
     #[test]
@@ -241,5 +249,26 @@ mod tests {
                 "{bad:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_failure_says_its_kind_and_what_was_billed() {
+        let billed = Usage {
+            prompt_tokens: Some(8),
+            completion_tokens: Some(2),
+            cached_tokens: None,
+        };
+        for (reason, nature) in [
+            ("MAX_TOKENS", Truncated),
+            ("SAFETY", Spent),
+            ("STOP", Spent),
+        ] {
+            let event = format!(
+                r#"{{"candidates":[{{"finishReason":"{reason}"}}],"usageMetadata":{{"promptTokenCount":8,"candidatesTokenCount":2}}}}"#
+            );
+            let f = run(&[&event]).1.unwrap_err();
+            assert_eq!((f.nature, f.usage), (nature, billed), "{reason}");
+        }
+        assert_eq!(run(&[r#"{"candidates":[]}"#]).1.unwrap_err().nature, Plain);
     }
 }

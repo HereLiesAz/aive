@@ -189,10 +189,10 @@ object MemoryRuntimeBridge {
     /** Project and repository bank ids above [workflowId] (or [projectId] when planning a new run); empty while memory is not attached. */
     var heredityBanks: suspend (workflowId: String, projectId: String?) -> List<String> = { _, _ -> emptyList() }
     /**
-     * Whether the habit [operation] (an action habit) needs an approval task when it is added to a run: true when any earlier use
-     * needed consent or declared an effect. Null while memory is not attached or no habit by that name has formed.
+     * What the uses of the action habit [operation] were: whether it asks before it replays, and whether it only reads. Null while
+     * memory is not attached or there is no such habit; [com.hereliesaz.geministrator.workflow.HabitApproval] then asks.
      */
-    var actionHabitNeedsApproval: (suspend (operation: String) -> Boolean?)? = null
+    var actionHabitUse: (suspend (operation: String) -> com.hereliesaz.geministrator.memory.procedural.ActionHabitUse?)? = null
     /**
      * Told of every workflow event as it is appended, so the cue that recalls a memory can come from the session's events (a CI
      * report, a failed task) and not only from what an agent says ([EventCues]). Answers the references (`proc:<operation>@<version>`)
@@ -238,7 +238,7 @@ object MemoryRuntimeBridge {
         habitLaunchProposer = null
         habitSequenceProposer = null
         actionBodyReader = null
-        actionHabitNeedsApproval = null
+        actionHabitUse = null
         eventCueSink = null
         textCueSink = null
         workflowEventCue = null

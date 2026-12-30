@@ -1,4 +1,4 @@
-//! The memory layer across the boundary, slice 2 of `docs/archive/RUST-MEMORY-SWITCHOVER.md`: read-only recall over a lineage of bank files.
+//! The memory layer across the boundary: read-only recall over a lineage of bank files.
 //!
 //! Kotlin passes the paths of the banks (`aive_memory::bank::store`'s SQLite files), own bank first, and a query record; recall opens its
 //! own read-only connection on each file, runs `aive_memory::recall::GraphRecall` and returns flat hit records. Nothing is written and
@@ -590,7 +590,7 @@ pub fn lineage_term_frequency(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aive_memory::bank::codec::java_string_hash;
+    use aive_memory::bank::codec::text_hash;
     use aive_memory::bank::{
         MemoryEdge, MemoryNodeKind, MemoryRelationKind, MemoryStoreMutation, StoredVector,
     };
@@ -780,7 +780,7 @@ mod tests {
 
     #[test]
     fn a_bank_of_another_schema_version_is_refused() {
-        // The recall-oracle fixture is from an older Kotlin jar (user_version 4; tests/fixtures/README.md), not a bank the current store writes.
+        // The recall-oracle fixture is from an older Kotlin jar (user_version 4 without `memory_text`; tests/fixtures/README.md), not a bank the current store writes.
         let old = format!("{FIXTURES}/recall-oracle/bank.db");
         assert!(matches!(
             recall_lineage(vec![old], query("gradle"), none()),
@@ -977,7 +977,7 @@ mod tests {
             .iter()
             .map(|(id, t)| StoredVector {
                 node_id: id.to_string(),
-                text_hash: java_string_hash(t),
+                text_hash: text_hash(t),
                 vector: embedder.embed_one(t),
             })
             .collect();
@@ -1021,7 +1021,7 @@ mod tests {
             .iter()
             .map(|(id, text, _, vector)| StoredVector {
                 node_id: id.to_string(),
-                text_hash: java_string_hash(text),
+                text_hash: text_hash(text),
                 vector: vector.to_vec(),
             })
             .collect();
