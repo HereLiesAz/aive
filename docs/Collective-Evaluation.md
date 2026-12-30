@@ -16,7 +16,7 @@ The collective goes first. What it spent on a task is what the other two may spe
 
 ## The tasks
 
-`CollectiveEvalTasks.kt` makes them from a seed, in six kinds in turn: the cheapest assignment of workers to jobs, the best choice of items under a weight, how many orders meet some conditions, what a short program prints, the shortest route, and a count of numbers with two properties. The code works out each right answer by trying every possibility. An answer is right when it is that number; anything else, a missing answer or a failed request included, is wrong. No model and no person judges.
+The queen's `eval` module (`rust/crates/aive-queen`) makes them from a seed, in six kinds in turn: the cheapest assignment of workers to jobs, the best choice of items under a weight, how many orders meet some conditions, what a short program prints, the shortest route, and a count of numbers with two properties. The code works out each right answer by trying every possibility. An answer is right when it is that number; anything else, a missing answer or a failed request included, is wrong. No model and no person judges.
 
 The tasks have one short exact answer each. They say nothing about writing, design or work on a repository.
 
@@ -77,7 +77,7 @@ Choices the design did not fix, so say to change any:
 - A line's answer is the one most of its three end on. With three lines, one more request, standing for whoever asked, compiles them without being told whose they are.
 - A problem's tokens are split evenly over the requests still to come, so more agents mean less room for each.
 - The model that starts changes from problem to problem.
-- The two families are a week's rota and a storeroom's notes (`ArrangementCultures.kt`). Everything is stated from the start. **Arrived** passes what is checked at once; **held** also passes what only use brings to light: two more conditions of the rota, or the delivery the notes say was sent back.
+- The two families are a week's rota and a storeroom's notes (the same module). Everything is stated from the start. **Arrived** passes what is checked at once; **held** also passes what only use brings to light: two more conditions of the rota, or the delivery the notes say was sent back.
 - `--claims`: each argued result that held is run again without one wrong opening claim and its author, one claim at a time. It counts as **carried** if it then fails. Models do not answer the same way twice, so read it beside the other columns and repeats.
 
 By default it is 5 problems of each family, 3 times over: 4,020 requests, at most about 18 million tokens. `--problems 5 --repeats 1` is 1,340 requests.
