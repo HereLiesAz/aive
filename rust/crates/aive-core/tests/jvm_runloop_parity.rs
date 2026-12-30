@@ -794,7 +794,7 @@ fn clocks_deadlines_and_spend_caps_stop_work_as_kotlin_does() {
 fn a_recorded_input_stream_replays_to_identical_outputs() {
     let fixture = include_str!("data/jvm_runloop_fixture.txt");
     let mut steps = 0;
-    for line in fixture.lines() {
+    for line in fixture.lines().filter(|l| !l.starts_with('#')) {
         let (left, _) = line.split_once(" = ").unwrap();
         let f: Vec<&str> = left.split(' ').collect();
         let entries: Vec<Entry> = f[2].split(';').map(entry).collect();
