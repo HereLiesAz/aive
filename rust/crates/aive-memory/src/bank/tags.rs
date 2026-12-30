@@ -1,7 +1,7 @@
 //! The graph of tags. A tag is a word or name of the chat, one record however often it is said ([`tag_id`]); a memory is no part of the graph
 //! but holds a list of its tags (`memory_tagged`), and that list is its context. A clerk says that a memory holds a tag with a link between
-//! the two (`Indexes`); a commit keeps the place in the list and not the link ([`canonical`]). The only links are between tags, by what they mean (`memory_tag_link`), so
-//! the graph grows with the vocabulary and not with how much is said.
+//! the two (`Indexes`); a commit keeps the place in the list and not the link ([`canonical`]). The only links are between tags, by what they
+//! mean (`memory_tag.links`), so the graph grows with the vocabulary and not with how much is said.
 //!
 //! **Which tags are linked** is the graph's own doing, not a number's: two tags alike at all are linked unless some third tag is nearer to
 //! both than they are to each other. A tag in a crowd has a few links and a tag that joins several crowds has many. Adding a tag can
@@ -14,35 +14,43 @@
 //! hold them.
 
 use super::codec::{decode_vector, encode_vector_int8, normalized};
+use super::lists::{self, Member, OF_EPISODE, OF_NODE, OF_TAG};
 use super::model::{
     MemoryEdge, MemoryEpisodeId, MemoryNodeId, MemoryNodeKind, MemoryRelationKind,
     MemoryStoreMutation, MemoryTagged, Result, Tagged,
 };
 use super::reading::Reading;
 use super::store::SqlMemoryStore;
-use super::text::{Name, Texts};
-use rusqlite::{params, Transaction, TransactionBehavior};
+use super::text::{hash_after, Name, Texts};
+use super::vectors;
+use rusqlite::{params, Connection, Transaction, TransactionBehavior};
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-/// The tables of the graph of tags. A tag is named by the id of its record, as a memory is; the index answers what a memory holds without the table.
-pub const TABLES: [&str; 4] = [
-    "CREATE TABLE memory_tagged (\n    tag INTEGER NOT NULL,\n    node_id INTEGER NOT NULL,\n    weight REAL NOT NULL,\n    PRIMARY KEY (tag, node_id)\n) WITHOUT ROWID",
-    "CREATE INDEX memory_tagged_node ON memory_tagged(node_id, tag, weight)",
-    "CREATE TABLE memory_tag (\n    space INTEGER NOT NULL,\n    tag INTEGER NOT NULL,\n    bytes BLOB NOT NULL,\n    PRIMARY KEY (space, tag)\n) WITHOUT ROWID",
-    "CREATE TABLE memory_tag_link (\n    space INTEGER NOT NULL,\n    tag INTEGER NOT NULL,\n    other INTEGER NOT NULL,\n    strength REAL NOT NULL,\n    PRIMARY KEY (space, tag, other)\n) WITHOUT ROWID",
-];
+/// The tables of the graph of tags. A tag is named by the id of its record, as a memory is. Who holds what is kept from both ends: a tag's
+/// memories and a memory's tags. `memory_tag` has a tag's vector (`v`, [`super::vectors`]) and the tags it is linked to, each with how alike the
+/// two are ([`lists::encode`]).
+pub(super) fn ddl() -> [String; 3] {
+    [
+        OF_TAG.ddl(),
+        OF_NODE.ddl(),
+        "CREATE TABLE memory_tag (\n    space INTEGER NOT NULL,\n    tag INTEGER NOT NULL,\n    v INTEGER NOT NULL,\n    links BLOB NOT NULL,\n    PRIMARY KEY (space, tag)\n) WITHOUT ROWID".into(),
+    ]
+}
+
+/// Changes how heavily the memory `node` holds `tag`, in the lists of both.
+fn hold(
+    conn: &Connection,
+    tag: Name,
+    node: Name,
+    weight: impl Fn(Option<f32>) -> f32,
+) -> Result<()> {
+    OF_TAG.change(conn, tag, node, &weight)?;
+    OF_NODE.change(conn, node, tag, &weight)
+}
 
 /// What the id of every tag's record begins with.
 pub(crate) const TAG_ID: &str = "tag:";
-
-/// Metadata older banks kept on a tag's record: what it was said of, which the phrases say.
-const RETIRED_METADATA: [&str; 4] = [
-    "conceptKey",
-    "objectKeys",
-    "objectPhrases",
-    "objectSections",
-];
 
 /// The tag a tag's record names.
 pub fn tag_of(text: &str) -> String {
@@ -156,8 +164,6 @@ pub(super) fn canonical<'m>(
                 continue;
             }
             node.id = MemoryNodeId::new(id);
-            node.metadata
-                .retain(|k, _| !RETIRED_METADATA.contains(&k.as_str()));
         }
         kept.nodes_to_add.push(node);
     }
@@ -182,117 +188,115 @@ pub(super) fn canonical<'m>(
 }
 
 /// Gives the memories of a commit their tags: the lists it brings, those its links say, and for a merged memory whose list it does not bring
-/// those of its members.
-pub(super) fn write(texts: &Texts<'_>, m: &Canonical<'_>) -> Result<()> {
+/// those of its members. Returns a hash of all it was given to write; 0 when that was nothing.
+pub(super) fn write(texts: &Texts<'_>, m: &Canonical<'_>) -> Result<i64> {
     let conn = texts.conn;
-    let mut sourced = conn.prepare_cached(
-        "INSERT OR IGNORE INTO memory_node_episode(episode_id, node_id) VALUES (?, ?)",
-    )?;
-    let mut say = |tag: &str, episodes: &[MemoryEpisodeId]| -> Result<()> {
+    let mut written = 0;
+    let mut wrote = |what: [Name; 2], weight: f32| {
+        for part in what {
+            written = hash_after(written, &part.to_le_bytes());
+        }
+        written = hash_after(written, &weight.to_le_bytes());
+    };
+    let mut say = |tag: Name, episodes: &[MemoryEpisodeId]| -> Result<()> {
         for episode in episodes {
-            sourced.execute([texts.put_id(&episode.value)?, texts.put_id(tag)?])?;
+            let episode = texts.put_id(&episode.value)?;
+            OF_EPISODE.add(conn, episode, tag)?;
+            wrote([episode, tag], 0.0);
         }
         Ok(())
     };
     for (tag, episodes) in &m.said {
-        say(tag, episodes)?;
+        say(texts.put_id(tag)?, episodes)?;
     }
+    let episodes: HashMap<&str, &[MemoryEpisodeId]> = m
+        .mutation
+        .nodes_to_add
+        .iter()
+        .map(|n| (n.id.value.as_str(), n.source_episode_ids.as_slice()))
+        .collect();
     let mut listed: HashSet<&str> = HashSet::new();
-    if !m.mutation.tagged_to_add.is_empty() {
-        let episodes: HashMap<&str, &[MemoryEpisodeId]> = m
-            .mutation
-            .nodes_to_add
-            .iter()
-            .map(|n| (n.id.value.as_str(), n.source_episode_ids.as_slice()))
-            .collect();
-        let mut list = conn.prepare_cached(
-            "INSERT INTO memory_tagged(tag, node_id, weight) VALUES (?, ?, ?) \
-             ON CONFLICT(tag, node_id) DO UPDATE SET weight = max(weight, excluded.weight)",
-        )?;
-        for tagged in &m.mutation.tagged_to_add {
-            let tag = texts.put_id(&tagged.tag.value)?;
-            for (memory, weight) in &tagged.memories {
-                list.execute(params![tag, texts.put_id(memory)?, f64::from(*weight)])?;
-                listed.insert(memory);
-                if let Some(episodes) = episodes.get(memory.as_str()) {
-                    say(&tagged.tag.value, episodes)?;
-                }
+    let mut held: Vec<(Name, Name, f32)> = Vec::new();
+    for tagged in &m.mutation.tagged_to_add {
+        let tag = texts.put_id(&tagged.tag.value)?;
+        for (memory, weight) in &tagged.memories {
+            held.push((tag, texts.put_id(memory)?, *weight));
+            listed.insert(memory);
+            if let Some(episodes) = episodes.get(memory.as_str()) {
+                say(tag, episodes)?;
             }
         }
     }
-    let mut hold = conn.prepare_cached(
-        "INSERT OR IGNORE INTO memory_tagged(tag, node_id, weight) VALUES (?, ?, ?)",
-    )?;
-    for (tag, memory, weight) in &m.holds {
-        hold.execute(params![
-            texts.put_id(tag)?,
-            texts.put_id(memory)?,
-            f64::from(*weight)
-        ])?;
+    for (tag, memory, weight) in held {
+        hold(conn, tag, memory, |held| {
+            held.map_or(weight, |h| h.max(weight))
+        })?;
+        wrote([tag, memory], weight);
     }
-    let mut fold = conn.prepare_cached(
-        "INSERT INTO memory_tagged(tag, node_id, weight) SELECT tag, ?1, weight FROM memory_tagged WHERE node_id = ?2 \
-         ON CONFLICT(tag, node_id) DO UPDATE SET weight = weight + excluded.weight",
-    )?;
+    for (tag, memory, weight) in &m.holds {
+        let (tag, memory) = (texts.put_id(tag)?, texts.put_id(memory)?);
+        hold(conn, tag, memory, |held| held.unwrap_or(*weight))?;
+        wrote([tag, memory], *weight);
+    }
     for e in m.mutation.edges_to_add.iter().filter(|e| {
         e.relation == MemoryRelationKind::ConsolidatedFrom
             && !listed.contains(e.from.value.as_str())
     }) {
-        fold.execute(params![
-            texts.put_id(&e.from.value)?,
-            texts.put_id(&e.to.value)?
-        ])?;
+        let (merged, member) = (texts.put_id(&e.from.value)?, texts.put_id(&e.to.value)?);
+        for (tag, weight) in OF_NODE.members(conn, member)? {
+            hold(conn, tag, merged, |held| held.unwrap_or_default() + weight)?;
+            wrote([tag, merged], weight);
+        }
     }
-    Ok(())
+    Ok(written)
 }
 
 /// Who holds which tag, for a snapshot of the whole bank: the Nth record's row is N, so a row is a place in the snapshot's memories.
 pub(super) fn snapshot(texts: &Texts<'_>) -> Result<Vec<Tagged>> {
-    // A tag's record may be in an ancestor's bank.
-    let mut stmt = texts.conn.prepare_cached(
-        "SELECT said.rowid, memory_node.rowid, memory_tagged.weight FROM memory_tagged \
-         JOIN memory_node ON memory_node.id = memory_tagged.node_id JOIN memory_node AS said ON said.id = memory_tagged.tag",
-    )?;
-    let mut rows = stmt.query([])?;
-    let mut out = Vec::new();
-    while let Some(row) = rows.next()? {
-        let place = |rowid: i64| u32::try_from(rowid - 1).unwrap_or(u32::MAX);
-        out.push(Tagged {
-            tag: place(row.get(0)?),
-            memory: place(row.get(1)?),
-            weight: row.get::<_, f64>(2)? as f32,
-        });
+    let mut places: HashMap<Name, u32> = HashMap::new();
+    {
+        let mut stmt = texts
+            .conn
+            .prepare_cached("SELECT id, rowid FROM memory_node")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let place = u32::try_from(row.get::<_, i64>(1)? - 1).unwrap_or(u32::MAX);
+            places.insert(row.get(0)?, place);
+        }
     }
+    let mut out = Vec::new();
+    OF_TAG.each(texts.conn, |tag, (memory, weight)| {
+        // A tag's record may be in an ancestor's bank.
+        if let (Some(tag), Some(memory)) = (places.get(&tag), places.get(&memory)) {
+            out.push(Tagged {
+                tag: *tag,
+                memory: *memory,
+                weight,
+            });
+        }
+    })?;
     out.sort_unstable_by_key(|t| (t.tag, t.memory));
     Ok(out)
 }
 
 /// Every tag's list of the memories that hold it, as a bank's export carries them.
 pub(super) fn lists(texts: &Texts<'_>) -> Result<Vec<MemoryTagged>> {
-    let mut stmt = texts
-        .conn
-        .prepare_cached("SELECT tag, node_id, weight FROM memory_tagged ORDER BY tag")?;
-    let mut rows = stmt.query([])?;
-    let mut out: Vec<(Name, MemoryTagged)> = Vec::new();
-    while let Some(row) = rows.next()? {
-        let tag: Name = row.get(0)?;
-        if out.last().is_none_or(|(last, _)| *last != tag) {
-            let id = MemoryNodeId::new(texts.string(tag)?);
-            out.push((
-                tag,
-                MemoryTagged {
-                    tag: id,
-                    memories: BTreeMap::new(),
-                },
-            ));
-        }
-        if let Some((_, tagged)) = out.last_mut() {
-            tagged
-                .memories
-                .insert(texts.string(row.get(1)?)?, row.get::<_, f64>(2)? as f32);
-        }
-    }
-    Ok(out.into_iter().map(|(_, tagged)| tagged).collect())
+    let mut all: Vec<(Name, Vec<Member>)> = Vec::new();
+    OF_TAG.each(texts.conn, |tag, member| match all.last_mut() {
+        Some((last, members)) if *last == tag => members.push(member),
+        _ => all.push((tag, vec![member])),
+    })?;
+    all.into_iter()
+        .map(|(tag, members)| {
+            Ok(MemoryTagged {
+                tag: MemoryNodeId::new(texts.string(tag)?),
+                memories: members
+                    .into_iter()
+                    .map(|(memory, weight)| Ok((texts.string(memory)?, weight)))
+                    .collect::<Result<BTreeMap<_, _>>>()?,
+            })
+        })
+        .collect()
 }
 
 /// How much sharing a tag says when `holders` of `memories` hold it: the fewer, the more.
@@ -328,35 +332,35 @@ impl SqlMemoryStore {
             let space = texts.put(space)?;
             let mut names: Vec<Name> = Vec::new();
             let mut vectors: Vec<Vec<f32>> = Vec::new();
+            let mut linked: Vec<Vec<Member>> = Vec::new();
             {
                 let mut stmt = tx.prepare_cached(
-                    "SELECT tag, bytes FROM memory_tag WHERE space = ? ORDER BY tag",
+                    "SELECT tag, bytes, links FROM memory_tag JOIN memory_vector_bytes USING (v) \
+                     WHERE memory_tag.space = ? ORDER BY tag",
                 )?;
                 let mut rows = stmt.query([space])?;
                 while let Some(row) = rows.next()? {
                     names.push(row.get(0)?);
                     vectors.push(normalized(&decode_vector(row.get_ref(1)?.as_blob()?)?));
+                    linked.push(lists::decode(0, row.get_ref(2)?.as_blob()?)?);
                 }
             }
             let at: HashMap<Name, usize> = names.iter().enumerate().map(|(i, n)| (*n, i)).collect();
             let mut links = HashMap::new();
-            {
-                let mut stmt = tx.prepare_cached(
-                    "SELECT tag, other, strength FROM memory_tag_link WHERE space = ? AND tag < other",
-                )?;
-                let mut rows = stmt.query([space])?;
-                while let Some(row) = rows.next()? {
-                    let (a, b): (Name, Name) = (row.get(0)?, row.get(1)?);
-                    if let (Some(a), Some(b)) = (at.get(&a), at.get(&b)) {
-                        links.insert((*a.min(b), *a.max(b)), row.get::<_, f64>(2)? as f32);
+            for (a, others) in linked.iter().enumerate() {
+                for (other, strength) in others {
+                    // Each of the two has the link: it is taken from the lower.
+                    if let Some(b) = at.get(other).filter(|b| a < **b) {
+                        links.insert((a, *b), *strength);
                     }
                 }
             }
             let before: HashSet<(usize, usize)> = links.keys().copied().collect();
             let mut graph = TagLinks::of(vectors, links);
             let mut held: HashSet<Name> = names.iter().copied().collect();
-            let mut keep =
-                tx.prepare_cached("INSERT INTO memory_tag(space, tag, bytes) VALUES (?, ?, ?)")?;
+            let mut keep = tx.prepare_cached(
+                "INSERT INTO memory_tag(space, tag, v, links) VALUES (?, ?, ?, x'')",
+            )?;
             for (tag, vector) in tags {
                 let name = texts.put_id(&tag_id(tag))?;
                 if !held.insert(name) {
@@ -365,23 +369,27 @@ impl SqlMemoryStore {
                 // Linked by what is kept, so a tag added later meets the vector this one was linked by.
                 let bytes = encode_vector_int8(vector);
                 graph.add(normalized(&decode_vector(&bytes)?));
-                keep.execute(params![space, name, bytes])?;
+                keep.execute(params![space, name, vectors::put(&tx, space, &bytes)?])?;
                 names.push(name);
             }
-            let mut cut = tx.prepare_cached(
-                "DELETE FROM memory_tag_link WHERE space = ? AND tag = ? AND other = ?",
-            )?;
-            for (a, b) in before.iter().filter(|k| !graph.links().contains_key(k)) {
-                cut.execute(params![space, names[*a], names[*b]])?;
-                cut.execute(params![space, names[*b], names[*a]])?;
+            let cut = before.iter().filter(|k| !graph.links().contains_key(k));
+            let made = graph.links().keys().filter(|k| !before.contains(k));
+            let changed: BTreeSet<usize> = cut.chain(made).flat_map(|(a, b)| [*a, *b]).collect();
+            let mut now: HashMap<usize, Vec<Member>> =
+                changed.iter().map(|tag| (*tag, Vec::new())).collect();
+            for ((a, b), strength) in graph.links() {
+                for (tag, other) in [(a, b), (b, a)] {
+                    if let Some(others) = now.get_mut(tag) {
+                        others.push((names[*other], *strength));
+                    }
+                }
             }
-            let mut join = tx.prepare_cached(
-                "INSERT INTO memory_tag_link(space, tag, other, strength) VALUES (?, ?, ?, ?)",
-            )?;
-            for ((a, b), strength) in graph.links().iter().filter(|(k, _)| !before.contains(k)) {
-                let strength = f64::from(*strength);
-                join.execute(params![space, names[*a], names[*b], strength])?;
-                join.execute(params![space, names[*b], names[*a], strength])?;
+            let mut relink =
+                tx.prepare_cached("UPDATE memory_tag SET links = ? WHERE space = ? AND tag = ?")?;
+            for tag in changed {
+                let mut others = now.remove(&tag).unwrap_or_default();
+                others.sort_unstable_by_key(|o| o.0);
+                relink.execute(params![lists::encode(0, &others), space, names[tag]])?;
             }
         }
         tx.commit()?;
@@ -395,14 +403,10 @@ impl SqlMemoryStore {
         let Some(name) = texts.find(&id.value)? else {
             return Ok(Vec::new());
         };
-        let mut stmt = conn.prepare_cached(
-            "SELECT tag, weight FROM memory_tagged WHERE node_id = ? ORDER BY weight DESC, tag",
-        )?;
-        let rows: Vec<(Name, f64)> = stmt
-            .query_map([name], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<std::result::Result<_, _>>()?;
-        rows.into_iter()
-            .map(|(n, w)| Ok((said(&texts, n)?, w as f32)))
+        let mut tags = OF_NODE.members(&conn, name)?;
+        tags.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        tags.into_iter()
+            .map(|(tag, weight)| Ok((said(&texts, tag)?, weight)))
             .collect()
     }
 
@@ -437,62 +441,48 @@ impl Reading<'_> {
         let Some(space) = self.texts.find(space)? else {
             return Ok(Vec::new());
         };
-        let memories: i64 = self
-            .texts
-            .conn
-            .prepare_cached("SELECT COUNT(*) FROM (SELECT DISTINCT node_id FROM memory_tagged)")?
+        let conn = self.texts.conn;
+        let memories: i64 = conn
+            .prepare_cached("SELECT COUNT(DISTINCT node_id) FROM memory_node_tag")?
             .query_row([], |r| r.get(0))?;
-        let mut holders = self
-            .texts
-            .conn
-            .prepare_cached("SELECT COUNT(*) FROM memory_tagged WHERE tag = ?")?;
         let mut known: HashMap<Name, f32> = HashMap::new();
         let mut worth = |tag: Name| -> Result<f32> {
             if let Some(w) = known.get(&tag) {
                 return Ok(*w);
             }
-            let w = rarity(holders.query_row([tag], |r| r.get(0))?, memories);
+            let w = rarity(OF_TAG.members(conn, tag)?.len() as i64, memories);
             known.insert(tag, w);
             Ok(w)
         };
         // From the question's tags to those linked to them.
         let mut reached: HashMap<Name, f32> = HashMap::new();
         let mut length = 0.0f32;
-        let mut linked = self.texts.conn.prepare_cached(
-            "SELECT other, strength FROM memory_tag_link WHERE space = ? AND tag = ?",
-        )?;
+        let mut linked =
+            conn.prepare_cached("SELECT links FROM memory_tag WHERE space = ? AND tag = ?")?;
         for tag in asked {
             let own = worth(*tag)?;
             length += own * own;
             let mut rows = linked.query([space, *tag])?;
             while let Some(row) = rows.next()? {
-                *reached.entry(row.get(0)?).or_default() += own * row.get::<_, f64>(1)? as f32;
+                for (other, strength) in lists::decode(0, row.get_ref(0)?.as_blob()?)? {
+                    *reached.entry(other).or_default() += own * strength;
+                }
             }
         }
         // From those to the memories that hold them.
         let mut found: HashMap<Name, f32> = HashMap::new();
-        let mut hold = self
-            .texts
-            .conn
-            .prepare_cached("SELECT node_id, weight FROM memory_tagged WHERE tag = ?")?;
         for (tag, by) in &reached {
             let own = worth(*tag)?;
-            let mut rows = hold.query([*tag])?;
-            while let Some(row) = rows.next()? {
-                *found.entry(row.get(0)?).or_default() += by * own * row.get::<_, f64>(1)? as f32;
+            for (node, weight) in OF_TAG.members(conn, *tag)? {
+                *found.entry(node).or_default() += by * own * weight;
             }
         }
         // As a share of all a memory is about, so one that mentions everything is not near everything.
-        let mut all = self
-            .texts
-            .conn
-            .prepare_cached("SELECT tag, weight FROM memory_tagged WHERE node_id = ?")?;
         let mut out = Vec::with_capacity(found.len());
         for (node, sum) in found {
             let mut size = 0.0f32;
-            let mut rows = all.query([node])?;
-            while let Some(row) = rows.next()? {
-                let part = worth(row.get(0)?)? * row.get::<_, f64>(1)? as f32;
+            for (tag, weight) in OF_NODE.members(conn, node)? {
+                let part = worth(tag)? * weight;
                 size += part * part;
             }
             let scale = (length * size).sqrt();

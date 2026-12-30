@@ -29,7 +29,7 @@ class RustBankFixtureTest {
         assertEquals(2, snapshot.episodes.size)
         assertEquals(1, snapshot.sections.size)
         assertEquals(listOf("ctx-1", "tag:gradle", "tag:build", "sum-1", "sum-2", "ctx-2", "ctx-3", "ctx-4"), snapshot.nodes.map { it.id.value })
-        // It was written in an older schema: what it linked a tag to is now the tag's list, and a link of likeness is gone.
+        // What holds a tag is in the tag's list, and no link.
         assertEquals(listOf(MemoryRelationKind.Summarizes), snapshot.edges.map { it.relation })
         assertEquals(
             mapOf("tag:gradle" to setOf("ctx-1"), "tag:build" to setOf("ctx-1")),
@@ -50,10 +50,7 @@ class RustBankFixtureTest {
         assertEquals(8, store.memoryCount())
         assertEquals("ctx-1", store.firstNodeId()?.value)
         assertTrue(store.candidatesByTerms(listOf("gradle", "daemon"), 5).map { it.value }.contains("ctx-1"))
-        // The bank is of an older schema, whose text hashes were counted another way: its vectors are gone, to be made again.
         val vectors = assertNotNull(store.vectors)
-        assertEquals(emptyMap(), vectors.fetch("hash:test:4", listOf("ctx-1")))
-        vectors.save("hash:test:4", listOf(StoredVector("ctx-1", 7, floatArrayOf(1f, 0f, 0.5f, -0.25f))))
         val vector = assertNotNull(vectors.fetch("hash:test:4", listOf("ctx-1"))["ctx-1"])
         // Kept at length 1 and one byte a number, so it points where (1, 0, 0.5, -0.25) does, to a hundredth.
         assertEquals(4, vector.size)
