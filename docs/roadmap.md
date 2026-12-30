@@ -18,7 +18,6 @@ Done, by the owner's word on 2026-12-30: the support address, the screenshots an
 
 ### Buildable
 - **Open.** Dispatch `android-live-acceptance` by hand (`.github/workflows/android-ci.yml`, an emulator with a keyless provider). The one dispatch, on 2026-12-29 (run 52518275970), stopped at a compile error that has since been fixed.
-- **Watch.** `MergedManifestTest` checks that `ai.onnxruntime.TelemetryInitializer` and the Billing permission are gone from the merged manifest. Drop this line when it has passed on `main`.
 - **Open.** Update `fastlane/metadata/android/en-US/changelogs/whatsnew-en-US` (500 characters) before each release that needs its own wording. Last written 2026-12-30.
 
 ## 2. Memory
