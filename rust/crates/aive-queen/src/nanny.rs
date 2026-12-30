@@ -250,10 +250,11 @@ mod tests {
 
     #[test]
     fn a_call_crosses_as_json() {
-        let scene =
-            r#"{"steps":[],"run":{"id":"r","status":"Running","frozen":false,"taskRuns":[]}}"#;
-        assert_eq!(call("phase", scene), Ok("\"None\"".to_owned()));
-        assert_eq!(call("latestReport", scene), Ok("null".to_owned()));
+        // The phase is asked of a swarm and its plan; a report is looked for in the swarm alone.
+        let run = r#"{"id":"r","status":"Running","frozen":false,"taskRuns":[]}"#;
+        let scene = format!(r#"{{"steps":[],"run":{run}}}"#);
+        assert_eq!(call("phase", &scene), Ok("\"None\"".to_owned()));
+        assert_eq!(call("latestReport", run), Ok("null".to_owned()));
         assert!(call("nothing", "null").is_err());
     }
 }
