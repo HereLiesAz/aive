@@ -47,7 +47,8 @@ fn next(stream: &NativeLlmStream) -> Result<LlmStreamStep, LlmStreamError> {
     wait_for(LONG, stream.next()).expect("a step in time")
 }
 
-/// Accepts one connection, reads the request's head and hands the socket to `answer`.
+/// Accepts one connection, reads the whole request and hands the socket and the request's head to `answer`. A socket closed
+/// with any of the request unread resets the connection, and the answer may be lost with it.
 fn serve(answer: impl FnOnce(TcpStream, String) + Send + 'static) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/v1", listener.local_addr().unwrap());
@@ -59,7 +60,14 @@ fn serve(answer: impl FnOnce(TcpStream, String) + Send + 'static) -> String {
             socket.read_exact(&mut byte).unwrap();
             seen.push(byte[0]);
         }
-        answer(socket, String::from_utf8_lossy(&seen).into_owned());
+        let head = String::from_utf8_lossy(&seen).into_owned();
+        let length = head
+            .to_ascii_lowercase()
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:")?.trim().parse().ok())
+            .unwrap_or(0);
+        socket.read_exact(&mut vec![0u8; length]).unwrap();
+        answer(socket, head);
     });
     url
 }

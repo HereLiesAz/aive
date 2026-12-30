@@ -24,6 +24,30 @@ class GitLabCiFilesTest {
     }
 
     @Test
+    fun aJobsChildPipelineIsAnIncludeToo() {
+        val jobs = """
+            deploy:
+              trigger:
+                include:
+                - local: ci/child.yml
+                strategy: depend
+              variables: { FILE: k8s/app.yml }
+            test:
+              trigger: { include: ci/flow.yml }
+        """.trimIndent()
+        assertEquals(listOf("ci/child.yml", "ci/flow.yml"), GitLabCiFiles.included(jobs))
+    }
+
+    @Test
+    fun theFilesToReadNextAreTheProjectsOwn() {
+        val tracked = listOf("ci/a.yml", "ci/b.yml", "ci/notes.md", "src/Main.kt")
+        assertEquals(
+            listOf("ops/one.yml", "ci/a.yml", "ci/b.yml"),
+            GitLabCiFiles.files(listOf("ops/one.yml", "ci/*.yml", "ci/a.yml", "https:/example.com/ci.yml", "\$DIR/ci.yml"), tracked),
+        )
+    }
+
+    @Test
     fun filesOfThePipelineAreFoundHoweverTheyAreWritten() {
         val paths = listOf("ci/build.yml", "./ci/jobs/test.yaml", "ops/eu/west/deploy.yml", ".gitlab-ci.yml", "pipelines/main.yml", "k8s/app.yml", "src/Main.kt", "ci/jobs/deep/x.yaml")
         assertEquals(

@@ -21,7 +21,8 @@ class McpStdioEnvironmentTest {
             val text = out.readText()
             assertTrue("HOME=" in text, text)
             assertTrue("DOCS_TOKEN=given" in text, "a secret the keeper gave this server is in its environment")
-            assertTrue("HOME=${dir.absolutePath}" in text, "a secret replaces no variable the server is given anyway")
+            // Windows' sh writes the home folder its own way (/c/...), so what is checked is that the secret's value is not there.
+            assertFalse("/elsewhere" in text, "a secret replaces no variable the server is given anyway")
             assertFalse("leak-one" in text || "leak-two" in text, "no key reached the server: $text")
         } finally {
             dir.deleteRecursively()
