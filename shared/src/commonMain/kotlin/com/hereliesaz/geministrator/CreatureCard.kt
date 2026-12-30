@@ -161,19 +161,17 @@ internal fun creatureCardFacts(
 internal data class MemoryNoteRef(val id: String, val title: String, val wrote: Boolean)
 
 /**
- * The notes a creature is linked to by the run's own records (nothing inferred): the notes its finish released ([releasedSpores], through
- * the episodes its task run made) and the notes the packer delivered to its model, as the provider reported them ([reportedMemoryReads]).
+ * The notes a creature is linked to by the run's own records (nothing inferred): the notes its finish released ([RunSignals.released], through
+ * the episodes its task run made) and the notes the packer delivered to its model, as the provider reported them ([RunSignals.uses]).
  * A note it both wrote and was given counts once, as written. Only notes the memory network holds are listed.
  */
 internal fun memoryNoteRefs(
-    run: WorkflowRun, taskId: String, reports: List<ProviderUsageRecorded>,
-    episodes: List<com.hereliesaz.geministrator.memory.HiveEpisode>, made: List<com.hereliesaz.geministrator.memory.WebHead>,
-    givenTitles: Map<String, String>,
+    taskId: String, signals: RunSignals, made: List<com.hereliesaz.geministrator.memory.WebHead>, givenTitles: Map<String, String>,
 ): List<MemoryNoteRef> {
     val id = TaskDefinitionId(taskId)
     val titles = made.associate { it.id to it.title }
-    val wrote = run.taskRuns[id]?.let { releasedSpores(it, episodes, made) }.orEmpty()
-    val read = reportedMemoryReads(run, reports)[id].orEmpty().mapNotNull(::sporeIdOfAddress).filter { it !in wrote }
+    val wrote = signals.released[id].orEmpty()
+    val read = signals.uses.filter { it.task == id && it.sporeId !in wrote }.map { it.sporeId }
     return (wrote.sorted().map { it to true } + read.sorted().map { it to false })
         .mapNotNull { (note, written) -> (titles[note] ?: givenTitles[note])?.let { MemoryNoteRef(note, it, written) } }
         .distinctBy { it.id }

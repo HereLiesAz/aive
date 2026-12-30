@@ -170,14 +170,14 @@ internal fun SpatialHiveField(
                 onFailure()
             }
         }
-        // The run's own records, drawn as light (SpatialSignals.kt, SpatialLights.kt): none of it is evidence of anything.
+        // The run's own records, drawn as light (SpatialSignals.kt, SpatialLights.kt): none of it is evidence of anything. All of it is read in
+        // one call into Rust when a record changes. A finished task bursts once all its context has been parsed into memory, and pulses until then.
         val reports = LocalModelUsageReports.current
-        val sporeUses = remember(run, reports) { memorySporeUses(run, reports) }
-        // A finished task bursts once all its context has been parsed into memory, and keeps pulsing until then.
         val runEvents = LocalSpatialRunEvents.current
-        val bursts = remember(run, runEvents, memory) {
-            memory?.let { completionBursts(run, runEvents, it.episodes, it.made) }.orEmpty()
+        val signalsOrFailure = remember(run, reports, runEvents, memory) {
+            runSignalsOrNativeFailure(run, reports, runEvents, memory?.let { RunMemory(it.episodes, it.made) })
         }
+        val signals = signalsOrFailure.getOrNull() ?: RunSignals.None
         val motionScale = AzphaltMotion.motionScale
         var clock by remember { mutableStateOf(currentEpochMillis()) }
         // The swarm's per-frame render state (SpatialLiveSwarm.kt): the clocks live in Rust and advance in one call a frame; this is the last answer.
@@ -205,7 +205,7 @@ internal fun SpatialHiveField(
             value = if (id == null || source == null) null else noteRead { source.webNoteForRun(run.id.value, id) }
         }
         // The titles of the notes the run's models were given.
-        val givenIds = remember(run, reports) { reportedMemoryReads(run, reports).values.flatten().mapNotNull(::sporeIdOfAddress).distinct().sorted() }
+        val givenIds = remember(signals) { signals.uses.map { it.sporeId }.distinct().sorted() }
         val givenTitles by produceState(emptyMap<String, String>(), controller, memory, givenIds) {
             controller?.let { source -> value = noteRead { source.webTitlesForRun(run.id.value, givenIds) }.orEmpty() }
         }
@@ -221,7 +221,7 @@ internal fun SpatialHiveField(
         // A selected note is ringed where it lies in the network, though no spore is drawn.
         val sporeMarker = memory?.geometry?.spores?.firstOrNull { it.id == memoryId }?.let { SelectionMarker("marker:" + it.id, spatialSeed("marker"), it.position, .16f) }
         val movers = (if (motionScale < AzphaltMotion.CLERKS_WALK_FROM) emptyList() else moverPlan(
-            clock, bursts, scene.creatures.associate { it.id to it.position },
+            clock, signals.bursts, scene.creatures.associate { it.id to it.position },
             memory?.geometry?.spores.orEmpty().associate { it.id to it.position }, memory?.geometry?.associations.orEmpty(),
             snapshot.blue,
         )) + listOfNotNull(marker ?: sporeMarker)
@@ -231,9 +231,9 @@ internal fun SpatialHiveField(
         // A strained device builds the world Lean whatever it could bear; the keeper's own Cinematic is left alone.
         val builtQuality = if (DeviceResources.auto && DeviceResources.levers.leanWorld && quality == SpatialQuality.Balanced) SpatialQuality.Lean else quality
         val frameOrFailure = remember(scene, journal, movers, builtQuality, previewStrand, focusPoint) { scene.renderFrameOrNativeFailure(journal, movers, builtQuality, previewStrand, focusPoint) }
-        val frame = frameOrFailure.getOrNull()
+        val frame = frameOrFailure.getOrNull()?.takeIf { signalsOrFailure.isSuccess }
         if (frame == null) {
-            val reason = frameOrFailure.exceptionOrNull()?.message ?: "Aive native core unavailable"
+            val reason = (frameOrFailure.exceptionOrNull() ?: signalsOrFailure.exceptionOrNull())?.message ?: "Aive native core unavailable"
             val report by rememberUpdatedState(onNativeCoreUnavailable)
             LaunchedEffect(reason) { report(reason) }
             return
@@ -246,17 +246,12 @@ internal fun SpatialHiveField(
             if (still) frame else frame.copy(riders = frame.bodies.map { it.id }.filter { it in scene.riders })
         }
         val moverOffsets = movers.map { it.positionAt(clock) } + rideOffsets(drawn, scene.riders, rides)
-        val parsing = remember(run, memory) {
-            memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes) } }.orEmpty()
-        }
-        val pulses = remember(run, reports) { transferPulses(run, reports) }
-        val tasks = remember(run, parsing) {
-            run.taskRuns.mapNotNull { (id, task) -> swarmTaskFacts(task, parsing[id])?.let { id.value to it } }.toMap()
+        val tasks = remember(run, signals) {
+            run.taskRuns.mapNotNull { (id, task) -> swarmTaskFacts(task, signals.parses[id])?.let { id.value to it } }.toMap()
         }
         val swarmWorld by rememberUpdatedState(
             SwarmWorld(
-                swarmRunFacts(run), tasks, scene.nucleus.id, frame, scene.connections, sporeUses, pulses, bursts,
-                settingUp, editingCopy, motionScale,
+                swarmRunFacts(run), tasks, scene.nucleus.id, frame, scene.connections, signals, settingUp, editingCopy, motionScale,
             ),
         )
         var camera by remember { mutableStateOf(SpatialCameraState()) }
@@ -453,7 +448,7 @@ internal fun SpatialHiveField(
                         description = facts.about, state = stateWord,
                         stateColor = hudStateColor(facts.status?.name ?: cr.state.name), focus = if (facts.status == TaskRunStatus.Failed && facts.focus.isNotEmpty()) plainFailureLine(facts.focus) else facts.focus,
                         linked = scene.connections.count { it.from == cr.id || it.to == cr.id }, actions = waitingNow,
-                        notes = memory?.let { memoryNoteRefs(run, cr.id, reports, it.episodes, it.made, givenTitles) }.orEmpty(),
+                        notes = memory?.let { memoryNoteRefs(cr.id, signals, it.made, givenTitles) }.orEmpty(),
                         canMessage = canMessageTask(run.taskRuns[TaskDefinitionId(cr.id)], run.status.isFinished()),
                         canRerun = run.status.isFinished() && run.taskRuns[TaskDefinitionId(cr.id)]?.status.let { it == TaskRunStatus.Completed || it == TaskRunStatus.Failed },
                     )

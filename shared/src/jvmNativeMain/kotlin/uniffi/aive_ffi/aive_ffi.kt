@@ -925,6 +925,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_retry_after_header_millis(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_read_run_signals(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_cancelled_task_flags(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_check_fork(
@@ -1417,6 +1419,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_retry_after_header_millis(`header`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_read_run_signals(`facts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_cancelled_task_flags(`run`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_check_fork(`journalLen`: Long,`tick`: Long,`roleBudgets`: RustBuffer.ByValue,`stepAllowance`: RustBuffer.ByValue,`objective`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1819,6 +1823,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_retry_after_header_millis() and 0xFFFF) != 32) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_read_run_signals() and 0xFFFF) != 3760) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_cancelled_task_flags() and 0xFFFF) != 15759) {
@@ -12801,6 +12808,69 @@ public object FfiConverterTypeRunConfigFacts: FfiConverterRustBuffer<RunConfigFa
 
 
 /**
+ * The run's facts.
+ */
+data class RunFactsRecord (
+    /**
+     * Its tasks.
+     */
+    var `tasks`: List<SignalTaskRecord>
+    , 
+    /**
+     * Its usage reports.
+     */
+    var `reports`: List<SignalReportRecord>
+    , 
+    /**
+     * Its completions, in the journal's order.
+     */
+    var `finishes`: List<SignalFinishRecord>
+    , 
+    /**
+     * Its memory; none until it has been read.
+     */
+    var `memory`: SignalMemoryRecord?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunFactsRecord: FfiConverterRustBuffer<RunFactsRecord> {
+    override fun read(buf: ByteBuffer): RunFactsRecord {
+        return RunFactsRecord(
+            FfiConverterSequenceTypeSignalTaskRecord.read(buf),
+            FfiConverterSequenceTypeSignalReportRecord.read(buf),
+            FfiConverterSequenceTypeSignalFinishRecord.read(buf),
+            FfiConverterOptionalTypeSignalMemoryRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RunFactsRecord) = (
+            FfiConverterSequenceTypeSignalTaskRecord.allocationSize(value.`tasks`) +
+            FfiConverterSequenceTypeSignalReportRecord.allocationSize(value.`reports`) +
+            FfiConverterSequenceTypeSignalFinishRecord.allocationSize(value.`finishes`) +
+            FfiConverterOptionalTypeSignalMemoryRecord.allocationSize(value.`memory`)
+    )
+
+    override fun write(value: RunFactsRecord, buf: ByteBuffer) {
+            FfiConverterSequenceTypeSignalTaskRecord.write(value.`tasks`, buf)
+            FfiConverterSequenceTypeSignalReportRecord.write(value.`reports`, buf)
+            FfiConverterSequenceTypeSignalFinishRecord.write(value.`finishes`, buf)
+            FfiConverterOptionalTypeSignalMemoryRecord.write(value.`memory`, buf)
+    }
+}
+
+
+
+/**
  * A task as `WorkflowRunFactory.create` builds it for a rewind.
  */
 data class RunFresh (
@@ -13380,6 +13450,69 @@ public object FfiConverterTypeRunRestore: FfiConverterRustBuffer<RunRestore> {
 
 
 /**
+ * Everything the run's records say to the light (`aive_core::signals::RunSignals`). A burst's spores are its task's `released`.
+ */
+data class RunSignalsRecord (
+    /**
+     * Memories in use, by time, then node, then task.
+     */
+    var `uses`: List<SignalUseRecord>
+    , 
+    /**
+     * Deliveries, by time, then sender, then receiver.
+     */
+    var `pulses`: List<LightPulseRecord>
+    , 
+    /**
+     * Every task's memory; empty until the memory has been read.
+     */
+    var `memory`: List<SignalTaskMemoryRecord>
+    , 
+    /**
+     * Bursts, by time, then task.
+     */
+    var `bursts`: List<LightBurstRecord>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunSignalsRecord: FfiConverterRustBuffer<RunSignalsRecord> {
+    override fun read(buf: ByteBuffer): RunSignalsRecord {
+        return RunSignalsRecord(
+            FfiConverterSequenceTypeSignalUseRecord.read(buf),
+            FfiConverterSequenceTypeLightPulseRecord.read(buf),
+            FfiConverterSequenceTypeSignalTaskMemoryRecord.read(buf),
+            FfiConverterSequenceTypeLightBurstRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RunSignalsRecord) = (
+            FfiConverterSequenceTypeSignalUseRecord.allocationSize(value.`uses`) +
+            FfiConverterSequenceTypeLightPulseRecord.allocationSize(value.`pulses`) +
+            FfiConverterSequenceTypeSignalTaskMemoryRecord.allocationSize(value.`memory`) +
+            FfiConverterSequenceTypeLightBurstRecord.allocationSize(value.`bursts`)
+    )
+
+    override fun write(value: RunSignalsRecord, buf: ByteBuffer) {
+            FfiConverterSequenceTypeSignalUseRecord.write(value.`uses`, buf)
+            FfiConverterSequenceTypeLightPulseRecord.write(value.`pulses`, buf)
+            FfiConverterSequenceTypeSignalTaskMemoryRecord.write(value.`memory`, buf)
+            FfiConverterSequenceTypeLightBurstRecord.write(value.`bursts`, buf)
+    }
+}
+
+
+
+/**
  * What the settling reads of a task's `TaskRun`.
  */
 data class RunStateFacts (
@@ -13808,6 +13941,541 @@ public object FfiConverterTypeSecondQueryVector: FfiConverterRustBuffer<SecondQu
     override fun write(value: SecondQueryVector, buf: ByteBuffer) {
             FfiConverterString.write(value.`space`, buf)
             FfiConverterSequenceFloat.write(value.`vector`, buf)
+    }
+}
+
+
+
+/**
+ * An artifact a task holds.
+ */
+data class SignalArtifactRecord (
+    /**
+     * `id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * The task's current run made it and it has text.
+     */
+    var `deliverable`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSignalArtifactRecord: FfiConverterRustBuffer<SignalArtifactRecord> {
+    override fun read(buf: ByteBuffer): SignalArtifactRecord {
+        return SignalArtifactRecord(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SignalArtifactRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterBoolean.allocationSize(value.`deliverable`)
+    )
+
+    override fun write(value: SignalArtifactRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterBoolean.write(value.`deliverable`, buf)
+    }
+}
+
+
+
+/**
+ * An episode one of the run's tasks made (`HiveEpisode`).
+ */
+data class SignalEpisodeRecord (
+    /**
+     * `id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * `taskRunId`.
+     */
+    var `taskRun`: kotlin.String
+    , 
+    /**
+     * `queued`.
+     */
+    var `queued`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSignalEpisodeRecord: FfiConverterRustBuffer<SignalEpisodeRecord> {
+    override fun read(buf: ByteBuffer): SignalEpisodeRecord {
+        return SignalEpisodeRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SignalEpisodeRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`taskRun`) +
+            FfiConverterBoolean.allocationSize(value.`queued`)
+    )
+
+    override fun write(value: SignalEpisodeRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`taskRun`, buf)
+            FfiConverterBoolean.write(value.`queued`, buf)
+    }
+}
+
+
+
+/**
+ * A task's completion in the run's journal (`TaskCompleted`).
+ */
+data class SignalFinishRecord (
+    /**
+     * `taskDefinitionId`.
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * `occurredAtEpochMillis`.
+     */
+    var `atMillis`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSignalFinishRecord: FfiConverterRustBuffer<SignalFinishRecord> {
+    override fun read(buf: ByteBuffer): SignalFinishRecord {
+        return SignalFinishRecord(
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SignalFinishRecord) = (
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterLong.allocationSize(value.`atMillis`)
+    )
+
+    override fun write(value: SignalFinishRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterLong.write(value.`atMillis`, buf)
+    }
+}
+
+
+
+/**
+ * What the memory layer holds of the run.
+ */
+data class SignalMemoryRecord (
+    /**
+     * The episodes its tasks made.
+     */
+    var `episodes`: List<SignalEpisodeRecord>
+    , 
+    /**
+     * The notes made from those.
+     */
+    var `notes`: List<SignalNoteRecord>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSignalMemoryRecord: FfiConverterRustBuffer<SignalMemoryRecord> {
+    override fun read(buf: ByteBuffer): SignalMemoryRecord {
+        return SignalMemoryRecord(
+            FfiConverterSequenceTypeSignalEpisodeRecord.read(buf),
+            FfiConverterSequenceTypeSignalNoteRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SignalMemoryRecord) = (
+            FfiConverterSequenceTypeSignalEpisodeRecord.allocationSize(value.`episodes`) +
+            FfiConverterSequenceTypeSignalNoteRecord.allocationSize(value.`notes`)
+    )
+
+    override fun write(value: SignalMemoryRecord, buf: ByteBuffer) {
+            FfiConverterSequenceTypeSignalEpisodeRecord.write(value.`episodes`, buf)
+            FfiConverterSequenceTypeSignalNoteRecord.write(value.`notes`, buf)
+    }
+}
+
+
+
+/**
+ * A note made from the run's episodes (`WebHead`, without its title).
+ */
+data class SignalNoteRecord (
+    /**
+     * `id`.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * `createdAtEpochMillis`.
+     */
+    var `createdMillis`: kotlin.Long
+    , 
+    /**
+     * `sources`.
+     */
+    var `sources`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSignalNoteRecord: FfiConverterRustBuffer<SignalNoteRecord> {
+    override fun read(buf: ByteBuffer): SignalNoteRecord {
+        return SignalNoteRecord(
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SignalNoteRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterLong.allocationSize(value.`createdMillis`) +
+            FfiConverterSequenceString.allocationSize(value.`sources`)
+    )
+
+    override fun write(value: SignalNoteRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterLong.write(value.`createdMillis`, buf)
+            FfiConverterSequenceString.write(value.`sources`, buf)
+    }
+}
+
+
+
+/**
+ * One usage report of the run (`ProviderUsageRecorded`).
+ */
+data class SignalReportRecord (
+    /**
+     * `taskDefinitionId`.
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * `providerId`.
+     */
+    var `provider`: kotlin.String
+    , 
+    /**
+     * `providerRunId`.
+     */
+    var `session`: kotlin.String
+    , 
+    /**
+     * `occurredAtEpochMillis`.
+     */
+    var `atMillis`: kotlin.Long
+    , 
+    /**
+     * `tokensAvoided` is not 0: a replayed habit.
+     */
+    var `replayed`: kotlin.Boolean
+    , 
+    /**
+     * `deliveredArtifactIds`; empty when unreported.
+     */
+    var `artifacts`: List<kotlin.String>
+    , 
+    /**
+     * `deliveredMemoryAddresses`; empty when unreported.
+     */
+    var `memory`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSignalReportRecord: FfiConverterRustBuffer<SignalReportRecord> {
+    override fun read(buf: ByteBuffer): SignalReportRecord {
+        return SignalReportRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SignalReportRecord) = (
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterString.allocationSize(value.`provider`) +
+            FfiConverterString.allocationSize(value.`session`) +
+            FfiConverterLong.allocationSize(value.`atMillis`) +
+            FfiConverterBoolean.allocationSize(value.`replayed`) +
+            FfiConverterSequenceString.allocationSize(value.`artifacts`) +
+            FfiConverterSequenceString.allocationSize(value.`memory`)
+    )
+
+    override fun write(value: SignalReportRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterString.write(value.`provider`, buf)
+            FfiConverterString.write(value.`session`, buf)
+            FfiConverterLong.write(value.`atMillis`, buf)
+            FfiConverterBoolean.write(value.`replayed`, buf)
+            FfiConverterSequenceString.write(value.`artifacts`, buf)
+            FfiConverterSequenceString.write(value.`memory`, buf)
+    }
+}
+
+
+
+/**
+ * What the memory layer has of one task.
+ */
+data class SignalTaskMemoryRecord (
+    /**
+     * The task's id.
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * Where its context stands.
+     */
+    var `parse`: SwarmParse
+    , 
+    /**
+     * The notes made from its own work.
+     */
+    var `released`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSignalTaskMemoryRecord: FfiConverterRustBuffer<SignalTaskMemoryRecord> {
+    override fun read(buf: ByteBuffer): SignalTaskMemoryRecord {
+        return SignalTaskMemoryRecord(
+            FfiConverterString.read(buf),
+            FfiConverterTypeSwarmParse.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SignalTaskMemoryRecord) = (
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterTypeSwarmParse.allocationSize(value.`parse`) +
+            FfiConverterSequenceString.allocationSize(value.`released`)
+    )
+
+    override fun write(value: SignalTaskMemoryRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterTypeSwarmParse.write(value.`parse`, buf)
+            FfiConverterSequenceString.write(value.`released`, buf)
+    }
+}
+
+
+
+/**
+ * One task of the run.
+ */
+data class SignalTaskRecord (
+    /**
+     * The task's id.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * Its task run's id.
+     */
+    var `taskRun`: kotlin.String
+    , 
+    /**
+     * Its status.
+     */
+    var `state`: SignalTaskState
+    , 
+    /**
+     * `assignedProviderId`.
+     */
+    var `provider`: kotlin.String?
+    , 
+    /**
+     * `providerRunId`.
+     */
+    var `session`: kotlin.String?
+    , 
+    /**
+     * The definition's `dependsOn`.
+     */
+    var `dependsOn`: List<kotlin.String>
+    , 
+    /**
+     * `artifacts`.
+     */
+    var `artifacts`: List<SignalArtifactRecord>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSignalTaskRecord: FfiConverterRustBuffer<SignalTaskRecord> {
+    override fun read(buf: ByteBuffer): SignalTaskRecord {
+        return SignalTaskRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeSignalTaskState.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeSignalArtifactRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SignalTaskRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`taskRun`) +
+            FfiConverterTypeSignalTaskState.allocationSize(value.`state`) +
+            FfiConverterOptionalString.allocationSize(value.`provider`) +
+            FfiConverterOptionalString.allocationSize(value.`session`) +
+            FfiConverterSequenceString.allocationSize(value.`dependsOn`) +
+            FfiConverterSequenceTypeSignalArtifactRecord.allocationSize(value.`artifacts`)
+    )
+
+    override fun write(value: SignalTaskRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`taskRun`, buf)
+            FfiConverterTypeSignalTaskState.write(value.`state`, buf)
+            FfiConverterOptionalString.write(value.`provider`, buf)
+            FfiConverterOptionalString.write(value.`session`, buf)
+            FfiConverterSequenceString.write(value.`dependsOn`, buf)
+            FfiConverterSequenceTypeSignalArtifactRecord.write(value.`artifacts`, buf)
+    }
+}
+
+
+
+/**
+ * A stored memory a task's request carried (`SporeUse`).
+ */
+data class SignalUseRecord (
+    /**
+     * `task`.
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * `sporeId`.
+     */
+    var `spore`: kotlin.String
+    , 
+    /**
+     * `atEpochMillis`.
+     */
+    var `atMillis`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSignalUseRecord: FfiConverterRustBuffer<SignalUseRecord> {
+    override fun read(buf: ByteBuffer): SignalUseRecord {
+        return SignalUseRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SignalUseRecord) = (
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterString.allocationSize(value.`spore`) +
+            FfiConverterLong.allocationSize(value.`atMillis`)
+    )
+
+    override fun write(value: SignalUseRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterString.write(value.`spore`, buf)
+            FfiConverterLong.write(value.`atMillis`, buf)
     }
 }
 
@@ -19812,6 +20480,53 @@ public object FfiConverterTypeSettlementKind: FfiConverterRustBuffer<SettlementK
 
 
 /**
+ * The part of a task's status the signals turn on (`TaskRunStatus`).
+ */
+
+enum class SignalTaskState {
+    
+    /**
+     * `Ready`.
+     */
+    READY,
+    /**
+     * `Completed`.
+     */
+    COMPLETED,
+    /**
+     * Any other.
+     */
+    OTHER;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSignalTaskState: FfiConverterRustBuffer<SignalTaskState> {
+    override fun read(buf: ByteBuffer) = try {
+        SignalTaskState.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: SignalTaskState) = 4UL
+
+    override fun write(value: SignalTaskState, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * The spend cap that was reached (`aive_core::workflow::run::SpendCap`).
  */
 
@@ -21004,6 +21719,38 @@ public object FfiConverterOptionalTypeSecondQueryVector: FfiConverterRustBuffer<
         } else {
             buf.put(1)
             FfiConverterTypeSecondQueryVector.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeSignalMemoryRecord: FfiConverterRustBuffer<SignalMemoryRecord?> {
+    override fun read(buf: ByteBuffer): SignalMemoryRecord? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeSignalMemoryRecord.read(buf)
+    }
+
+    override fun allocationSize(value: SignalMemoryRecord?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeSignalMemoryRecord.allocationSize(value)
+        }
+    }
+
+    override fun write(value: SignalMemoryRecord?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeSignalMemoryRecord.write(value, buf)
         }
     }
 }
@@ -23060,6 +23807,230 @@ public object FfiConverterSequenceTypeRunTaskFacts: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeRunTaskFacts.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSignalArtifactRecord: FfiConverterRustBuffer<List<SignalArtifactRecord>> {
+    override fun read(buf: ByteBuffer): List<SignalArtifactRecord> {
+        val len = buf.getInt()
+        return List<SignalArtifactRecord>(len) {
+            FfiConverterTypeSignalArtifactRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SignalArtifactRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSignalArtifactRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SignalArtifactRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSignalArtifactRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSignalEpisodeRecord: FfiConverterRustBuffer<List<SignalEpisodeRecord>> {
+    override fun read(buf: ByteBuffer): List<SignalEpisodeRecord> {
+        val len = buf.getInt()
+        return List<SignalEpisodeRecord>(len) {
+            FfiConverterTypeSignalEpisodeRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SignalEpisodeRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSignalEpisodeRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SignalEpisodeRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSignalEpisodeRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSignalFinishRecord: FfiConverterRustBuffer<List<SignalFinishRecord>> {
+    override fun read(buf: ByteBuffer): List<SignalFinishRecord> {
+        val len = buf.getInt()
+        return List<SignalFinishRecord>(len) {
+            FfiConverterTypeSignalFinishRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SignalFinishRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSignalFinishRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SignalFinishRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSignalFinishRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSignalNoteRecord: FfiConverterRustBuffer<List<SignalNoteRecord>> {
+    override fun read(buf: ByteBuffer): List<SignalNoteRecord> {
+        val len = buf.getInt()
+        return List<SignalNoteRecord>(len) {
+            FfiConverterTypeSignalNoteRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SignalNoteRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSignalNoteRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SignalNoteRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSignalNoteRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSignalReportRecord: FfiConverterRustBuffer<List<SignalReportRecord>> {
+    override fun read(buf: ByteBuffer): List<SignalReportRecord> {
+        val len = buf.getInt()
+        return List<SignalReportRecord>(len) {
+            FfiConverterTypeSignalReportRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SignalReportRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSignalReportRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SignalReportRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSignalReportRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSignalTaskMemoryRecord: FfiConverterRustBuffer<List<SignalTaskMemoryRecord>> {
+    override fun read(buf: ByteBuffer): List<SignalTaskMemoryRecord> {
+        val len = buf.getInt()
+        return List<SignalTaskMemoryRecord>(len) {
+            FfiConverterTypeSignalTaskMemoryRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SignalTaskMemoryRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSignalTaskMemoryRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SignalTaskMemoryRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSignalTaskMemoryRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSignalTaskRecord: FfiConverterRustBuffer<List<SignalTaskRecord>> {
+    override fun read(buf: ByteBuffer): List<SignalTaskRecord> {
+        val len = buf.getInt()
+        return List<SignalTaskRecord>(len) {
+            FfiConverterTypeSignalTaskRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SignalTaskRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSignalTaskRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SignalTaskRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSignalTaskRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSignalUseRecord: FfiConverterRustBuffer<List<SignalUseRecord>> {
+    override fun read(buf: ByteBuffer): List<SignalUseRecord> {
+        val len = buf.getInt()
+        return List<SignalUseRecord>(len) {
+            FfiConverterTypeSignalUseRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SignalUseRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSignalUseRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SignalUseRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSignalUseRecord.write(it, buf)
         }
     }
 }
@@ -25289,6 +26260,20 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterOptionalString.lower(`header`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Every signal of the run, from its flat facts (`aive_core::signals::read_signals`). One crossing per change of the run.
+         */ fun `readRunSignals`(`facts`: RunFactsRecord): RunSignalsRecord {
+            return FfiConverterTypeRunSignalsRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_read_run_signals(
+    
+        
+        FfiConverterTypeRunFactsRecord.lower(`facts`),_status)
 }
     )
     }
