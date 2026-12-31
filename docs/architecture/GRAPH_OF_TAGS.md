@@ -74,5 +74,6 @@ One real chat of 172 KB (751 memories, 73 questions; an answer counts when a res
 | 100 | 1335 KB | 18536 | 4734 | 10346 | 901 | 1459 | 17337 | 933 ms | 416 ms | 446.6 ms |
 
 - **Graph** is the graph of vectors, kept beside the bank ([Bounded memory](BOUNDED_MEMORY.md)).
+- **Several banks cost more than one.** The same 100 chats as ten banks of ten, measured 2026-12-31 against the single bank in the same run: a recall took 699 ms against 376, the first of a run 947 ms against 373, and the process grew by 44,075 bytes per 1,000 of chat against 19,996.
 - One chat pays for the empty tables: a page of 4 KB each, about 135 KB in all. Smaller pages save 14 to 19% at one session and cost 7 to 16% more at 100, so the page stays 4 KB.
 - What is left at 100 sessions, for each 1,000 bytes of chat: 3,886 vectors, 1,985 text and ids, 1,156 memories, 635 the index of texts, 304 the word index, 233 tag vectors' numbers and links, the rest other records and indexes.
