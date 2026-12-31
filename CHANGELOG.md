@@ -7,6 +7,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 ## The rest of the ecosystem (2026-12-31)
 
 - **Added** a swarm is also marked doubted when what it committed is later read as taken back: every file it replaced is found as it was before, after having been read from the repository as the swarm left it. Past hives and the queen say which of the two it was. No points change, and your next verdict on it settles it. Only changes made through the app's approved file proposals are seen. Not compiled or run.
+- **Added** `aive eval --arrangements` also reports which claims an agent says, itself, changed its mind. Nothing is scored by it.
 
 ## Positions (2026-12-31)
 

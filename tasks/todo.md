@@ -175,3 +175,4 @@ here. Left in Kotlin by design: model calls, stores, screens, words, store bound
 Stages 0, 4, 5, 6 and 7: what the roadmap listed as left, built where the design says enough. No tests run, no Gradle.
 
 - [x] Stage 0: a commit read as taken back marks its swarm doubted. Left: a fix, a traced failure, a redone goal.
+- [x] Stage 4: the dish counts an agent's own word that a claim changed its mind (`PERSUADED:`). Never scored.

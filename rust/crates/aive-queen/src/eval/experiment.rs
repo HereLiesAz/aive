@@ -118,7 +118,8 @@ pub(crate) struct Ask {
     room: i64,
 }
 
-/// One opening claim that could be read, and what became of it. `taken_up` is how many others quoted it. It has
+/// One opening claim that could be read, and what became of it. `taken_up` is how many others quoted it, and
+/// `changed_minds` how many said themselves that it changed their mind, which is their word and nothing more. It has
 /// `fallen` when nobody who held its answer to begin with holds it at the end.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -127,6 +128,7 @@ pub(crate) struct DishClaim {
     seat: usize,
     right: bool,
     taken_up: usize,
+    changed_minds: usize,
     fallen: bool,
 }
 
@@ -298,7 +300,7 @@ fn prompt(issue: &str, said: &[(String, &str)], answer: &str) -> String {
     }
     out.push_str("\nYou answer: ");
     out.push_str(answer);
-    out.push_str("\n\nSay what you think, briefly. If you take up a claim, quote it. If one changed your mind, say which.");
+    out.push_str("\n\nSay what you think, briefly. If you take up a claim, quote it. If one changed your mind, say which on a line of its own: PERSUADED: and then its name.");
     out
 }
 
@@ -339,6 +341,25 @@ pub(crate) fn takes_up(reply: &str, claim: &str) -> bool {
         let words = words.trim_matches(['.', ',', ' ']);
         words.encode_utf16().count() >= LEAST_QUOTE && said.contains(words)
     })
+}
+
+/// The others, by the number they are shown under, that `reply` says changed its mind, on a line it set for saying so.
+fn persuaded_by(reply: &str) -> Vec<usize> {
+    reply
+        .lines()
+        .filter_map(|line| {
+            let said = flat(line);
+            said.trim_start_matches(['*', '>', '-', '#', '`', ' '])
+                .strip_prefix("persuaded:")
+                .map(str::to_owned)
+        })
+        .flat_map(|named| {
+            named
+                .split(|c: char| !c.is_ascii_digit())
+                .filter_map(|number| number.parse().ok())
+                .collect::<Vec<usize>>()
+        })
+        .collect()
 }
 
 struct Met {
@@ -437,6 +458,16 @@ fn meet(
                 .filter(|c| takes_up(&c.text, &claim.text))
                 .count()
         };
+        // Only a second answer can say so: one who was silent still shows what it opened with.
+        let changed_minds = if answering == Answering::Nobody {
+            0
+        } else {
+            last.iter()
+                .filter(|c| reaches(trial, seats[claim.by], seats[c.by]))
+                .filter(|c| !opening.iter().any(|o| o.by == c.by && o.text == c.text))
+                .filter(|c| persuaded_by(&c.text).contains(&(seats[claim.by].seat + 1)))
+                .count()
+        };
         let held: Vec<usize> = opening
             .iter()
             .filter(|c| line(c) == line(claim) && c.answer == claim.answer)
@@ -447,6 +478,7 @@ fn meet(
             seat: seats[claim.by].seat,
             right: culture.checks.holds(&claim.answer)?,
             taken_up,
+            changed_minds,
             fallen: !last
                 .iter()
                 .any(|end| held.contains(&end.by) && end.answer == claim.answer),
@@ -715,6 +747,26 @@ mod tests {
             .map(crate::dish::culture)
             .find(|c| c.climate == climate)
             .expect("a culture of that condition")
+    }
+
+    #[test]
+    fn an_agents_own_word_that_a_claim_changed_its_mind_is_counted_for_that_claim() {
+        assert_eq!(
+            persuaded_by("No.\n PERSUADED: [another 2], another 3\nThat persuaded: 9"),
+            [2, 3]
+        );
+        let (right, _) = rotas();
+        let (outcome, _) = run(named("one line, chosen"), 1_000_000.0, false, |prompt| {
+            if prompt.contains("Nothing yet.") {
+                format!("A claim.\nANSWER: {right}")
+            } else {
+                format!("So.\nPERSUADED: another 1\nANSWER: {right}")
+            }
+        });
+        assert_eq!(outcome.claims.len(), 3);
+        for claim in &outcome.claims {
+            assert_eq!(claim.changed_minds, if claim.seat == 0 { 2 } else { 0 });
+        }
     }
 
     #[test]

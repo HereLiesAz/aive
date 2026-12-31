@@ -70,6 +70,10 @@ It also says what became of each opening claim (stage 4, claims and feeding, her
 their authors are fed by, and what share of wrong and of right claims **fell**. A claim has fallen when nobody in its line who held its
 answer to begin with holds it at the end. A quotation shorter than 12 characters does not count. Built 2026-12-30, not compiled or run.
 
+Each agent is also asked, in the same words in every arrangement, to say on a line of its own which of the others changed its mind
+(`PERSUADED:` and its name). The report gives the share of claims someone said that of. It is the agent's word, set beside what was
+quoted and what fell, and nothing is scored by it. Built 2026-12-31, not compiled or run.
+
 Every agent gets the same kind of prompt: what is at issue, what has been said, and what it answers. None is told what it is, what to aim for or that it is tested.
 
 Choices the design did not fix, so say to change any:
