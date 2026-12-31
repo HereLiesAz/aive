@@ -169,3 +169,9 @@ memory planning the engine also uses) are the queen.
 Review (2026-12-30): slices 0-17 are in `aive-queen` and clippy is clean. Rust tests run only in CI; no Kotlin was compiled
 here. Left in Kotlin by design: model calls, stores, screens, words, store bounds and the one-open-question rule of
 `SessionDialogues`.
+
+## The rest of the procedural ecosystem (2026-12-31)
+
+Stages 0, 4, 5, 6 and 7: what the roadmap listed as left, built where the design says enough. No tests run, no Gradle.
+
+- [x] Stage 0: a commit read as taken back marks its swarm doubted. Left: a fix, a traced failure, a redone goal.

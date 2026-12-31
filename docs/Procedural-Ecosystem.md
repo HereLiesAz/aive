@@ -399,10 +399,12 @@ A result can be right with low confidence, as a clone's usually is. It can be wr
 | You run a step of it again | Yes: the pass is taken back |
 | A later run fails, and the cause is traced to it | No |
 | A test or CI that covers it fails later | No |
-| The change is reverted, or fixed, afterwards | No |
+| The change is reverted, or fixed, afterwards | A revert the app reads for itself; a fix, no |
 | A later swarm for the same goal has to redo what it delivered | No |
 
 You saying so is certain. The rest are clues: a later failure may not be this result's fault. *Proposed:* a clue marks the score as doubted, and it counts for less until you or a check settles it.
+
+**Built 2026-12-31, not compiled or run.** Two clues mark a swarm doubted (`review.doubted`): a swarm continuing it failing a test or CI step, and what it committed being taken back. The second is read only from swarms' own records: every file the commit replaced is later read from the repository as the commit left it, and after that found as it was before (`K/workflow/improvement/FileRecords.kt`). A branch that was never merged is never read as the commit left it, so it gives no clue; putting the change back again lifts the doubt; files the commit created are not looked at. A revert no swarm reads, a fix made some other way, a failure traced to a result and a later swarm redoing it are not seen: nothing in the record shows them without guessing.
 
 **4. The blame goes where the argument went.** When a result falls short, the hive reads back through the record: which place gave way, which claim won there, who relied on it, and **whether anyone had objected and lost**. If someone had, the fault lies in how that objection was heard, which is the arrangement, and that is what changes. If nobody had, what was missing was somebody who would. Those need different repairs.
 

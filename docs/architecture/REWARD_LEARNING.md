@@ -37,7 +37,7 @@ The owner: "even when a hive is scored well for the result it created, if that r
 
 - The end of a run gives its first score, not its last.
 - A correction has to reach what was built on the score, not only the total.
-- Partly built. A swarm that continues another and fails a test or CI step marks the earlier one **doubted** (Past hives and the queen's planning packet say so): no points change, and a verdict you give afterwards settles it. A step you run again has its earlier pass taken back; you can judge any ended swarm and change your mind; and the app's choices follow both. A verdict also reaches the value tuning, creature reserves, hatchlings, the training export and what the queen is told. The rest of the design, and what stands in the way, is in [`../Procedural-Ecosystem.md`](../Procedural-Ecosystem.md), "Retroactive scoring".
+- Partly built. A swarm that continues another and fails a test or CI step, or a commit later read as taken back, marks the earlier swarm **doubted** (Past hives and the queen's planning packet say which): no points change, and a verdict you give afterwards settles it. A step you run again has its earlier pass taken back; you can judge any ended swarm and change your mind; and the app's choices follow both. A verdict also reaches the value tuning, creature reserves, hatchlings, the training export and what the queen is told. The rest of the design, and what stands in the way, is in [`../Procedural-Ecosystem.md`](../Procedural-Ecosystem.md), "Retroactive scoring".
 
 ## Ruled 2026-12-30: the queen reviews every ended swarm
 

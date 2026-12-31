@@ -151,25 +151,39 @@ private data class ReviewVerdictLine(val runId: String, val approved: Boolean, v
 private data class ReviewLedger(
     val reviews: List<SwarmReview>,
     val verdicts: List<ReviewVerdictLine>,
-    val doubted: List<String> = emptyList(),
+    val doubted: List<Doubt> = emptyList(),
 )
 
 private fun QueenScoreState.verdictLines(): List<ReviewVerdictLine> =
     scores.mapNotNull { line -> line.approved?.let { ReviewVerdictLine(line.runId, it, line.atEpochMillis) } }
 
-private fun QueenScoreState.reviewLedger(doubted: Set<String> = emptySet()): ReviewLedger =
-    ReviewLedger(reviews, verdictLines(), doubted.toList())
+private fun QueenScoreState.reviewLedger(doubted: Map<String, String> = emptyMap()): ReviewLedger =
+    ReviewLedger(reviews, verdictLines(), doubted.map { Doubt(it.key, it.value) })
+
+/** A swarm in doubt, and why: "check" (a swarm continuing it failed one) or "reverted" (what it committed was taken back). */
+@Serializable
+private data class Doubt(val runId: String, val why: String)
 
 /** A later swarm continuing [parents], whose test or CI step failed at [atEpochMillis]. */
 @Serializable
 internal data class LaterFailure(val parents: List<String>, val atEpochMillis: Long)
 
 @Serializable
-private data class ReviewDoubtsAsk(val later: List<LaterFailure>, val verdicts: List<ReviewVerdictLine>)
+private data class ReviewDoubtsAsk(
+    val later: List<LaterFailure>,
+    val verdicts: List<ReviewVerdictLine>,
+    val commits: List<FileCommit>,
+    val seen: List<FileSeen>,
+)
 
-/** The swarms [later] gives reason to doubt: marked only, and settled by a verdict the keeper gives afterwards. */
-internal fun swarmsInDoubt(later: List<LaterFailure>, state: QueenScoreState): Set<String> =
-    askQueenRules<ReviewDoubtsAsk, List<String>>("review.doubted", ReviewDoubtsAsk(later, state.verdictLines())).toSet()
+/**
+ * The swarms [later] failures and the files in [files] give reason to doubt, each with why: marked only, and settled by a
+ * verdict the keeper gives afterwards.
+ */
+internal fun swarmsInDoubt(later: List<LaterFailure>, state: QueenScoreState, files: FileRecords = FileRecords()): Map<String, String> =
+    askQueenRules<ReviewDoubtsAsk, List<Doubt>>(
+        "review.doubted", ReviewDoubtsAsk(later, state.verdictLines(), files.commits, files.seen),
+    ).associate { it.runId to it.why }
 
 @Serializable
 private data class ReviewStepScore(val workerRef: String, val points: Int)
@@ -208,7 +222,7 @@ internal fun QueenScoreState.swarmMarks(): SwarmMarks {
  * Her earlier reviews as her planning packet carries them, oldest news first: what she gave, and after it, apart from it, what
  * the keeper judged. A verdict on an older swarm brings that swarm back to her.
  */
-internal fun reviewsForPlanning(state: QueenScoreState, doubted: Set<String> = emptySet()): List<String> =
+internal fun reviewsForPlanning(state: QueenScoreState, doubted: Map<String, String> = emptyMap()): List<String> =
     askQueenRules("review.forPlanning", state.reviewLedger(doubted))
 
 /**
