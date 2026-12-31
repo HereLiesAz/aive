@@ -169,6 +169,32 @@ enum class QueenVoice(val relay: QueenRelay?) {
     HiveBlocked(QueenRelay.Watch),
     HiveStopped(null),
     HiveFailedBecause(null),
+
+    // --- What an agent queen changed herself, and what she asked for and was refused (queen/AuthorityNotes.kt). Kept apart, after every other voice. ---
+    ActStepReworded(QueenRelay.Watch),
+    ActStepAssigned(QueenRelay.Watch),
+    ActStepWaits(QueenRelay.Watch),
+    ActStepAdded(QueenRelay.Watch),
+    ActStepRedone(QueenRelay.Watch),
+    ActSwarmRested(QueenRelay.Watch),
+    ActSwarmResumed(QueenRelay.Watch),
+    ActSwarmStopped(QueenRelay.Watch),
+    ActCreatureInstructed(QueenRelay.Watch),
+    ActCreatureDescribed(QueenRelay.Watch),
+    ActCreatureMoved(QueenRelay.Watch),
+    ActCreatureSlept(QueenRelay.Watch),
+    ActCreatureWoken(QueenRelay.Watch),
+    ActCreatureMade(QueenRelay.Watch),
+    ActValueSet(QueenRelay.Watch),
+    ActRefusedScoring(QueenRelay.Watch),
+    ActRefusedApprovals(QueenRelay.Watch),
+    ActRefusedPermissions(QueenRelay.Watch),
+    ActRefusedTools(QueenRelay.Watch),
+    ActRefusedSpend(QueenRelay.Watch),
+    ActRefusedRule(QueenRelay.Watch),
+    ActRefusedOutside(QueenRelay.Watch),
+    ActRefusedNotPossible(QueenRelay.Watch),
+    ActRefusedUnknown(QueenRelay.Watch),
 }
 
 /** Where a note leads: an existing place, never a new one. */

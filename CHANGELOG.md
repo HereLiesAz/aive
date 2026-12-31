@@ -4,6 +4,23 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The queen's own changes (2026-12-31)
+
+- **Added** where her creature is filled by an agent, the queen changes a swarm herself as its steps end: she rewrites, adds, reassigns and repeats steps, rests or stops the swarm, edits, wakes, sleeps and makes creatures, and sets the values the ecology's rules use. No approval of yours is asked for these. Scoring, approvals, permissions, tools, spending and your rules are refused. Each change and refusal is shown in Messages and the log. Not yet run on live models.
+
+## The rest of the ecosystem (2026-12-31)
+
+- **Added** a swarm is also marked doubted when what it committed is later read as taken back: every file it replaced is found as it was before, after having been read from the repository as the swarm left it. Past hives and the queen say which of the two it was. No points change, and your next verdict on it settles it. Only changes made through the app's approved file proposals are seen. Not compiled or run.
+- **Added** `aive eval --arrangements` also reports which claims an agent says, itself, changed its mind. Nothing is scored by it.
+- **Added** `aive eval --arrangements` reports how often a claim that was right was turned down, and only use showed it.
+- Confidence is raised where different models reached one place without hearing each other, and Past hives says how the less and the more confident results have held.
+- A swarm that fell short has the places that rested on one model repeated named for the queen to look at first.
+- Where the record of how roles did says nothing, the one better fed by being taken up is given the step.
+- A hatched creature carries one parent's instructions: they are not joined with the others' or added to by mutation.
+- Arrangement experiment: each result keeps the colony's genes and how often its lines fell alike; with `--store` the best arrangement for each climate is named, and `--bred` runs it again with one change beside it.
+- A spore bank across hives needed nothing built: the roles are one roster shared by every hive.
+- A step lost after you changed what was asked and ran it again comes back as a season fossil, beside drought.
+
 ## Positions (2026-12-31)
 
 Not compiled (Kotlin) and no tests run.

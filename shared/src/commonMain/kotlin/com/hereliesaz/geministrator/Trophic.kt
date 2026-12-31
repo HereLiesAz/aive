@@ -115,7 +115,10 @@ private data class TrophicPath(
  * The lines of one place are not redundant in that sense: together they count as one producer, and each is paid its
  * share of the meal in full, so a spare line does not starve for having been spare.
  */
-internal fun trophicEvidence(run: WorkflowRun, reports: List<ProviderUsageRecorded>): Map<RoleDefinitionId, TrophicRunEvidence> {
+internal fun trophicEvidence(
+    run: WorkflowRun, reports: List<ProviderUsageRecorded>,
+    values: EcologyValues = EcologyValueBook.at(run.createdAtEpochMillis),
+): Map<RoleDefinitionId, TrophicRunEvidence> {
     val definition = run.definitionSnapshot ?: return emptyMap()
     if (run.roleSnapshot.isEmpty()) return emptyMap()
     val roles = run.roleSnapshot.associateBy { it.id }
@@ -139,7 +142,7 @@ internal fun trophicEvidence(run: WorkflowRun, reports: List<ProviderUsageRecord
     val credit = mutableMapOf<RoleDefinitionId, Int>()
     for (path in accepted.values.flatten()) {
         val sharing = accepted.getValue(path.consumer).distinctBy { it.feeder }
-        val pot = if (path.reviewer) TROPHIC_APPROVAL else TROPHIC_READ
+        val pot = if (path.reviewer) values.trophicApproval else values.trophicRead
         credit[path.role] = (credit[path.role] ?: 0) + pot / sharing.size
     }
     return paths.groupBy { it.role }.mapNotNull { (id, own) ->
@@ -163,8 +166,8 @@ private fun isReviewerPath(run: WorkflowRun, consumer: TaskDefinition, roles: Ma
 internal enum class TrophicState { Fed, Hungry, Starving, Starved }
 
 internal fun trophicStateOf(hundredths: Int): TrophicState = when {
-    hundredths >= TROPHIC_FED -> TrophicState.Fed
-    hundredths >= TROPHIC_HUNGRY -> TrophicState.Hungry
+    hundredths >= EcologyValueBook.now().trophicFed -> TrophicState.Fed
+    hundredths >= EcologyValueBook.now().trophicHungry -> TrophicState.Hungry
     hundredths > 0 -> TrophicState.Starving
     else -> TrophicState.Starved
 }
@@ -197,6 +200,8 @@ internal const val TROPHIC_HUNGRY = 2_000
  * no-op. A role with no downstream evidence and no mark has no entry: unreported, not zero and not the start. A run the
  * keeper judged poor fed nobody and costs each role with evidence a barren run; one only the queen judged poor feeds nobody.
  * Her marks on a run (SwarmReview.kt) then move each role by [TROPHIC_MARK] a point, added to whatever else the run did.
+ * The values an agent queen may set ([EcologyValues]) are those that stood when the run was made; what a verdict or a mark
+ * moves stays fixed.
  */
 internal data class TrophicHistory(
     val balances: Map<RoleDefinitionId, Int> = emptyMap(),
@@ -208,16 +213,18 @@ internal data class TrophicHistory(
     ): TrophicHistory {
         if (run.id in seen) return this
         val next = balances.toMutableMap()
-        val evidence = trophicEvidence(run, reports)
+        val values = EcologyValueBook.at(run.createdAtEpochMillis)
+        val evidence = trophicEvidence(run, reports, values)
         for (role in evidence.keys + marks.keys) {
             val seenOf = evidence[role]
             val fed = when {
                 seenOf == null -> 0
-                seenOf.barren || poor -> -TROPHIC_BARREN_RUN
+                poor -> -TROPHIC_BARREN_RUN
+                seenOf.barren -> -values.trophicBarren
                 queenPoor -> 0
                 else -> seenOf.credit
             }
-            next[role] = ((next[role] ?: TROPHIC_START) + fed + (marks[role] ?: 0) * TROPHIC_MARK).coerceIn(0, TROPHIC_MAX)
+            next[role] = ((next[role] ?: values.trophicStart) + fed + (marks[role] ?: 0) * TROPHIC_MARK).coerceIn(0, TROPHIC_MAX)
         }
         return TrophicHistory(next, seen + run.id)
     }
@@ -256,3 +263,22 @@ internal fun wakingRoles(roles: Collection<RoleDefinition>, balances: Map<RoleDe
             balances.mapKeys { it.key.value },
         ),
     ).mapTo(linkedSetOf()) { RoleDefinitionId(it) }
+
+@Serializable
+private data class AskedRole(val id: String, val reserve: Int?)
+
+@Serializable
+private data class FedAsk(val candidates: List<AskedRole>, val start: Int)
+
+/**
+ * Of [roles], the one better fed by being taken up than all the others (`evolution.bestFed`), or null: then the usual one
+ * stands. Only among agents, since a scripted role is never fed, and never the Antagonist, which is not a creature.
+ */
+internal fun bestFed(roles: Collection<RoleDefinition>, balances: Map<RoleDefinitionId, Int>): RoleDefinitionId? {
+    val asked = roles.filterNot { isAntagonist(it) }
+    if (asked.size < 2 || asked.any { it.executionSource != RoleExecutionSource.Agent }) return null
+    return askQueenRules<FedAsk, String?>(
+        "evolution.bestFed",
+        FedAsk(asked.map { AskedRole(it.id.value, balances[it.id]) }, TROPHIC_START),
+    )?.let(::RoleDefinitionId)
+}

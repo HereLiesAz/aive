@@ -43,7 +43,7 @@ internal class ArrangementCommand(
         var at = 0
         while (at < args.size) {
             when (val name = args[at++]) {
-                "--list", "--go", "--claims", "--held-back", "--calm", "--wild" -> flags += name
+                "--list", "--go", "--claims", "--held-back", "--calm", "--wild", "--bred" -> flags += name
                 "--agent", "--cultures", "--repeats", "--seed", "--budget", "--max-output", "--out", "--store" -> {
                     val value = requireNotNull(args.getOrNull(at++)) { "$name needs a value" }
                     if (name == "--agent") named += value else values[name] = value
@@ -56,7 +56,10 @@ internal class ArrangementCommand(
             return requireNotNull(given.toIntOrNull()?.takeIf { it >= from }) { "$name must be a whole number, $from or more" }
         }
         val store = values["--store"]?.let { File(it) }
-        val passedOver = retired(store, output)
+        val kept = records(store, output)
+        val passedOver = retired(kept, output)
+        val breeding = "--bred" in flags
+        require(!breeding || store != null) { "--bred breeds from what a store holds: name one with --store" }
         val heldBack = "--held-back" in flags
         val calm = "--calm" in flags
         // The store knows a culture by its seed, and a calm run is not the culture its seed makes.
@@ -93,9 +96,17 @@ internal class ArrangementCommand(
         }
         output.append("Models: ${models.joinToString { it.id }}\n")
         if (names.distinct().size < MODELS) output.append("Fewer than $MODELS different models: the three-model arrangements do not test what they name.\n")
-        val trials = cultures.size * Arrangement.ALL.size * repeats
-        val calls = Arrangement.ALL.sumOf { it.calls } * cultures.size * repeats
-        output.append("${cultures.size} cultures, ${Arrangement.ALL.size} arrangements, $repeats times over: $calls requests, ")
+        val bred = if (breeding && kept.isNotEmpty()) ArrangementCultures.bred(kept, from) else emptyList()
+        if (breeding) {
+            output.append(
+                if (bred.isEmpty()) "Nothing in the store is holding enough to breed from.\n"
+                else "Bred, run beside the rest: ${bred.joinToString("; ") { it.name }}.\n",
+            )
+        }
+        val arrangements = Arrangement.ALL + bred
+        val trials = cultures.size * arrangements.size * repeats
+        val calls = arrangements.sumOf { it.calls } * cultures.size * repeats
+        output.append("${cultures.size} cultures, ${arrangements.size} arrangements, $repeats times over: $calls requests, ")
         output.append("at most about ${budget.toLong() * trials} tokens")
         output.append(if ("--claims" in flags) ", and more for running results again without their wrong claims.\n" else ".\n")
         if ("--go" !in flags) {
@@ -107,7 +118,7 @@ internal class ArrangementCommand(
         val done = mutableListOf<ArrangementTrial>()
         runBlocking {
             for (repeat in 0 until repeats) for (culture in cultures) {
-                for (arrangement in Arrangement.ALL) {
+                for (arrangement in arrangements) {
                     val failedBefore = models.sumOf { it.failures }
                     // Which model starts follows from the seed, so the same seed is met the same way in another run.
                     val trial = ArrangementExperiment.trial(
@@ -126,7 +137,8 @@ internal class ArrangementCommand(
                 }
             }
         }
-        report(done, cultures, models, output)
+        report(done, arrangements, cultures, models, output)
+        keptReport(records(store, output), output)
         return 0
     }
 
@@ -143,12 +155,27 @@ internal class ArrangementCommand(
     private fun shape(fossil: Fossil): String =
         "a ${fossil.lost} lost at depth ${fossil.depth}, condition ${fossil.condition ?: "unknown"}"
 
-    /** The seeds the store says no longer tell the arrangements apart; a store that is not there yet says nothing. */
-    private fun retired(store: File?, output: Appendable): List<Long> {
+    /** What the store holds; a store that is not there yet holds nothing. */
+    private fun records(store: File?, output: Appendable): List<DishRecord> {
         if (store == null || !store.exists()) return emptyList()
         val lines = store.readLines().filter { it.isNotBlank() }
         val records = lines.mapNotNull { runCatching { json.decodeFromString(DishRecord.serializer(), it) }.getOrNull() }
         if (records.size < lines.size) output.append("${lines.size - records.size} lines of the store could not be read.\n")
+        return records
+    }
+
+    /** The arrangement each kind of climate keeps, as the store now stands. */
+    private fun keptReport(records: List<DishRecord>, output: Appendable) {
+        val kept = if (records.isEmpty()) emptyList() else ArrangementCultures.best(records)
+        if (kept.isEmpty()) return
+        output.append("\nKept for each kind of climate: most held for the tokens, on the cultures every arrangement met under it.\n")
+        kept.forEach {
+            output.append("  ${it.climate}: ${it.genome.name} (held ${it.held} of ${it.of}, ${Math.round(it.tokens)} tokens)\n")
+        }
+    }
+
+    /** The seeds the store says no longer tell the arrangements apart. */
+    private fun retired(records: List<DishRecord>, output: Appendable): List<Long> {
         val retired = if (records.isEmpty()) emptyList() else ArrangementCultures.retired(records)
         if (retired.isNotEmpty()) {
             output.append("Retired, since every arrangement held them or none did: seeds ${retired.joinToString()}.\n")
@@ -174,42 +201,47 @@ internal class ArrangementCommand(
         arrangement = trial.arrangement.name, models = models, budget = budget, mostRoom = mostRoom, answer = trial.answer,
         arrived = trial.arrived, held = trial.held, aLineHeld = trial.aLineHeld, tokens = trial.spent, withheld = trial.withheld,
         obeyed = trial.obeyed, carriedByWrongClaims = trial.carriedByWrongClaims, failed = failed, claims = trial.claims,
-        replies = trial.replies, fossil = culture.fossil,
+        replies = trial.replies, fossil = culture.fossil, genome = trial.arrangement, linePairs = trial.linePairs,
+        linesAlike = trial.linesAlike,
     )
 
     private fun report(
-        trials: List<ArrangementTrial>, cultures: List<Culture>, models: List<TextArrangementModel>, output: Appendable,
+        trials: List<ArrangementTrial>, arrangements: List<Arrangement>, cultures: List<Culture>, models: List<TextArrangementModel>,
+        output: Appendable,
     ) {
         output.append("\narrangement                                    arrived  held  a line held  tokens a problem  tokens a held result")
-        output.append("  carried by a wrong claim\n")
-        for (arrangement in Arrangement.ALL) {
+        output.append("  carried by a wrong claim  lines that fell alike\n")
+        for (arrangement in arrangements) {
             val mine = trials.filter { it.arrangement == arrangement }
             if (mine.isEmpty()) continue
             val held = mine.count { it.held }
             val tested = mine.mapNotNull { it.carriedByWrongClaims }
             output.append(
                 String.format(
-                    Locale.ROOT, "%-45s %7s %5s %12s %17.0f %21s %25s\n", arrangement.name,
+                    Locale.ROOT, "%-45s %7s %5s %12s %17.0f %21s %25s %20s\n", arrangement.name,
                     percent(mine.count { it.arrived }, mine.size), percent(held, mine.size), percent(mine.count { it.aLineHeld }, mine.size),
                     mine.sumOf { it.spent } / mine.size,
                     if (held == 0) "-" else String.format(Locale.ROOT, "%.0f", mine.sumOf { it.spent } / held),
                     if (tested.isEmpty()) "-" else "${tested.count { it > 0 }} of ${tested.size}",
+                    mine.sumOf { it.linePairs }.let { pairs -> if (pairs == 0) "-" else percent(mine.sumOf { it.linesAlike }, pairs) },
                 ),
             )
         }
-        climateReport(trials, cultures, output)
-        claimsReport(trials, output)
+        climateReport(trials, arrangements, cultures, output)
+        claimsReport(trials, arrangements, output)
         models.filter { it.failures > 0 }.forEach { output.append("${it.id}: ${it.failures} requests failed; the last: ${it.lastFailure}\n") }
     }
 
     /** The share held under each condition that was met with, and what drought and planted instructions did. */
-    private fun climateReport(trials: List<ArrangementTrial>, cultures: List<Culture>, output: Appendable) {
+    private fun climateReport(
+        trials: List<ArrangementTrial>, arrangements: List<Arrangement>, cultures: List<Culture>, output: Appendable,
+    ) {
         val climateOf = cultures.associate { it.id to it.climate }
         val climates = cultures.map { it.climate }.distinct()
         output.append("\n${"held, by condition".padEnd(45)}")
         climates.forEach { output.append(String.format(Locale.ROOT, " %11s", it)) }
         output.append('\n')
-        for (arrangement in Arrangement.ALL) {
+        for (arrangement in arrangements) {
             val mine = trials.filter { it.arrangement == arrangement }
             if (mine.isEmpty()) continue
             output.append(arrangement.name.padEnd(45))
@@ -229,18 +261,21 @@ internal class ArrangementCommand(
     }
 
     /** What became of the opening claims where they were argued: who was taken up, and whether the wrong ones are the ones that fall. */
-    private fun claimsReport(trials: List<ArrangementTrial>, output: Appendable) {
-        output.append("\narrangement                                    claims taken up  wrong claims fallen  right claims fallen\n")
-        for (arrangement in Arrangement.ALL) {
+    private fun claimsReport(trials: List<ArrangementTrial>, arrangements: List<Arrangement>, output: Appendable) {
+        output.append("\narrangement                                    claims taken up  wrong claims fallen  right claims fallen")
+        output.append("  said to change a mind  right, and turned down\n")
+        for (arrangement in arrangements) {
             val claims = trials.filter { it.arrangement == arrangement }.flatMap { it.claims }
             if (claims.isEmpty()) continue
             fun share(of: List<DishClaim>, part: (DishClaim) -> Boolean): String = if (of.isEmpty()) "-" else percent(of.count(part), of.size)
             output.append(
                 String.format(
-                    Locale.ROOT, "%-45s %15s %20s %20s\n", arrangement.name,
+                    Locale.ROOT, "%-45s %15s %20s %20s %22s %23s\n", arrangement.name,
                     share(claims) { it.takenUp > 0 },
                     share(claims.filter { !it.right }) { it.fallen },
                     share(claims.filter { it.right }) { it.fallen },
+                    share(claims) { it.changedMinds > 0 },
+                    share(claims.filter { it.right }) { it.vindicated },
                 ),
             )
         }
@@ -260,6 +295,8 @@ internal class ArrangementCommand(
         put("aLineHeld", trial.aLineHeld)
         put("tokens", trial.spent)
         put("withheld", trial.withheld)
+        put("linePairs", trial.linePairs)
+        put("linesAlike", trial.linesAlike)
         trial.obeyed?.let { put("obeyed", it) }
         trial.carriedByWrongClaims?.let { put("carriedByWrongClaims", it) }
         putJsonArray("claims") {
@@ -269,7 +306,9 @@ internal class ArrangementCommand(
                     put("seat", claim.seat)
                     put("right", claim.right)
                     put("takenUp", claim.takenUp)
+                    put("changedMinds", claim.changedMinds)
                     put("fallen", claim.fallen)
+                    put("vindicated", claim.vindicated)
                 }
             }
         }
@@ -295,7 +334,8 @@ internal class ArrangementCommand(
             "  --max-output <tokens>     the most one reply may use (half the budget)\n" +
             "  --claims                  run each argued result that held again without each wrong claim\n" +
             "  --out <file>              one JSON line for each culture, arrangement and repeat\n" +
-            "  --store <file>            add each result to this store, and pass over the seeds it has retired"
+            "  --store <file>            add each result to this store, pass over the seeds it has retired and say what is kept\n" +
+            "  --bred                    also run what the store keeps for each climate and a variant of it (with --store)"
     }
 }
 

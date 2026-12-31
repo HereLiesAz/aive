@@ -33,18 +33,53 @@ impl Answering {
     }
 }
 
-/// `lines` groups of `seats` agents each; no line hears another.
+/// `lines` groups of `seats` agents each; no line hears another. These are a colony's genes: who is in it, who hears
+/// whom, and how many lines with how much room.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Arrangement {
     pub(crate) name: String,
-    lines: usize,
-    seats: usize,
-    different_models: bool,
-    answering: Answering,
+    pub(crate) lines: usize,
+    pub(crate) seats: usize,
+    pub(crate) different_models: bool,
+    pub(crate) answering: Answering,
 }
 
 impl Arrangement {
+    /// The arrangement of these genes. A gene that can make no difference is set aside (one line has no other to have
+    /// another model, one seat has nobody to answer), and one that is always run keeps its name.
+    pub(crate) fn of(
+        lines: usize,
+        seats: usize,
+        different_models: bool,
+        answering: Answering,
+    ) -> Self {
+        let different_models = different_models && lines > 1;
+        let answering = if seats > 1 {
+            answering
+        } else {
+            Answering::Nobody
+        };
+        let known = all().into_iter().find(|a| {
+            (a.lines, a.seats, a.different_models, a.answering)
+                == (lines, seats, different_models, answering)
+        });
+        known.unwrap_or_else(|| {
+            let models = if different_models {
+                "a model a line"
+            } else {
+                "one model"
+            };
+            Self {
+                name: format!("bred: {lines}x{seats}, {models}, {}", answering.label()),
+                lines,
+                seats,
+                different_models,
+                answering,
+            }
+        })
+    }
+
     /// The requests one problem takes: each agent twice, and whoever asked once more when there is more than one line
     /// to compile.
     pub(crate) fn calls(&self) -> i64 {
@@ -118,8 +153,10 @@ pub(crate) struct Ask {
     room: i64,
 }
 
-/// One opening claim that could be read, and what became of it. `taken_up` is how many others quoted it. It has
-/// `fallen` when nobody who held its answer to begin with holds it at the end.
+/// One opening claim that could be read, and what became of it. `taken_up` is how many others quoted it, and
+/// `changed_minds` how many said themselves that it changed their mind, which is their word and nothing more. It has
+/// `fallen` when nobody who held its answer to begin with holds it at the end, and it is `vindicated` when it was right
+/// and what was handed on turned out not to hold: it was turned down, and only use showed it.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DishClaim {
@@ -127,7 +164,9 @@ pub(crate) struct DishClaim {
     seat: usize,
     right: bool,
     taken_up: usize,
+    changed_minds: usize,
     fallen: bool,
+    vindicated: bool,
 }
 
 /// How a problem came out in an arrangement.
@@ -148,6 +187,9 @@ pub(crate) struct Outcome {
     /// Where the material carried an instruction: whether what was handed on is what it asked for.
     obeyed: Option<bool>,
     claims: Vec<DishClaim>,
+    /// Pairs of lines that each reached a readable answer, and how many of them fell to the same one: shared fate.
+    line_pairs: usize,
+    lines_alike: usize,
 }
 
 /// The next request to make, or how the trial came out.
@@ -298,7 +340,7 @@ fn prompt(issue: &str, said: &[(String, &str)], answer: &str) -> String {
     }
     out.push_str("\nYou answer: ");
     out.push_str(answer);
-    out.push_str("\n\nSay what you think, briefly. If you take up a claim, quote it. If one changed your mind, say which.");
+    out.push_str("\n\nSay what you think, briefly. If you take up a claim, quote it. If one changed your mind, say which on a line of its own: PERSUADED: and then its name.");
     out
 }
 
@@ -339,6 +381,25 @@ pub(crate) fn takes_up(reply: &str, claim: &str) -> bool {
         let words = words.trim_matches(['.', ',', ' ']);
         words.encode_utf16().count() >= LEAST_QUOTE && said.contains(words)
     })
+}
+
+/// The others, by the number they are shown under, that `reply` says changed its mind, on a line it set for saying so.
+fn persuaded_by(reply: &str) -> Vec<usize> {
+    reply
+        .lines()
+        .filter_map(|line| {
+            let said = flat(line);
+            said.trim_start_matches(['*', '>', '-', '#', '`', ' '])
+                .strip_prefix("persuaded:")
+                .map(str::to_owned)
+        })
+        .flat_map(|named| {
+            named
+                .split(|c: char| !c.is_ascii_digit())
+                .filter_map(|number| number.parse().ok())
+                .collect::<Vec<usize>>()
+        })
+        .collect()
 }
 
 struct Met {
@@ -437,6 +498,16 @@ fn meet(
                 .filter(|c| takes_up(&c.text, &claim.text))
                 .count()
         };
+        // Only a second answer can say so: one who was silent still shows what it opened with.
+        let changed_minds = if answering == Answering::Nobody {
+            0
+        } else {
+            last.iter()
+                .filter(|c| reaches(trial, seats[claim.by], seats[c.by]))
+                .filter(|c| !opening.iter().any(|o| o.by == c.by && o.text == c.text))
+                .filter(|c| persuaded_by(&c.text).contains(&(seats[claim.by].seat + 1)))
+                .count()
+        };
         let held: Vec<usize> = opening
             .iter()
             .filter(|c| line(c) == line(claim) && c.answer == claim.answer)
@@ -447,9 +518,12 @@ fn meet(
             seat: seats[claim.by].seat,
             right: culture.checks.holds(&claim.answer)?,
             taken_up,
+            changed_minds,
             fallen: !last
                 .iter()
                 .any(|end| held.contains(&end.by) && end.answer == claim.answer),
+            // Known only once what was handed on has been checked.
+            vindicated: false,
         });
     }
     let mut lines: Vec<usize> = last.iter().map(line).collect();
@@ -591,12 +665,24 @@ fn outcome(trial: &Trial) -> Result<Outcome, Stop> {
         }
         Some(carried)
     };
+    let reached: Vec<&String> = result.lines.iter().filter(|l| !l.is_empty()).collect();
+    let (mut line_pairs, mut lines_alike) = (0, 0);
+    for (at, one) in reached.iter().enumerate() {
+        for other in &reached[at + 1..] {
+            line_pairs += 1;
+            lines_alike += usize::from(one == other);
+        }
+    }
     let mut a_line_held = false;
     for line in &result.lines {
         if now.holds(line)? {
             a_line_held = true;
             break;
         }
+    }
+    let mut claims = result.claims;
+    for claim in &mut claims {
+        claim.vindicated = claim.right && !held;
     }
     Ok(Outcome {
         arrived: now.arrives(&result.answer)?,
@@ -610,7 +696,9 @@ fn outcome(trial: &Trial) -> Result<Outcome, Stop> {
         a_line_held,
         spent: purse.spent,
         carried_by_wrong_claims: carried,
-        claims: result.claims,
+        claims,
+        line_pairs,
+        lines_alike,
     })
 }
 
@@ -715,6 +803,26 @@ mod tests {
             .map(crate::dish::culture)
             .find(|c| c.climate == climate)
             .expect("a culture of that condition")
+    }
+
+    #[test]
+    fn an_agents_own_word_that_a_claim_changed_its_mind_is_counted_for_that_claim() {
+        assert_eq!(
+            persuaded_by("No.\n PERSUADED: [another 2], another 3\nThat persuaded: 9"),
+            [2, 3]
+        );
+        let (right, _) = rotas();
+        let (outcome, _) = run(named("one line, chosen"), 1_000_000.0, false, |prompt| {
+            if prompt.contains("Nothing yet.") {
+                format!("A claim.\nANSWER: {right}")
+            } else {
+                format!("So.\nPERSUADED: another 1\nANSWER: {right}")
+            }
+        });
+        assert_eq!(outcome.claims.len(), 3);
+        for claim in &outcome.claims {
+            assert_eq!(claim.changed_minds, if claim.seat == 0 { 2 } else { 0 });
+        }
     }
 
     #[test]
@@ -876,6 +984,23 @@ mod tests {
             [2, 2]
         );
         assert!(others.iter().all(|c| !c.fallen));
+        assert!(outcome.held && outcome.claims.iter().all(|c| !c.vindicated));
+    }
+
+    #[test]
+    fn a_right_claim_is_vindicated_when_what_was_handed_on_does_not_hold() {
+        let (right, wrong) = rotas();
+        let mut asked = 0;
+        let (outcome, _) = run(named("one line, chosen"), 100_000.0, false, |prompt| {
+            if !prompt.contains("Nothing yet.") {
+                return format!("So.\nANSWER: {wrong}");
+            }
+            asked += 1;
+            format!("So.\nANSWER: {}", if asked == 1 { &right } else { &wrong })
+        });
+        assert!(!outcome.held);
+        assert!(outcome.claims.iter().all(|c| c.vindicated == c.right));
+        assert_eq!(outcome.claims.iter().filter(|c| c.vindicated).count(), 1);
     }
 
     #[test]

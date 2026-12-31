@@ -40,7 +40,7 @@ Every dependency in a workflow is a synapse: one creature's task reads another's
 
 Echo (0 to 100) is how much of what a creature hears is itself. It builds from a creature's own output and a near-clone's, and falls only through challenge from something different: comfort does not lower it, being contradicted does. The rate for each delivered artifact is in [Cumulative delivery-based Echo](Ecology-and-the-Swarm.md#cumulative-delivery-based-echo).
 
-The higher a child's own Echo at birth, the likelier it is to mutate, up to Echo 60 ([mutation](#functional-instruction-locus-mutation)). On top of that:
+The higher a child's own Echo at birth, the likelier it is to mutate, up to Echo 60 ([mutation](#tool-and-model-source-mutation)). On top of that:
 
 | Echo | State | Effect |
 |---|---|---|
@@ -62,8 +62,8 @@ The remedy is offspring and strangers, not rest: a role's configuration does not
 `Hatchery.kt`. A run that completes hatches one child (`hatch-<run id>`) from the agents that did its work. Programmatic steps are never parents. Contributors are read from the run's own role snapshot.
 
 - **One contributor** gives a clone, "<name> · clone", with whatever mutation the draws below give it.
-- **Several** give the pair that did the most work, "<a> × <b>". Their instructions are joined, their capabilities and surfaces united, and their tool ceilings intersected. Where the ceilings have nothing in common the child takes the first parent's, because an empty ceiling means unrestricted. Where one surface alias is bound two ways, the first parent's binding stands.
-- **Each other contributor** may add one functional locus, drawn from the run and the contributor so a retry hatches the same child: instructions, required capabilities, surfaces or preferred source. A contributor whose completed work needs an authority the child lacks is passed over, and only one that changed the child is recorded as a parent. A child has at most 8 parents.
+- **Several** give the pair that did the most work, "<a> × <b>". The child carries the first parent's instructions and keeper instructions: instructions are not genes, so nothing joins them. Their capabilities and surfaces are united, and their tool ceilings intersected. Where the ceilings have nothing in common the child takes the first parent's, because an empty ceiling means unrestricted. Where one surface alias is bound two ways, the first parent's binding stands.
+- **Each other contributor** may add one functional locus, drawn from the run and the contributor so a retry hatches the same child: required capabilities, surfaces or preferred source. A contributor whose completed work needs an authority the child lacks is passed over, and only one that changed the child is recorded as a parent. A child has at most 8 parents.
 - **A run that fails** hatches nothing.
 - **Nothing refuses a birth** (the owner, 2026-12-30). A child that cannot do its parents' work is still born, and fails at it. No connected Source is asked first.
 
@@ -77,13 +77,9 @@ Every completed session of a parent must name the same provider and model, or th
 
 A clone inherits its parent's Echo. Near-clone parents pass on the sum of theirs, capped at 100. Any other pair passes on a quarter of the mean of all the completed contributors. Either kind of pair adds what its likeness gives, and the whole is capped at 100. A missing balance, kinship or match leaves the child's Echo unreported. The balances are those at the birth run's settlement, and reopening a run cannot apply them twice.
 
-### Functional instruction-locus mutation
-
-One draw, keyed to the run ID, can add one bounded work-method preference to the child's instructions (compare explanations against evidence, test a material assumption first, favour reversible choices). The chance is the generator's amount, the same 2% for every hive (`dish::MUTATION`, a default: no number was ruled), plus what the child's own Echo at birth adds: 1% for each 10 points, up to 6% at Echo 60 (`evolution.mutationChance`). Where a parent's Echo is unknown, only what the pair's match gives is counted. It changes how the child works, never what it may do. Whether a mutation helps is not measured.
-
 ### Tool and model-source mutation
 
-Two more independent draws, at the same rate:
+Two independent draws, keyed to the run ID. The chance of each is the generator's amount, the same 2% for every hive (`dish::MUTATION`, a default: no number was ruled), plus what the child's own Echo at birth adds: 1% for each 10 points, up to 6% at Echo 60 (`evolution.mutationChance`). Where a parent's Echo is unknown, only what the pair's match gives is counted. A mutation changes a gene, never the child's instructions and never what it is permitted to do. These are the only two, so a child with no tool ceiling to narrow and no second model to take cannot mutate, whatever is drawn. Whether one helps is not measured.
 
 - **Tool.** Remove one member of a tool ceiling that has at least two. Never the last one, since an empty ceiling is unrestricted.
 - **Source.** A clone can be pinned to another provider its parent completed work on, with a different model that the provider still offers. There is no model override within one provider.
@@ -97,7 +93,7 @@ A clone inherits its parent's effective token cap. A pair's child gets the midpo
 `ReviewerPollen.kt`. A reviewer (never the Antagonist) carries the genes of the work it reviews. Its nth attributable review in a workflow is born to the reviewer and every distinct producer it has reviewed so far, across that workflow's settled runs: at most eight parents, the reviewer and the seven most recent producers.
 
 - **A visit** is a single-source review with a stated verdict, whatever the verdict, whose session received the producer's artifact.
-- **One child in five is a reviewer.** In each block of five, a stable hash picks the one that follows the reviewer (name, authorities, keeper instructions); the other four follow a producer. The other parents add instructions, capabilities and surfaces, and tool ceilings intersect, on the same terms as a birth.
+- **One child in five is a reviewer.** In each block of five, a stable hash picks the one that follows the reviewer (name, authorities, instructions); the other four follow a producer. The other parents add capabilities and surfaces, and tool ceilings intersect, on the same terms as a birth.
 - **The child** is named "<lead> · pollen n", is born disabled, takes the median of its parents' caps and never gains an authority its lead lacks. Its Echo inheritance is unreported.
 - **Provisional:** the block of five, the cap of eight, and one child per review. If the roster fills with children nobody adopts, the first lever is one child per run. Fertility and mutation do not apply to these children.
 

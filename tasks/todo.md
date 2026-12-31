@@ -97,8 +97,8 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 
 ### Agent queen's authority and scoring (ruled 2026-12-30, docs/architecture/REWARD_LEARNING.md)
 - [x] A programmatic queen's swarm review, by rules (order: lost steps, share completed, retries; default, not ruled).
-- [ ] An agent queen changes the ecology and the swarm herself (today: plans, rulings, review; the rest is code or the keeper).
-- [ ] Deny list for her: the owner's rules (not their values), all scoring, approvals, permissions, tool ceilings, spend caps (last four: default, not ruled).
+- [x] An agent queen changes the ecology and the swarm herself (steps, rest and stop, creatures, the ecology's values; not yet: antagonist counts, consolidation threshold, Echo effect constants, dish mutation). Not run.
+- [x] Deny list for her: the owner's rules (not their values), all scoring, approvals, permissions, tool ceilings, spend caps (last four: default, not ruled). In code (`aive-queen/src/authority.rs`).
 - [x] Automatic scores given at once: the per-step scores, shown per creature on its card.
 - [ ] Guest scorer (perhaps): an agent scored only by the keeper.
 - [x] The Antagonist is not a creature: out of the queen's ranking.
@@ -169,3 +169,14 @@ memory planning the engine also uses) are the queen.
 Review (2026-12-30): slices 0-17 are in `aive-queen` and clippy is clean. Rust tests run only in CI; no Kotlin was compiled
 here. Left in Kotlin by design: model calls, stores, screens, words, store bounds and the one-open-question rule of
 `SessionDialogues`.
+
+## The rest of the procedural ecosystem (2026-12-31)
+
+Stages 0, 4, 5, 6 and 7: what the roadmap listed as left, built where the design says enough. No tests run, no Gradle.
+
+- [x] Stage 0: a commit read as taken back marks its swarm doubted. Left: a fix, a traced failure, a redone goal.
+- [x] Stage 4: the dish counts an agent's own word that a claim changed its mind (`PERSUADED:`). Never scored.
+- [x] Stage 5: late vindication reported in the dish. Left: crowding, the afterlife's use, the app's settings drawn by the generator.
+- [x] Stage 6: confidence raised and checked, places to look at first, the better fed asked, hatchling instructions, dish genes, shared fate, best per climate and `--bred`. Regression tests written, not run; no Kotlin compiled.
+- [x] Stage 7: a changed ask is read as a season fossil. Regression tests written, not run; no Kotlin compiled.
+- Left: scarcity, fog, oddity and infestation from the record; depth and loss shaping a variant; carrying a dish colony into real swarms.

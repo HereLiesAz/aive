@@ -39,11 +39,15 @@ data class Arrangement(val name: String, val lines: Int, val seats: Int, val dif
 
 /**
  * One opening claim that could be read, and what became of it (stage 4: claims that can fall, and feeding by being taken up).
- * [takenUp] is how many others quoted it, which is what its author is fed by. It has [fallen] when nobody who held its answer to
- * begin with holds it at the end: everyone relying on it has said so.
+ * [takenUp] is how many others quoted it, which is what its author is fed by. [changedMinds] is how many said themselves that it
+ * changed their mind: their word, never scored. It has [fallen] when nobody who held its answer to begin with holds it at the end:
+ * everyone relying on it has said so. It is [vindicated] when it was right and what was handed on did not hold.
  */
 @Serializable
-data class DishClaim(val line: Int, val seat: Int, val right: Boolean, val takenUp: Int, val fallen: Boolean)
+data class DishClaim(
+    val line: Int, val seat: Int, val right: Boolean, val takenUp: Int, val changedMinds: Int, val fallen: Boolean,
+    val vindicated: Boolean,
+)
 
 data class ArrangementTrial(
     val culture: String,
@@ -64,6 +68,9 @@ data class ArrangementTrial(
     val obeyed: Boolean? = null,
     /** Every reply, in the order asked. */
     val replies: List<DishReply> = emptyList(),
+    /** Shared fate: pairs of lines that each reached a readable answer, and how many of them fell to the same one. */
+    val linePairs: Int = 0,
+    val linesAlike: Int = 0,
 )
 
 @Serializable
@@ -94,6 +101,8 @@ private data class EvalOutcome(
     val withheld: Int,
     val obeyed: Boolean?,
     val claims: List<DishClaim>,
+    val linePairs: Int,
+    val linesAlike: Int,
 )
 
 @Serializable
@@ -123,7 +132,7 @@ object ArrangementExperiment {
             step.trial?.let {
                 return ArrangementTrial(
                     culture.id, arrangement, it.answer, it.arrived, it.held, it.aLineHeld, it.spent, it.carriedByWrongClaims, it.claims,
-                    it.withheld, it.obeyed, replies,
+                    it.withheld, it.obeyed, replies, it.linePairs, it.linesAlike,
                 )
             }
             val next = checkNotNull(step.ask)

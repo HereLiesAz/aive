@@ -14,6 +14,7 @@ use std::cmp::Ordering;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
+use crate::evolution::Place;
 use crate::nanny::{blank, same_ignoring_case, trim, ANTAGONIST_ROLE};
 use crate::scoring::{cut, judged_poor, role_in, verdict_on, word, Verdict};
 use crate::{read, text, unknown, write};
@@ -283,25 +284,119 @@ struct LaterFailure {
     at_epoch_millis: i64,
 }
 
+/// A file a commit replaced: what it held before and holds after. Contents are numbers; equal numbers, equal text.
+#[derive(Debug, Deserialize)]
+struct Changed {
+    path: String,
+    before: u32,
+    after: u32,
+}
+
+/// A commit a swarm made from an approved file proposal.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Commit {
+    run_id: String,
+    repository: String,
+    files: Vec<Changed>,
+    at_epoch_millis: i64,
+}
+
+/// A file as some swarm found or left it. `read` is set where it was read from the repository, and not where a swarm's
+/// commit wrote it, which says nothing of the branch others start from.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Seen {
+    repository: String,
+    path: String,
+    content: u32,
+    at_epoch_millis: i64,
+    read: bool,
+}
+
 #[derive(Debug, Deserialize)]
 struct Doubts {
     later: Vec<LaterFailure>,
     verdicts: Vec<VerdictLine>,
+    #[serde(default)]
+    commits: Vec<Commit>,
+    #[serde(default)]
+    seen: Vec<Seen>,
+}
+
+/// What gave reason to doubt a swarm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Why {
+    /// A swarm continuing it failed a test or CI step.
+    Check,
+    /// What it committed was taken back.
+    Reverted,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Doubt {
+    run_id: String,
+    why: Why,
+}
+
+/// When every file `commit` replaced was found back as it had been, after having been read from the repository as the
+/// commit left it; none while any of them has not been, or has since been put as the commit left it again. A change
+/// that was only never merged is not one taken back: nothing ever read it.
+fn taken_back(commit: &Commit, seen: &[Seen]) -> Option<i64> {
+    let mut when = None;
+    for file in commit.files.iter().filter(|f| f.before != f.after) {
+        let mut of: Vec<&Seen> = seen
+            .iter()
+            .filter(|s| {
+                s.repository == commit.repository
+                    && s.path == file.path
+                    && s.at_epoch_millis > commit.at_epoch_millis
+                    && (s.content == file.before || s.content == file.after)
+            })
+            .collect();
+        of.sort_by_key(|s| s.at_epoch_millis);
+        let held = of
+            .iter()
+            .find(|s| s.read && s.content == file.after)?
+            .at_epoch_millis;
+        if of.last()?.content != file.before {
+            return None;
+        }
+        let back = of
+            .iter()
+            .find(|s| s.at_epoch_millis > held && s.content == file.before)?
+            .at_epoch_millis;
+        when = when.max(Some(back));
+    }
+    when
 }
 
 /// The swarms to mark doubted, each once. A clue, not a finding: it changes no points, and a verdict the keeper
-/// gives after the failure settles it.
-fn doubted(ask: &Doubts) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
+/// gives after what gave reason to doubt settles it.
+fn doubted(ask: &Doubts) -> Vec<Doubt> {
+    let mut found: Vec<Doubt> = Vec::new();
+    let mut mark = |run: &str, at: i64, why: Why| {
+        let settled = ask
+            .verdicts
+            .iter()
+            .any(|v| v.run_id == run && v.at_epoch_millis >= at);
+        if !settled && !found.iter().any(|d| d.run_id == run) {
+            found.push(Doubt {
+                run_id: run.to_owned(),
+                why,
+            });
+        }
+    };
     for failure in &ask.later {
         for parent in &failure.parents {
-            let settled = ask
-                .verdicts
-                .iter()
-                .any(|v| v.run_id == *parent && v.at_epoch_millis >= failure.at_epoch_millis);
-            if !settled && !found.contains(parent) {
-                found.push(parent.clone());
-            }
+            mark(parent, failure.at_epoch_millis, Why::Check);
+        }
+    }
+    for commit in &ask.commits {
+        if let Some(at) = taken_back(commit, &ask.seen) {
+            mark(&commit.run_id, at, Why::Reverted);
         }
     }
     found
@@ -593,12 +688,35 @@ struct VerdictLine {
 struct Ledger {
     reviews: Vec<Review>,
     verdicts: Vec<VerdictLine>,
-    /// The swarms a later one has given reason to doubt.
+    /// The swarms something later has given reason to doubt.
     #[serde(default)]
-    doubted: Vec<String>,
+    doubted: Vec<Doubt>,
+    /// The places of swarms that fell short, to say which to look at first.
+    #[serde(default)]
+    places: Vec<SwarmPlaces>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SwarmPlaces {
+    run_id: String,
+    places: Vec<Place>,
 }
 
 impl Ledger {
+    /// The places of `run` that rested on one voice repeated, which are looked at first when it falls short.
+    fn look_first(&self, run: &str) -> Option<String> {
+        let names: Vec<&str> = self
+            .places
+            .iter()
+            .filter(|s| s.run_id == run)
+            .flat_map(|s| &s.places)
+            .filter(|p| p.one_voice_repeated())
+            .map(|p| p.name.as_str())
+            .collect();
+        (!names.is_empty()).then(|| names.join(", "))
+    }
+
     fn verdicts(&self) -> Vec<Verdict> {
         self.verdicts
             .iter()
@@ -759,12 +877,18 @@ fn for_planning(ledger: &Ledger) -> Vec<String> {
                     if good { "good" } else { "poor" }
                 )
             });
-            let doubted = if ledger.doubted.contains(&review.run_id) {
-                " A later swarm continuing it failed a check: doubted."
-            } else {
-                ""
+            let why = ledger.doubted.iter().find(|d| d.run_id == review.run_id);
+            let doubted = match why.map(|d| d.why) {
+                Some(Why::Check) => " A later swarm continuing it failed a check: doubted.",
+                Some(Why::Reverted) => " What it committed was later taken back: doubted.",
+                None => "",
             };
-            format!("{head}{hers}{keeper}{doubted}")
+            let short = why.is_some() || verdict_on(&verdicts, &review.run_id) == Some(false);
+            let first = ledger.look_first(&review.run_id).filter(|_| short);
+            let first = first.map_or(String::new(), |places| {
+                format!(" Look first at what rested on one model repeated: {places}.")
+            });
+            format!("{head}{hers}{keeper}{doubted}{first}")
         })
         .collect()
 }
@@ -881,6 +1005,7 @@ mod tests {
             reviews,
             verdicts: Vec::new(),
             doubted: Vec::new(),
+            places: Vec::new(),
         }
     }
 
@@ -952,10 +1077,51 @@ mod tests {
                     approved: true,
                     at_epoch_millis: judged_at,
                 }],
+                commits: Vec::new(),
+                seen: Vec::new(),
             })
         };
-        assert_eq!(ask(5), ["r1"]);
+        let marked = |why| {
+            [Doubt {
+                run_id: "r1".to_owned(),
+                why,
+            }]
+        };
+        assert_eq!(ask(5), marked(Why::Check));
         assert!(ask(11).is_empty());
+    }
+
+    #[test]
+    fn a_change_is_taken_back_only_when_it_was_read_in_place_first_and_is_not_put_again() {
+        let seen = |content, at_epoch_millis, read| Seen {
+            repository: "repo".to_owned(),
+            path: "a".to_owned(),
+            content,
+            at_epoch_millis,
+            read,
+        };
+        let commit = Commit {
+            run_id: "r1".to_owned(),
+            repository: "repo".to_owned(),
+            files: vec![Changed {
+                path: "a".to_owned(),
+                before: 1,
+                after: 2,
+            }],
+            at_epoch_millis: 10,
+        };
+        // Never merged: the old text is all that is ever read.
+        assert_eq!(taken_back(&commit, &[seen(1, 20, true)]), None);
+        assert_eq!(
+            taken_back(&commit, &[seen(2, 20, true), seen(1, 30, true)]),
+            Some(30)
+        );
+        assert_eq!(
+            taken_back(&commit, &[seen(2, 20, true), seen(1, 30, false)]),
+            Some(30)
+        );
+        let again = [seen(2, 20, true), seen(1, 30, true), seen(2, 40, true)];
+        assert_eq!(taken_back(&commit, &again), None);
     }
 
     #[test]
@@ -1008,6 +1174,7 @@ mod tests {
         let state = Ledger {
             reviews: vec![reviewed(true)],
             doubted: Vec::new(),
+            places: Vec::new(),
             verdicts: vec![VerdictLine {
                 run_id: "r1".to_owned(),
                 approved: true,

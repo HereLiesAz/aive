@@ -1198,6 +1198,7 @@ fun App(
             standing = { active.runStanding(it) }, give = { id, good -> active.giveRunVerdict(id, good) },
             doubted = { active.doubtedSwarms() },
             scored = active.confidenceRevisions,
+            checked = { active.confidenceChecked() },
         ) }
     }
     GeministratorTheme {

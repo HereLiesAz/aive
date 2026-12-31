@@ -73,6 +73,8 @@ class EvalCommandTest {
         }
         val arrangements = EvalCommand(emptyMap(), api = { any }, linked = { listOf("a", "b", "c") })
         val store = File.createTempFile("dish", ".jsonl").apply { delete(); deleteOnExit() }
+        // Breeding reads the store, so it needs one.
+        assertFailsWith<IllegalArgumentException> { arrangements.run(listOf("--arrangements", "--bred", "--list"), output) }
         val args = listOf("--arrangements", "--go", "--cultures", "1", "--repeats", "1", "--store", store.path)
         assertEquals(0, arrangements.run(args, output))
         assertEquals(10, store.readLines().size)

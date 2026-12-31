@@ -70,6 +70,13 @@ It also says what became of each opening claim (stage 4, claims and feeding, her
 their authors are fed by, and what share of wrong and of right claims **fell**. A claim has fallen when nobody in its line who held its
 answer to begin with holds it at the end. A quotation shorter than 12 characters does not count. Built 2026-12-30, not compiled or run.
 
+Each agent is also asked, in the same words in every arrangement, to say on a line of its own which of the others changed its mind
+(`PERSUADED:` and its name). The report gives the share of claims someone said that of. It is the agent's word, set beside what was
+quoted and what fell, and nothing is scored by it. Built 2026-12-31, not compiled or run.
+
+A right claim on a problem whose handed-on result did not hold was turned down and only use showed it (**late vindication**,
+section 3 of the design). The report gives the share of right claims that happened to. Nothing is arranged to make it happen.
+
 Every agent gets the same kind of prompt: what is at issue, what has been said, and what it answers. None is told what it is, what to aim for or that it is tested.
 
 Choices the design did not fix, so say to change any:
@@ -119,10 +126,12 @@ A culture is made from one seed: the same seed gives the same problem, ground an
 
 `--wild` makes the cultures from real failures ([design](Procedural-Ecosystem.md#how-the-climate-evolves-proposed)). It reads the desktop app's record on this computer (`~/.aive/workflows.db`, and your verdicts), prints the shape of each fossil found, and makes `--cultures` variants, taking the fossils in turn: each is a seed's problem with the fossil's condition in place of the one the seed drew.
 
-A shape is what was lost (a step, a line, or a result you judged poor), how deep, and the condition. It carries none of the swarm's words. Today the only condition read from a record is drought, so every variant is a drought; a fossil whose condition is unknown makes none. A phone's record and a headless engine's are not read. `--wild` does not go with `--calm`.
+A shape is what was lost (a step, a line, or a result you judged poor), how deep, and the condition. It carries none of the swarm's words. Two conditions are read from a record: drought, where a Source failed, and season, where you changed what was asked (a step run again with a new objective, or a swarm forked with one) and drought was not also seen. A fossil whose condition is unknown makes none. A phone's record and a headless engine's are not read. `--wild` does not go with `--calm`.
 
 ### The store
 
-`--store <file>` adds one JSON line for each result: the seed and what it made, who was asked, every reply, the answer handed on and what became of it. It is added to and never rewritten. A result on a fossil's variant keeps the fossil's shape, and does not count toward retiring a seed: the variant is not the culture the seed makes. Genomes are not kept, because nothing makes them yet.
+`--store <file>` adds one JSON line for each result: the seed and what it made, who was asked, every reply, the answer handed on and what became of it. It is added to and never rewritten. A result on a fossil's variant keeps the fossil's shape, and does not count toward retiring a seed: the variant is not the culture the seed makes. Each line keeps its colony's genes (lines, seats, whether each line has its own model, who answers whom) and shared fate: the pairs of lines that each reached a readable answer and how many of those pairs gave the same one. The report's last column is that share.
+
+With `--store`, the run ends by naming the arrangement kept for each climate: the one whose results held most for the tokens, counted only over the cultures every arrangement met under that climate, leaving out held-back ones and those with failed requests. Ties are all kept. `--bred` (with `--store`) also runs what is kept and one variant of each, one gene changed and never tried before where there is one, beside the arrangements always run; `--seed` picks the change. The variants cost requests like any other arrangement, and the count before `--go` includes them.
 
 A seed is **retired** once all ten arrangements have been through it and every kept answer held, or none did: it no longer tells them apart. It is worked out each time from the seed and the answers, and a run with that store passes it over. A result with a failed request, one where nothing was asked, and one from another generator are not counted.

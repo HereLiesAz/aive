@@ -8,6 +8,7 @@
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
+mod authority;
 mod collective;
 mod dish;
 mod dispute;
@@ -33,6 +34,7 @@ mod training_loop;
 /// Runs `op` on `json`. The error says what was wrong with the call; nothing is kept between calls.
 pub fn call(op: &str, json: &str) -> Result<String, String> {
     match op.split_once('.') {
+        Some(("authority", name)) => authority::call(name, json),
         Some(("collective", name)) => collective::call(name, json),
         Some(("planning", name)) => planning::call(name, json),
         Some(("revision", name)) => revision::call(name, json),

@@ -15,6 +15,7 @@ import com.hereliesaz.geministrator.workflow.improvement.QueenScoreBatch
 import com.hereliesaz.geministrator.workflow.improvement.SwarmReview
 import com.hereliesaz.geministrator.workflow.improvement.swarmsInDoubt
 import com.hereliesaz.geministrator.workflow.improvement.dueReview
+import com.hereliesaz.geministrator.workflow.improvement.fileRecords
 import com.hereliesaz.geministrator.workflow.improvement.isCheck
 import com.hereliesaz.geministrator.workflow.improvement.nestedSwarms
 import com.hereliesaz.geministrator.workflow.improvement.owingReview
@@ -77,20 +78,26 @@ private suspend fun ApplicationRuntime.askForReview(run: WorkflowRun, owed: Swar
 }
 
 /**
- * The swarms a later one gives reason to doubt: a swarm continuing them failed a test or CI step, the provider not at fault,
- * and the step still stands failed. Training, habit and dispute-test swarms continue nothing.
+ * The swarms something later gives reason to doubt, each with why. Either a swarm continuing them failed a test or CI step,
+ * the provider not at fault, and the step still stands failed; or what they committed was later read as taken back
+ * ([fileRecords]). Training and dispute-test swarms give no reason.
  */
-internal suspend fun ApplicationRuntime.doubtedSwarms(): Set<String> {
-    val store = queenScoreStore ?: return emptySet()
+internal suspend fun ApplicationRuntime.doubtedSwarms(): Map<String, String> {
+    val store = queenScoreStore ?: return emptyMap()
     return try {
-        val later = loadRunHistory().flatMap { it.second }
-            .filter { it.parentWorkflowRunIds.isNotEmpty() }
-            .mapNotNull { run -> checkFailure(run) }
-        if (later.isEmpty()) emptySet() else swarmsInDoubt(later, store.state())
+        val runs = loadRunHistory().flatMap { it.second }.distinctBy { it.id }
+        val later = runs.filter { it.parentWorkflowRunIds.isNotEmpty() }.mapNotNull { run -> checkFailure(run) }
+        val files = fileRecords(
+            runs.filterNot { it.id.value.startsWith("dispute-test-run-") }.mapNotNull { run ->
+                val definition = run.definitionSnapshot ?: persistence.definitionFor(run) ?: return@mapNotNull null
+                if (trainingRunInfo(definition) != null) null else run to definition
+            },
+        )
+        if (later.isEmpty() && files.commits.isEmpty()) emptyMap() else swarmsInDoubt(later, store.state(), files)
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (_: Exception) {
-        emptySet()
+        emptyMap()
     }
 }
 

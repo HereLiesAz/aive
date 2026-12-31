@@ -239,8 +239,10 @@ internal const val INBREEDING_KINSHIP = 60
 /**
  * The Echo, in hundredths, that a child gets from its parents being alike: none up to [INBREEDING_KINSHIP], then 1.5 points for each
  * point of match, 60 points for identical parents (the rate is provisional). Echo adds to the chance of a mutation, so the inbred carry more.
+ * Both numbers are values an agent queen may set.
  */
-internal fun inbreedingEcho(match: Int): Int = (match - INBREEDING_KINSHIP).coerceIn(0, 100 - INBREEDING_KINSHIP) * 150
+internal fun inbreedingEcho(match: Int, values: EcologyValues = EcologyValues()): Int =
+    (match - values.inbreedingKinship).coerceIn(0, 100 - values.inbreedingKinship) * values.inbreedingRate
 
 /** Settlement evidence for the actual persisted lineage, not a newly simulated hatch. */
 internal data class EchoBirthSeed(
@@ -251,6 +253,7 @@ internal data class EchoBirthSeed(
     val kinships: Map<Set<RoleDefinitionId>, Int>,
     /** The share of genes by pair ([hatchMatches]); what makes a child inbred. */
     val matches: Map<Set<RoleDefinitionId>, Int>,
+    val values: EcologyValues = EcologyValues(),
 ) {
     /** Solo copies the parent; near-clones sum both; other hybrids inherit a quarter of the contributors' mean. A pair adds its [inbreedingEcho]. */
     fun inherited(parents: List<RoleDefinitionId>): Int? {
@@ -265,15 +268,15 @@ internal data class EchoBirthSeed(
         if (kinship >= NEAR_CLONE_KINSHIP) {
             val a = balances[pair[0]] ?: return null
             val b = balances[pair[1]] ?: return null
-            return (a + b + inbreedingEcho(match)).coerceAtMost(10_000)
+            return (a + b + inbreedingEcho(match, values)).coerceAtMost(10_000)
         }
-        val values = contributors.map { balances[it] ?: return null }
-        return (values.sum() / (values.size * 4) + inbreedingEcho(match)).coerceAtMost(10_000)
+        val held = contributors.map { balances[it] ?: return null }
+        return (held.sum() / (held.size * 4) + inbreedingEcho(match, this.values)).coerceAtMost(10_000)
     }
 
     /** What Echo adds to a birth's chance of mutating: the child's own, or, where a parent's balance is unknown, what the pair's likeness alone gives. */
     fun atBirth(parents: List<RoleDefinitionId>): Int =
-        inherited(parents) ?: parents.take(2).takeIf { it.size == 2 }?.let { matches[it.toSet()] }?.let(::inbreedingEcho) ?: 0
+        inherited(parents) ?: parents.take(2).takeIf { it.size == 2 }?.let { matches[it.toSet()] }?.let { inbreedingEcho(it, values) } ?: 0
 }
 
 /**
@@ -321,6 +324,7 @@ internal data class EchoHistory(
         val models = reportedSessionModels(run, reports)
         val deliveries = reportedArtifactDeliveries(run, reports)
         val tasks = definition.tasks.associateBy { it.id }
+        val values = EcologyValueBook.at(run.createdAtEpochMillis)
         // A drained batch contains a set, not individual model calls. Count paths, not reports.
         val steps = mutableListOf<EchoStep>()
         for (consumer in definition.tasks) {
@@ -340,9 +344,9 @@ internal data class EchoHistory(
                         source.assignedProviderId?.value, models[consumer.id], models[sourceId]) ?: continue
                 } else 0
                 val delta = when {
-                    sourceAgent && own.id == peer?.id -> 60
-                    score >= NEAR_CLONE_KINSHIP -> 40
-                    score < 85 -> -4 * (90 - score)
+                    sourceAgent && own.id == peer?.id -> values.echoOwnOutput
+                    score >= NEAR_CLONE_KINSHIP -> values.echoNearClone
+                    score < 85 -> -values.echoStrangerPerPoint * (90 - score)
                     else -> 0
                 }
                 val sourceArtifacts = source.artifacts.filter { it.taskRunId == source.id }.map { it.id.value }.toSet()
@@ -364,7 +368,7 @@ internal data class EchoHistory(
             contributors.isNotEmpty()) {
             val ids = contributors.map { it.id }.toSet()
             val seed = EchoBirthSeed(run.id, ids, next.filterKeys { it in ids },
-                hatchKinships(run, contributors, reports), hatchMatches(run, contributors, reports))
+                hatchKinships(run, contributors, reports), hatchMatches(run, contributors, reports), values)
             seeded.births + (RoleDefinitionId("hatch-${run.id.value}") to seed)
         } else seeded.births
         return EchoHistory(next, newBirths, seeded.seen + run.id)

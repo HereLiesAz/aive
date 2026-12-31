@@ -21,7 +21,6 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
-import com.hereliesaz.geministrator.domain.promptInstructions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -79,37 +78,28 @@ class HatcheryTest {
     }
 
     @Test
-    fun functionalMutationChangesTheActualPromptWithoutChangingAuthority() {
-        val source = run(WorkflowRunStatus.Completed, "a" to engineer)
-            .copy(id = WorkflowRunId("mutation-58"))
-        val variant = assertNotNull(hatchFromRun(source, listOf(engineer)))
-        assertEquals(engineer.instructions + "\n\nWhen otherwise comparable approaches are available within the assigned scope, favor reversible choices and identify material trade-offs.", variant.instructions)
-        assertEquals(variant.instructions, variant.promptInstructions())
-        assertEquals(engineer.authorities, variant.authorities)
-        assertEquals(engineer.capabilitiesRequired, variant.capabilitiesRequired)
-        assertEquals(engineer.surfaces, variant.surfaces)
-        assertEquals(engineer.toolCeiling, variant.toolCeiling)
-        assertEquals(engineer.keeperInstructions, variant.keeperInstructions)
-        assertEquals(engineer.preferredProviderId, variant.preferredProviderId)
-        assertFalse(variant.enabled)
-        assertEquals(listOf(engineer.id), variant.parents)
-        assertEquals(variant, hatchFromRun(source, listOf(engineer)))
-        assertEquals(70, configurationKinship(engineer, "p", variant, "p", "m", "m"))
+    fun aChildCarriesItsFirstParentsOwnTextWhateverIsDrawn() {
+        for (n in 0..80) {
+            val source = run(WorkflowRunStatus.Completed, "a" to engineer).copy(id = WorkflowRunId("mutation-$n"))
+            val child = assertNotNull(hatchFromRun(source, listOf(engineer), mapOf(engineer.id to 10_000)))
+            assertEquals(engineer.instructions, child.instructions)
+            assertEquals(engineer.keeperInstructions, child.keeperInstructions)
+        }
     }
 
     @Test
     fun highEchoIncreasesTheChanceButNeverForcesMutation() {
-        val source = run(WorkflowRunStatus.Completed, "a" to engineer)
-            .copy(id = WorkflowRunId("mutation-0"))
-        assertEquals(engineer.instructions, assertNotNull(hatchFromRun(source, listOf(engineer))).instructions)
-        val high = assertNotNull(hatchFromRun(source, listOf(engineer), mapOf(engineer.id to 6_000)))
-        kotlin.test.assertNotEquals(engineer.instructions, high.instructions)
-        val noDraw = source.copy(id = WorkflowRunId("mutation-1"))
-        assertEquals(engineer.instructions, assertNotNull(hatchFromRun(noDraw, listOf(engineer),
-            mapOf(engineer.id to 10_000))).instructions)
-        val historical = source.copy(roleSnapshot = listOf(engineer))
-        val edited = engineer.copy(instructions = "Later roster edit")
-        assertEquals(high, hatchFromRun(historical, listOf(edited), mapOf(engineer.id to 6_000)))
+        val parent = engineer.copy(toolCeiling = listOf("read", "search"))
+        val source = run(WorkflowRunStatus.Completed, "a" to parent).copy(id = WorkflowRunId("mutation-26"))
+        assertEquals(parent.toolCeiling, assertNotNull(hatchFromRun(source, listOf(parent))).toolCeiling)
+        val high = assertNotNull(hatchFromRun(source, listOf(parent), mapOf(parent.id to 6_000)))
+        assertEquals(1, high.toolCeiling.size)
+        val noDraw = source.copy(id = WorkflowRunId("mutation-0"))
+        assertEquals(parent.toolCeiling, assertNotNull(hatchFromRun(noDraw, listOf(parent),
+            mapOf(parent.id to 10_000))).toolCeiling)
+        val historical = source.copy(roleSnapshot = listOf(parent))
+        val edited = parent.copy(instructions = "Later roster edit")
+        assertEquals(high, hatchFromRun(historical, listOf(edited), mapOf(parent.id to 6_000)))
     }
 
     @Test
@@ -140,8 +130,7 @@ class HatcheryTest {
             parents = listOf(com.hereliesaz.geministrator.domain.RoleDefinitionId("other")))
         assertEquals(100, match(kin))
         assertEquals(60, match(stranger))
-        assertFalse(childOf(kin).instructions in setOf(engineer.instructions + "\n\n" + kin.instructions,
-            kin.instructions + "\n\n" + engineer.instructions))
+        assertEquals(engineer.instructions, childOf(kin).instructions)
         assertEquals(engineer.instructions, childOf(stranger).instructions)
     }
 
@@ -205,7 +194,7 @@ class HatcheryTest {
         val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to clone), roster)
         val reports = evidence(source)
         val child = assertNotNull(hatchFromRun(source, roster, reports = reports))
-        assertEquals(engineer.instructions, child.instructions) // identical inherited instructions are not doubled
+        assertEquals(engineer.instructions, child.instructions)
         assertEquals(child.parents, assertNotNull(hatchFromRun(source, roster)).parents)
         assertEquals(child.parents, assertNotNull(hatchFromRun(source, roster, reports = reports.dropLast(1))).parents)
         val a = engineer.copy(toolCeiling = listOf("read"))
@@ -337,13 +326,12 @@ class HatcheryTest {
             // The same run without the third contributor's work is the pair alone.
             val pair = assertNotNull(hatchFromRun(source.copy(taskRuns = source.taskRuns - TaskDefinitionId("c")), roster, reports = reports))
             assertEquals(listOf(engineer.id, partner.id), pair.parents)
-            // All four loci would add something here, so the contributor always becomes a parent.
+            // All three loci would add something here, so the contributor always becomes a parent.
             assertEquals(listOf(engineer.id, partner.id, extra.id), grown.parents)
             assertEquals(pair.authorities, grown.authorities)
             assertEquals(pair.toolCeiling, grown.toolCeiling)
             assertFalse(grown.enabled)
             val changed = listOfNotNull(
-                "instructions".takeIf { "Extra approach" in grown.instructions && "Extra approach" !in pair.instructions },
                 "capabilities".takeIf { grown.capabilitiesRequired != pair.capabilitiesRequired },
                 "surfaces".takeIf { grown.surfaces != pair.surfaces },
                 "source".takeIf { grown.preferredProviderId != pair.preferredProviderId },
@@ -352,7 +340,7 @@ class HatcheryTest {
             loci += changed
             assertEquals(grown, hatchFromRun(source, roster, reports = reports)) // retrying a hatch gives the same child
         }
-        assertEquals(setOf("instructions", "capabilities", "surfaces", "source"), loci)
+        assertEquals(setOf("capabilities", "surfaces", "source"), loci)
     }
 
     @Test

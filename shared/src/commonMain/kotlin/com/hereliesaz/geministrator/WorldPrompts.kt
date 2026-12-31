@@ -488,9 +488,11 @@ internal class RunVerdictActions(
     val standing: suspend (WorkflowRunId) -> RunStanding?,
     val give: suspend (WorkflowRunId, Boolean) -> Boolean,
     /** The swarms a later one has given reason to doubt; read once for a whole list. */
-    val doubted: suspend () -> Set<String> = { emptySet() },
+    val doubted: suspend () -> Map<String, String> = { emptyMap() },
     /** Moves when a confidence is written after a standing was read. */
     val scored: Flow<Int> = emptyFlow(),
+    /** How the less and the more confident results have held; null when there is nothing to compare. */
+    val checked: suspend () -> com.hereliesaz.geministrator.workflow.improvement.ConfidenceChecked? = { null },
 )
 
 /**
