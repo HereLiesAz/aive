@@ -13,6 +13,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.events.TaskRerunRequested
 import com.hereliesaz.geministrator.persistence.InMemoryWorkflowPersistence
 import com.hereliesaz.geministrator.workflow.improvement.QueenScoreState
 import kotlin.test.Test
@@ -50,5 +51,26 @@ class FossilsTest {
             ),
         )
         assertEquals(listOf(Fossil("step", 1, "drought")), wildFossils(persistence, QueenScoreState()))
+    }
+
+    @Test
+    fun aStepLostAfterYouChangedWhatWasAskedIsASeason() = runTest {
+        val persistence = InMemoryWorkflowPersistence()
+        val definition = WorkflowDefinition(WorkflowDefinitionId("d"), "work", tasks = listOf(step("first")))
+        persistence.projects.put(Project(ProjectId("p"), "hive", createdAtEpochMillis = 1, updatedAtEpochMillis = 1))
+        persistence.runs.put(
+            WorkflowRun(
+                id = WorkflowRunId("again"), projectId = ProjectId("p"), workflowDefinitionId = definition.id, objective = "o",
+                status = WorkflowRunStatus.Failed, taskRuns = mapOf(state("first", TaskRunStatus.Failed)),
+                createdAtEpochMillis = 1, updatedAtEpochMillis = 2, definitionSnapshot = definition,
+            ),
+        )
+        persistence.events.append(
+            TaskRerunRequested(
+                WorkflowRunId("again"), TaskDefinitionId("first"), WorkflowRunId("before"), listOf(TaskDefinitionId("first")),
+                editedObjective = "something else", occurredAtEpochMillis = 1,
+            ),
+        )
+        assertEquals(listOf(Fossil("step", 0, "season")), wildFossils(persistence, QueenScoreState()))
     }
 }

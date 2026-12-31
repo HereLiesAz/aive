@@ -4,8 +4,8 @@
 //!
 //! What counts is a step of an ended swarm that failed for good (a line, where another line of its place arrived), and
 //! a result your latest verdict calls poor. Not a doubt, which only marks, and not the queen's review, which is an
-//! agent's. The one condition read from the record is a Source that stopped answering; any other is unknown, which is
-//! not the same as calm.
+//! agent's. Two conditions are read from the record: a Source that stopped answering (drought), and you changing what
+//! was asked and running again (season). Any other is unknown, which is not the same as calm.
 
 use std::collections::BTreeMap;
 
@@ -45,6 +45,8 @@ struct Step {
     status: String,
     /// A Source of its own failed it at least once.
     source_failed: bool,
+    /// You changed what was asked, and it was run again under that.
+    ask_changed: bool,
 }
 
 #[derive(Deserialize)]
@@ -86,8 +88,13 @@ fn depths(steps: &[Step]) -> BTreeMap<&str, u32> {
     depth
 }
 
-fn drought(dry: bool) -> Option<Condition> {
-    dry.then_some(Condition::Drought)
+/// The condition the record shows. A Source that stopped is told first: it is what was met, whatever was asked.
+fn condition(dry: bool, changed: bool) -> Option<Condition> {
+    if dry {
+        Some(Condition::Drought)
+    } else {
+        changed.then_some(Condition::Season)
+    }
 }
 
 pub(super) fn fossils(record: &Record) -> Vec<Fossil> {
@@ -108,14 +115,17 @@ pub(super) fn fossils(record: &Record) -> Vec<Fossil> {
             found.push(Fossil {
                 lost: if held { Lost::Line } else { Lost::Step },
                 depth: depth[step.id.as_str()],
-                condition: drought(step.source_failed),
+                condition: condition(step.source_failed, step.ask_changed),
             });
         }
         if verdict_on(&record.verdicts, &run.id) == Some(false) {
             found.push(Fossil {
                 lost: Lost::Result,
                 depth: depth.values().copied().max().unwrap_or(0),
-                condition: drought(run.steps.iter().any(|s| s.source_failed)),
+                condition: condition(
+                    run.steps.iter().any(|s| s.source_failed),
+                    run.steps.iter().any(|s| s.ask_changed),
+                ),
             });
         }
     }
@@ -129,7 +139,7 @@ mod tests {
     use super::*;
 
     fn step(id: &str, on: &[&str], place: Option<&str>, status: &str, dry: bool) -> Value {
-        json!({"id": id, "dependsOn": on, "place": place, "status": status, "sourceFailed": dry})
+        json!({"id": id, "dependsOn": on, "place": place, "status": status, "sourceFailed": dry, "askChanged": false})
     }
 
     fn of(status: &str, steps: &[Value], verdicts: &[bool]) -> Vec<Fossil> {
@@ -183,6 +193,21 @@ mod tests {
         );
         assert!(of("Completed", &steps, &[false, true]).is_empty());
         assert!(of("Completed", &steps, &[]).is_empty());
+    }
+
+    #[test]
+    fn a_step_lost_under_a_changed_ask_is_a_season_unless_its_source_stopped() {
+        let mut changed = step("a", &[], None, "Failed", false);
+        changed["askChanged"] = json!(true);
+        assert_eq!(
+            of("Failed", &[changed.clone()], &[]),
+            [fossil(Lost::Step, 0, Some(Condition::Season))]
+        );
+        changed["sourceFailed"] = json!(true);
+        assert_eq!(
+            of("Failed", &[changed], &[]),
+            [fossil(Lost::Step, 0, Some(Condition::Drought))]
+        );
     }
 
     #[test]

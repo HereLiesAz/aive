@@ -15,6 +15,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - A hatched creature carries one parent's instructions: they are not joined with the others' or added to by mutation.
 - Arrangement experiment: each result keeps the colony's genes and how often its lines fell alike; with `--store` the best arrangement for each climate is named, and `--bred` runs it again with one change beside it.
 - A spore bank across hives needed nothing built: the roles are one roster shared by every hive.
+- A step lost after you changed what was asked and ran it again comes back as a season fossil, beside drought.
 
 ## Positions (2026-12-31)
 

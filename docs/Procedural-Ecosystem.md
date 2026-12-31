@@ -330,7 +330,7 @@ Late need has to be fair: it must have been findable at the time. Otherwise the 
 **Fossils built 2026-12-31 (stage 7), Kotlin not compiled, no tests run** ([how](Collective-Evaluation.md#real-failures-fossils)). What counts as a real failure, what a shape holds and what a variant takes from it are defaults:
 
 - **A real failure** is a step of an ended swarm that failed for good, a line lost where its place held included, or a result your latest verdict calls poor. A doubt and the queen's review are not: one only marks, the other is an agent's word. Training swarms and dispute tests are not the wild.
-- **Its shape** is what was lost (step, line or result), the depth (how many steps rest one on another below it) and the condition. The only condition the record shows for certain is drought: a Source that failed. Any other is unknown, which is not calm. Nothing of the swarm's words or ids is in it.
+- **Its shape** is what was lost (step, line or result), the depth (how many steps rest one on another below it) and the condition. The record shows two conditions for certain: drought, a Source that failed, and season, you changing what was asked and running again (drought told first where both are there). Any other is unknown, which is not calm: scarcity, fog, oddity and infestation leave nothing in the record that means them and nothing else. Nothing of the swarm's words or ids is in it.
 - **Not stored.** Fossils are worked out from the record each time, so a verdict you take back takes its fossil with it.
 - **A variant** is a seed's culture with the fossil's condition in place of its own. A fossil of unknown condition makes none, and neither the depth nor what was lost changes a culture: a culture has no place for them yet.
 
@@ -525,7 +525,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 | Built 2026-12-30: cultures are made from the seeded generator (`DetRng`, `R/rng.rs`) in `rust/crates/aive-queen/src/dish.rs` | Nothing more asked |
 | Built 2026-12-30: the dish's runner is `aive eval --arrangements`, which runs cultures ([how](Collective-Evaluation.md#the-arrangement-experiment)). `K/queen/CollectiveEvalHarness.kt` still compares three ways on its own tasks | Nothing more asked |
 | The training swarm practises one domain and is judged by creatures (`K/queen/TrainingSwarm.kt`) | Leave it. The dish is separate, and judged by what becomes of the result |
-| Built 2026-12-30: seeds and results, in a file the command is given (`K/queen/DishRecord.kt`); a variant's result keeps its fossil's shape (stage 7) | Add genomes with stage 6 |
+| Built 2026-12-30: seeds and results, in a file the command is given (`K/queen/DishRecord.kt`); a variant's result keeps its fossil's shape (stage 7) | Genomes are kept with each result, built 2026-12-31 |
 
 ### H. The world
 

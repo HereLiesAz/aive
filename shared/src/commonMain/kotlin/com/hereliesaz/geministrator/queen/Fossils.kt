@@ -3,8 +3,10 @@ package com.hereliesaz.geministrator.queen
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.events.RetryScheduled
+import com.hereliesaz.geministrator.events.RunForked
 import com.hereliesaz.geministrator.events.TaskEscalated
 import com.hereliesaz.geministrator.events.TaskFailed
+import com.hereliesaz.geministrator.events.TaskRerunRequested
 import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.persistence.WorkflowPersistence
 import com.hereliesaz.geministrator.workflow.definitionFor
@@ -19,13 +21,15 @@ import kotlinx.serialization.Serializable
 
 /**
  * One real failure's shape. [lost] is "step", "line" or "result"; [depth] is how many steps rest one on another below it;
- * [condition] is the climate the record shows ("drought"), or null where it shows none.
+ * [condition] is the climate the record shows ("drought" or "season"), or null where it shows none.
  */
 @Serializable
 data class Fossil(val lost: String, val depth: Int, val condition: String? = null)
 
 @Serializable
-private data class FossilStep(val id: String, val dependsOn: List<String>, val place: String?, val status: String, val sourceFailed: Boolean)
+private data class FossilStep(
+    val id: String, val dependsOn: List<String>, val place: String?, val status: String, val sourceFailed: Boolean, val askChanged: Boolean,
+)
 
 @Serializable
 private data class FossilRun(val id: String, val status: String, val steps: List<FossilStep>)
@@ -44,6 +48,13 @@ private fun WorkflowEvent.sourceFailedStep(): TaskDefinitionId? = when (this) {
     else -> null
 }
 
+/** The steps of [all] that met a changed ask partway, when that is what [this] records: you changed what was asked and ran again. */
+private fun WorkflowEvent.askChangedSteps(all: List<TaskDefinitionId>): List<TaskDefinitionId> = when (this) {
+    is TaskRerunRequested -> if (editedObjective == null) emptyList() else rerunTaskIds
+    is RunForked -> if (objective == null) emptyList() else all
+    else -> emptyList()
+}
+
 /**
  * The fossils of the real swarms in [persistence], oldest first, with your verdicts from [scores]. Practice is not the wild:
  * training swarms and dispute tests are left out.
@@ -56,7 +67,9 @@ suspend fun wildFossils(persistence: WorkflowPersistence, scores: QueenScoreStat
         if (run.id.value.startsWith("dispute-test-run-")) return@mapNotNull null
         val definition = persistence.definitionFor(run) ?: return@mapNotNull null
         if (trainingRunInfo(definition) != null) return@mapNotNull null
-        val dry = persistence.events.forRun(run.id).mapNotNull { it.sourceFailedStep() }.toSet()
+        val events = persistence.events.forRun(run.id)
+        val dry = events.mapNotNull { it.sourceFailedStep() }.toSet()
+        val changed = events.flatMap { it.askChangedSteps(definition.tasks.map { task -> task.id }) }.toSet()
         FossilRun(
             run.id.value,
             run.status.name,
@@ -68,6 +81,7 @@ suspend fun wildFossils(persistence: WorkflowPersistence, scores: QueenScoreStat
                     place = task.place,
                     status = (state?.status ?: TaskRunStatus.Created).name,
                     sourceFailed = task.id in dry || state?.failedProviders?.isNotEmpty() == true,
+                    askChanged = task.id in changed,
                 )
             },
         )

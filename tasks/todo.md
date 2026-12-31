@@ -178,3 +178,5 @@ Stages 0, 4, 5, 6 and 7: what the roadmap listed as left, built where the design
 - [x] Stage 4: the dish counts an agent's own word that a claim changed its mind (`PERSUADED:`). Never scored.
 - [x] Stage 5: late vindication reported in the dish. Left: crowding, the afterlife's use, the app's settings drawn by the generator.
 - [x] Stage 6: confidence raised and checked, places to look at first, the better fed asked, hatchling instructions, dish genes, shared fate, best per climate and `--bred`. Regression tests written, not run; no Kotlin compiled.
+- [x] Stage 7: a changed ask is read as a season fossil. Regression tests written, not run; no Kotlin compiled.
+- Left: scarcity, fog, oddity and infestation from the record; depth and loss shaping a variant; carrying a dish colony into real swarms.
