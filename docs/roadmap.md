@@ -42,10 +42,9 @@ New controls need the keeper's agreement first.
 - **Partly.** Shared compute: a signed approval proves that the paired device recorded it, not that a person pressed the button. Steps that start GitHub Actions stay on the device they came from ([design](architecture/COMPUTE_RELAY_E2E.md)).
 - **Owner.** Set `AIVE_RELAY_OWNER_TOKEN` where the compute relay runs, different from the pool token: it does not start without one. Update every device and the relay together.
 - **Owner.** Put the store's real public key in the repository. Until then a device trusts the keys the store names the first time it asks.
-- **Open, in the controller.** Not audited: the Play build steps in `HereLiesAz/workflows`.
 - **Owner.** Protect `main`: it has no branch protection. Require `unit-tests` and `build`.
 - **Owner.** Add `gradle/verification-metadata.xml`, so Gradle checks its dependencies. It is written by one Gradle run on a computer with the Android SDK: `./gradlew --write-verification-metadata sha256 :androidApp:assembleDebug :desktopApp:assemble`. A dependency that only another system or task downloads must be added from a run there, or CI refuses it.
-- **Open, in the controller.** Play publishing does not wait for this repository's CI to pass.
+- **Open, in the controller.** Play publishing does not wait for this repository's CI, and the release build runs no tests of its own: every Android push to `main` reaches the internal and alpha tracks even when `unit-tests` fails. Audited 2026-12-31; its build steps otherwise pin their checkouts, check the signed bundle (16 KB alignment, nothing from the GitHub build) and clean up the signing key. `cargo-ndk` is whatever is newest that day.
 
 ## 6. Collective intelligence and learning
 - **Open.** An agent queen may change anything in the ecology and the swarm but the owner's rules (their values she may change) and the scoring; a programmatic queen gets programmatic options ([ruling](architecture/REWARD_LEARNING.md#ruled-2026-12-30-an-agent-queens-authority-and-who-scores)).
