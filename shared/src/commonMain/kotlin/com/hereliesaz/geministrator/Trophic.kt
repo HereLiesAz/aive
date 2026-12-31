@@ -256,3 +256,22 @@ internal fun wakingRoles(roles: Collection<RoleDefinition>, balances: Map<RoleDe
             balances.mapKeys { it.key.value },
         ),
     ).mapTo(linkedSetOf()) { RoleDefinitionId(it) }
+
+@Serializable
+private data class AskedRole(val id: String, val reserve: Int?)
+
+@Serializable
+private data class FedAsk(val candidates: List<AskedRole>, val start: Int)
+
+/**
+ * Of [roles], the one better fed by being taken up than all the others (`evolution.bestFed`), or null: then the usual one
+ * stands. Only among agents, since a scripted role is never fed, and never the Antagonist, which is not a creature.
+ */
+internal fun bestFed(roles: Collection<RoleDefinition>, balances: Map<RoleDefinitionId, Int>): RoleDefinitionId? {
+    val asked = roles.filterNot { isAntagonist(it) }
+    if (asked.size < 2 || asked.any { it.executionSource != RoleExecutionSource.Agent }) return null
+    return askQueenRules<FedAsk, String?>(
+        "evolution.bestFed",
+        FedAsk(asked.map { AskedRole(it.id.value, balances[it.id]) }, TROPHIC_START),
+    )?.let(::RoleDefinitionId)
+}

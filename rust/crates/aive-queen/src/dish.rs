@@ -19,6 +19,7 @@
 //!   fossil's condition in place of its own. A condition is all of a fossil a culture can carry: it has no depth, and
 //!   nothing in it to lose but what every culture has.
 
+mod breed;
 mod fossil;
 pub(crate) mod little;
 mod program;
@@ -406,6 +407,8 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
     match op {
         "cultures" => write(&cultures(read(json)?)),
         "retired" => write(&store::retired(read(json)?)),
+        "best" => write(&store::best(&read::<Vec<store::Record>>(json)?)),
+        "bred" => write(&breed::bred(read(json)?)),
         "fossils" => write(&fossil::fossils(&read(json)?)),
         _ => Err(unknown(op)),
     }

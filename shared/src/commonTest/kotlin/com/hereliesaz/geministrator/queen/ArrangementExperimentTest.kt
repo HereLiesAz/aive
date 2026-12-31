@@ -56,7 +56,7 @@ class ArrangementExperimentTest {
                 culture.generator, culture.seed, culture.family, culture.terrain, culture.climate, culture.afterlife, culture.heldBack,
                 repeat = 0, arrangement = arrangement.name, models = listOf("fake"), budget = 1_000, mostRoom = 500, answer = "",
                 arrived = false, held = false, aLineHeld = false, tokens = 100.0, withheld = 0, failed = 0,
-                claims = emptyList(), replies = emptyList(),
+                claims = emptyList(), replies = emptyList(), genome = arrangement, linePairs = 0, linesAlike = 0,
             )
         }
         assertEquals(listOf(culture.seed), ArrangementCultures.retired(records))

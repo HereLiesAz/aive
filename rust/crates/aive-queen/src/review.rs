@@ -14,6 +14,7 @@ use std::cmp::Ordering;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
+use crate::evolution::Place;
 use crate::nanny::{blank, same_ignoring_case, trim, ANTAGONIST_ROLE};
 use crate::scoring::{cut, judged_poor, role_in, verdict_on, word, Verdict};
 use crate::{read, text, unknown, write};
@@ -690,9 +691,32 @@ struct Ledger {
     /// The swarms something later has given reason to doubt.
     #[serde(default)]
     doubted: Vec<Doubt>,
+    /// The places of swarms that fell short, to say which to look at first.
+    #[serde(default)]
+    places: Vec<SwarmPlaces>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SwarmPlaces {
+    run_id: String,
+    places: Vec<Place>,
 }
 
 impl Ledger {
+    /// The places of `run` that rested on one voice repeated, which are looked at first when it falls short.
+    fn look_first(&self, run: &str) -> Option<String> {
+        let names: Vec<&str> = self
+            .places
+            .iter()
+            .filter(|s| s.run_id == run)
+            .flat_map(|s| &s.places)
+            .filter(|p| p.one_voice_repeated())
+            .map(|p| p.name.as_str())
+            .collect();
+        (!names.is_empty()).then(|| names.join(", "))
+    }
+
     fn verdicts(&self) -> Vec<Verdict> {
         self.verdicts
             .iter()
@@ -859,7 +883,12 @@ fn for_planning(ledger: &Ledger) -> Vec<String> {
                 Some(Why::Reverted) => " What it committed was later taken back: doubted.",
                 None => "",
             };
-            format!("{head}{hers}{keeper}{doubted}")
+            let short = why.is_some() || verdict_on(&verdicts, &review.run_id) == Some(false);
+            let first = ledger.look_first(&review.run_id).filter(|_| short);
+            let first = first.map_or(String::new(), |places| {
+                format!(" Look first at what rested on one model repeated: {places}.")
+            });
+            format!("{head}{hers}{keeper}{doubted}{first}")
         })
         .collect()
 }
@@ -976,6 +1005,7 @@ mod tests {
             reviews,
             verdicts: Vec::new(),
             doubted: Vec::new(),
+            places: Vec::new(),
         }
     }
 
@@ -1144,6 +1174,7 @@ mod tests {
         let state = Ledger {
             reviews: vec![reviewed(true)],
             doubted: Vec::new(),
+            places: Vec::new(),
             verdicts: vec![VerdictLine {
                 run_id: "r1".to_owned(),
                 approved: true,

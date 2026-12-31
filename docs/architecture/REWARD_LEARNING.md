@@ -108,7 +108,7 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 
 | Chosen | Between | Where |
 |---|---|---|
-| Role | The active roles with the authority a step needs, for steps the app itself adds: writing tests, picking an environment, checking | `AgentProviderRegistry.chosenRoles` |
+| Role | The active roles with the authority a step needs, for steps the app itself adds: writing tests, picking an environment, checking. Where the record says nothing, the one better fed by being taken up than all the others (`evolution.bestFed`) | `AgentProviderRegistry.chosenRoles` |
 | Model | Where you left a Source's model as it comes: its usual model, and those of the same Source whose listed prices are no higher | `AgentProviderRegistry.chooseModel`, `AgentProvider.choosableModels` |
 | Procedure | The formed sequences that match the objective and whose steps may all be repeated | `HabitStepReplay.plan` |
 | Habit | The formed habits that share the most words with the objective | `HabitStepReplay.plan` |

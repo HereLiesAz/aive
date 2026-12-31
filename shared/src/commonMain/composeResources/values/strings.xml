@@ -173,6 +173,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="run_doubted">Doubted: a later swarm failed a check</string>
     <string name="run_doubted_reverted">Doubted: its change was later taken back</string>
     <!-- How much there was to go on behind a result, lowered by Echo (docs/Procedural-Ecosystem.md, section 4). Shown to you only. -->
+    <string name="confidence_checked">Less confident results held %1$d of %2$d; more confident ones, %3$d of %4$d</string>
     <string name="run_confidence">Confidence %1$d of 100</string>
     <string name="hive_feed_use_suggestion">Use the suggestion</string>
     <string name="hive_suggest_start_1">Read this repository and tell me the three riskiest things in it.</string>

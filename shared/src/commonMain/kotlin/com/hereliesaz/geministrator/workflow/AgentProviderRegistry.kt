@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.WebVendor
+import com.hereliesaz.geministrator.bestFed
 import com.hereliesaz.geministrator.SourceOrder
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
@@ -102,6 +103,9 @@ class AgentProviderRegistry(
     private val exploreRoll: () -> Double = { kotlin.random.Random.nextDouble() },
 ) {
     private val defaultSettings: Settings by lazy { inferenceSettings ?: durableInferenceSettings() }
+
+    /** Each role's reserve from being taken up (Trophic.kt); the runtime that keeps the record says. Empty with none. */
+    internal var reserves: suspend () -> Map<RoleDefinitionId, Int> = { emptyMap() }
 
     /** Shared durable advisory mailbox; tests use the same isolated settings as inference. */
     @OptIn(kotlin.time.ExperimentalTime::class)
@@ -268,15 +272,19 @@ class AgentProviderRegistry(
         if (candidates.size < 2) null else choiceRecord(part)?.choose(candidates, exploreRoll())
 
     /**
-     * For each of [authorities], the role of [roles] that has done best among those that hold it. An authority is absent when the record
-     * says nothing of its roles; the usual role is then given the step. Only for a step that exact code gives a role to: a role the queen or
-     * the keeper named stands.
+     * For each of [authorities], the role of [roles] that has done best among those that hold it; where the record says nothing of
+     * how they did, the one better fed by being taken up than the rest (docs/Procedural-Ecosystem.md, section 4: one whose work
+     * others build on is asked again). An authority is absent when neither says anything; the usual role is then given the step.
+     * Only for a step that exact code gives a role to: a role the queen or the keeper named stands.
      */
     internal suspend fun chosenRoles(roles: Collection<RoleDefinition>, authorities: Set<RoleAuthority>): Map<RoleAuthority, RoleDefinitionId> =
         buildMap {
+            var fed: Map<RoleDefinitionId, Int>? = null
             for (authority in authorities) {
                 val byKey = roles.filter { it.enabled && authority in it.authorities }.associateBy { workerChoiceKey(it.id.value, null) }
-                byKey[chooseByRecord(ChoicePart.Role, byKey.keys.toList())]?.let { put(authority, it.id) }
+                val recorded = byKey[chooseByRecord(ChoicePart.Role, byKey.keys.toList())]?.id
+                val chosen = recorded ?: if (byKey.size < 2) null else bestFed(byKey.values, fed ?: reserves().also { fed = it })
+                chosen?.let { put(authority, it) }
             }
         }
 

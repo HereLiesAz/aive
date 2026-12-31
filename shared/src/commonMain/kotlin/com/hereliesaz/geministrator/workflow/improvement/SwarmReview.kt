@@ -152,13 +152,19 @@ private data class ReviewLedger(
     val reviews: List<SwarmReview>,
     val verdicts: List<ReviewVerdictLine>,
     val doubted: List<Doubt> = emptyList(),
+    val places: List<SwarmPlaces> = emptyList(),
 )
+
+/** The places of one swarm, for saying which to look at first when it fell short. */
+@Serializable
+internal data class SwarmPlaces(val runId: String, val places: List<PlaceLines>)
 
 private fun QueenScoreState.verdictLines(): List<ReviewVerdictLine> =
     scores.mapNotNull { line -> line.approved?.let { ReviewVerdictLine(line.runId, it, line.atEpochMillis) } }
 
-private fun QueenScoreState.reviewLedger(doubted: Map<String, String> = emptyMap()): ReviewLedger =
-    ReviewLedger(reviews, verdictLines(), doubted.map { Doubt(it.key, it.value) })
+private fun QueenScoreState.reviewLedger(
+    doubted: Map<String, String> = emptyMap(), places: List<SwarmPlaces> = emptyList(),
+): ReviewLedger = ReviewLedger(reviews, verdictLines(), doubted.map { Doubt(it.key, it.value) }, places)
 
 /** A swarm in doubt, and why: "check" (a swarm continuing it failed one) or "reverted" (what it committed was taken back). */
 @Serializable
@@ -222,8 +228,9 @@ internal fun QueenScoreState.swarmMarks(): SwarmMarks {
  * Her earlier reviews as her planning packet carries them, oldest news first: what she gave, and after it, apart from it, what
  * the keeper judged. A verdict on an older swarm brings that swarm back to her.
  */
-internal fun reviewsForPlanning(state: QueenScoreState, doubted: Map<String, String> = emptyMap()): List<String> =
-    askQueenRules("review.forPlanning", state.reviewLedger(doubted))
+internal fun reviewsForPlanning(
+    state: QueenScoreState, doubted: Map<String, String> = emptyMap(), places: List<SwarmPlaces> = emptyList(),
+): List<String> = askQueenRules("review.forPlanning", state.reviewLedger(doubted, places))
 
 /**
  * The creatures a swarm owes a review: every role that had a step. Never the queen, and never the Antagonist, which is not a

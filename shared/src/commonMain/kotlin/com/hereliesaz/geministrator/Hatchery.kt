@@ -19,7 +19,8 @@ import kotlinx.serialization.Serializable
  * hatches one new config from the agents that did its work. With one contributor it is a clone;
  * with more, it takes the two that did the most work, however alike or unlike they
  * are. Nothing refuses a birth: a child that cannot do its parents' work is born and fails at it. The child is born unadopted (disabled), with its parents and the run recorded; the person adopts it from the lineage. Nothing is invented: the
- * child is made from its parents' configs, with bounded instruction, tool and model-source mutation at birth.
+ * child is made from its parents' configs, with bounded tool and model-source mutation at birth. Instructions are not genes
+ * (docs/Procedural-Ecosystem.md, section 5): the child carries its first parent's, neither joined with the others' nor added to.
  */
 internal fun hatchFromRun(
     run: WorkflowRun, roles: Collection<RoleDefinition>, echo: Map<RoleDefinitionId, Int> = emptyMap(),
@@ -56,7 +57,6 @@ internal fun hatchFromRun(
     val pairChild = a.copy(
         id = childId,
         name = "${a.name} × ${b.name}",
-        instructions = listOf(a.instructions, b.instructions).filter(String::isNotBlank).distinct().joinToString("\n\n"),
         toolCeiling = ceiling,
         tokenBudget = null,
         geneticTokenCap = medianParentalCap(a.effectiveTokenBudget(), b.effectiveTokenBudget()),
@@ -81,7 +81,7 @@ internal const val MAX_HATCH_PARENTS = 8
  * Birth: "each other contributor gives one part locus"). Each one only adds to the child, and none
  * touches its authorities or its tool ceiling, so an extra parent can never widen what the child may do.
  */
-internal enum class ExtraLocus { Instructions, Capabilities, Surfaces, Source }
+internal enum class ExtraLocus { Capabilities, Surfaces, Source }
 
 /**
  * Give each additional contributor one functional locus, in the order of work done. The locus is a
@@ -102,9 +102,6 @@ internal fun withExtraParents(run: WorkflowRun, child: RoleDefinition, extras: L
         val locus = ExtraLocus.entries[(("${run.id.value}:${extra.id.value}:extra-locus-v1").hashCode().toUInt() %
             ExtraLocus.entries.size.toUInt()).toInt()]
         val changed = when (locus) {
-            ExtraLocus.Instructions -> extra.instructions.takeIf { it.isNotBlank() && it !in grown.instructions }?.let {
-                grown.copy(instructions = listOf(grown.instructions, it).filter(String::isNotBlank).joinToString("\n\n"))
-            }
             ExtraLocus.Capabilities -> (extra.capabilitiesRequired - grown.capabilitiesRequired).takeIf { it.isNotEmpty() }?.let {
                 grown.copy(capabilitiesRequired = grown.capabilitiesRequired + it)
             }
@@ -240,28 +237,6 @@ internal fun hatchMatches(
         .associate { setOf(RoleDefinitionId(it.a), RoleDefinitionId(it.b)) to it.share }
 }
 
-/**
- * First functional mutation locus: change how the child approaches work, never what it may do.
- * The chance is the generator's amount plus what the child's Echo adds ([mutationDraw]). The run-ID draw
- * makes retrying a hatch reproducible. Only the new disabled configuration is changed.
- */
-private fun mutateHatchedInstructions(
-    run: WorkflowRun, child: RoleDefinition, echo: Int,
-): RoleDefinition {
-    if (!mutationDraw(run, echo, "instruction")) return child
-    val variants = listOf(
-        "Within the assigned scope, compare plausible explanations against the available evidence before choosing an approach.",
-        "Within the assigned scope, prefer a small falsifiable check of a material assumption before committing to an approach.",
-        "When otherwise comparable approaches are available within the assigned scope, favor reversible choices and identify material trade-offs.",
-    ).filterNot { it in child.instructions }
-    if (variants.isEmpty()) return child
-    val choice = (("${run.id.value}:instruction-variant-v1").hashCode().toUInt() % variants.size.toUInt()).toInt()
-    return child.copy(
-        name = if (child.parents.size == 1) child.name.removeSuffix(" · clone") + " · variant" else child.name,
-        instructions = listOf(child.instructions, variants[choice]).filter(String::isNotBlank).joinToString("\n\n"),
-    )
-}
-
 @Serializable
 private data class MutationAsk(val echo: Int)
 
@@ -275,7 +250,7 @@ private fun mutationDraw(run: WorkflowRun, echo: Int, locus: String): Boolean {
 }
 
 /**
- * Persist actual instruction, tool and model-source changes. An empty ceiling means unrestricted,
+ * Persist actual tool and model-source changes. An empty ceiling means unrestricted,
  * so never remove its last member. A model-source variant is restricted to a solo parent's own
  * successful sessions on different currently configured models. No arbitrary model name or
  * capability is invented. The regular provider selection and approval checks still govern work.
@@ -285,7 +260,7 @@ private fun mutateHatchedGenome(
     reports: List<ProviderUsageRecorded>, configuredModels: Map<AgentProviderId, String>,
 ): RoleDefinition {
     val echo = seed.atBirth(child.parents)
-    var variant = mutateHatchedInstructions(run, child, echo)
+    var variant = child
     val ceiling = child.toolCeiling.distinct().sorted()
     if (ceiling.size > 1 && mutationDraw(run, echo, "tool")) {
         val index = (("${run.id.value}:tool-variant-v1").hashCode().toUInt() % ceiling.size.toUInt()).toInt()

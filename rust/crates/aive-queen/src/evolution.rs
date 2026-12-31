@@ -164,21 +164,121 @@ fn wake(ask: WakeAsk) -> Vec<String> {
         .collect()
 }
 
+/// A place of a result: the lines that completed in it, each with the model it reported, where it did. A step no
+/// other stood beside is a place of one line.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Place {
+    pub(crate) name: String,
+    pub(crate) lines: Vec<Option<String>>,
+}
+
+impl Place {
+    fn models(&self) -> BTreeSet<&str> {
+        self.lines.iter().flatten().map(String::as_str).collect()
+    }
+
+    /// Reached by different models that did not hear each other, as lines do not.
+    fn reached_apart(&self) -> bool {
+        self.models().len() > 1
+    }
+
+    /// Rested on one voice repeated: several lines, every one of them the same model.
+    pub(crate) fn one_voice_repeated(&self) -> bool {
+        self.lines.len() > 1 && self.lines.iter().all(Option::is_some) && self.models().len() == 1
+    }
+}
+
 #[derive(Deserialize)]
 struct ConfidenceAsk {
     /// The Echo, in hundredths, of whoever did each step of a result; a step with none known is left out.
     echo: Vec<i32>,
+    #[serde(default)]
+    places: Vec<Place>,
 }
 
 /// How much there was to go on when a result was believed, 0 to 100: what Echo, averaged over its steps, leaves of
-/// 100. None where no Echo is known. It is not the result's score and not a memory's `confidence`.
-fn confidence(echo: &[i32]) -> Option<i32> {
-    let steps = i64::try_from(echo.len()).ok().filter(|n| *n > 0)?;
-    let total: i64 = echo
+/// 100, raised by the share of its places that different models reached apart, of what was still missing. None where no
+/// Echo is known. It is not the result's score and not a memory's `confidence`.
+fn confidence(ask: &ConfidenceAsk) -> Option<i32> {
+    let steps = i64::try_from(ask.echo.len()).ok().filter(|n| *n > 0)?;
+    let total: i64 = ask
+        .echo
         .iter()
         .map(|e| i64::from((*e).clamp(0, ECHO_MAX)))
         .sum();
-    i32::try_from(100 - total / steps / 100).ok()
+    let base = 100 - total / steps / 100;
+    let places = i64::try_from(ask.places.len()).ok().filter(|n| *n > 0);
+    let raise = places.map_or(0, |of| {
+        let apart = ask.places.iter().filter(|p| p.reached_apart()).count() as i64;
+        (100 - base) * apart / of
+    });
+    i32::try_from(base + raise).ok()
+}
+
+/// A result something has since been said about: how much there was to go on, and whether it has held.
+#[derive(Deserialize)]
+struct Judged {
+    confidence: i32,
+    held: bool,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+struct Held {
+    held: usize,
+    of: usize,
+}
+
+/// How the less and the more confident results have held.
+#[derive(Debug, PartialEq, Serialize)]
+struct Checked {
+    lower: Held,
+    upper: Held,
+}
+
+/// Confidence against what happened: the results below the middle confidence and those from it up, or, where more than
+/// half share the lowest, those at it and those above. None where every result had the same, which compares nothing.
+fn checked(results: &[Judged]) -> Option<Checked> {
+    let mut sorted: Vec<i32> = results.iter().map(|r| r.confidence).collect();
+    sorted.sort_unstable();
+    let mut middle = *sorted.get(sorted.len() / 2)?;
+    if sorted.first() == Some(&middle) {
+        middle = *sorted.iter().find(|c| **c > middle)?;
+    }
+    let of = |upper: bool| {
+        let side = results.iter().filter(|r| (r.confidence >= middle) == upper);
+        Held {
+            held: side.clone().filter(|r| r.held).count(),
+            of: side.count(),
+        }
+    };
+    Some(Checked {
+        lower: of(false),
+        upper: of(true),
+    })
+}
+
+#[derive(Deserialize)]
+struct Asked {
+    id: String,
+    /// Its reserve from being taken up; none where the record says nothing of it.
+    reserve: Option<i32>,
+}
+
+#[derive(Deserialize)]
+struct FedAsk {
+    candidates: Vec<Asked>,
+    /// The reserve of one the record says nothing of.
+    start: i32,
+}
+
+/// Who is asked for being taken up: the one better fed than every other that could be. None where two share the most,
+/// and the usual one then stands.
+fn best_fed(ask: &FedAsk) -> Option<&str> {
+    let reserve = |c: &Asked| c.reserve.unwrap_or(ask.start);
+    let most = ask.candidates.iter().map(reserve).max()?;
+    let mut fed = ask.candidates.iter().filter(|c| reserve(c) == most);
+    let first = fed.next()?;
+    fed.next().is_none().then_some(first.id.as_str())
 }
 
 pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
@@ -186,7 +286,9 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
         "mutationChance" => write(&mutation_chance(read::<MutationAsk>(json)?.echo)),
         "match" => write(&matches(&read(json)?)),
         "wake" => write(&wake(read(json)?)),
-        "confidence" => write(&confidence(&read::<ConfidenceAsk>(json)?.echo)),
+        "confidence" => write(&confidence(&read(json)?)),
+        "checked" => write(&checked(&read::<Vec<Judged>>(json)?)),
+        "bestFed" => write(&best_fed(&read(json)?)),
         _ => Err(unknown(&format!("evolution.{op}"))),
     }
 }
@@ -268,9 +370,65 @@ mod tests {
 
     #[test]
     fn echo_lowers_confidence_and_unknown_echo_gives_none() {
-        assert_eq!(confidence(&[]), None);
-        assert_eq!(confidence(&[0, 0]), Some(100));
-        assert_eq!(confidence(&[6_000, 0]), Some(70));
-        assert_eq!(confidence(&[20_000]), Some(0));
+        let of = |echo: &[i32]| {
+            confidence(&ConfidenceAsk {
+                echo: echo.to_vec(),
+                places: Vec::new(),
+            })
+        };
+        assert_eq!(of(&[]), None);
+        assert_eq!(of(&[0, 0]), Some(100));
+        assert_eq!(of(&[6_000, 0]), Some(70));
+        assert_eq!(of(&[20_000]), Some(0));
+    }
+
+    #[test]
+    fn places_reached_apart_raise_a_confidence_and_one_model_repeated_does_not() {
+        let ask = |lines: [&str; 2]| ConfidenceAsk {
+            echo: vec![4000],
+            places: vec![Place {
+                name: "p".to_owned(),
+                lines: lines.iter().map(|m| Some((*m).to_owned())).collect(),
+            }],
+        };
+        assert_eq!(confidence(&ask(["a", "a"])), Some(60));
+        assert_eq!(confidence(&ask(["a", "b"])), Some(100));
+        assert!(ask(["a", "a"]).places[0].one_voice_repeated());
+        assert!(!ask(["a", "b"]).places[0].one_voice_repeated());
+    }
+
+    #[test]
+    fn confidence_is_checked_against_what_held() {
+        let judged = |confidence, held| Judged { confidence, held };
+        let held = |held, of| Held { held, of };
+        assert_eq!(
+            checked(&[judged(40, false), judged(40, true), judged(90, true)]),
+            Some(Checked {
+                lower: held(1, 2),
+                upper: held(1, 1),
+            })
+        );
+        assert_eq!(checked(&[judged(50, true), judged(50, false)]), None);
+        assert_eq!(checked(&[]), None);
+    }
+
+    #[test]
+    fn the_one_fed_above_the_rest_is_asked() {
+        let ask = |a, b| FedAsk {
+            candidates: vec![
+                Asked {
+                    id: "a".to_owned(),
+                    reserve: a,
+                },
+                Asked {
+                    id: "b".to_owned(),
+                    reserve: b,
+                },
+            ],
+            start: 5000,
+        };
+        assert_eq!(best_fed(&ask(Some(400), None)), Some("b"));
+        assert_eq!(best_fed(&ask(Some(9000), None)), Some("a"));
+        assert_eq!(best_fed(&ask(None, None)), None);
     }
 }

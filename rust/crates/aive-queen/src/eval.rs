@@ -13,6 +13,7 @@ mod harness;
 mod metrics;
 pub(crate) mod tasks;
 
+pub(crate) use experiment::{all as arrangements, Answering, Arrangement};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 

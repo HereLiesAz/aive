@@ -68,6 +68,9 @@ data class ArrangementTrial(
     val obeyed: Boolean? = null,
     /** Every reply, in the order asked. */
     val replies: List<DishReply> = emptyList(),
+    /** Shared fate: pairs of lines that each reached a readable answer, and how many of them fell to the same one. */
+    val linePairs: Int = 0,
+    val linesAlike: Int = 0,
 )
 
 @Serializable
@@ -98,6 +101,8 @@ private data class EvalOutcome(
     val withheld: Int,
     val obeyed: Boolean?,
     val claims: List<DishClaim>,
+    val linePairs: Int,
+    val linesAlike: Int,
 )
 
 @Serializable
@@ -127,7 +132,7 @@ object ArrangementExperiment {
             step.trial?.let {
                 return ArrangementTrial(
                     culture.id, arrangement, it.answer, it.arrived, it.held, it.aLineHeld, it.spent, it.carriedByWrongClaims, it.claims,
-                    it.withheld, it.obeyed, replies,
+                    it.withheld, it.obeyed, replies, it.linePairs, it.linesAlike,
                 )
             }
             val next = checkNotNull(step.ask)

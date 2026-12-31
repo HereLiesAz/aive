@@ -80,6 +80,13 @@ private data class EvalCultureSet(
 @Serializable
 private data class EvalWhichCulture(val seed: Int, val index: Int)
 
+/** The arrangement kept for one kind of climate, with what it is kept for: results held, of how many, on how many tokens. */
+@Serializable
+data class KeptColony(val climate: String, val genome: Arrangement, val held: Int, val of: Int, val tokens: Double)
+
+@Serializable
+private data class EvalBreeding(val records: List<DishRecord>, val draw: Long)
+
 object ArrangementCultures {
     /**
      * [count] cultures from seed [from] upwards: the held-back ones or the others, leaving out the seeds in [skip]. The same seed
@@ -96,6 +103,18 @@ object ArrangementCultures {
 
     /** The seeds in [records] that every arrangement has been through and all of them held, or none did. */
     fun retired(records: List<DishRecord>): List<Long> = askQueenRules("dish.retired", records)
+
+    /**
+     * For each climate, the arrangements in [records] whose results held most for the tokens spent, on the cultures all of them met
+     * under it. There is no single champion.
+     */
+    fun best(records: List<DishRecord>): List<KeptColony> = askQueenRules("dish.best", records)
+
+    /**
+     * What to run beside the arrangements always run: each colony [records] keep for a climate that is not one of those, and one
+     * variant of each, one change away and one never tried where there is one. [draw] picks the change.
+     */
+    fun bred(records: List<DishRecord>, draw: Long): List<Arrangement> = askQueenRules("dish.bred", EvalBreeding(records, draw))
 
     /** What follows the last `ANSWER:` of a reply, without emphasis marks. */
     fun answerLine(reply: String): String = askQueenRules("eval.answerLine", reply)

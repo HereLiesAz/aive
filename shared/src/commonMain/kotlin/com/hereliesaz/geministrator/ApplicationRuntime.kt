@@ -6,6 +6,7 @@ import com.hereliesaz.geministrator.workflow.launchStamp
 import com.hereliesaz.geministrator.domain.keeperName
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.workflow.improvement.standingOutcomes
+import com.hereliesaz.geministrator.workflow.improvement.confidenceChecked
 import com.hereliesaz.geministrator.workflow.improvement.confidenceOf
 import com.hereliesaz.geministrator.workflow.improvement.verdictOn
 import com.hereliesaz.geministrator.resources.Res
@@ -235,6 +236,11 @@ class ApplicationRuntime private constructor(
     /** Append-only reward score and choice-outcome ledger for the Queen and app (docs/architecture/REWARD_LEARNING.md). */
     internal val queenScoreStore: com.hereliesaz.geministrator.workflow.improvement.QueenScoreStore? = null,
 ) {
+    init {
+        // Who is asked follows who is taken up; a history that cannot be read says nothing, and the usual role stands.
+        providerRegistry.reserves = { runCatchingCancellable { trophicBalances(null) }.getOrDefault(emptyMap()) }
+    }
+
     /** This device's key for signing the project files it exports. */
     private val bundleKeys = com.hereliesaz.geministrator.workflow.BundleSigningKeyStore()
 
@@ -305,7 +311,7 @@ class ApplicationRuntime private constructor(
         val echo = echoAfter(run)
         val steps = run.taskRuns.values.filter { it.status == TaskRunStatus.Completed && it.byAgent }
             .mapNotNull { it.assignedRoleId?.let(echo::get) }
-        val confidence = com.hereliesaz.geministrator.workflow.improvement.confidenceFromEcho(steps)
+        val confidence = com.hereliesaz.geministrator.workflow.improvement.confidenceFromEcho(steps, placesOf(run))
         if (confidence == null) {
             withPlatformLock(confidenceUnknown) { confidenceUnknown.add(ending) }
             return null
@@ -327,6 +333,25 @@ class ApplicationRuntime private constructor(
                     // Left unknown; the next read tries again.
                 }
             }
+        }
+    }
+
+    /** The places [run]'s agents completed, with each line's reported model; empty where its definition is not kept. */
+    private suspend fun placesOf(run: WorkflowRun): List<com.hereliesaz.geministrator.workflow.improvement.PlaceLines> {
+        val definition = run.definitionSnapshot ?: persistence.definitionFor(run) ?: return emptyList()
+        return com.hereliesaz.geministrator.workflow.improvement.placeLines(definition, run, reportedSessionModels(run, usageReports(run)))
+    }
+
+    /** How the less and the more confident results have held; null with no record or nothing to compare. */
+    internal suspend fun confidenceChecked(): com.hereliesaz.geministrator.workflow.improvement.ConfidenceChecked? {
+        val store = queenScoreStore ?: return null
+        return try {
+            val doubted = doubtedSwarms().keys
+            store.state().confidenceChecked(doubted)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -386,7 +411,17 @@ class ApplicationRuntime private constructor(
 
     /** The queen's earlier reviews, for when she sets up a swarm; empty with no record or one that cannot be read. */
     internal suspend fun swarmReviewsForPlanning(): List<String> = try {
-        queenScoreStore?.state()?.let { com.hereliesaz.geministrator.workflow.improvement.reviewsForPlanning(it, doubtedSwarms()) }.orEmpty()
+        queenScoreStore?.state()?.let { state ->
+            val doubted = doubtedSwarms()
+            // For a swarm that fell short, its places say where to look first.
+            val short = state.reviews.map { it.runId }.distinct().filter { it in doubted || state.verdictOn(it) == false }
+            val places = short.mapNotNull { id ->
+                persistence.runs.get(WorkflowRunId(id))?.let {
+                    com.hereliesaz.geministrator.workflow.improvement.SwarmPlaces(id, placesOf(it))
+                }
+            }
+            com.hereliesaz.geministrator.workflow.improvement.reviewsForPlanning(state, doubted, places)
+        }.orEmpty()
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (_: Exception) {

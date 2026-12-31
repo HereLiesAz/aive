@@ -363,6 +363,8 @@ Selection acts twice:
 
 There is **no single champion**. The best colony is kept for each kind of climate.
 
+**Built 2026-12-31, not compiled or run.** Both, each as far as a record goes. Creatures: where the app gives a step to a role by the authority it needs and the record of how those roles did says nothing, the one better fed by being taken up than all the others is given it (`evolution.bestFed`); on a tie, the usual one. A role the queen or you named stands. Colonies, in the dish: with `--store`, each climate keeps the arrangement whose results held most for the tokens, among the cultures every arrangement met under it, ties all kept and held-back cultures never counted (`dish.best`). `--bred` also runs those kept, and one variant of each one change away (lines, seats, models, who answers), one never tried where there is one, beside the arrangements always run (`dish.bred`). Each result keeps its colony's genes. Nothing carries a colony into your swarms, and there is no descent ledger.
+
 ### Confidence is a second score
 
 **Echo lowers a confidence score** (the owner, 2026-12-30). So a result carries two numbers, and they answer different questions.
@@ -383,7 +385,9 @@ A result can be right with low confidence, as a clone's usually is. It can be wr
 - **The generator and you see it. The agents do not,** as with every score.
 - **It is not a memory's `confidence`.** That field already exists (`K/memory/MemoryModels.kt`) and helps decide what a fold keeps. This one must not feed it.
 
-**Built 2026-12-31 (stage 6), not compiled or run.** A swarm that completes has a confidence: 100 less the mean Echo, after the swarm, of whoever did each agent step (`evolution.confidence`). It is kept beside the scores (`QueenScoreState.confidences`), once for each way the swarm ended, and shown to you under the swarm in Past hives. No agent is sent it, it changes no score, choice or memory, and where no Echo is known there is none. That formula is a default. Nothing raises it yet, and it is not yet checked against what happens.
+**Built 2026-12-31 (stage 6), not compiled or run.** A swarm that completes has a confidence: 100 less the mean Echo, after the swarm, of whoever did each agent step (`evolution.confidence`). It is kept beside the scores (`QueenScoreState.confidences`), once for each way the swarm ended, and shown to you under the swarm in Past hives. No agent is sent it, it changes no score, choice or memory, and where no Echo is known there is none. That formula is a default.
+
+**Raised and checked, built 2026-12-31, not compiled or run.** Where a swarm's places were reached by different models that did not hear each other (two or more completed lines, different reported models), the confidence takes back, of what Echo took, the share of the places reached that way. Nothing else raises it: memories are not read, and a run has no claims to be answered. How much it raises is a default. The check is one line in Past hives: of the swarms something was since said about (your verdict, or a standing doubt), the less confident half held so many of so many, the more confident half so many. It changes nothing by itself.
 
 ### Retroactive scoring
 
@@ -425,7 +429,7 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 | | Who hears whom, and when | `dependsOn`, `TaskDefinition.resources` |
 | | How many lines, how much room | **New** |
 
-`instructions` is not in the genome. Today a child inherits its parents' instruction text joined together, and some children mutate it (`K/Hatchery.kt`). Under this design there is no part to inherit.
+`instructions` is not in the genome. Under this design there is no part to inherit. **Built 2026-12-31, not compiled or run:** a hatched child carries its first parent's text as it is, a pollinated one the text of the parent it follows. Nothing is joined, added from another contributor or mutated (`K/Hatchery.kt`, `K/ReviewerPollen.kt`). Your instructions to a creature are kept (section 8).
 
 ## 6. Changes to the code
 
@@ -435,7 +439,7 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 |---|---|
 | A run's agent is sent its role's instructions (`AgentTaskRequest.roleInstructions`; `OpenCodeActionsAgentProvider` opens with `ROLE INSTRUCTIONS`) | Send the situation in section 1 |
 | `BuiltInRoles` describe characters and how to do the job well | A role keeps its name, authorities, tools and place in the web. The rest goes |
-| Hatching joins and mutates instruction text | Breed what section 5 lists |
+| Built 2026-12-31: hatching neither joins nor mutates instruction text | Breed what section 5 lists. A hatched run role is still born of its parents' permissions, tools and Source; colonies are bred in the dish |
 | The chat path already speaks this way (`answerCollectively`): separate openings, replies addressed to a named utterance, self-reported persuasion, a relay that does not judge | Bring runs to it. It is the base to build on, not a second system |
 | The planner and plan reviewer assign work and judge it | The planner names what is at issue and who is to be asked |
 
@@ -495,11 +499,11 @@ The original text stays in the session's record and is banked whole. A fallen cl
 
 | Today | Change |
 |---|---|
-| Echo comes from a formula. Two roles on one provider and model with different instructions score 50 to 70 kinship, which *lowers* Echo (`K/CreatureNeeds.kt`) | Measure **shared fate**: how often two lines fall to the same answer. With instructions gone, two agents on one model differ only by memory and what they have heard |
+| Echo comes from a formula. Two roles on one provider and model with different instructions score 50 to 70 kinship, which *lowers* Echo (`K/CreatureNeeds.kt`) | Measure **shared fate**: how often two lines fall to the same answer. With instructions gone, two agents on one model differ only by memory and what they have heard. Built 2026-12-31 in the dish, not compiled or run: each result keeps the pairs of lines that reached an answer and how many matched, and the report shows the share. It changes no Echo |
 | Unlike parents breed freely, and the pair that did the most work is used (`hatchFromRun` in `K/Hatchery.kt`). How alike they are does not choose the pair. | Unchanged |
-| Built 2026-12-31: the generator's 2% reaches every birth, and the child's own Echo adds up to 6% more. The match of two parents is the share of genes in common, and above 60% it gives the child more Echo (`evolution.match`, `inbreedingEcho`). The changes are one of three added lines of advice, one tool fewer, or, for a clone, another model | Nothing more asked |
-| Built 2026-12-31: no output is held for Echo. A completed swarm's confidence is lowered by it | Mark a place to look first |
-| Built 2026-12-31: a starved creature goes dormant where the switch is on (`trophic.prune`), and wakes when what starved it is taken back | A spore bank that carries dormant creatures between hives |
+| Built 2026-12-31: the generator's 2% reaches every birth, and the child's own Echo adds up to 6% more. The match of two parents is the share of genes in common, and above 60% it gives the child more Echo (`evolution.match`, `inbreedingEcho`). The changes are one tool fewer, or, for a clone, another model; a child with neither to change cannot mutate | A gene every child has that can mutate |
+| Built 2026-12-31: no output is held for Echo. A completed swarm's confidence is lowered by it. Where a swarm fell short (doubted, or judged poor by you), the queen's planning packet names the places that rested on one model repeated, to look at first | Nothing more asked |
+| Built 2026-12-31: a starved creature goes dormant where the switch is on (`trophic.prune`), and wakes when what starved it is taken back | Nothing to build: the roles are one roster shared by every hive, so a dormant creature is already there in all of them, and wakes for all of them |
 
 **The owner's rule (2026-12-30):** parents with more than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations.
 

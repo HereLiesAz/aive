@@ -117,6 +117,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.workflow.isTerminal
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.workflow.improvement.ConfidenceChecked
 import com.hereliesaz.geministrator.resources.hud_place_evolve
 import com.hereliesaz.geministrator.resources.hud_place_swarm
 import com.hereliesaz.geministrator.resources.world_evolve_adopt
@@ -154,6 +155,7 @@ import com.hereliesaz.geministrator.resources.places_starved_roles
 import com.hereliesaz.geministrator.resources.places_starved_roles_switch
 import com.hereliesaz.geministrator.resources.places_starved_roles_note
 import com.hereliesaz.geministrator.resources.run_confidence
+import com.hereliesaz.geministrator.resources.confidence_checked
 import com.hereliesaz.geministrator.resources.run_doubted
 import com.hereliesaz.geministrator.resources.run_doubted_reverted
 import com.hereliesaz.geministrator.resources.run_verdict_stands_good
@@ -546,12 +548,19 @@ private fun PastHives(
         value = actions.verdict?.let { verdict -> ended.mapNotNull { id -> verdict.standing(id)?.let { id to it } }.toMap() }.orEmpty()
     }
     val doubted by produceState(emptyMap<String, String>(), actions, ended, given) { value = actions.verdict?.doubted?.invoke().orEmpty() }
+    val checked by produceState<ConfidenceChecked?>(null, actions, ended, given, scored) { value = actions.verdict?.checked?.invoke() }
     var judging by remember { mutableStateOf<WorkflowRunId?>(null) }
     val scope = rememberLoggedScope()
     // A hive is archived whole, so the control stands once, under the first swarm of it that is listed.
     val archiveAt = shown.distinctBy { it.first.id }.map { it.second.id }.toSet()
     var refused by remember { mutableStateOf<ProjectId?>(null) }
     Column {
+        checked?.let {
+            Text(
+                stringResource(Res.string.confidence_checked, it.lower.held, it.lower.of, it.upper.held, it.upper.of),
+                style = hudCaps(9),
+            )
+        }
         for ((project, run) in shown) {
             TapItem({ actions.openRun(run.id); onClose() }, project.name, tag = "work-run-${run.id.value}") { RunLines(project, run, run.id == liveRunId) }
             val verdict = actions.verdict

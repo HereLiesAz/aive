@@ -139,7 +139,7 @@ internal fun followsReviewer(p: Pollination): Boolean {
  * has one), and where one surface alias is bound two ways the first parent's binding stands, the lead's before the rest.
  * [followsReviewer] decides whose line it follows: one in five follows the reviewer, so the reviewer lineage can itself
  * improve, and the other four follow one of the producers. The child takes its lead's name, authorities and
- * keeper instructions; the other parents add instructions, capabilities and surfaces. It never gains an authority.
+ * instructions; the other parents add capabilities and surfaces. It never gains an authority.
  */
 internal fun pollinatedChild(pollination: Pollination, roles: Map<RoleDefinitionId, RoleDefinition>): RoleDefinition? {
     val parents = pollination.parents.map { roles[it] ?: return null }
@@ -162,7 +162,6 @@ internal fun pollinatedChild(pollination: Pollination, roles: Map<RoleDefinition
     return lead.copy(
         id = id,
         name = "${lead.name} · pollen ${pollination.index}",
-        instructions = ordered.map { it.instructions }.filter(String::isNotBlank).distinct().joinToString("\n\n"),
         toolCeiling = ceiling.orEmpty(),
         tokenBudget = null,
         budgetClass = null,

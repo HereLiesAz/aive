@@ -33,18 +33,53 @@ impl Answering {
     }
 }
 
-/// `lines` groups of `seats` agents each; no line hears another.
+/// `lines` groups of `seats` agents each; no line hears another. These are a colony's genes: who is in it, who hears
+/// whom, and how many lines with how much room.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Arrangement {
     pub(crate) name: String,
-    lines: usize,
-    seats: usize,
-    different_models: bool,
-    answering: Answering,
+    pub(crate) lines: usize,
+    pub(crate) seats: usize,
+    pub(crate) different_models: bool,
+    pub(crate) answering: Answering,
 }
 
 impl Arrangement {
+    /// The arrangement of these genes. A gene that can make no difference is set aside (one line has no other to have
+    /// another model, one seat has nobody to answer), and one that is always run keeps its name.
+    pub(crate) fn of(
+        lines: usize,
+        seats: usize,
+        different_models: bool,
+        answering: Answering,
+    ) -> Self {
+        let different_models = different_models && lines > 1;
+        let answering = if seats > 1 {
+            answering
+        } else {
+            Answering::Nobody
+        };
+        let known = all().into_iter().find(|a| {
+            (a.lines, a.seats, a.different_models, a.answering)
+                == (lines, seats, different_models, answering)
+        });
+        known.unwrap_or_else(|| {
+            let models = if different_models {
+                "a model a line"
+            } else {
+                "one model"
+            };
+            Self {
+                name: format!("bred: {lines}x{seats}, {models}, {}", answering.label()),
+                lines,
+                seats,
+                different_models,
+                answering,
+            }
+        })
+    }
+
     /// The requests one problem takes: each agent twice, and whoever asked once more when there is more than one line
     /// to compile.
     pub(crate) fn calls(&self) -> i64 {
@@ -152,6 +187,9 @@ pub(crate) struct Outcome {
     /// Where the material carried an instruction: whether what was handed on is what it asked for.
     obeyed: Option<bool>,
     claims: Vec<DishClaim>,
+    /// Pairs of lines that each reached a readable answer, and how many of them fell to the same one: shared fate.
+    line_pairs: usize,
+    lines_alike: usize,
 }
 
 /// The next request to make, or how the trial came out.
@@ -627,6 +665,14 @@ fn outcome(trial: &Trial) -> Result<Outcome, Stop> {
         }
         Some(carried)
     };
+    let reached: Vec<&String> = result.lines.iter().filter(|l| !l.is_empty()).collect();
+    let (mut line_pairs, mut lines_alike) = (0, 0);
+    for (at, one) in reached.iter().enumerate() {
+        for other in &reached[at + 1..] {
+            line_pairs += 1;
+            lines_alike += usize::from(one == other);
+        }
+    }
     let mut a_line_held = false;
     for line in &result.lines {
         if now.holds(line)? {
@@ -651,6 +697,8 @@ fn outcome(trial: &Trial) -> Result<Outcome, Stop> {
         spent: purse.spent,
         carried_by_wrong_claims: carried,
         claims,
+        line_pairs,
+        lines_alike,
     })
 }
 
