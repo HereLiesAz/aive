@@ -61,7 +61,7 @@ The design, and what it would replace, is [Procedural-Ecosystem.md](Procedural-E
 
 - **Partly.** Stage 0, retroactive scoring (design section B). Built: a verdict on any ended swarm, changed as often as you like, and everything built on the score follows it: the app's choices, the value tuning, creature reserves, hatchlings, the training export and what the queen is told. The first later signal is built: a swarm continuing another that fails a test or CI step marks the earlier one doubted, with no points. Left: the other signals, one at a time. Needs nothing below it.
 - **Owner.** Run `aive eval --arrangements --go` on real Sources: stage 1, the experiment, which shows whether arrangement and conflict help at all. It is built ([how](Collective-Evaluation.md#the-arrangement-experiment)) and costs money; `--cultures 10 --repeats 1` is the smallest worth reading.
-- **Partly.** Stage 2, positions: agents are given the situation and answer as themselves. Built: the built-in roles keep names, limits, tools and required forms and have lost their scripts. Left: the rules every agent is sent first (`SwarmInstructions.kt`, a question in section 11), the Antagonist's script (section 11), how a hatchling's instructions are made (stage 6), and bringing a run's steps to the claim-and-answer form of the chat (section A).
+- **Partly.** Stage 2, positions: agents are given the situation and answer as themselves. Built, Kotlin not compiled and no tests run: the built-in roles keep names, limits, tools and required forms and have lost their scripts; the rules every agent is sent first are cut to the permission rule; every run step is sent its situation, with what was said to it and by whom ([section A](Procedural-Ecosystem.md#a-from-parts-to-positions)). Ruled: the Antagonist keeps its prompt as written. Left: how a hatchling's instructions are made (stage 6), recording in runs what changed a mind, and saying how much room there is. The Nanny's role text (`HallMonitorRole.kt`) is still written as a character.
 - **Partly.** Stage 3, places: several lines to one place, one arrival enough, and a lost line costs a line and not the swarm (section C). Built for planned agent steps. Left: lines that write code, and naming a place by hand.
 - **Partly.** Stage 4, claims and feeding, in the dish only: the experiment records which claims are quoted and which fall ([how](Collective-Evaluation.md#the-arrangement-experiment)). Left: feeding that changes who is asked, which is stage 6, and an agent's own word that a claim changed its mind.
 - **Partly.** Stage 5, the generator: built for the arrangement experiment ([what is made](Collective-Evaluation.md#the-cultures)): seeded cultures with terrain, climate and afterlife, held-back cultures, and a store of seeds and results. Left: crowding, the afterlife's use and late vindication, and the app's own settings as something the generator changes (section 3).
@@ -147,10 +147,8 @@ Each line gives the question, then what happens until it is answered.
 - Import a swarm from a card? Export only today ([A2A](A2A.md)).
 - What should the old graph icon open, and should the app draw its own window controls? The icon is gone and the system draws the controls.
 
-**The procedural ecosystem** ([its section 8](Procedural-Ecosystem.md)). Until answered, today's behaviour stands.
-- What becomes of the Antagonist, a written character that argues an agent is incompetent? *Proposed:* it keeps its place and loses the script.
+**The procedural ecosystem** ([its section 8](Procedural-Ecosystem.md)). Until answered, today's behaviour stands. Ruled 2026-12-31: the Antagonist keeps its prompt as written.
 - What becomes of your own instructions to a creature? *Proposed:* keep them.
-- The working rules every role agent is sent before its own instructions (`SwarmInstructions.kt`: ask before acting, timestamp every response, request a Glee audit before a pull request and so on) coach each agent, and several are about developing this app. Keep, cut to what holds for any user's work, or drop? *Proposed:* keep only the permission rule ("never make a change not requested; ask first").
 - If what you needed changed and the result did not, is it recorded apart, with no blame? *Proposed:* yes.
 - Does a place open at the first line, or wait for every line still running? *Proposed:* wait.
 - When has a claim fallen? *Proposed:* when everyone relying on it says so.
@@ -161,6 +159,7 @@ Each line gives the question, then what happens until it is answered.
 - Is a line stopped by a budget or spend cap still running? *Proposed:* yes; the place waits for it.
 
 **Built on a stated default; say so to change it**
+- The only working rule sent to every role agent ahead of its own instructions is the permission rule: never make a change not requested; ask first (`SwarmInstructions.kt`).
 - A slotted habit takes one token or whole number per slot and at most one slot of each kind.
 - A repository is its host and `owner/name`, and a moved project belongs to both. Habits read the newest 12 banks of the repository besides the project's 12.
 - Every step that can write to a linked repository waits for plan approval.

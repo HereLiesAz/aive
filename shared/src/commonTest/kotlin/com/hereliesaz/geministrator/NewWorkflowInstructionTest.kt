@@ -12,10 +12,13 @@ class NewWorkflowInstructionTest {
     private val repo = RepositoryRef(owner = "", name = "aive", source = RepositorySource.Local, localPath = "/x/aive")
     private val base = "Create the minimal executable dependency-correct workflow DAG needed to satisfy the objective."
 
+    private val atIssue = " A step's objective says what is at issue and what is needed from the answer, and its role says who is asked." +
+        " Write nothing in an objective about what the one asked is, or how well to do it."
+
     @Test
     fun anObjectiveWithNoRepositoryAndNoLessonKeepsTheOriginalInstruction() {
         assertEquals(
-            base + SMALLEST_PLAN_INSTRUCTION + com.hereliesaz.geministrator.domain.TaskResources.PLAN_INSTRUCTION,
+            base + SMALLEST_PLAN_INSTRUCTION + atIssue + com.hereliesaz.geministrator.domain.TaskResources.PLAN_INSTRUCTION,
             newWorkflowInstruction("Fix the login bug", null),
         )
     }

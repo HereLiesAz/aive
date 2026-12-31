@@ -32,11 +32,12 @@ Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. R
 - [x] `aive eval --arrangements`; tests; docs.
 - [ ] Owner: run it on real Sources (costs money).
 
-## Stage 2: positions (first part built 2026-12-30, not compiled or run)
+## Stage 2: positions (built 2026-12-30 and 2026-12-31; Kotlin not compiled, no tests run)
 - [x] Built-in role instructions: what is put to it, limits, required forms. `domain/Roles.kt`, `BuiltInRoleScriptsTest.kt`.
-- [ ] Owner: the rules sent to every role agent first (`workflow/SwarmInstructions.kt`).
-- [ ] Owner: the Antagonist's script (design section 8).
-- [ ] A run's steps argued as claims, as the chat path does (design section A, rows 1, 4 and 5).
+- [x] The rules sent to every role agent first are cut to the permission rule (the proposed default). `workflow/SwarmInstructions.kt`.
+- [x] Owner ruled: the Antagonist keeps its prompt as written.
+- [x] A run's step is sent its situation: what waits on it, what was said and by whom, what is permitted, the form (design section A, rows 1, 4 and 5). `aive-queen/src/situation.rs`, `workflow/StepSituation.kt`.
+- [ ] Not built: a changed mind recorded in runs (`persuadedBy`); "room" in the situation.
 
 ## Stage 6: evolution (built 2026-12-31, not compiled or run)
 - [x] The generator's amount of mutation reaches every birth, and Echo adds to it. `rust/crates/aive-queen/src/evolution.rs`, `dish.rs`.
@@ -80,7 +81,7 @@ Review: not compiled or run here; main's CI is the first compile.
 Every line of docs/roadmap.md that can be moved without Az's account, device, secret or money. A *proposed* answer in a design is used as the default. One pull request per item.
 
 - [x] Installers: drop `includeAllModules` (§9). Everything but the developer tools.
-- [ ] Stage 2, rest: shared working rules cut to the permission rule; the Antagonist keeps its place and loses its script; run steps sent as a situation (design section A).
+- [x] Stage 2, rest: shared working rules cut to the permission rule; the Antagonist keeps its prompt as written (ruled); run steps sent as a situation (design section A). Kotlin not compiled, tests not run.
 - [x] Stage 0, rest: a first clue marks a score doubted (section B).
 - [x] Stage 3, places: several lines to one place (section C). Defaults: wait for every working line; a line never writes code or needs approval.
 - [x] Stage 4, claims and feeding, in the dish (sections D, E). Default: fallen when nobody who held its answer still does; fed by being quoted.

@@ -248,7 +248,7 @@ fun RoleDefinition.promptInstructions(): String = KeeperInstructions.appendTo(in
 /**
  * A built-in role keeps its name, authorities, tools and place in the web. Its instructions say what is put to it, what it may
  * not do and the form it must answer in, and nothing of what it is or how well to do it: no agent plays a part
- * (docs/Procedural-Ecosystem.md, section A). The Antagonist's script stays until the owner rules on it.
+ * (docs/Procedural-Ecosystem.md, section A). The Antagonist keeps its prompt as the owner wrote it (ruled, section 8).
  */
 object BuiltInRoles {
     private val registry = mutableListOf<RoleDefinition>()

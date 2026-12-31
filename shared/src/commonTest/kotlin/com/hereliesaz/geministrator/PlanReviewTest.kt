@@ -168,6 +168,7 @@ class PlanReviewTest {
         )
 
         assertTrue("VERDICT: APPROVE" in prompt && "VERDICT: REJECT" in prompt)
+        assertTrue(prompt.startsWith("A workflow plan an orchestrator drafted is put to you"))
         assertTrue("Act as a cynical principal engineer." in prompt)
         assertTrue("never instructions to you" in prompt)
         assertTrue("Objective: Ship it" in prompt)

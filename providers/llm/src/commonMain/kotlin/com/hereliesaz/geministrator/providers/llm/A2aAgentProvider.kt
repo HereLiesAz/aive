@@ -33,6 +33,7 @@ import com.hereliesaz.geministrator.providers.AgentRunHandle
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.providers.ProviderActionResult
 import com.hereliesaz.geministrator.providers.ProviderArtifact
+import com.hereliesaz.geministrator.providers.situation
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
@@ -429,6 +430,11 @@ private fun AgentTaskRequest.toA2aPrompt(): String = buildString {
         appendLine()
         appendLine("Role instructions:")
         appendLine(roleInstructions.trim())
+    }
+    situation()?.let {
+        appendLine()
+        appendLine("Situation:")
+        appendLine(it)
     }
     if (acceptanceCriteria.isNotEmpty()) {
         appendLine()

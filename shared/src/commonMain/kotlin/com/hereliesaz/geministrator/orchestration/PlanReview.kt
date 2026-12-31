@@ -380,7 +380,6 @@ private data class PlanReviewStep(
 
 @Serializable
 private data class PlanPromptAsk(
-    val reviewerName: String,
     val instructions: String,
     val objective: String,
     val memoryTags: List<String>,
@@ -393,7 +392,6 @@ private data class PlanPromptAsk(
 fun planReviewPrompt(request: PlanReviewRequest): String = askQueenRules(
     "plan.reviewPrompt",
     PlanPromptAsk(
-        reviewerName = request.reviewerName,
         instructions = request.instructions,
         objective = request.packet.objective,
         memoryTags = request.memoryTags,

@@ -194,7 +194,6 @@ pub(crate) struct Step {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PromptAsk {
-    reviewer_name: String,
     /// The reviewing role's own instructions.
     instructions: String,
     objective: String,
@@ -207,10 +206,8 @@ pub(crate) struct PromptAsk {
 
 /// The prompt a reviewer is asked: its role's words, the verdict contract, and the plan as data to judge.
 pub(crate) fn prompt(ask: &PromptAsk) -> String {
-    let mut out = format!(
-        "You are {}, reviewing a workflow plan an orchestrator drafted, before anything runs. ",
-        ask.reviewer_name
-    );
+    let mut out =
+        "A workflow plan an orchestrator drafted is put to you, before anything runs. ".to_owned();
     out.push_str(trim(&ask.instructions));
     out.push_str(
         "\n\nYour FIRST nonblank line must be exactly `VERDICT: APPROVE` or `VERDICT: REJECT`. ",
@@ -415,7 +412,6 @@ mod tests {
             works_from: None,
         };
         let text = prompt(&PromptAsk {
-            reviewer_name: "Adversarial Reviewer".to_owned(),
             instructions: " Act as a cynical principal engineer. ".to_owned(),
             objective: "Ship it".to_owned(),
             memory_tags: Vec::new(),
@@ -427,6 +423,7 @@ mod tests {
             steps: vec![step("a", &[], false), step("b", &["a"], true)],
             missing_docs: vec!["a".to_owned()],
         });
+        assert!(text.starts_with("A workflow plan an orchestrator drafted is put to you"));
         assert!(text.contains("VERDICT: APPROVE") && text.contains("VERDICT: REJECT"));
         assert!(text.contains("Act as a cynical principal engineer.\n\n"));
         assert!(text.contains("\n- pm: Product Manager | 3 runs"));

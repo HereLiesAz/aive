@@ -135,6 +135,16 @@ data class AgentTaskRequest(
     val upstreamCommit: String? = contextArtifacts.mapNotNull { it.headCommit() }.lastOrNull(),
 )
 
+/** The label of the prompt block that puts a run's step as its situation (docs/Procedural-Ecosystem.md, section A). */
+const val SITUATION_PROMPT_LABEL: String = "Situation"
+
+/**
+ * The step's situation: what waits on it, what has been said and by whom, what is permitted and the form of the answer. Null for a
+ * request that is not a run's step. A provider that writes its own prompt carries this in it.
+ */
+fun AgentTaskRequest.situation(): String? =
+    promptContext.dynamicContext.firstOrNull { it.label == SITUATION_PROMPT_LABEL }?.content?.trim()?.takeIf(String::isNotEmpty)
+
 /** The commit an artifact says its task's work is held in ([com.hereliesaz.geministrator.domain.ArtifactRef.metadata] `headCommit`), or null. */
 internal fun ArtifactRef.headCommit(): String? = metadata["headCommit"]?.trim()?.takeIf(String::isNotEmpty)
 

@@ -18,6 +18,7 @@ import com.hereliesaz.geministrator.providers.AgentRunHandle
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.providers.ProviderActionResult
 import com.hereliesaz.geministrator.providers.ProviderArtifact
+import com.hereliesaz.geministrator.providers.situation
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.HttpRequestBuilder
@@ -522,6 +523,7 @@ class GitLabWorkspaceAgentProvider(
         appendLine("Design a pre-code verification contract. Do not inspect or infer implementation code.")
         appendLine("Task: ${request.objective.trim()}")
         appendLine("Role instructions: ${request.roleInstructions.trim()}")
+        request.situation()?.let { appendLine(it) }
         if (request.acceptanceCriteria.isNotEmpty()) {
             appendLine("Acceptance criteria:")
             request.acceptanceCriteria.forEach { appendLine("- ${it.description.trim()}") }
@@ -679,6 +681,7 @@ class GitLabWorkspaceAgentProvider(
         appendLine("Base branch: ${context.defaultBranch}")
         appendLine("Task: ${request.objective.trim()}")
         appendLine("Role instructions: ${request.roleInstructions.trim()}")
+        request.situation()?.let { appendLine(it) }
         if (request.acceptanceCriteria.isNotEmpty()) {
             appendLine("Acceptance criteria:")
             request.acceptanceCriteria.forEach { appendLine("- ${it.description.trim()}") }
@@ -743,6 +746,11 @@ class GitLabWorkspaceAgentProvider(
         appendLine()
         appendLine("ROLE INSTRUCTIONS")
         appendLine(request.roleInstructions.trim())
+        request.situation()?.let {
+            appendLine()
+            appendLine("SITUATION")
+            appendLine(it)
+        }
         if (request.acceptanceCriteria.isNotEmpty()) {
             appendLine()
             appendLine("ACCEPTANCE CRITERIA")
@@ -780,6 +788,7 @@ class GitLabWorkspaceAgentProvider(
         appendLine("Base branch: ${context.defaultBranch}")
         appendLine("Task: ${request.objective.trim()}")
         appendLine("Role instructions: ${request.roleInstructions.trim()}")
+        request.situation()?.let { appendLine(it) }
         appendLine()
         appendLine("APPROVED PLAN")
         appendLine(plan.text)

@@ -314,6 +314,7 @@ class OnDeviceTextAgentProvider(
                     }
                     append("\n")
                 }
+                request.situation()?.let { append("SITUATION\n").append(it).append("\n\n") }
                 recall.forEach { (label, content) -> append(label.uppercase()).append("\n").append(content).append("\n\n") }
                 request.contextArtifacts.forEach { artifact ->
                     val text = artifact.textContent?.takeIf(String::isNotBlank) ?: return@forEach
