@@ -286,6 +286,17 @@ class TrophicTest {
     }
 
     @Test
+    fun aWakeKeepsAnEditMadeWhileTheRecordWasRead() {
+        val asleep = engineer.copy(id = RoleDefinitionId("child"), hatchedFromRunId = "run-1", enabled = false, dormant = true)
+        val renamed = asleep.copy(name = "Renamed")
+        val chosen = asleep.copy(id = RoleDefinitionId("chosen"), enabled = true, dormant = false)
+        assertEquals(
+            listOf(renamed.copy(enabled = true, dormant = false)),
+            stillWaking(listOf(renamed, chosen), setOf(asleep.id, chosen.id)),
+        )
+    }
+
+    @Test
     fun aDormantRoleWakesWhenItsReserveComesBack() {
         val asleep = engineer.copy(id = RoleDefinitionId("child"), hatchedFromRunId = "run-1", enabled = false, dormant = true)
         val spent = asleep.copy(id = RoleDefinitionId("spent"))

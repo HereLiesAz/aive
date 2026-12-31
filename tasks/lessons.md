@@ -158,3 +158,7 @@ The owner: "kotlin? why? we've migrated to rust". The several-Antagonists rules 
 ## Ask once (2026-12-30)
 
 The same offer (a controller change to the Play pipeline) was put at the end of message after message until the owner said no, hard. Rule: ask once. Unanswered means unanswered; keep working and do not repeat it.
+
+## The owner's written prompts stay (2026-12-30)
+
+The owner: "No, KEEP antagonist's initial prompt as I explicitly wrote it". A design's *proposed* cut to text the owner wrote is not a default. Rule: never remove or reword the Antagonist's prompt; before cutting any prompt, check whether the owner wrote it, and keep it if so.

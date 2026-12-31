@@ -156,6 +156,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.Volatile
@@ -241,6 +242,13 @@ class ApplicationRuntime private constructor(
     private val scoredSignatures = mutableMapOf<String, Int>()
     /** The endings found in this process to have no Echo known, so their history is not read again. */
     private val confidenceUnknown = mutableSetOf<String>()
+    /** Moves with each confidence written, so a list already on show reads it. */
+    private val confidenceRevision = MutableStateFlow(0)
+    internal val confidenceRevisions: kotlinx.coroutines.flow.StateFlow<Int> get() = confidenceRevision
+    /** One backfill at a time: each reads the history before its swarm. */
+    private val backfillMutex = Mutex()
+    /** Serializes changes to kept roles, so a wake or a retirement cannot write over an edit made meanwhile. */
+    private val roleMutex = Mutex()
 
     /** Scores what has changed, off the caller's lock: publishing is not suspending. */
     private fun scoreAsItHappens(definition: WorkflowDefinition, run: WorkflowRun) {
@@ -273,6 +281,7 @@ class ApplicationRuntime private constructor(
                 com.hereliesaz.geministrator.workflow.improvement.runScores(definition, latest, events, state, nowEpochMillis())
                     .copy(confidence = confidence)
             }
+            if (confidence != null) confidenceRevision.update { it + 1 }
             true
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -304,6 +313,23 @@ class ApplicationRuntime private constructor(
         return com.hereliesaz.geministrator.workflow.improvement.ResultConfidence(run.id.value, ended, confidence, nowEpochMillis())
     }
 
+    /** Works out the confidence of a swarm that ended before one was kept for it, off the caller: [confidenceRevision] then moves. */
+    private fun backfillConfidence(store: com.hereliesaz.geministrator.workflow.improvement.QueenScoreStore, run: WorkflowRun) {
+        runtimeScope.launch {
+            backfillMutex.withLock {
+                try {
+                    val confidence = resultConfidence(store, run) ?: return@withLock
+                    store.append { com.hereliesaz.geministrator.workflow.improvement.QueenScoreBatch(confidence = confidence) }
+                    confidenceRevision.update { it + 1 }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    // Left unknown; the next read tries again.
+                }
+            }
+        }
+    }
+
     /** Appends what [make] gives for a plan decision or a suggestion's answer. A failure is swallowed. */
     internal suspend fun recordScore(
         make: (com.hereliesaz.geministrator.workflow.improvement.QueenScoreState) ->
@@ -323,9 +349,11 @@ class ApplicationRuntime private constructor(
     internal suspend fun runStanding(runId: WorkflowRunId): RunStanding? {
         val store = queenScoreStore ?: return null
         return try {
-            if (persistence.runs.get(runId)?.status?.isTerminal() != true) return null
+            val run = persistence.runs.get(runId)?.takeIf { it.status.isTerminal() } ?: return null
             val state = store.state()
-            RunStanding(state.verdictOn(runId.value), state.confidenceOf(runId.value))
+            val confidence = state.confidenceOf(runId.value)
+            if (confidence == null && run.status == WorkflowRunStatus.Completed) backfillConfidence(store, run)
+            RunStanding(state.verdictOn(runId.value), confidence)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
@@ -3806,9 +3834,15 @@ class ApplicationRuntime private constructor(
         val balances = trophicBalances(null)
         val named = persistence.definitions.all().flatMap { it.tasks }.mapNotNull { it.roleId }.toSet()
         val retired = starvedRoles(persistence.roles.all(), balances).filter { it.id !in named }
-        retired.forEach { persistence.roles.put(it.copy(enabled = false, dormant = true)) }
-        if (retired.isNotEmpty()) loadLatest()
-        return retired.map { it.id }
+        val asleep = roleMutex.withLock {
+            // As each stands now: one edited or named meanwhile keeps the edit.
+            val chosen = retired.map { it.id }.toSet()
+            persistence.roles.all().filter { it.id in chosen && it.enabled }
+                .onEach { persistence.roles.put(it.copy(enabled = false, dormant = true)) }
+                .map { it.id }
+        }
+        if (asleep.isNotEmpty()) loadLatest()
+        return asleep
     }
 
     /**
@@ -3820,9 +3854,12 @@ class ApplicationRuntime private constructor(
         if (asleep.isEmpty()) return emptyList()
         val waking = wakingRoles(asleep, trophicBalances(null))
         if (waking.isEmpty()) return emptyList()
-        asleep.filter { it.id in waking }.forEach { persistence.roles.put(it.copy(enabled = true, dormant = false)) }
-        loadLatest()
-        return waking.toList()
+        val woken = roleMutex.withLock {
+            // Read again: the record took time to work out, and the role may have been changed meanwhile.
+            stillWaking(persistence.roles.all(), waking).onEach { persistence.roles.put(it) }.map { it.id }
+        }
+        if (woken.isNotEmpty()) loadLatest()
+        return woken
     }
 
     /**
@@ -3845,9 +3882,14 @@ class ApplicationRuntime private constructor(
         EchoHistory(balances = loadEchoHistory(run)).advance(run, usageReports(run), memoryAuthorsOfRun(run)).balances
 
     suspend fun saveRole(role: RoleDefinition) {
+        roleMutex.withLock { putRole(role) }
+        loadLatest()
+    }
+
+    /** Caller holds [roleMutex]. */
+    private suspend fun putRole(role: RoleDefinition) {
         // One switched on is awake, so switching it off again later is your own choice and stays.
         persistence.roles.put(if (role.enabled && role.dormant) role.copy(dormant = false) else role)
-        loadLatest()
     }
 
     /** The role as it is kept, or as it came with the app; null when there is none by that ID. */
@@ -3856,27 +3898,32 @@ class ApplicationRuntime private constructor(
 
     /** Keeps [edit] of the role as it stands at this moment; false when there is no such role. */
     internal suspend fun changeRole(roleId: String, edit: (RoleDefinition) -> RoleDefinition): Boolean {
-        saveRole(edit(keptRole(roleId) ?: return false))
+        roleMutex.withLock { putRole(edit(keptRole(roleId) ?: return false)) }
+        loadLatest()
         return true
     }
 
     suspend fun saveRoleCollection(activeRoleCollection: List<RoleDefinition>) {
         requireStarterRoleCoverage(activeRoleCollection)
-        val existing = persistence.roles.all()
-        val nextRoles = roleCollectionEntries(activeRoleCollection, existing)
-        persistence.replaceCatalog(
-            definitions = persistence.definitions.all(),
-            roles = nextRoles,
-        )
+        roleMutex.withLock {
+            val existing = persistence.roles.all()
+            val nextRoles = roleCollectionEntries(activeRoleCollection, existing)
+            persistence.replaceCatalog(
+                definitions = persistence.definitions.all(),
+                roles = nextRoles,
+            )
+        }
     }
 
     suspend fun resetRoleCollection() {
-        val existing = persistence.roles.all()
-        val nextRoles = defaultRoleCollectionEntries(existing)
-        persistence.replaceCatalog(
-            definitions = persistence.definitions.all(),
-            roles = nextRoles,
-        )
+        roleMutex.withLock {
+            val existing = persistence.roles.all()
+            val nextRoles = defaultRoleCollectionEntries(existing)
+            persistence.replaceCatalog(
+                definitions = persistence.definitions.all(),
+                roles = nextRoles,
+            )
+        }
     }
 
     suspend fun assignWorkflowCompute(

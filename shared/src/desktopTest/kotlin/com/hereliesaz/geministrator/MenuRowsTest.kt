@@ -27,6 +27,7 @@ import kotlin.test.Test
 import com.hereliesaz.geministrator.workflow.schedule.ScheduleCadence
 import com.hereliesaz.geministrator.workflow.schedule.ScheduleTrigger
 import com.hereliesaz.geministrator.workflow.schedule.WorkflowSchedule
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlin.test.assertEquals
 import androidx.compose.runtime.CompositionLocalProvider
@@ -104,6 +105,25 @@ class MenuRowsTest {
         waitForIdle()
         assertEquals(listOf("a" to false, "a" to true), given.toList())
         onNodeWithTag("work-judge-a").assertExists()
+    }
+
+    @Test
+    fun aConfidenceWrittenLaterReachesPastHivesWhileOpen() = runComposeUiTest {
+        val scored = MutableStateFlow(0)
+        var standing = RunStanding(null)
+        val actions = WorldPlaceActions(
+            runs = { listOf(pastRun("a")) }, openRun = {}, train = { _, _ -> false },
+            verdict = RunVerdictActions(standing = { standing }, give = { _, _ -> false }, scored = scored),
+        )
+        setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Swarm, actions, null, null, null, onClose = {}) }
+        waitForIdle()
+        onNodeWithTag("work-past").performClick()
+        waitForIdle()
+        onNodeWithText("Confidence 60 of 100").assertDoesNotExist()
+        standing = RunStanding(null, confidence = 60)
+        scored.value = 1
+        waitForIdle()
+        onNodeWithText("Confidence 60 of 100").assertExists()
     }
 
     @Test

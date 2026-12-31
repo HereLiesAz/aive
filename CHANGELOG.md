@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Fixes (2026-12-31)
+
+- **Fixed** Past hives shows a confidence as soon as it is worked out, and works it out for swarms that completed before there was one.
+- **Fixed** a creature waking or going dormant no longer writes over an edit you make to it at the same moment.
+
 ## The return (2026-12-31)
 
 - **Added** `aive eval --arrangements --wild` makes its cultures from your real failures: a step or a line your swarms lost for good, or a result you judged poor, comes back as its shape alone, and a new problem is put through the same condition. Today that condition is a Source that stopped answering. It reads the desktop app's record on this computer (ecosystem stage 7). Not yet run on live models.

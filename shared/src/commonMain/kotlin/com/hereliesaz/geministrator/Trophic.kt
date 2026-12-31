@@ -240,6 +240,10 @@ private data class Sleeper(val id: String, val enabled: Boolean, val dormant: Bo
 @Serializable
 private data class WakeAsk(val roles: List<Sleeper>, val balances: Map<String, Int>)
 
+/** Those of [kept] that are still asleep among [waking], awake. Given the roles as they stand at the write, so an edit made meanwhile stays. */
+internal fun stillWaking(kept: List<RoleDefinition>, waking: Set<RoleDefinitionId>): List<RoleDefinition> =
+    kept.filter { it.id in waking && it.dormant && !it.enabled }.map { it.copy(enabled = true, dormant = false) }
+
 /**
  * The dormant roles whose reserve, as the record now stands, is no longer spent: what starved them has been taken back
  * (`evolution.wake`). One the record says nothing of stays dormant.
