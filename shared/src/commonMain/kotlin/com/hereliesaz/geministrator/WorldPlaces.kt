@@ -566,7 +566,8 @@ private fun PastHives(
             val verdict = actions.verdict
             val standing = standings[run.id]
             doubted[run.id.value]?.let { why ->
-                Text(stringResource(if (why == "reverted") Res.string.run_doubted_reverted else Res.string.run_doubted), style = hudCaps(9))
+                val doubt = if (why == "reverted") Res.string.run_doubted_reverted else Res.string.run_doubted
+                Text(stringResource(doubt), style = hudCaps(9))
             }
             standing?.confidence?.let { Text(stringResource(Res.string.run_confidence, it), style = hudCaps(9)) }
             if (verdict != null && standing != null) {

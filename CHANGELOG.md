@@ -34,6 +34,7 @@ Not compiled (Kotlin) and no tests run.
 
 - **Fixed** Past hives shows a confidence as soon as it is worked out, and works it out for swarms that completed before there was one.
 - **Fixed** a creature waking or going dormant no longer writes over an edit you make to it at the same moment.
+- **Fixed** a change the queen sends with an empty reason is no longer refused.
 
 ## The return (2026-12-31)
 
