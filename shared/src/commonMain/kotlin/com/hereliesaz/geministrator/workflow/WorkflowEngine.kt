@@ -91,11 +91,6 @@ class WorkflowEngine(
     private val dependencyEvidence: (suspend (WorkflowRun, List<ArtifactRef>) -> List<PromptContextBlock>)? = null,
     /** What each role of a run is made of and has earned, as lines the Nanny and the Antagonist read; none by default. */
     private val creatureReports: (suspend (WorkflowRun) -> List<String>)? = null,
-    /**
-     * The roles that are septic as [WorkflowRun] stands: their output is quarantined when their task ends
-     * ([quarantineSeptic]). Null (the default, for a host with no queen to rule) quarantines nothing.
-     */
-    private val septicRoles: (suspend (WorkflowRun) -> Set<RoleDefinitionId>)? = null,
     /** Told when a person approved a step, with the run as it stood then; it may sign the approval for another device to check. */
     private val onHumanApproval: (suspend (WorkflowDefinition, WorkflowRun, TaskDefinitionId, Long) -> Unit)? = null,
 ) {
@@ -206,15 +201,8 @@ class WorkflowEngine(
         nowEpochMillis: Long,
         undecidedFailures: Set<TaskDefinitionId> = emptySet(),
     ): WorkflowRun {
-        // Quarantine first: nothing that waits on a septic output may be released before the queen has ruled.
-        val septic = septicRoles
-        val held = if (septic != null && run.hasQuarantineCandidate(definition)) {
-            run.quarantineSeptic(definition, septic(run), nowEpochMillis)
-        } else {
-            run
-        }.holdForQuarantine(definition, nowEpochMillis)
         val decisions = mutableListOf<Pair<PolicyRequest, PolicyDecision>>()
-        val refreshed = runMachine.settle(definition, held, nowEpochMillis, undecidedFailures) { request, decision ->
+        val refreshed = runMachine.settle(definition, run, nowEpochMillis, undecidedFailures) { request, decision ->
             decisions += request to decision
         }
         decisions.forEach { (request, decision) -> eventSink.recordPolicyDecision(request, decision, nowEpochMillis) }

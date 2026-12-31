@@ -22,6 +22,8 @@ data class QueenScoreState(
     val epochs: List<ScoreValueEpoch> = emptyList(),
     /** The queen's reviews of ended swarms, owed and completed, oldest first (SwarmReview.kt). */
     val reviews: List<SwarmReview> = emptyList(),
+    /** How much there was to go on behind each ended swarm's result (ResultConfidence.kt), oldest first. */
+    val confidences: List<ResultConfidence> = emptyList(),
 )
 
 /** What one look at a run adds: the queen's lines (their ids are given by the store) and the app's choice records. */
@@ -33,6 +35,8 @@ data class QueenScoreBatch(
     val epoch: ScoreValueEpoch? = null,
     /** A swarm's review, owed or completed. */
     val review: SwarmReview? = null,
+    /** A result's confidence; one already kept for the same ending of the same swarm is left out. */
+    val confidence: ResultConfidence? = null,
 )
 
 /** A line already stored under a key. */
@@ -83,6 +87,8 @@ private fun QueenScoreState.plus(batch: QueenScoreBatch): QueenScoreState {
         choices = choices + appended.choices.map { batch.choices[it] },
         epochs = epochs + listOfNotNull(batch.epoch),
         reviews = reviews + listOfNotNull(batch.review),
+        confidences = confidences + listOfNotNull(batch.confidence)
+            .filter { new -> confidences.none { it.runId == new.runId && it.ended == new.ended } },
     )
 }
 

@@ -60,7 +60,7 @@ fun roleCollectionEntries(
     val active = activeRoles
         .filterNot { isRoleCollectionMarkerId(it.id.value) }
         .distinctBy(RoleDefinition::id)
-        .map { it.copy(enabled = true) }
+        .map { it.copy(enabled = true, dormant = false) }
     val activeIds = active.mapTo(mutableSetOf(), RoleDefinition::id)
     val historical = (existingStored + aiveBuiltInRoles)
         .filterNot { isRoleCollectionMarkerId(it.id.value) }

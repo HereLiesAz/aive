@@ -171,6 +171,7 @@ internal fun pollinatedChild(pollination: Pollination, roles: Map<RoleDefinition
         capabilitiesRequired = parents.flatMapTo(linkedSetOf()) { it.capabilitiesRequired },
         surfaces = ordered.flatMap { it.surfaces }.distinctBy { it.alias },
         enabled = false,
+        dormant = false,
         parents = pollination.parents,
         hatchedFromRunId = pollination.sourceRun.value,
     )

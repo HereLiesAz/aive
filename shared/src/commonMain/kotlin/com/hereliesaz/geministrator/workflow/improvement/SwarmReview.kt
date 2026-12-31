@@ -66,7 +66,6 @@ private data class ReviewTask(
     val roleId: String?,
     val status: String,
     val attempt: Int,
-    val quarantined: Boolean = false,
     val text: String? = null,
     val blocking: String? = null,
 )
@@ -99,11 +98,7 @@ private data class ReviewByRules(val run: ReviewEndedRun, val status: String)
 
 /** The review a queen with no model gives [run]: every creature placed by what its steps came to. */
 internal fun reviewByRules(run: WorkflowRun): SwarmReview {
-    val tasks = run.taskRuns.values.map {
-        ReviewTask(it.taskDefinitionId.value, it.assignedRoleId?.value, it.status.name, it.attempt, it.isQuarantined)
-    }
-    val ended = ReviewEndedRun(run.id.value, run.updatedAtEpochMillis, run.objective, tasks)
-    return askQueenRules("review.byRules", ReviewByRules(ended, run.status.name))
+    return askQueenRules("review.byRules", ReviewByRules(run.reviewEnded(), run.status.name))
 }
 
 /** What decides whether a run owes a review. */
@@ -252,7 +247,6 @@ internal fun swarmReviewAsks(run: WorkflowRun, roles: List<RoleDefinition>, crea
                 roleId = task.assignedRoleId?.value,
                 status = task.status.name,
                 attempt = task.attempt,
-                quarantined = task.isQuarantined,
                 text = task.artifacts.firstNotNullOfOrNull { it.textContent }?.let(::scrubbed),
                 blocking = task.blockingReason?.message?.let(::scrubbed),
             )

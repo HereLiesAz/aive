@@ -198,7 +198,8 @@ internal fun quarantineImportedRoles(
     imported: List<RoleDefinition>,
 ): List<RoleDefinition> {
     val taken = localRoles.mapTo(hashSetOf()) { it.id } + aiveBuiltInRoles.map { it.id }
-    return imported.filter { it.id !in taken }.map { it.copy(enabled = false) }
+    // Arriving switched off, none is dormant: a dormant one would wake without you.
+    return imported.filter { it.id !in taken }.map { it.copy(enabled = false, dormant = false) }
 }
 
 internal const val IMPORTED_RUN_STOPPED_CODE = "imported-run-stopped"

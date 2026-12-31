@@ -344,12 +344,12 @@ class CreatureNeedsTest {
         val b = qa.id
         val c = com.hereliesaz.geministrator.domain.RoleDefinitionId("third")
         val source = WorkflowRunId("birth")
-        val close = EchoBirthSeed(source, setOf(a,b), mapOf(a to 7_000, b to 6_000),
-            mapOf(setOf(a,b) to 100))
+        val identical = mapOf(setOf(a,b) to 100)
+        val close = EchoBirthSeed(source, setOf(a,b), mapOf(a to 7_000, b to 6_000), identical, identical)
         assertEquals(10_000, close.inherited(listOf(a,b)))
         assertNull(close.inherited(listOf(a,a)))
-        val hybrid = EchoBirthSeed(source, setOf(a,b,c), mapOf(a to 1200,b to 2400,c to 3600),
-            mapOf(setOf(a,b) to 80))
+        val alike = mapOf(setOf(a,b) to 80)
+        val hybrid = EchoBirthSeed(source, setOf(a,b,c), mapOf(a to 1200,b to 2400,c to 3600), alike, alike)
         assertEquals(3_600, hybrid.inherited(listOf(a,b))) // 6 from the mean, 30 for an 80% match
         assertNull(hybrid.inherited(listOf(a,c)))
         assertNull(hybrid.copy(balances = mapOf(a to 1200,b to 2400)).inherited(listOf(a,b)))
@@ -369,9 +369,10 @@ class CreatureNeedsTest {
         val child = assertNotNull(hatchFromRun(source, source.roleSnapshot, reports = evidence))
         val settled = EchoHistory(balances = mapOf(engineer.id to 500, clone.id to 1_000)).advance(source, evidence)
         assertNull(settled.balances[child.id])
-        // The consumer receives the clone's output once (+40); both known parent balances sum, and identical parents add 60.
+        // The consumer receives the clone's output once (+40); both known parent balances sum (they are near-clones),
+        // and their genes, which differ only in the bank each remembers from (66%), add 9.
         val inherited = settled.withBirths(listOf(child))
-        assertEquals(7_540, inherited.balances[child.id])
+        assertEquals(2_440, inherited.balances[child.id])
         assertEquals(inherited, inherited.withBirths(listOf(child)))
         assertEquals(inherited, inherited.advance(source, evidence))
         assertNull(settled.withBirths(listOf(child.copy(hatchedFromRunId = "wrong"))).balances[child.id])

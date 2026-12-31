@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.domain
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -159,6 +161,7 @@ sealed interface RoleSurface {
 @Serializable
 data class CreatureAnatomy(val body: Int, val tendrils: Int, val tail: Int, val generation: Int = 0)
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class RoleDefinition(
     val id: RoleDefinitionId,
@@ -193,6 +196,13 @@ data class RoleDefinition(
     /** Inherited effective token allowance at birth; an explicit keeper override always wins. */
     val geneticTokenCap: Long? = null,
     val inheritedAnatomy: CreatureAnatomy? = null,
+    /**
+     * A starved creature that left the active web: switched off, kept whole, and woken when what starved it is taken
+     * back (docs/Procedural-Ecosystem.md, section 4). One you switched off yourself is not dormant.
+     * Not written while false, so a role that never slept reads as it did.
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val dormant: Boolean = false,
 )
 
 /** The keeper's per-role instructions: how long they may be, how they reach a prompt, and what they cannot do. */

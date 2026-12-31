@@ -11,6 +11,8 @@ import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.queen.askQueenRules
+import kotlinx.serialization.Serializable
 
 /**
  * Birth (docs/Node-Creature-Genome.md "Birth"): a run that clears
@@ -33,15 +35,17 @@ internal fun hatchFromRun(
         id = childId,
         name = "${first.name} · clone",
         enabled = false,
+        dormant = false,
         parents = listOf(first.id),
         // Freeze the parent's effective allowance at birth, independently of later keeper edits.
         budgetClass = null,
         tokenBudget = null,
         geneticTokenCap = first.effectiveTokenBudget(),
         hatchedFromRunId = run.id.value,
-    ), EchoBirthSeed(run.id, ids, echo, emptyMap()), reports, configuredModels)
-    // Kinship is not inferred from the currently edited roster or provider names: without the run's own it stays unknown.
+    ), EchoBirthSeed(run.id, ids, echo, emptyMap(), emptyMap()), reports, configuredModels)
+    // Likeness is not inferred from the currently edited roster or provider names: without the run's own it stays unknown.
     val kinships = if (run.roleSnapshot.isEmpty()) emptyMap() else hatchKinships(run, contributors, reports)
+    val matches = if (run.roleSnapshot.isEmpty()) emptyMap() else hatchMatches(run, contributors, reports)
     val (a, b) = contributors
     // Empty means no ceiling, so ceilings with nothing in common leave the first parent's: an empty one would widen it.
     val ceiling = when {
@@ -61,11 +65,12 @@ internal fun hatchFromRun(
         capabilitiesRequired = a.capabilitiesRequired + b.capabilitiesRequired,
         surfaces = (a.surfaces + b.surfaces).distinctBy { it.alias },
         enabled = false,
+        dormant = false,
         parents = listOf(a.id, b.id),
         hatchedFromRunId = run.id.value,
     )
     val grown = withExtraParents(run, pairChild, contributors.drop(2))
-    return mutateHatchedGenome(run, grown, EchoBirthSeed(run.id, ids, echo, kinships), reports, configuredModels)
+    return mutateHatchedGenome(run, grown, EchoBirthSeed(run.id, ids, echo, kinships, matches), reports, configuredModels)
 }
 
 /** A child has at most this many parents, the same bound a pollinated child has. */
@@ -159,14 +164,14 @@ internal fun hatchContributors(run: WorkflowRun, roles: Collection<RoleDefinitio
 }
 
 /**
- * Pairwise configuration kinship from a role's unambiguous actual provider/model across ALL
- * completed agent sessions in this run. Missing or mixed sessions cannot establish a pair.
+ * The one provider and reported model of each of [contributors] across ALL its completed agent sessions in this run.
+ * Missing or mixed sessions give none.
  */
-internal fun hatchKinships(
+private fun hatchProfiles(
     run: WorkflowRun, contributors: List<RoleDefinition>, reports: List<ProviderUsageRecorded>,
-): Map<Set<RoleDefinitionId>, Int> {
+): Map<RoleDefinitionId, Pair<String, String>> {
     val models = reportedSessionModels(run, reports)
-    val profiles = contributors.mapNotNull { role ->
+    return contributors.mapNotNull { role ->
         val sessions = run.taskRuns.values.filter { it.assignedRoleId == role.id &&
             it.status == TaskRunStatus.Completed && it.byAgent }
         val identities = sessions.map { task ->
@@ -177,6 +182,13 @@ internal fun hatchKinships(
         if (identities.isEmpty() || identities.any { it == null }) return@mapNotNull null
         identities.filterNotNull().distinct().singleOrNull()?.let { role.id to it }
     }.toMap()
+}
+
+/** Pairwise configuration kinship of the contributors with a known profile: what says which are near-clones. */
+internal fun hatchKinships(
+    run: WorkflowRun, contributors: List<RoleDefinition>, reports: List<ProviderUsageRecorded>,
+): Map<Set<RoleDefinitionId>, Int> {
+    val profiles = hatchProfiles(run, contributors, reports)
     return contributors.flatMapIndexed { i, a ->
         contributors.drop(i + 1).mapNotNull { b ->
             val x = profiles[a.id] ?: return@mapNotNull null
@@ -185,6 +197,47 @@ internal fun hatchKinships(
                 ?.let { setOf(a.id, b.id) to it }
         }
     }.toMap()
+}
+
+/** What is heritable about one role of the run (the genome, docs/Procedural-Ecosystem.md section 5). */
+@Serializable
+private data class CreatureGenes(
+    val id: String,
+    val source: String?,
+    val model: String?,
+    val authorities: List<String>,
+    val tools: List<String>,
+    val parents: List<String>,
+)
+
+@Serializable
+private data class MatchAsk(val creatures: List<CreatureGenes>, val of: List<String>)
+
+@Serializable
+private data class SharedGenes(val a: String, val b: String, val share: Int)
+
+/**
+ * How many of their genes each pair of contributors has in common, as a percentage (`evolution.match`): Source, model,
+ * authorities, tool ceiling and the memory banks of their lineage. Instructions are not genes. A pair is left out
+ * where either Source or model is unknown.
+ */
+internal fun hatchMatches(
+    run: WorkflowRun, contributors: List<RoleDefinition>, reports: List<ProviderUsageRecorded>,
+): Map<Set<RoleDefinitionId>, Int> {
+    val profiles = hatchProfiles(run, contributors, reports)
+    if (profiles.size < 2) return emptyMap()
+    val creatures = run.roleSnapshot.map { role ->
+        CreatureGenes(
+            role.id.value,
+            profiles[role.id]?.first,
+            profiles[role.id]?.second,
+            role.authorities.map { it.name },
+            role.toolCeiling,
+            role.parents.map { it.value },
+        )
+    }
+    return askQueenRules<MatchAsk, List<SharedGenes>>("evolution.match", MatchAsk(creatures, contributors.map { it.id.value }))
+        .associate { setOf(RoleDefinitionId(it.a), RoleDefinitionId(it.b)) to it.share }
 }
 
 /**
@@ -209,11 +262,11 @@ private fun mutateHatchedInstructions(
     )
 }
 
-/** The amount of mutation the generator applies, in hundredths of a percent. A fixed stand-in until the generator exists. */
-private const val GENERATOR_MUTATION = 200
+@Serializable
+private data class MutationAsk(val echo: Int)
 
-/** The chance of a mutation, in hundredths of a percent: the generator's amount, and what the child's own [echo] adds, up to 6% at Echo 60. */
-internal fun mutationChance(echo: Int): Int = GENERATOR_MUTATION + echo.coerceIn(0, 6_000) / 10
+/** The chance of a mutation, in hundredths of a percent: the generator's amount, and what the child's own [echo] adds (`evolution.mutationChance`). */
+internal fun mutationChance(echo: Int): Int = askQueenRules("evolution.mutationChance", MutationAsk(echo))
 
 /** Each functional locus has its own stable, independently keyed draw. */
 private fun mutationDraw(run: WorkflowRun, echo: Int, locus: String): Boolean {

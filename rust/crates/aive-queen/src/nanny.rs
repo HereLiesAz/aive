@@ -1,5 +1,5 @@
 //! The Nanny as the queen reads her: where her report has got, what the queen says about it and suggests from it, the
-//! template changes it asks for, the Orchestrator's review of it, and the queen's check of a quarantined output.
+//! template changes it asks for, and the Orchestrator's review of it.
 //!
 //! The app decodes the Nanny's report and sends what these rules read of the swarm and the run; artifact text stays
 //! behind unless a rule reads it.
@@ -35,8 +35,6 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
         "templateOffer" => write(&template::offer(&read(json)?)),
         "orchestratorReview" => write(&review::orchestrator_review(&read(json)?)),
         "orchestratorVerdict" => write(&review::orchestrator_verdict(&read::<String>(json)?)),
-        "quarantinePrompt" => write(&review::quarantine_prompt(&read(json)?)),
-        "quarantineRuling" => write(&review::quarantine_ruling(&read(json)?)),
         _ => Err(unknown(op)),
     }
 }

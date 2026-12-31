@@ -416,8 +416,9 @@ fun App(
         }
     }
 
-    // Apoptosis (docs/Node-Creature-Genome.md, Survival): a hatched config whose trophic reserve is spent is retired
-    // (disabled, never deleted) once a run settles. Off until the keeper turns it on under Evolve, Decisions.
+    // Apoptosis (docs/Node-Creature-Genome.md, Survival): a hatched config whose trophic reserve is spent goes dormant
+    // (disabled, never deleted) once a run settles. Off until the keeper turns it on under Evolve, Decisions. A dormant one
+    // wakes when its reserve comes back, whatever the switch says.
     val pruneSetting = rememberDurableBooleanState("trophic.prune")
     val pruneStarved = pruneSetting.value
     // A review lifts the unreviewed penalty, so retirement is looked at again after each.
@@ -425,12 +426,13 @@ fun App(
         .collectAsState().value
     LaunchedEffect(liveRun?.run?.id, liveRun?.run?.status, pruneStarved, swarmRevision) {
         val presentation = liveRun ?: return@LaunchedEffect
-        if (!pruneStarved || presentation.run.status !in setOf(
+        if (presentation.run.status !in setOf(
                 com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed,
                 com.hereliesaz.geministrator.domain.WorkflowRunStatus.Failed,
                 com.hereliesaz.geministrator.domain.WorkflowRunStatus.Cancelled)) return@LaunchedEffect
         try {
-            runtime?.pruneStarvedRoles()
+            runtime?.wakeDormantRoles()
+            if (pruneStarved) runtime?.pruneStarvedRoles()
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {

@@ -220,8 +220,7 @@ object TaskRerunPlanner {
             ) + prior.artifacts.filter { it.textContent == null }.map(::carried)
         }
         // The result is kept; what it cost was spent in the source run, so this run's caps and budgets do not count it again.
-        // A quarantine travels with the output it holds; a keeper's rewrite replaces that output, so it is not carried.
-        return prior.copy(id = taskRunId, artifacts = artifacts, usage = null, quarantine = prior.quarantine.takeIf { replacement == null })
+        return prior.copy(id = taskRunId, artifacts = artifacts, usage = null)
     }
 
     private fun TaskRun.hasSettledResult(): Boolean =

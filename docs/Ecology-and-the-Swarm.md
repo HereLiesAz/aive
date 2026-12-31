@@ -22,7 +22,7 @@ What a life event is read from today:
 | Integrity | Attempts, failure, septic inputs and synapses over capacity in this run |
 | Trophic reserve | Whether consumers accepted the output |
 | Budget left | Tokens spent against the role's cap |
-| Held output | A quarantine, or `TaskDefinition.holdOutput` |
+| Held output | `TaskDefinition.holdOutput` |
 | Egg, and its growth | An unreleased task, and the status of the tasks that feed it |
 | Withered egg | A feeder failed, or the run ended first |
 | Hatching of a config | A completed run ([Birth](Node-Creature-Genome.md#birth)) |
@@ -66,7 +66,7 @@ Of the keeper's own acts, the world has approving, rejecting and talking, the sp
 
 Echo is one voice heard more than once: a model reviewing its own output, agents with the same model and the same prompt checking each other, a pipeline whose every step is one model's voice repeated. Errors aren't caught; they're **agreed with**.
 
-Echo lowers confidence in a result. It says nothing against the work itself, which may well be right (the owner, 2026-12-30). That confidence score is not built ([the blueprint](Procedural-Ecosystem.md)).
+Echo lowers confidence in a result. It says nothing against the work itself, which may well be right (the owner, 2026-12-30), so no output is held, discounted or refused for it. A completed swarm's result carries a confidence beside its scores ([the blueprint](Procedural-Ecosystem.md), "Confidence is a second score"): 100 less the mean Echo, after the swarm, of whoever did each agent step. It is shown in Past hives, recorded in the score ledger, and sent to no agent.
 
 | Ecology | Swarm |
 |---|---|
@@ -75,7 +75,6 @@ Echo lowers confidence in a result. It says nothing against the work itself, whi
 | Challenge from the different | Review and input from a different model, provider, prompt lineage or tool set |
 | Fevered: ignores challenge | It dismisses review findings |
 | Insane, septic | Its output has gone unchallenged, and things are built on it |
-| Quarantine | Its output is held from consumers until it is checked |
 
 Echo is computed from recorded provenance, not invented. When a creature goes septic the app is saying something true: this output has not been challenged by anyone different.
 
@@ -98,15 +97,9 @@ What to look for in a swarm, whether or not the world draws it:
 
 So the keeper's work is diversity and challenge: several models, providers and instruction lineages; every important output checked by something different before anything is built on it; enough reviewers and not too many; workflows sized to their providers. The cheapest diversity is to listen to the person, the next cheapest is to let the world check the work (a test, a build, a linter), and the strongest is a second model.
 
-## Septic quarantine
+## Held output
 
-`workflow/OutputQuarantine.kt`. Who checks held work depends on who held it.
-
-- **The engine holds, the queen checks.** When a step ends whose role was septic (Echo 85 or more, from the runs settled before this run began), its output is quarantined on the task run. Steps waiting on it wait for her. She releases it, and they run with it, or keeps it held, and they run without it while the creature stays drawn held. She is shown the output as fenced, untrusted data; only her own verdict line releases. It stays held when no model is there for her, when her call fails, when she cannot see all of it (no text, excluded from payloads, or over 24,000 characters), or when the role is her own. While a spend cap leaves no room for her call it stays pending.
-- **The user holds, the user releases** (an assumption, not an owner ruling). That is `TaskDefinition.holdOutput`: the queen never lifts it. **Hold its output** and **Release its output** on the creature's card set and clear it for the live run (`ApplicationRuntime.setOutputHold`); the saved hive is not changed. Steps that start while it is held run without it; one that has started keeps what it was given.
-- **The Hall Monitor** decides no quarantine, and a quarantined report or review cannot open its pause.
-- A quarantined creature cannot release itself: the hold lives on the task run, which only the engine sets and only the queen's ruling changes.
-- Not covered: memory the creature wrote while working, and readers that are not task inputs (the keeper's screens, run analysis).
+No output is held for its creature's Echo (the owner, 2026-12-30). A hold is yours: `TaskDefinition.holdOutput`, which the queen never lifts. **Hold its output** and **Release its output** on the creature's card set and clear it for the live run (`ApplicationRuntime.setOutputHold`); the saved hive is not changed. Steps that start while it is held run without it; one that has started keeps what it was given. That it is yours alone to lift is an assumption, not an owner ruling.
 
 A step that must hand back a review or a verification prefers a provider other than the ones that made the work (`workflow/CheckerIndependence.kt`). Nothing picks a reviewer by kinship.
 
@@ -116,7 +109,7 @@ The rules of life never override the person's explicit choices; they show the co
 
 `creatureNeeds` (`CreatureNeeds.kt`) is the record the card's Capabilities read: Integrity, Echo, Reserve and Budget left. Its other fields (output delivered, near-clone, review counts, memory nodes carried, traits, synapses) are computed and not shown on the card. **Integrity** is 100, less 15 for each attempt after the first, 40 for a failure, 2 for each septic input and 2 for each synapse over capacity.
 
-None of these readings changes routing, approval, spend or execution, with two exceptions: the septic quarantine, and trophic pruning where its switch is on.
+None of these readings changes routing, approval, spend or execution, with one exception: trophic dormancy where its switch is on.
 
 ### Reported-model kinship evidence
 
@@ -164,7 +157,7 @@ Steps apply in order of report time within a run, and of settlement across runs,
 
 A task with no planned dependents is exempt: its output goes to the keeper. A role is **barren** in a run only when every one of its downstream paths is known and none was accepted. The reserve starts at 50, gains the rates above (shared as in [Competition](Node-Creature-Genome.md#competition)), and loses 10 per barren run (provisional). A role with no downstream evidence is unreported. The queen's marks on an ended swarm also move it, one point to the unit ([reward learning](architecture/REWARD_LEARNING.md#ruled-2026-12-30-the-queen-reviews-every-ended-swarm)); a swarm either of you judged poor feeds nobody, and your poor verdict also costs a barren run.
 
-**Pruning** disables a role whose reserve is 0 and never deletes it. Only a hatched, enabled agent role is eligible; one that a saved hive names is skipped, and nothing is pruned while a run is live. It is off by default; the switch is Evolve › **Decisions** › **Starved roles**. A role that starves while its output is plainly used would show the rates are wrong.
+**Dormancy** disables a role whose reserve is 0 and never deletes it or any memory. Only a hatched, enabled agent role is eligible; one that a saved hive names is skipped, and nothing goes dormant while a run is live. It is off by default; the switch is Evolve › **Decisions** › **Starved roles**. A dormant role wakes when its reserve, worked out again from the record, is above 0 (`evolution.wake`, `ApplicationRuntime.wakeDormantRoles`). A role that starves while its output is plainly used would show the rates are wrong.
 
 ## Light in the spatial hive
 

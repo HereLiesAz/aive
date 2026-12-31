@@ -1,6 +1,6 @@
 # The procedural ecosystem
 
-**Status: design, part of 1.0 (the owner, 2026-12-30; [roadmap](roadmap.md)).** Parts are built: each says so where it is described. A confidence score is not. Lines about today's code say what is. Part 1 says what The Aive is for and why it is an ecology. Part 2 is the blueprint: the generator, the procedure, and the changes the code needs.
+**Status: design, part of 1.0 (the owner, 2026-12-30; [roadmap](roadmap.md)).** Parts are built: each says so where it is described. Lines about today's code say what is. Part 1 says what The Aive is for and why it is an ecology. Part 2 is the blueprint: the generator, the procedure, and the changes the code needs.
 
 Source: a conversation with the owner (Az), 2026-12-30.
 
@@ -94,6 +94,7 @@ The owner, 2026-12-30: "Mutation is necessary for both advancement and detriment
 - **Stagnation raises no alarm.** Nothing fails and no score falls, so nothing in the ledger would ever ask for a change. That is why mutation cannot wait for a failure. *Proposed:* repairing what went wrong and mutating are two separate jobs of the generator, and the second goes on when there is nothing to repair.
 - **It is constant.** Nothing tries to detect stagnation: results that have stopped moving can also mean the work is easy and well done, and the two look the same.
 - **One spare worth trying is the old way** (approved by the owner). Where the generator has changed how a step is arranged, a second line does it as it was arranged before, so both arrangements meet the same real task on the same day and can be compared. It costs about double on that step, and reads clearly only with one change to it. The generator tries it where it may raise the score; it is not automatic.
+- **Built 2026-12-31 (stage 6), not compiled or run:** the generator's amount is 2% of births for every hive (`dish::MUTATION`, a default), and a child's own Echo at birth adds up to 6% more (`evolution.mutationChance`). No line can change the first number. It is no part of what a culture's seed makes.
 - **It is judged over generations, not by one child.** *Proposed:* most mutations will do worse than usual. What matters is whether the line is ever better than it used to be.
 - **The cost is paid in lives, and here they can be remembered.** Nature keeps no account of why the dead died, so it pays for the same lesson over and over. *Proposed:* the ledger keeps every line that failed, with its genes and its environment. The deaths are still necessary. Fewer of them need to be repeats.
 
@@ -373,6 +374,8 @@ A result can be right with low confidence, as a clone's usually is. It can be wr
 - **The generator and you see it. The agents do not,** as with every score.
 - **It is not a memory's `confidence`.** That field already exists (`K/memory/MemoryModels.kt`) and helps decide what a fold keeps. This one must not feed it.
 
+**Built 2026-12-31 (stage 6), not compiled or run.** A swarm that completes has a confidence: 100 less the mean Echo, after the swarm, of whoever did each agent step (`evolution.confidence`). It is kept beside the scores (`QueenScoreState.confidences`), once for each way the swarm ended, and shown to you under the swarm in Past hives. No agent is sent it, it changes no score, choice or memory, and where no Echo is known there is none. That formula is a default. Nothing raises it yet, and it is not yet checked against what happens.
+
 ### Retroactive scoring
 
 **1. A score is worked out, not added up.** What is kept is the record: what was done, who said what, what became of it. A score, and everything drawn from it, is read from that record. When the record grows, they are worked out again. Choosing a Source, role, model, procedure or habit already works this way: `standingOutcomes` (`K/workflow/improvement/QueenScoreLedger.kt`) reads the whole record at each choice.
@@ -397,6 +400,8 @@ You saying so is certain. The rest are clues: a later failure may not be this re
 **5. How late does not matter; how much was learned does.** A shortfall found a year on undoes a year of habit. It is not a small adjustment to an old total.
 
 Culling is dormancy. A quiet creature leaves the active web as a spore and can be brought back, which it must be if what silenced it is later taken back. No memory is deleted.
+
+**Built 2026-12-31 (stage 6), not compiled or run.** A starved creature goes dormant (`RoleDefinition.dormant`) where the pruning switch is on, and wakes when its reserve, worked out again from the record, is above 0 (`evolution.wake`). It is looked at when a swarm ends, when a review lands and when you give a verdict. Switching a creature on yourself also ends its dormancy; one you switched off is never woken.
 
 ## 5. The genome
 
@@ -453,7 +458,7 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 
 | Today | Change |
 |---|---|
-| The smallest thing that can be withheld is a task's whole output (`holdOutput`, `K/workflow/OutputQuarantine.kt`) | A claim is what someone quoted to answer. It can fall while the rest goes on |
+| The smallest thing that can be withheld is a task's whole output (`holdOutput`) | A claim is what someone quoted to answer. It can fall while the rest goes on |
 | Downstream agents get the released artifacts of their direct dependencies (`releasedDependencies`) | They get them without what has fallen |
 | `persuadedBy` is recorded in the chat path (`CollectiveAssessment`), and `PersuasionStore` keeps what changed minds in disputes. It is never scored | Record the same in runs. Still never scored: it says what happened, not who was right |
 
@@ -464,7 +469,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 | Today | Change |
 |---|---|
 | A creature is fed when a consumer *completes* with its output, and more when a reviewer approves (`K/Trophic.kt`) | Fed by being taken up. Approval is not food |
-| **Producers that feed one consumer split a single meal, so redundant ones starve first** (`trophicEvidence`) | Reverse this for lines to one place. As written, it selects against safety in numbers |
+| Built with stage 3: one producer's lines to one place are each fed as the only producer; separate producers that feed one consumer still split a meal (`trophicEvidence`) | Nothing more asked |
 | The world draws a strand thicker when earlier runs crossed it (`synapseStrength`, `K/TissueLife.kt`). That follows delivery, not outcome, and changes only the drawing | Thicken what carried an arrival |
 
 ### F. Inbreeding
@@ -473,9 +478,9 @@ The original text stays in the session's record and is banked whole. A fallen cl
 |---|---|
 | Echo comes from a formula. Two roles on one provider and model with different instructions score 50 to 70 kinship, which *lowers* Echo (`K/CreatureNeeds.kt`) | Measure **shared fate**: how often two lines fall to the same answer. With instructions gone, two agents on one model differ only by memory and what they have heard |
 | Unlike parents breed freely, and the pair that did the most work is used (`hatchFromRun` in `K/Hatchery.kt`). How alike they are does not choose the pair. | Unchanged |
-| The chance of a mutation is a fixed 2%, and the child's own Echo at birth adds up to 6% more (`mutationChance`), no higher past Echo 60. Parents above a 60% match give their child more Echo, rising with the match (`inbreedingEcho`); the match compares configurations, not genes. The changes are one of three added lines of advice, one tool fewer, or, for a clone, another model | The generator sets the amount, and echo adds to it. The match is of shared genes |
-| A creature whose Echo reaches 85 has its output held until the queen checks it, and her prompt says the work may be wrong (`K/workflow/OutputQuarantine.kt`) | Nothing is held. Echo lowers confidence, and marks a place to look first |
-| Culling is off until the keeper switches it on (Evolve › Decisions › Starved roles, `trophic.prune`) | Dormancy, and a spore bank |
+| Built 2026-12-31: the generator's 2% reaches every birth, and the child's own Echo adds up to 6% more. The match of two parents is the share of genes in common, and above 60% it gives the child more Echo (`evolution.match`, `inbreedingEcho`). The changes are one of three added lines of advice, one tool fewer, or, for a clone, another model | Nothing more asked |
+| Built 2026-12-31: no output is held for Echo. A completed swarm's confidence is lowered by it | Mark a place to look first |
+| Built 2026-12-31: a starved creature goes dormant where the switch is on (`trophic.prune`), and wakes when what starved it is taken back | A spore bank that carries dormant creatures between hives |
 
 **The owner's rule (2026-12-30):** parents with more than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations.
 
@@ -486,7 +491,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 - **With a clone, echo is near certain, and that says nothing against its work** (the owner). A decent model will probably be right even when it is the only one telling itself so. A clone's work is used, judged and scored like any other.
 - **Echo says where to look, not what to think.** Clones are where the problems an echo chamber causes are likeliest to be found. *Proposed:* when a result falls short, the places that rested on one voice repeated are looked at first. It lowers the **confidence** in a result (the owner), never the result's own score, and it holds nothing back.
 - *Proposed:* the ledger records who descends from whom, and which genes they share, so that this can be seen afterwards. Today one added line of advice takes a clone from 100 to 70, under the 95 that marks a near-clone, and the record no longer shows what it was (`configurationKinship`, `NEAR_CLONE_KINSHIP` in `K/CreatureNeeds.kt`).
-- *Proposed:* the match is the share of genes the parents have in common, replacing today's score, which is mostly model and instructions.
+- **The match is the share of genes the parents have in common** (built 2026-12-31, not compiled or run): of all the genes either has, the percentage both have. A creature's genes are the Source and model its sessions reported, its authorities, its tool ceiling (one gene when it has none), and the memory banks of itself and its ancestors among the swarm's roles. Which genes count is a default. Where a Source or a model is unknown, so is the match. Near-clones, which pass on the sum of their Echo, are still told by configuration kinship.
 - *Proposed:* the harm is real and in the genes: a tool lost, a shorter reach, less room. Nobody is told to do worse. Whether a mutation *was* harmful is known only from what becomes of the child's results.
 - **A child that cannot do its parents' work still hatches**, and fails at it (the owner). Nothing refuses a birth, and a child still never gets a permission its parents did not have.
 
@@ -573,6 +578,6 @@ Then take the winners, remove each false claim, and run the rest again. If the a
 If built, these documented rules change. Until then they stand.
 
 - [`Node-Creature-Genome.md`](Node-Creature-Genome.md): producers splitting a consumer's meal; a child being given its parents' joined instructions; Echo's rates.
-- [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md): the binding rule gains the clause about the dish; the septic quarantine.
+- [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md): the binding rule gains the clause about the dish.
 - [`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md): its "one end point scores a whole run" becomes the first score and not the last.
 - [`architecture/COLLECTIVE_COGNITION.md`](architecture/COLLECTIVE_COGNITION.md): not replaced. This is one way to build what it describes.

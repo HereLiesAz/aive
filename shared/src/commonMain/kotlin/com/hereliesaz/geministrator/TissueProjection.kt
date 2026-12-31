@@ -30,7 +30,7 @@ internal data class TissueScene(
     val atSurface: Set<String> = emptySet(),
     /** Each creature's Echo state, from the needs (docs/Ecology-and-the-Swarm.md); grounded creatures are left out. */
     val echo: Map<String, EchoState> = emptyMap(),
-    /** Creatures whose output is held from consumers: quarantined, ringed in white. */
+    /** Creatures whose output is held from consumers, ringed in white. */
     val held: Set<String> = emptySet(),
     /** Creatures whose work failed. One that was cancelled did not fail. */
     val failed: Set<String> = emptySet(),
@@ -189,7 +189,7 @@ internal fun projectTissue(
         knots = knots,
         conditional = conditional,
         atSurface = atSurface,
-        held = definition.tasks.filter { it.holdOutput || run.taskRuns[it.id]?.isQuarantined == true }.mapTo(mutableSetOf()) { it.id.value },
+        held = definition.tasks.filter { it.holdOutput }.mapTo(mutableSetOf()) { it.id.value },
         failed = run.taskRuns.filterValues { it.status == TaskRunStatus.Failed }.keys.mapTo(mutableSetOf()) { it.value },
         echo = needs.mapValues { (_, need) -> need.echoState }.filterValues { it != EchoState.Grounded },
         life = projectLife(definition, run, roles, needs.mapNotNull { (id, need) -> need.budget?.let { id to it } }.toMap(), modelReports, usualPace),

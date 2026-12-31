@@ -32,6 +32,10 @@ use crate::{read, unknown, write};
 /// to what a seed makes.
 pub(crate) const GENERATOR: u32 = 1;
 
+/// The amount of mutation the generator applies to every hive, in hundredths of a percent; a child's Echo adds to it
+/// (`evolution`). A default: no number was ruled. It is no part of what a seed makes.
+pub(crate) const MUTATION: i32 = 200;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Family {

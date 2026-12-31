@@ -4,13 +4,9 @@ import com.hereliesaz.geministrator.workflow.improvement.runsJudgedPoor
 import com.hereliesaz.geministrator.workflow.improvement.swarmMarks
 import com.hereliesaz.geministrator.workflow.launchStamp
 import com.hereliesaz.geministrator.domain.keeperName
-import com.hereliesaz.geministrator.domain.QuarantineStatus
 import com.hereliesaz.geministrator.domain.TaskDefinition
-import com.hereliesaz.geministrator.queen.QuarantineRuling
-import com.hereliesaz.geministrator.queen.quarantineReviewPrompt
-import com.hereliesaz.geministrator.queen.parseQuarantineRuling
-import com.hereliesaz.geministrator.workflow.ruleQuarantine
 import com.hereliesaz.geministrator.workflow.improvement.standingOutcomes
+import com.hereliesaz.geministrator.workflow.improvement.confidenceOf
 import com.hereliesaz.geministrator.workflow.improvement.verdictOn
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hive_deleted_description
@@ -243,6 +239,8 @@ class ApplicationRuntime private constructor(
 
     /** What of each run was last scored, so an unchanged run is not read again. */
     private val scoredSignatures = mutableMapOf<String, Int>()
+    /** The endings found in this process to have no Echo known, so their history is not read again. */
+    private val confidenceUnknown = mutableSetOf<String>()
 
     /** Scores what has changed, off the caller's lock: publishing is not suspending. */
     private fun scoreAsItHappens(definition: WorkflowDefinition, run: WorkflowRun) {
@@ -263,8 +261,17 @@ class ApplicationRuntime private constructor(
         return try {
             val latest = persistence.runs.get(run.id)?.let { newestOf(run, it) } ?: run
             val events = persistence.events.forRun(run.id)
+            // A history that cannot be read costs the confidence alone, never the scores.
+            val confidence = try {
+                resultConfidence(store, latest)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                null
+            }
             store.append { state ->
                 com.hereliesaz.geministrator.workflow.improvement.runScores(definition, latest, events, state, nowEpochMillis())
+                    .copy(confidence = confidence)
             }
             true
         } catch (cancellation: CancellationException) {
@@ -272,6 +279,29 @@ class ApplicationRuntime private constructor(
         } catch (_: Exception) {
             false
         }
+    }
+
+    /**
+     * The confidence to keep for [run]'s result (ResultConfidence.kt): null unless it completed, none is kept for this
+     * ending yet, and the Echo of someone who did its steps is known.
+     */
+    private suspend fun resultConfidence(
+        store: com.hereliesaz.geministrator.workflow.improvement.QueenScoreStore, run: WorkflowRun,
+    ): com.hereliesaz.geministrator.workflow.improvement.ResultConfidence? {
+        if (run.status != WorkflowRunStatus.Completed) return null
+        val ended = com.hereliesaz.geministrator.workflow.improvement.endedSignature(run)
+        if (store.state().confidences.any { it.runId == run.id.value && it.ended == ended }) return null
+        val ending = "${run.id.value}|$ended"
+        if (withPlatformLock(confidenceUnknown) { ending in confidenceUnknown }) return null
+        val echo = echoAfter(run)
+        val steps = run.taskRuns.values.filter { it.status == TaskRunStatus.Completed && it.byAgent }
+            .mapNotNull { it.assignedRoleId?.let(echo::get) }
+        val confidence = com.hereliesaz.geministrator.workflow.improvement.confidenceFromEcho(steps)
+        if (confidence == null) {
+            withPlatformLock(confidenceUnknown) { confidenceUnknown.add(ending) }
+            return null
+        }
+        return com.hereliesaz.geministrator.workflow.improvement.ResultConfidence(run.id.value, ended, confidence, nowEpochMillis())
     }
 
     /** Appends what [make] gives for a plan decision or a suggestion's answer. A failure is swallowed. */
@@ -294,7 +324,8 @@ class ApplicationRuntime private constructor(
         val store = queenScoreStore ?: return null
         return try {
             if (persistence.runs.get(runId)?.status?.isTerminal() != true) return null
-            RunStanding(store.state().verdictOn(runId.value))
+            val state = store.state()
+            RunStanding(state.verdictOn(runId.value), state.confidenceOf(runId.value))
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
@@ -416,7 +447,17 @@ class ApplicationRuntime private constructor(
             val written = store.append {
                 com.hereliesaz.geministrator.workflow.improvement.verdictScoreBatch(it, runId.value, approved, nowEpochMillis())
             }.isNotEmpty()
-            if (written) verdictRevision.value += 1
+            if (written) {
+                // A verdict can take back what starved a creature.
+                try {
+                    wakeDormantRoles()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (failure: Exception) {
+                    appLog("Dormancy", "Dormant roles could not be looked at: ${failure.message}")
+                }
+                verdictRevision.value += 1
+            }
             written
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -3109,110 +3150,6 @@ class ApplicationRuntime private constructor(
         }
     }
 
-    private val septicByRun = mutableMapOf<String, Set<RoleDefinitionId>>()
-    private val septicMutex = Mutex()
-
-    /**
-     * The roles that were septic (Echo [ECHO_SEPTIC] or more) when [run] began, from the settled runs before it; read once
-     * per run. If Echo cannot be computed nothing is quarantined, and the log says so.
-     */
-    internal suspend fun septicRolesFor(run: WorkflowRun): Set<RoleDefinitionId> = septicMutex.withLock {
-        septicByRun[run.id.value] ?: try {
-            loadEchoHistory(run).filterValues { it >= ECHO_SEPTIC }.keys.toSet().also { septicByRun[run.id.value] = it }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (failure: Exception) {
-            appLog("Quarantine", "Echo could not be read, so no output is quarantined: ${failure.message}")
-            emptySet()
-        }
-    }
-
-    /** Quarantines the queen is ruling on now, as run, task and attempt; read and written under [runtimeMutex]. */
-    private val quarantineReviews = mutableSetOf<String>()
-
-    /**
-     * Has the queen check each output waiting in quarantine, off the cycle (docs/Ecology-and-the-Swarm.md). With no model for
-     * her, an output she cannot read whole, or an answer that is not a clear release, it stays held. While a spend cap leaves
-     * no room for her call it stays pending and is tried again.
-     */
-    private fun queenQuarantineLocked(definition: WorkflowDefinition, run: WorkflowRun) {
-        if (run.globalPause != null) return
-        for ((taskId, taskRun) in run.taskRuns) {
-            val quarantine = taskRun.quarantine ?: continue
-            if (quarantine.status != QuarantineStatus.Pending || quarantine.attempt != taskRun.attempt) continue
-            val task = definition.tasks.firstOrNull { it.id == taskId } ?: continue
-            val key = "${run.id.value}:${taskId.value}:${taskRun.attempt}"
-            if (!quarantineReviews.add(key)) continue
-            val runId = run.id.value
-            val callContext = com.hereliesaz.geministrator.queen.QueenCallContext(
-                pacing = providerRegistry.sourcePacing,
-                onMoved = { from, to, why ->
-                    rememberDisputeNotes(runId, listOf(com.hereliesaz.geministrator.queen.sourceMovedNote(runId, from, to, why)))
-                },
-            )
-            runtimeScope.launch(callContext) {
-                try {
-                    val ruling = ruleOnQuarantine(runId, definition, task, taskRun) ?: return@launch
-                    holding(run.id) { live ->
-                        if (live == null) return@holding
-                        val snapshot = live.current
-                        val latest = newestRun(snapshot.state.run)
-                        val ruled = latest.ruleQuarantine(
-                            definition, taskId, taskRun.attempt, ruling.release, ruling.note,
-                            decisionTime(nowEpochMillis(), latest),
-                        ) ?: return@holding
-                        persistence.runs.put(ruled)
-                        live.commit(snapshot.copy(state = snapshot.state.copy(run = ruled)))
-                        publish(live)
-                        appLog("Quarantine", "${taskId.value}: ${if (ruling.release) "released" else "kept held"}. ${ruling.note}")
-                    }
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (failure: Exception) {
-                    // Nothing was written: the output stays pending and is looked at again next cycle.
-                    appLog("Quarantine", "The ruling on ${taskId.value} could not be saved: ${failure.message}")
-                } finally {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                        runtimeMutex.withLock { quarantineReviews.remove(key) }
-                    }
-                }
-            }
-        }
-    }
-
-    /** The queen's ruling on one quarantined output, or null while a spend cap leaves no room to ask her. */
-    private suspend fun ruleOnQuarantine(
-        runId: String,
-        definition: WorkflowDefinition,
-        task: TaskDefinition,
-        taskRun: TaskRun,
-    ): QuarantineRuling? {
-        // The quarantined role never rules on its own output, and the queen is one role among them.
-        if (taskRun.assignedRoleId == BuiltInRoles.Orchestrator.id) {
-            return QuarantineRuling(false, "This is the queen's own output; she does not check herself.")
-        }
-        val nonce = kotlin.random.Random.nextLong().toULong().toString(16)
-        val prompt = quarantineReviewPrompt(definition, task, taskRun, nonce)
-            ?: return QuarantineRuling(false, "The output cannot be shown to the queen whole, so it stays held.")
-        if (!queenCallAllowed()) return null
-        return try {
-            val models = resolveDisputeModels()
-                ?: return QuarantineRuling(false, "No model is available for the queen to check it.")
-            if (!models.mayCall()) return null
-            // The same bounded, role-scoped passive cues as every other call she makes (docs/passive-memory-tag-audit.md).
-            val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(listOf(runId), captureWorkflowId = runId)
-            val queen = memory.configuredVoice(
-                models.queen, BuiltInRoles.Orchestrator.id.value, "quarantine:$runId:${task.id.value}", rolesInEffect(),
-            )
-            val answer = try { queen.answer(prompt) } finally { memory.flushReplies() }
-            parseQuarantineRuling(answer, nonce)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (failure: Exception) {
-            QuarantineRuling(false, "The queen could not check it: ${failure.message}")
-        }
-    }
-
     /**
      * Her models now: from the app's source with the current roles, each call held to the keeper's hourly spend cap (a call the
      * cap leaves no room for fails, and the dispute goes to the keeper); else the fixed [disputeModels]; else none (she is away).
@@ -3464,7 +3401,6 @@ class ApplicationRuntime private constructor(
                             queenTickLocked(run, governed.run)
                             queenSuggestLocked(run, snapshot.definition, governed.run)
                             queenDisputeLocked(snapshot.definition, governed.run)
-                            queenQuarantineLocked(snapshot.definition, governed.run)
                             queenReviewLocked(governed.run)
                             run.current = snapshot.copy(state = governed)
                             publish(run)
@@ -3500,13 +3436,11 @@ class ApplicationRuntime private constructor(
     }
 
     /**
-     * Only the Antagonist's last review, the end of its case and a last step's quarantined output still need an ended run: apply
-     * them, then rest. A run that needs none of them and is not on show is let go.
+     * Only the Antagonist's last review and the end of its case still need an ended run: apply them, then rest. A run that needs none of them and is not on show is let go.
      */
     private suspend fun settleEndedLocked(run: LiveRun) {
         val snapshot = run.current
         val ended = snapshot.state.run
-        queenQuarantineLocked(snapshot.definition, ended)
         if (com.hereliesaz.geministrator.queen.antagonistReviewDue(ended) || ended.antagonistAttacks.isNotEmpty() ||
             takeoverPleas.containsKey(ended.id.value) || antagonistWatch.hasWork(ended.id.value)) {
             try {
@@ -3524,7 +3458,7 @@ class ApplicationRuntime private constructor(
         }
         val reviewSent = queenReviewLocked(run.current.state.run)
         // A review stays "due" when no model can give one, so what holds the run is work in hand, not work owed.
-        if (run !== shown && reviewSent && !reviewUnderWay(ended.id.value) && quarantineReviews.none { it.startsWith("${ended.id.value}:") } &&
+        if (run !== shown && reviewSent && !reviewUnderWay(ended.id.value) &&
             !takeoverPleas.containsKey(ended.id.value) && !antagonistWatch.hasWork(ended.id.value)) {
             letGo(run)
         }
@@ -3862,18 +3796,33 @@ class ApplicationRuntime private constructor(
     }
 
     /**
-     * Retire the roles whose trophic reserve is spent by disabling them (never deleting; lineage stays).
-     * Skips any role a saved hive still names and everything while a run is live, so no plan loses a worker
-     * mid-flight. Returns the roles retired. Called only when the keeper has switched pruning on.
+     * Send the roles whose trophic reserve is spent dormant: switched off, never deleted, and woken by
+     * [wakeDormantRoles] when what starved them is taken back. Skips any role a saved hive still names and everything
+     * while a run is live, so no plan loses a worker mid-flight. Returns the roles retired. Called only when the keeper
+     * has switched pruning on.
      */
     internal suspend fun pruneStarvedRoles(): List<RoleDefinitionId> {
         if (liveRuns.value.any { it.unfinished } || reviewsPending()) return emptyList()
         val balances = trophicBalances(null)
         val named = persistence.definitions.all().flatMap { it.tasks }.mapNotNull { it.roleId }.toSet()
         val retired = starvedRoles(persistence.roles.all(), balances).filter { it.id !in named }
-        retired.forEach { persistence.roles.put(it.copy(enabled = false)) }
+        retired.forEach { persistence.roles.put(it.copy(enabled = false, dormant = true)) }
         if (retired.isNotEmpty()) loadLatest()
         return retired.map { it.id }
+    }
+
+    /**
+     * Wakes each dormant role whose reserve, worked out from the record as it now stands, is no longer spent
+     * (docs/Procedural-Ecosystem.md, section 4). Waking takes no switch. Returns the roles woken.
+     */
+    internal suspend fun wakeDormantRoles(): List<RoleDefinitionId> {
+        val asleep = persistence.roles.all().filter { it.dormant && !it.enabled }
+        if (asleep.isEmpty()) return emptyList()
+        val waking = wakingRoles(asleep, trophicBalances(null))
+        if (waking.isEmpty()) return emptyList()
+        asleep.filter { it.id in waking }.forEach { persistence.roles.put(it.copy(enabled = true, dormant = false)) }
+        loadLatest()
+        return waking.toList()
     }
 
     /**
@@ -3882,10 +3831,8 @@ class ApplicationRuntime private constructor(
      */
     internal suspend fun hatchWithEcho(run: WorkflowRun, roles: Collection<RoleDefinition>): RoleDefinition? {
         if (run.status != WorkflowRunStatus.Completed) return null
-        val baseline = loadEchoHistory(run)
-        val reports = persistence.events.forRun(run.id)
-            .filterIsInstance<com.hereliesaz.geministrator.events.ProviderUsageRecorded>()
-        val echo = EchoHistory(balances = baseline).advance(run, reports, memoryAuthorsOfRun(run)).balances
+        val reports = usageReports(run)
+        val echo = echoAfter(run)
         val configuredModels = providerRegistry.providerIds.mapNotNull { id ->
             providerRegistry.provider(id)?.configuredModelId?.takeIf { it.isNotBlank() }?.let { id to it }
         }.toMap()
@@ -3893,8 +3840,13 @@ class ApplicationRuntime private constructor(
             ?.withInheritedAnatomy((roles + run.roleSnapshot).associateBy(RoleDefinition::id))
     }
 
+    /** Each role's Echo, in hundredths, as [run] left it: what it began with, and what it heard in the run. */
+    private suspend fun echoAfter(run: WorkflowRun): Map<RoleDefinitionId, Int> =
+        EchoHistory(balances = loadEchoHistory(run)).advance(run, usageReports(run), memoryAuthorsOfRun(run)).balances
+
     suspend fun saveRole(role: RoleDefinition) {
-        persistence.roles.put(role)
+        // One switched on is awake, so switching it off again later is your own choice and stays.
+        persistence.roles.put(if (role.enabled && role.dormant) role.copy(dormant = false) else role)
         loadLatest()
     }
 
@@ -4222,7 +4174,6 @@ class ApplicationRuntime private constructor(
                     surfaceRuntime = roleSurfaceRuntime,
                     habitReplay = habitReplay,
                     outputValidators = com.hereliesaz.geministrator.tour.LessonArtifactBridge.registry(),
-                    septicRoles = { run -> builtRuntime?.septicRolesFor(run).orEmpty() },
                     onHumanApproval = effectiveExecutorIntegrations::recordHumanApproval,
                     dependencyEvidence = { run, reports ->
                         collectiveEvidence.dependencyProcessObservations(run, reports, persistence.artifacts)

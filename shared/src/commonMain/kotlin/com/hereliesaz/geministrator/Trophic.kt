@@ -10,7 +10,9 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.effectiveExecutor
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
+import com.hereliesaz.geministrator.queen.askQueenRules
 import com.hereliesaz.geministrator.workflow.ArtifactVerdict
+import kotlinx.serialization.Serializable
 
 /**
  * Trophic support (docs/Ecology-and-the-Swarm.md, docs/Node-Creature-Genome.md): an agent is fed when
@@ -222,12 +224,31 @@ internal data class TrophicHistory(
 }
 
 /**
- * Roles whose reserve has run out and that may be retired. Never a founder (it has no hatch run: the
+ * Roles whose reserve has run out and that may go dormant. Never a founder (it has no hatch run: the
  * starting roster keeps its coverage), never a programmatic role, never one already disabled.
- * Retiring disables; it deletes nothing and keeps the lineage.
+ * Dormancy switches a role off; it deletes nothing, keeps the lineage and can be undone ([wakingRoles]).
  */
 internal fun starvedRoles(roles: Collection<RoleDefinition>, balances: Map<RoleDefinitionId, Int>): List<RoleDefinition> =
     roles.filter {
         it.enabled && it.executionSource == RoleExecutionSource.Agent && !isAntagonist(it) &&
             it.hatchedFromRunId != null && balances[it.id] == 0
     }.sortedBy { it.id.value }
+
+@Serializable
+private data class Sleeper(val id: String, val enabled: Boolean, val dormant: Boolean)
+
+@Serializable
+private data class WakeAsk(val roles: List<Sleeper>, val balances: Map<String, Int>)
+
+/**
+ * The dormant roles whose reserve, as the record now stands, is no longer spent: what starved them has been taken back
+ * (`evolution.wake`). One the record says nothing of stays dormant.
+ */
+internal fun wakingRoles(roles: Collection<RoleDefinition>, balances: Map<RoleDefinitionId, Int>): Set<RoleDefinitionId> =
+    askQueenRules<WakeAsk, List<String>>(
+        "evolution.wake",
+        WakeAsk(
+            roles.map { Sleeper(it.id.value, it.enabled, it.dormant) },
+            balances.mapKeys { it.key.value },
+        ),
+    ).mapTo(linkedSetOf()) { RoleDefinitionId(it) }

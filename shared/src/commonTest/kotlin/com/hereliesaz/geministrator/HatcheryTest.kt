@@ -120,18 +120,40 @@ class HatcheryTest {
     @Test
     fun parentsMoreThanSixtyPercentAlikeHaveMoreMutatedChildren() {
         assertEquals(listOf(0, 0, 150, 1_500, 3_000, 6_000), listOf(0, 60, 61, 70, 80, 100).map(::inbreedingEcho))
-        // The same run and the same parents but for their instructions, with no Echo known for either: this draw needs a 3.06% chance.
-        fun childOf(partner: RoleDefinition): RoleDefinition {
+        // The same run with no Echo known for either parent: this draw needs a 3.06% chance.
+        fun pairWith(partner: RoleDefinition): Pair<WorkflowRun, List<RoleDefinition>> {
             val roster = listOf(engineer, partner)
-            val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to partner), roster).copy(id = WorkflowRunId("mutation-0"))
-            return assertNotNull(hatchFromRun(source, roster, reports = evidence(source)))
+            return observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to partner), roster)
+                .copy(id = WorkflowRunId("mutation-0")) to roster
         }
+        fun match(partner: RoleDefinition) = pairWith(partner).let { (source, roster) ->
+            hatchMatches(source, roster, evidence(source)).values.single()
+        }
+        fun childOf(partner: RoleDefinition) = pairWith(partner).let { (source, roster) ->
+            assertNotNull(hatchFromRun(source, roster, reports = evidence(source)))
+        }
+        // The engineer's own child remembers from the engineer's bank: five genes of six. A stranger on the same
+        // Source and model, permitted nothing, shares three of six.
+        val kin = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("twin"),
+            instructions = "Something else entirely.", parents = listOf(engineer.id))
+        val stranger = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("twin"), authorities = emptySet())
+        assertEquals(83, match(kin))
+        assertEquals(50, match(stranger))
+        assertFalse(childOf(kin).instructions in setOf(engineer.instructions + "\n\n" + kin.instructions,
+            kin.instructions + "\n\n" + engineer.instructions))
+        assertEquals(engineer.instructions, childOf(stranger).instructions)
+    }
+
+    @Test
+    fun instructionsAreNotGenesAndUnreportedModelsLeaveTheMatchUnknown() {
         val twin = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("twin"))
-        val unlike = twin.copy(instructions = "Something else entirely.", capabilitiesRequired = emptySet(),
-            surfaces = emptyList(), authorities = emptySet())
-        kotlin.test.assertNotEquals(engineer.instructions, childOf(twin).instructions)
-        assertEquals(50, configurationKinship(engineer, "a", unlike, "a", "m", "m"))
-        assertEquals(engineer.instructions + "\n\n" + unlike.instructions, childOf(unlike).instructions)
+        val other = twin.copy(instructions = "Something else entirely.", keeperInstructions = "Be brief.")
+        for (partner in listOf(twin, other)) {
+            val roster = listOf(engineer, partner)
+            val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to partner), roster)
+            assertEquals(listOf(66), hatchMatches(source, roster, evidence(source)).values.toList())
+            assertEquals(emptyMap(), hatchMatches(source, roster, emptyList()))
+        }
     }
 
     @Test
@@ -201,6 +223,7 @@ class HatcheryTest {
         val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to unlike), two)
         val reports = evidence(source).map { it.copy(model = "model-${it.taskDefinitionId.value}") }
         assertEquals(setOf(40), hatchKinships(source, two, reports).values.toSet())
+        assertEquals(setOf(42), hatchMatches(source, two, reports).values.toSet())
         val hybrid = assertNotNull(hatchFromRun(source, two, reports = reports))
         assertEquals(setOf(engineer.id, unlike.id), hybrid.parents.toSet())
         assertFalse(hybrid.enabled)
@@ -283,7 +306,7 @@ class HatcheryTest {
         assertEquals(spatialAgentGenome(mixed), spatialLineageGenomes(roster + (hybrid.id to hybrid))[hybrid.id])
     }
 
-    /** Kinship 80 with the engineer: not a near-clone (provider, model and instructions agree; the contract differs). */
+    /** Kinship 80 with the engineer, so not a near-clone; their genes match 66%, since capabilities are not genes. */
     private val partner = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("partner"),
         capabilitiesRequired = engineer.capabilitiesRequired + AgentCapability.Testing)
     private val extra = engineer.copy(
@@ -357,10 +380,13 @@ class HatcheryTest {
         val a = engineer.id
         val b = partner.id
         val c = extra.id
-        val seed = EchoBirthSeed(WorkflowRunId("r1"), setOf(a, b, c), mapOf(a to 1_000, b to 2_000, c to 9_000),
-            mapOf(setOf(a, b) to 100, setOf(a, c) to 50, setOf(b, c) to 50))
-        assertEquals(9_000, seed.inherited(listOf(a, b, c))) // near-clone pair: their sum and 60 for being identical; the extra adds nothing
-        val distant = seed.copy(kinships = seed.kinships + (setOf(a, b) to 40))
+        val alike = mapOf(setOf(a, b) to 100, setOf(a, c) to 50, setOf(b, c) to 50)
+        val seed = EchoBirthSeed(WorkflowRunId("r1"), setOf(a, b, c), mapOf(a to 1_000, b to 2_000, c to 9_000), alike, alike)
+        assertEquals(9_000, seed.inherited(listOf(a, b, c))) // near-clone pair: their sum and 60 for identical genes; the extra adds nothing
+        // What makes a pair inbred is the genes they share, not the configuration that makes them near-clones.
+        assertEquals(3_000, seed.copy(matches = alike + (setOf(a, b) to 60)).inherited(listOf(a, b, c)))
+        assertNull(seed.copy(matches = emptyMap()).inherited(listOf(a, b, c)))
+        val distant = seed.copy(kinships = alike + (setOf(a, b) to 40), matches = alike + (setOf(a, b) to 40))
         assertEquals(12_000 / 12, distant.inherited(listOf(a, b, c))) // a quarter of the contributors' mean
         assertNull(seed.copy(kinships = emptyMap()).inherited(listOf(a, b, c)))
     }

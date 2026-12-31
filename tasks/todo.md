@@ -38,6 +38,15 @@ Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. R
 - [ ] Owner: the Antagonist's script (design section 8).
 - [ ] A run's steps argued as claims, as the chat path does (design section A, rows 1, 4 and 5).
 
+## Stage 6: evolution (built 2026-12-31, not compiled or run)
+- [x] The generator's amount of mutation reaches every birth, and Echo adds to it. `rust/crates/aive-queen/src/evolution.rs`, `dish.rs`.
+- [x] Parents' match is the share of genes in common. `evolution.rs`, `Hatchery.kt`.
+- [x] No output is held for Echo; the quarantine is deleted.
+- [x] A completed swarm has a confidence, lowered by Echo, kept in the score ledger and shown to you only. `ResultConfidence.kt`.
+- [x] A starved creature goes dormant and wakes if what starved it is taken back. `Trophic.kt`, `ApplicationRuntime.kt`.
+- [x] Lines to one place no longer split a meal (already built with stage 3).
+- [ ] CI: the Kotlin and Rust tests have not been run.
+
 ## Stage 3: places (built 2026-12-30)
 Built on the optional-step mechanism (`orchestration/Places.kt`), for planned agent steps. Left: lines that write code, and naming a place by hand (needs a control: ask first).
 

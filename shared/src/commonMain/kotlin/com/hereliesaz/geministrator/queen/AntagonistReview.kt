@@ -69,8 +69,7 @@ fun parseAntagonistReply(reply: String): AntagonistReply? =
 
 @Serializable
 private data class ResidualStep(
-    val taskId: String, val runId: String, val roleId: String?, val status: TaskRunStatus, val quarantined: Boolean,
-    val text: String?,
+    val taskId: String, val runId: String, val roleId: String?, val status: TaskRunStatus, val text: String?,
 )
 
 @Serializable
@@ -91,7 +90,7 @@ private fun residualActivity(
     return ResidualActivity(
         steps = run.taskRuns.values.map { task ->
             ResidualStep(
-                task.taskDefinitionId.value, task.id.value, task.assignedRoleId?.value, task.status, task.isQuarantined,
+                task.taskDefinitionId.value, task.id.value, task.assignedRoleId?.value, task.status,
                 if (readsWork(task)) task.artifacts.firstNotNullOfOrNull { it.textContent }?.let(::scrubbed) else null,
             )
         },
@@ -119,7 +118,7 @@ fun antagonistReviewPrompt(
     "residual.antagonistPrompt",
     ResidualReviewAsk(
         run.objective, final, takeoverRefusal, spokenFor.map { it.value },
-        residualActivity(run, roles, sessions) { !it.isQuarantined },
+        residualActivity(run, roles, sessions) { true },
     ),
 )
 
@@ -145,7 +144,7 @@ fun antagonistAuditPrompt(
     "residual.auditPrompt",
     ResidualAuditAsk(
         host.id.value, host.name, findings,
-        residualActivity(run, listOf(host), sessions) { !it.isQuarantined && it.assignedRoleId == host.id },
+        residualActivity(run, listOf(host), sessions) { it.assignedRoleId == host.id },
     ),
 )
 
