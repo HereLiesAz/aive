@@ -26,20 +26,20 @@ Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. R
 - [x] Verdicts change creature reserves: yes (built on the recommendation; say so to change it).
 - [x] A later signal changes points: no, it only marks (the design's proposed answer; say so to change it).
 
-## Stage 1: the experiment (built 2026-12-30, not compiled or run)
+## Stage 1: the experiment (built 2026-12-30, not yet run)
 - [x] Two problem families with a check at once and a check on use. `queen/ArrangementCultures.kt`.
 - [x] Ten arrangements on equal tokens, one kind of prompt, wrong claims removed on request. `queen/ArrangementExperiment.kt`.
 - [x] `aive eval --arrangements`; tests; docs.
 - [ ] Owner: run it on real Sources (costs money).
 
-## Stage 2: positions (built 2026-12-30 and 2026-12-31; Kotlin not compiled, no tests run)
+## Stage 2: positions (built 2026-12-30 and 2026-12-31; not yet run)
 - [x] Built-in role instructions: what is put to it, limits, required forms. `domain/Roles.kt`, `BuiltInRoleScriptsTest.kt`.
 - [x] The rules sent to every role agent first are cut to the permission rule (the proposed default). `workflow/SwarmInstructions.kt`.
 - [x] Owner ruled: the Antagonist keeps its prompt as written.
 - [x] A run's step is sent its situation: what waits on it, what was said and by whom, what is permitted, the form (design section A, rows 1, 4 and 5). `aive-queen/src/situation.rs`, `workflow/StepSituation.kt`.
 - [ ] Not built: a changed mind recorded in runs (`persuadedBy`); "room" in the situation.
 
-## Stage 6: evolution (built 2026-12-31, not compiled or run)
+## Stage 6: evolution (built 2026-12-31, not yet run)
 - [x] The generator's amount of mutation reaches every birth, and Echo adds to it. `rust/crates/aive-queen/src/evolution.rs`, `dish.rs`.
 - [x] Parents' match is the share of genes in common. `evolution.rs`, `Hatchery.kt`.
 - [x] No output is held for Echo; the quarantine is deleted.
@@ -48,7 +48,7 @@ Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. R
 - [x] Lines to one place no longer split a meal (already built with stage 3).
 - [x] CI: unit tests and Rust tests passed on main (dbb98e7b0).
 
-## Stage 7: the return (built in part 2026-12-31, Kotlin not compiled, tests not run)
+## Stage 7: the return (built in part 2026-12-31, not yet run)
 - [x] A real failure's shape, without its content, worked out from the record. `rust/crates/aive-queen/src/dish/fossil.rs`, `queen/Fossils.kt`.
 - [x] The generator makes variants under a fossil's condition; `aive eval --arrangements --wild`; the store keeps the shape.
 - [x] CI: unit tests and Rust tests passed on main (dbb98e7b0).
@@ -57,7 +57,7 @@ Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. R
 ## Stage 3: places (built 2026-12-30)
 Built on the optional-step mechanism (`orchestration/Places.kt`), for planned agent steps. Left: lines that write code, and naming a place by hand (needs a control: ask first).
 
-## The queen's review of every swarm (built 2026-12-30, not compiled or run)
+## The queen's review of every swarm (built 2026-12-30, not yet run)
 
 Az: "Score the swarm harshly, smaller penalties for well performing creatures. For both poorly and well performed swarms, no creature may have the same score as any other. And a hive cannot be finished without the queen completing the review … without ALL creatures receiving a -10 penalty. The queen must review her reviews as part of her hive setup and planning stage."
 
@@ -73,7 +73,7 @@ Defaults Az can change: the point scale; 100 reserve a point; "hive finished" re
 
 - [x] Az: "Keeper scoring is added to scores. It does not replace. It does not automatically mix. It SHOULD tell the queen something else that she didn't know before." The verdict changes no mark of hers, is not in her review prompt, keeps its own cost, and reaches her beside her review.
 
-Review: not compiled or run here; main's CI is the first compile.
+Review: compiled and tested on main; not yet run.
 
 
 ## Finish the roadmap (Az: "You need to finish the list", 2026-12-30)
@@ -81,11 +81,11 @@ Review: not compiled or run here; main's CI is the first compile.
 Every line of docs/roadmap.md that can be moved without Az's account, device, secret or money. A *proposed* answer in a design is used as the default. One pull request per item.
 
 - [x] Installers: drop `includeAllModules` (§9). Everything but the developer tools.
-- [x] Stage 2, rest: shared working rules cut to the permission rule; the Antagonist keeps its prompt as written (ruled); run steps sent as a situation (design section A). Kotlin not compiled, tests not run.
+- [x] Stage 2, rest: shared working rules cut to the permission rule; the Antagonist keeps its prompt as written (ruled); run steps sent as a situation (design section A). Not yet run.
 - [x] Stage 0, rest: a first clue marks a score doubted (section B).
 - [x] Stage 3, places: several lines to one place (section C). Defaults: wait for every working line; a line never writes code or needs approval.
 - [x] Stage 4, claims and feeding, in the dish (sections D, E). Default: fallen when nobody who held its answer still does; fed by being quoted.
-- [x] Stage 5, generator and store (sections 3, G): seeded cultures in `aive-queen` (`dish`), run by `aive eval --arrangements`, with `--store`. Not compiled (Kotlin) or tested. Left out: crowding, use, late vindication, app settings.
+- [x] Stage 5, generator and store (sections 3, G): seeded cultures in `aive-queen` (`dish`), run by `aive eval --arrangements`, with `--store`. Not yet run. Left out: crowding, use, late vindication, app settings.
   - Defaults to change: the detour family and oddity are held back; area, richness and drought shares are the generator's own numbers.
 - [x] Stage 6, evolution (part; sections 4, F). Left: docs/roadmap.md §6.
 - [x] Stage 7, return (part): fossils (`dish/fossil.rs`, `queen/Fossils.kt`, `--wild`). Release is the existing switch on a hatchling.

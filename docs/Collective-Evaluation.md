@@ -68,11 +68,11 @@ The tenth is `alone`: one agent with the same tokens.
 
 It also says what became of each opening claim (stage 4, claims and feeding, here only): how many claims someone quoted, which is what
 their authors are fed by, and what share of wrong and of right claims **fell**. A claim has fallen when nobody in its line who held its
-answer to begin with holds it at the end. A quotation shorter than 12 characters does not count. Built 2026-12-30, not compiled or run.
+answer to begin with holds it at the end. A quotation shorter than 12 characters does not count. Built 2026-12-30, not yet run.
 
 Each agent is also asked, in the same words in every arrangement, to say on a line of its own which of the others changed its mind
 (`PERSUADED:` and its name). The report gives the share of claims someone said that of. It is the agent's word, set beside what was
-quoted and what fell, and nothing is scored by it. Built 2026-12-31, not compiled or run.
+quoted and what fell, and nothing is scored by it. Built 2026-12-31, not yet run.
 
 A right claim on a problem whose handed-on result did not hold was turned down and only use showed it (**late vindication**,
 section 3 of the design). The report gives the share of right claims that happened to. Nothing is arranged to make it happen.
@@ -92,7 +92,7 @@ By default it is 10 cultures, 3 times over: 4,020 requests, at most about 18 mil
 
 ### The cultures
 
-A culture is made from one seed: the same seed gives the same problem, ground and condition (`rust/crates/aive-queen`, modules `dish` and `eval`). `--seed` is the first seed and `--cultures` how many. A change to the generator changes what a seed makes; each kept result says which generator made it. Built 2026-12-30, not compiled or run.
+A culture is made from one seed: the same seed gives the same problem, ground and condition (`rust/crates/aive-queen`, modules `dish` and `eval`). `--seed` is the first seed and `--cultures` how many. A change to the generator changes what a seed makes; each kept result says which generator made it. Built 2026-12-30, not yet run.
 
 | Family (in turn by seed) | The question | Checked at once, then on use |
 |---|---|---|
