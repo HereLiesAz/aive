@@ -1,17 +1,17 @@
 //! The collective-evaluation harness and the arrangement experiment (docs/Collective-Evaluation.md and
 //! docs/Procedural-Ecosystem.md, section 7): the figures (`metrics`), who is asked next in the three ways (`harness`),
-//! the generated tasks and how an answer to one is read (`tasks`), the problems of the arrangement experiment
-//! (`cultures`) and the experiment itself (`experiment`).
+//! the generated tasks and how an answer to one is read (`tasks`), how a problem's answer is read and checked
+//! (`cultures`) and the arrangement experiment (`experiment`). Its cultures are made by `crate::dish`.
 //!
 //! The app asks the models. A run that needs their replies is played again from the start on every call, over the
 //! replies the app has so far, until it needs one the app does not have: that request is the answer. Nothing is kept
 //! here between calls.
 
-mod cultures;
+pub(crate) mod cultures;
 mod experiment;
 mod harness;
 mod metrics;
-mod tasks;
+pub(crate) mod tasks;
 
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -39,7 +39,6 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
         "tasks" => answer(json, tasks::of),
         "verify" => answer(json, tasks::verify),
         "finalAnswer" => answer(json, |reply: String| tasks::final_answer(&reply)),
-        "cultures" => answer(json, cultures::of),
         "rota" => answer(json, |ask: cultures::Which| {
             cultures::rota(ask.seed, ask.index)
         }),
@@ -72,8 +71,13 @@ fn answer<I: DeserializeOwned, O: Serialize>(
     write(&rule(read(json)?))
 }
 
+/// The colonies the dish compares: the names of the arrangements.
+pub(crate) fn colonies() -> Vec<String> {
+    experiment::all().into_iter().map(|a| a.name).collect()
+}
+
 /// Every order of `0..size`, in the order the tasks and problems of a seed were first made from.
-fn orders(size: usize) -> Vec<Vec<usize>> {
+pub(crate) fn orders(size: usize) -> Vec<Vec<usize>> {
     if size == 0 {
         return vec![Vec::new()];
     }

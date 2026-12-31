@@ -9,6 +9,7 @@ import com.hereliesaz.geministrator.resources.card_hold_output
 import com.hereliesaz.geministrator.resources.card_output_held
 import com.hereliesaz.geministrator.resources.card_output_hold_note
 import com.hereliesaz.geministrator.resources.card_queen_last
+import com.hereliesaz.geministrator.resources.card_automatic_score
 import com.hereliesaz.geministrator.resources.card_queen_marks
 import com.hereliesaz.geministrator.resources.card_queen_unreviewed
 import com.hereliesaz.geministrator.resources.card_release_output
@@ -197,6 +198,7 @@ internal fun creatureCardFacts(
     val marks = roleId?.let { r -> swarmMarks.marks.values.mapNotNull { it[r] } }.orEmpty()
     val roleLines = listOfNotNull(
         marks.takeIf { it.isNotEmpty() }?.let { all -> CardFact(Res.string.card_queen_marks, signedMark(all.sumOf { it.points })) },
+        roleId?.let { swarmMarks.automatic[it] }?.let { CardFact(Res.string.card_automatic_score, signedMark(it)) },
         marks.lastOrNull()?.let { last ->
             last.why?.let { CardFact(Res.string.card_queen_last, signedMark(last.points) + " · " + it) }
                 ?: CardFact(Res.string.card_queen_unreviewed, signedMark(last.points))

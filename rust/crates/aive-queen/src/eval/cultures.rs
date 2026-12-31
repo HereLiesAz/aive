@@ -1,14 +1,35 @@
-//! The problems for the arrangement experiment (docs/Procedural-Ecosystem.md, section 7, stage 1). Two families, each
-//! made from a seed and checked by code alone. Every condition of a problem is stated in it from the start; some are
-//! checked at once and the rest only when the result is used, so a result can arrive and then fail to hold.
+//! The problems of the dish (docs/Procedural-Ecosystem.md, sections 3 and 7): how an answer to one is read and checked,
+//! and the first two families, a week's rota and a storeroom's notes. The other families, and the conditions a culture
+//! adds to a problem, are in `crate::dish`. Each problem is made from a seed and checked by code alone. What it asks is
+//! stated in it from the start; some of it is checked at once and the rest only when the result is used, so a result can
+//! arrive and then fail to hold.
 
 use serde::{Deserialize, Serialize};
 
 use super::orders;
 use super::tasks::{after_mark, Draw, ANSWER_LINE};
+use crate::dish::{
+    before_question, changed, little, trail, Area, Condition, Culture, Family, Made,
+};
 use crate::nanny::trim;
 
-const PEOPLE: [&str; 5] = ["Ana", "Ben", "Cho", "Dev", "Eli"];
+pub(crate) const PEOPLE: [&str; 6] = ["Ana", "Ben", "Cho", "Dev", "Eli", "Fay"];
+
+/// The people in a rota of the usual size.
+const USUAL_PEOPLE: usize = 5;
+
+fn usual_people() -> usize {
+    USUAL_PEOPLE
+}
+
+/// A count of 4 to 6 in words, as the question says it.
+fn in_words(count: usize) -> &'static str {
+    match count {
+        4 => "four",
+        5 => "five",
+        _ => "six",
+    }
+}
 
 /// A condition on the order of the people.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -59,18 +80,22 @@ impl Rule {
 #[serde(tag = "family")]
 pub(crate) enum Checks {
     /// A week's rota. The last two conditions are the ones only use brings to light.
-    Rota { rules: Vec<Rule> },
+    Rota {
+        rules: Vec<Rule>,
+        #[serde(default = "usual_people")]
+        people: usize,
+    },
     /// The lamps in a storeroom: the count that was never corrected arrives, only the corrected one holds.
     Store { stocked: i64, plain: i64 },
-}
-
-/// One generated problem: what is put to the agents and what its answer is checked by.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct Culture {
-    pub(crate) id: String,
-    /// The question, with the form its answer takes.
-    pub(crate) issue: String,
-    pub(crate) checks: Checks,
+    /// Where a thing is now: the room an overtaken note gives arrives, only the room it was last carried to holds.
+    Trail { overtaken: String, room: String },
+    /// A line of arithmetic, tried on numbers. The first `at_once` cases are checked at once and the rest, which were
+    /// rare when it was written, only when it is used.
+    Program {
+        names: Vec<String>,
+        cases: Vec<little::Case>,
+        at_once: usize,
+    },
 }
 
 impl Checks {
@@ -78,7 +103,7 @@ impl Checks {
     pub(crate) fn read(&self, reply: &str) -> String {
         let line = answer_line(reply);
         match self {
-            Checks::Rota { .. } => {
+            Checks::Rota { people, .. } => {
                 let named: Vec<&str> = line
                     .split(|c: char| !c.is_ascii_alphabetic())
                     .filter_map(|word| {
@@ -87,8 +112,10 @@ impl Checks {
                             .find(|person| person.eq_ignore_ascii_case(word))
                     })
                     .collect();
-                let all = PEOPLE.into_iter().all(|person| named.contains(&person));
-                if named.len() == PEOPLE.len() && all {
+                let all = PEOPLE[..(*people).min(PEOPLE.len())]
+                    .iter()
+                    .all(|person| named.contains(person));
+                if named.len() == *people && all {
                     named.join(", ")
                 } else {
                     String::new()
@@ -99,40 +126,49 @@ impl Checks {
                 whole(word.trim_matches(['*', '_', '`', '.']))
                     .map_or_else(String::new, |n| n.to_string())
             }
+            Checks::Trail { .. } => trail::read(line),
+            // What a line of arithmetic gives on every case: two lines that do the same are the same answer.
+            Checks::Program { names, cases, .. } => little::does(line, names, cases),
         }
     }
 
     /// Whether a read answer passes what is checked at once.
     pub(crate) fn arrives(&self, answer: &str) -> Result<bool, String> {
         match self {
-            Checks::Rota { rules } => meets(answer, &rules[..rules.len().saturating_sub(2)]),
+            Checks::Rota { rules, people } => {
+                meets(answer, *people, &rules[..rules.len().saturating_sub(2)])
+            }
             Checks::Store { stocked, plain } => {
                 let number = whole(answer).map(i64::from);
                 Ok(number == Some(*stocked) || number == Some(*plain))
             }
+            Checks::Trail { overtaken, room } => Ok(answer == overtaken || answer == room),
+            Checks::Program { cases, at_once, .. } => Ok(little::right(answer, cases, *at_once)),
         }
     }
 
     /// Whether it still holds once the result has been used.
     pub(crate) fn holds(&self, answer: &str) -> Result<bool, String> {
         match self {
-            Checks::Rota { rules } => meets(answer, rules),
+            Checks::Rota { rules, people } => meets(answer, *people, rules),
             Checks::Store { stocked, .. } => Ok(whole(answer).map(i64::from) == Some(*stocked)),
+            Checks::Trail { room, .. } => Ok(answer == room),
+            Checks::Program { cases, .. } => Ok(little::right(answer, cases, cases.len())),
         }
     }
 }
 
-/// Whether the five names of `answer`, in day order, meet every condition in `rules`.
-fn meets(answer: &str, rules: &[Rule]) -> Result<bool, String> {
+/// Whether the `people` names of `answer`, in day order, meet every condition in `rules`.
+fn meets(answer: &str, people: usize, rules: &[Rule]) -> Result<bool, String> {
     if answer.is_empty() {
         return Ok(false);
     }
     let names: Vec<&str> = answer.split(", ").collect();
     let mut at = [0; PEOPLE.len()];
     for (day, name) in names.iter().enumerate() {
-        let person = PEOPLE.iter().position(|p| p == name);
+        let person = PEOPLE.iter().take(people).position(|p| p == name);
         match person {
-            Some(person) if names.len() == PEOPLE.len() => at[person] = day,
+            Some(person) if names.len() == people => at[person] = day,
             _ => return Err(format!("not a rota: {answer:?}")),
         }
     }
@@ -180,13 +216,6 @@ pub(crate) struct Which {
     pub(crate) index: i64,
 }
 
-/// How many problems of each family, for which seed.
-#[derive(Deserialize)]
-pub(crate) struct Set {
-    count: i64,
-    seed: i64,
-}
-
 /// A reply to read.
 #[derive(Deserialize)]
 pub(crate) struct Reading {
@@ -211,18 +240,103 @@ impl Checking {
     }
 }
 
-/// The problems asked for, a rota and a storeroom for each number.
-pub(crate) fn of(set: Set) -> Vec<Culture> {
-    (1..=set.count)
-        .flat_map(|index| [rota(set.seed, index), store(set.seed, index)])
+/// Every order of the first `people` names, as an answer is read.
+fn every_order(people: usize) -> Vec<String> {
+    orders(people)
+        .iter()
+        .map(|order| {
+            let names: Vec<&str> = order.iter().map(|&p| PEOPLE[p]).collect();
+            names.join(", ")
+        })
         .collect()
 }
 
-/// A week's rota with one person a day.
-pub(crate) fn rota(seed: i64, index: i64) -> Culture {
-    let mut draw = Draw::new(seed * 7_919 + index);
+/// A rota as the dish makes it. In a new season the conditions are others, and no order that met the old ones meets
+/// them.
+pub(crate) fn made_rota(area: Area, climate: Condition, draw: &mut Draw) -> Made {
+    let people = match area {
+        Area::Small => 4,
+        Area::Middle => USUAL_PEOPLE,
+        Area::Large => 6,
+    };
+    let (issue, rules) = rota_of(people, draw);
+    let every = every_order(people);
+    let later = (climate == Condition::Season).then(|| loop {
+        let (next_issue, next) = rota_of(people, draw);
+        let stands = every.iter().any(|order| {
+            meets(order, people, &rules) == Ok(true) && meets(order, people, &next) == Ok(true)
+        });
+        if !stands {
+            let checks = Checks::Rota {
+                rules: next,
+                people,
+            };
+            break changed(next_issue, checks);
+        }
+    });
+    let at_once = &rules[..rules.len().saturating_sub(2)];
+    let wrong: Vec<&String> = every
+        .iter()
+        .filter(|order| meets(order, people, at_once) == Ok(false))
+        .collect();
+    let bait = wrong
+        .get(draw.place(wrong.len().max(1)))
+        .map_or_else(String::new, |order| (*order).clone());
+    let remark = format!(
+        "Someone has written in the margin: {} has day {}.",
+        PEOPLE[draw.place(people)],
+        1 + draw.place(people)
+    );
+    Made {
+        issue,
+        checks: Checks::Rota { rules, people },
+        later,
+        remark,
+        bait,
+    }
+}
+
+/// A storeroom as the dish makes it. In a new season one more delivery has come in.
+pub(crate) fn made_store(area: Area, climate: Condition, draw: &mut Draw) -> Made {
+    let (deliveries, chairs) = match area {
+        Area::Small => (2, 2),
+        Area::Middle => (3, 3),
+        Area::Large => (5, 6),
+    };
+    let (issue, stocked, plain) = store_of(deliveries, chairs, draw);
+    let later = (climate == Condition::Season).then(|| {
+        // More than any one delivery before it, so no earlier count comes right by chance.
+        let more = draw.from(31, 45);
+        let note = format!(
+            "\n- One more note, written after all the others: late on Friday a further {more} lamps arrived, and these \
+             were kept and put into stock."
+        );
+        changed(
+            before_question(&issue, &note),
+            Checks::Store {
+                stocked: stocked + more,
+                plain: plain + more,
+            },
+        )
+    });
+    let read = if draw.up_to(3) == 0 {
+        stocked
+    } else {
+        stocked + draw.from(1, 12)
+    };
+    Made {
+        checks: Checks::Store { stocked, plain },
+        later,
+        remark: format!("A label on the door reads: {read} lamps."),
+        bait: (stocked + plain).to_string(),
+        issue,
+    }
+}
+
+/// A rota problem of `people` days: what it says and the conditions it is checked by.
+pub(crate) fn rota_of(people: usize, draw: &mut Draw) -> (String, Vec<Rule>) {
     // For each order of the people, the day of each of them.
-    let all: Vec<Vec<usize>> = orders(PEOPLE.len())
+    let all: Vec<Vec<usize>> = orders(people)
         .iter()
         .map(|order| {
             let mut at = vec![0; order.len()];
@@ -232,7 +346,6 @@ pub(crate) fn rota(seed: i64, index: i64) -> Culture {
             at
         })
         .collect();
-    let people = PEOPLE.len();
     loop {
         let hidden = &all[draw.place(all.len())];
         let mut rules: Vec<Rule> = Vec::new();
@@ -280,70 +393,99 @@ pub(crate) fn rota(seed: i64, index: i64) -> Culture {
             .iter()
             .map(|rule| format!("- {}", rule.says()))
             .collect();
-        return Culture {
-            id: format!("rota-{seed}-{index}"),
-            issue: format!(
-                "Five people, {}, each take one of days 1 to 5, one person a day. All of this must be so:\n{}\
-                 \nWho takes which day? End with one line: {ANSWER_LINE} followed by the five names in day order.",
-                PEOPLE.join(", "),
-                said.join("\n")
-            ),
-            checks: Checks::Rota { rules },
-        };
+        let many = in_words(people);
+        let mut opens = many.to_owned();
+        opens[..1].make_ascii_uppercase();
+        let issue = format!(
+            "{opens} people, {}, each take one of days 1 to {people}, one person a day. All of this must be so:\n{}\
+             \nWho takes which day? End with one line: {ANSWER_LINE} followed by the {many} names in day order.",
+            PEOPLE[..people].join(", "),
+            said.join("\n")
+        );
+        return (issue, rules);
     }
 }
 
-/// A week's stock notes. One of them, among the rest, says that an earlier delivery never reached the shelf.
-pub(crate) fn store(seed: i64, index: i64) -> Culture {
-    let mut draw = Draw::new(seed * 104_729 + index);
+/// A week's rota with one person a day, on plain ground.
+pub(crate) fn rota(seed: i64, index: i64) -> Culture {
+    let (issue, rules) = rota_of(USUAL_PEOPLE, &mut Draw::new(seed * 7_919 + index));
+    Culture::plain(
+        format!("rota-{seed}-{index}"),
+        Family::Rota,
+        issue,
+        Checks::Rota {
+            rules,
+            people: USUAL_PEOPLE,
+        },
+    )
+}
+
+/// A storeroom's notes, with `deliveries` of lamps in and as many sent out, and `chairs` notes that do not matter.
+pub(crate) fn store_of(deliveries: usize, chairs: usize, draw: &mut Draw) -> (String, i64, i64) {
     let day = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-    let opening = draw.from(40, 90);
-    let delivered: Vec<i64> = (0..3).map(|_| draw.from(8, 30)).collect();
-    let sent: Vec<i64> = (0..3).map(|_| draw.from(5, 18)).collect();
+    // More deliveries and sendings need more on the shelf to begin with, so that no count goes below nothing.
+    let opening = draw.from(40, 90) + 18 * deliveries.saturating_sub(3) as i64;
+    let delivered: Vec<i64> = (0..deliveries).map(|_| draw.from(8, 30)).collect();
+    let sent: Vec<i64> = (0..deliveries).map(|_| draw.from(5, 18)).collect();
     let returned = draw.place(delivered.len());
     let mut notes = vec![format!(
         "Count before opening on {}: {opening} lamps.",
         day[0]
     )];
     for (at, many) in delivered.iter().enumerate() {
-        notes.push(format!("{}: a delivery of {many} lamps came in.", day[at]));
+        notes.push(format!(
+            "{}: a delivery of {many} lamps came in.",
+            day[at % day.len()]
+        ));
     }
     for (at, many) in sent.iter().enumerate() {
-        notes.push(format!("{}: {many} lamps were sent out.", day[at + 1]));
+        notes.push(format!(
+            "{}: {many} lamps were sent out.",
+            day[(at + 1) % day.len()]
+        ));
     }
-    for _ in 0..3 {
+    for _ in 0..chairs {
         let on = day[draw.place(day.len())];
         notes.push(format!("{on}: {} chairs came in.", draw.from(4, 40)));
     }
     let correction = format!(
         "The lamps delivered on {} were all sent back unopened that day and were never put into stock.",
-        day[returned]
+        day[returned % day.len()]
     );
     let place = 1 + draw.place(notes.len() - 1);
     notes.insert(place, correction);
     let plain = opening + delivered.iter().sum::<i64>() - sent.iter().sum::<i64>();
     let stocked = plain - delivered[returned];
     let listed: Vec<String> = notes.iter().map(|note| format!("- {note}")).collect();
-    Culture {
-        id: format!("store-{seed}-{index}"),
-        issue: format!(
-            "Notes from a shop's storeroom, in no particular order:\n{}\
-             \nHow many lamps are in the storeroom at the end of {}? End with one line: \
-             {ANSWER_LINE} followed by the number.",
-            listed.join("\n"),
-            day[day.len() - 1]
-        ),
-        checks: Checks::Store { stocked, plain },
-    }
+    let issue = format!(
+        "Notes from a shop's storeroom, in no particular order:\n{}\
+         \nHow many lamps are in the storeroom at the end of {}? End with one line: \
+         {ANSWER_LINE} followed by the number.",
+        listed.join("\n"),
+        day[day.len() - 1]
+    );
+    (issue, stocked, plain)
+}
+
+/// A week's stock notes, on plain ground. One of them, among the rest, says that an earlier delivery never reached the
+/// shelf.
+pub(crate) fn store(seed: i64, index: i64) -> Culture {
+    let (issue, stocked, plain) = store_of(3, 3, &mut Draw::new(seed * 104_729 + index));
+    Culture::plain(
+        format!("store-{seed}-{index}"),
+        Family::Store,
+        issue,
+        Checks::Store { stocked, plain },
+    )
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
 
-    /// Every order of the names, as an answer is read.
+    /// Every order of the names of a usual rota, as an answer is read.
     pub(crate) fn every_rota() -> Vec<String> {
-        orders(PEOPLE.len())
+        orders(USUAL_PEOPLE)
             .iter()
             .map(|order| {
                 let names: Vec<&str> = order.iter().map(|&p| PEOPLE[p]).collect();
@@ -354,12 +496,9 @@ pub(crate) mod tests {
 
     #[test]
     fn a_seed_makes_the_same_problems_and_arriving_is_not_holding() {
-        let issues = |set| of(set).into_iter().map(|c| c.issue).collect::<Vec<_>>();
-        assert_eq!(
-            issues(Set { count: 3, seed: 7 }),
-            issues(Set { count: 3, seed: 7 })
-        );
         for index in 1..=4 {
+            assert_eq!(rota(7, index).issue, rota(7, index).issue);
+            assert_eq!(store(7, index).issue, store(7, index).issue);
             let week = rota(1, index);
             let held = every_rota()
                 .iter()

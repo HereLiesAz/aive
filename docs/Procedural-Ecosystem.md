@@ -1,6 +1,6 @@
 # The procedural ecosystem
 
-**Status: design, part of 1.0 (the owner, 2026-12-30; [roadmap](roadmap.md)).** The generator, the dish, places, claims, a confidence score and the risk from close parents are not built. Lines about today's code say what is. Part 1 says what The Aive is for and why it is an ecology. Part 2 is the blueprint: the generator, the procedure, and the changes the code needs.
+**Status: design, part of 1.0 (the owner, 2026-12-30; [roadmap](roadmap.md)).** Parts are built: each says so where it is described. A confidence score is not. Lines about today's code say what is. Part 1 says what The Aive is for and why it is an ecology. Part 2 is the blueprint: the generator, the procedure, and the changes the code needs.
 
 Source: a conversation with the owner (Az), 2026-12-30.
 
@@ -253,6 +253,8 @@ Variety comes from these: different models, different memories, different things
 
 ## 3. The generator
 
+**Built 2026-12-30 for the arrangement experiment, not compiled or run** ([what is made](Collective-Evaluation.md#the-cultures)): the four families and a detour, terrain, the climate below but for crowding, late need and long wear, held-back cultures and a store of seeds and results. Not built: crowding, use, late vindication, changing the app's settings, and fossils.
+
 It makes a **culture** from a seed. The same seed makes the same culture, so two colonies can be put through identical conditions.
 
 ~~~text
@@ -492,10 +494,10 @@ The original text stays in the session's record and is banked whole. A fallen cl
 
 | Today | Change |
 |---|---|
-| `R/rng.rs` has a seeded generator (`DetRng`). The app does not use it | Build cultures from it, in a Rust module of their own |
-| `K/queen/CollectiveEvalHarness.kt` compares arrangements under one budget with a non-AI verifier. `aive eval` gives it real Sources and checked tasks ([how](Collective-Evaluation.md)) | Give it cultures. It is the start of the dish's runner |
+| Built 2026-12-30: cultures are made from the seeded generator (`DetRng`, `R/rng.rs`) in `rust/crates/aive-queen/src/dish.rs` | Nothing more asked |
+| Built 2026-12-30: the dish's runner is `aive eval --arrangements`, which runs cultures ([how](Collective-Evaluation.md#the-arrangement-experiment)). `K/queen/CollectiveEvalHarness.kt` still compares three ways on its own tasks | Nothing more asked |
 | The training swarm practises one domain and is judged by creatures (`K/queen/TrainingSwarm.kt`) | Leave it. The dish is separate, and judged by what becomes of the result |
-| No store for cultures, colonies or lineages | Add one: seeds, genomes, results, fossils |
+| Built 2026-12-30: seeds and results, in a file the command is given (`K/queen/DishRecord.kt`) | Add genomes with stage 6 and fossils with stage 7 |
 
 ### H. The world
 

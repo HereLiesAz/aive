@@ -49,7 +49,7 @@ New controls need the keeper's agreement first.
 
 ## 6. Collective intelligence and learning
 - **Open.** An agent queen may change anything in the ecology and the swarm but the owner's rules (their values she may change) and the scoring; a programmatic queen gets programmatic options ([ruling](architecture/REWARD_LEARNING.md#ruled-2026-12-30-an-agent-queens-authority-and-who-scores)).
-- **Open.** Scoring holds the queen's score, the keeper's, automatic programmatic scores given at once, and perhaps a guest scorer whom only the keeper scores (same ruling).
+- **Partly.** Scoring holds the queen's score (by rules when she has no model), the keeper's, and automatic step scores given at once. Left: perhaps a guest scorer whom only the keeper scores (same ruling).
 
 The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). The engine parts are built; these are what is left.
 
@@ -60,12 +60,12 @@ The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). T
 ### The procedural ecosystem
 The design, and what it would replace, is [Procedural-Ecosystem.md](Procedural-Ecosystem.md). Most of stage 0 is built, and the added Echo and mutation of stage 6. The stages are its section 7, in order; its questions for the owner are in section 11 here.
 
-- **Partly.** Stage 0, retroactive scoring (design section B). Built: a verdict on any ended swarm, changed as often as you like, and everything built on the score follows it: the app's choices, the value tuning, creature reserves, hatchlings, the training export and what the queen is told. Left: the later signals, one at a time; the first waits on whether a clue may change a score (section 11). Needs nothing below it.
-- **Owner.** Run `aive eval --arrangements --go` on real Sources: stage 1, the experiment, which shows whether arrangement and conflict help at all. It is built ([how](Collective-Evaluation.md#the-arrangement-experiment)) and costs money; `--problems 5 --repeats 1` is the smallest worth reading.
+- **Partly.** Stage 0, retroactive scoring (design section B). Built: a verdict on any ended swarm, changed as often as you like, and everything built on the score follows it: the app's choices, the value tuning, creature reserves, hatchlings, the training export and what the queen is told. The first later signal is built: a swarm continuing another that fails a test or CI step marks the earlier one doubted, with no points. Left: the other signals, one at a time. Needs nothing below it.
+- **Owner.** Run `aive eval --arrangements --go` on real Sources: stage 1, the experiment, which shows whether arrangement and conflict help at all. It is built ([how](Collective-Evaluation.md#the-arrangement-experiment)) and costs money; `--cultures 10 --repeats 1` is the smallest worth reading.
 - **Partly.** Stage 2, positions: agents are given the situation and answer as themselves. Built: the built-in roles keep names, limits, tools and required forms and have lost their scripts. Left: the rules every agent is sent first (`SwarmInstructions.kt`, a question in section 11), the Antagonist's script (section 11), how a hatchling's instructions are made (stage 6), and bringing a run's steps to the claim-and-answer form of the chat (section A).
 - **Partly.** Stage 3, places: several lines to one place, one arrival enough, and a lost line costs a line and not the swarm (section C). Built for planned agent steps. Left: lines that write code, and naming a place by hand.
 - **Partly.** Stage 4, claims and feeding, in the dish only: the experiment records which claims are quoted and which fall ([how](Collective-Evaluation.md#the-arrangement-experiment)). Left: feeding that changes who is asked, which is stage 6, and an agent's own word that a claim changed its mind.
-- **Open.** Stage 5, the generator: seeded cultures with terrain, climate and afterlife, held-back cultures, and their store (sections 3 and G).
+- **Partly.** Stage 5, the generator: built for the arrangement experiment ([what is made](Collective-Evaluation.md#the-cultures)): seeded cultures with terrain, climate and afterlife, held-back cultures, and a store of seeds and results. Left: crowding, the afterlife's use and late vindication, and the app's own settings as something the generator changes (section 3).
 - **Open.** Stage 6, evolution: the generator sets the mutation amount and Echo adds to it; Echo lowers a confidence score and holds nothing back; parents' likeness is measured by shared genes; a quiet creature goes dormant and can come back (sections 4 and F). Today only the added Echo and mutation above a 60% match is built.
 - **Open.** Stage 7, the return: release into real work, and real failures coming back as fossils.
 

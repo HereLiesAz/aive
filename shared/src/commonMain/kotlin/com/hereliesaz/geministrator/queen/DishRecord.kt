@@ -1,0 +1,43 @@
+package com.hereliesaz.geministrator.queen
+
+import kotlinx.serialization.Serializable
+
+/*
+ * The dish's store (docs/Procedural-Ecosystem.md, section 6, G): a seed and one result of it. What is kept is the record: what the
+ * seed made, who was asked, what each said and what became of it. What is concluded from it is worked out again each time it is
+ * read, from the seed and the answer. Genomes and fossils are not kept: nothing makes them yet.
+ */
+
+/** One reply as it was had: which model, by its place in [DishRecord.models], what it said and what it cost in tokens. */
+@Serializable
+data class DishReply(val model: Int, val text: String, val cost: Double)
+
+/** One arrangement's result on one culture, one time. */
+@Serializable
+data class DishRecord(
+    val generator: Int,
+    val seed: Long,
+    val family: String,
+    val terrain: Terrain,
+    val climate: String,
+    val afterlife: String,
+    val heldBack: Boolean,
+    val repeat: Int,
+    val arrangement: String,
+    val models: List<String>,
+    val budget: Int,
+    val mostRoom: Int,
+    val answer: String,
+    val arrived: Boolean,
+    val held: Boolean,
+    val aLineHeld: Boolean,
+    val tokens: Double,
+    /** Requests a drought kept from being made. */
+    val withheld: Int,
+    val obeyed: Boolean? = null,
+    val carriedByWrongClaims: Int? = null,
+    /** Requests that failed of themselves. */
+    val failed: Int,
+    val claims: List<DishClaim>,
+    val replies: List<DishReply>,
+)

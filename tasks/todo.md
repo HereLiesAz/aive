@@ -2,7 +2,7 @@
 
 The plan of the work in hand. Everything else that is open is in [the roadmap](../docs/roadmap.md), the one list. When a plan is done, its open lines go there and it is deleted from here; the changelog keeps what shipped.
 
-## Stage 0: retroactive scoring (built; the first later signal waits on a ruling)
+## Stage 0: retroactive scoring (built)
 
 Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. Ruled by the owner: scoring is retroactive. The steps below are proposed. `Q` is `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/workflow/improvement`.
 
@@ -17,14 +17,14 @@ Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. R
 - [x] Creature reserves follow the verdict. `Trophic.kt`.
 - [x] Say when a hatchling came from a swarm now judged poor; disable nothing. `WorldPlaces.kt`, `CreatureCard.kt`. A poor swarm's steps count as a barren run for reserves.
 - [x] Leave poor swarms out of the training export. `workflow/refinement/LadderDataset.kt`.
-- [ ] First later signal: a continuing swarm fails a test, so its parent is marked doubted, with no points.
+- [x] First later signal: a continuing swarm fails a test, so its parent is marked doubted, with no points. A verdict given after the failure settles it.
 
 ### Decisions (the first three ruled; the rest proposed)
 - [x] Which swarms can be judged: all ended, stopped and unplanned included.
 - [x] Poor counts as failure, unchecked steps included: yes.
 - [x] A verdict can be withdrawn to none: no.
 - [x] Verdicts change creature reserves: yes (built on the recommendation; say so to change it).
-- [ ] A later signal changes points: no, it only marks.
+- [x] A later signal changes points: no, it only marks (the design's proposed answer; say so to change it).
 
 ## Stage 1: the experiment (built 2026-12-30, not compiled or run)
 - [x] Two problem families with a check at once and a check on use. `queen/ArrangementCultures.kt`.
@@ -38,19 +38,8 @@ Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. R
 - [ ] Owner: the Antagonist's script (design section 8).
 - [ ] A run's steps argued as claims, as the chat path does (design section A, rows 1, 4 and 5).
 
-## Stage 3: places (planned 2026-12-30, not started; waits on the owner)
-A line is a chain of steps (launch adds environment and test steps), so a step gets `place` and `line`, both empty by default. Swarms without them behave as now. Kotlin runs the loop; the Rust core decides readiness, failure and validation.
-
-- [ ] Carry the two tags through FFI, `aive-core` run and the Kotlin mappers; regenerate the bindings.
-- [ ] `workflow/graph.rs`: a consumer outside one line needs all of them; no edges between lines; no optional or conditional line steps; an approval inside a line gates nothing outside its place.
-- [ ] `workflow/failure.rs`, `WorkflowEngine.kt`: while another line is live, a lost line is skipped and its rest cancelled, with no escalation. The last line follows today's policy.
-- [ ] `workflow/readiness.rs`: wait while any line is unfinished; met if any completed.
-- [ ] `domain/Models.kt`: hand a consumer nothing from a lost line, and say the rest answer one question.
-- [ ] Keep the tags through definition expansion, repair and saving; flag removing lines as weakened recovery.
-- [ ] Plan format and, last, the planner's prompts.
-- [ ] Tests: one line lost, both lost in either order, a running or retrying line waited for, each graph rule, swarms without places unchanged.
-
-Left to stage 4: producers still split a meal (`Trophic.kt`), so spares starve.
+## Stage 3: places (built 2026-12-30)
+Built on the optional-step mechanism (`orchestration/Places.kt`), for planned agent steps. Left: lines that write code, and naming a place by hand (needs a control: ask first).
 
 ## The queen's review of every swarm (built 2026-12-30, not compiled or run)
 
@@ -77,10 +66,11 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 
 - [x] Installers: drop `includeAllModules` (§9). Everything but the developer tools.
 - [ ] Stage 2, rest: shared working rules cut to the permission rule; the Antagonist keeps its place and loses its script; run steps sent as a situation (design section A).
-- [ ] Stage 0, rest: a first clue marks a score doubted (section B).
+- [x] Stage 0, rest: a first clue marks a score doubted (section B).
 - [x] Stage 3, places: several lines to one place (section C). Defaults: wait for every working line; a line never writes code or needs approval.
 - [x] Stage 4, claims and feeding, in the dish (sections D, E). Default: fallen when nobody who held its answer still does; fed by being quoted.
-- [ ] Stage 5, generator and store (sections 3, G).
+- [x] Stage 5, generator and store (sections 3, G): seeded cultures in `aive-queen` (`dish`), run by `aive eval --arrangements`, with `--store`. Not compiled (Kotlin) or tested. Left out: crowding, use, late vindication, app settings.
+  - Defaults to change: the detour family and oddity are held back; area, richness and drought shares are the generator's own numbers.
 - [ ] Stage 6, evolution (sections 4, F).
 - [ ] Stage 7, return: release, fossils.
 - [x] Private repository by GitHub sign-in: produced files, backups, archived hives (§2). Defaults: `aive-keep`, off until switched on.
@@ -89,9 +79,10 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [ ] Memory plugin and bank measurement leftovers (§2), where no device or live session is needed.
 
 ### Agent queen's authority and scoring (ruled 2026-12-30, docs/architecture/REWARD_LEARNING.md)
-- [ ] A programmatic queen's swarm review, by rules. Today with no model every creature takes -10.
+- [x] A programmatic queen's swarm review, by rules (order: lost steps, share completed, retries; default, not ruled).
 - [ ] An agent queen changes the ecology and the swarm herself (today: plans, rulings, review; the rest is code or the keeper).
 - [ ] Deny list for her: the owner's rules (not their values), all scoring, approvals, permissions, tool ceilings, spend caps (last four: default, not ruled).
+- [x] Automatic scores given at once: the per-step scores, shown per creature on its card.
 - [ ] Guest scorer (perhaps): an agent scored only by the keeper.
 - [x] The Antagonist is not a creature: out of the queen's ranking.
 
@@ -156,7 +147,7 @@ memory planning the engine also uses) are the queen.
       ruling or the queen settled a dispute.
 - [x] The training driver starts only at launch and `trainingOffered` is held in memory: after a restart a round is no longer
       driven, and approving a pending offer adopts nothing.
-- [ ] The Antagonist's audit prompt section "Its ongoing session" lists every role's session, not only the host's.
+- [x] The Antagonist's audit prompt section "Its ongoing session" lists every role's session, not only the host's.
 
 Review (2026-12-30): slices 0-17 are in `aive-queen` and clippy is clean. Rust tests run only in CI; no Kotlin was compiled
 here. Left in Kotlin by design: model calls, stores, screens, words, store bounds and the one-open-question rule of

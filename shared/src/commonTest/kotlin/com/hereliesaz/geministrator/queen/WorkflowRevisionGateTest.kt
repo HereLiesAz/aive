@@ -99,8 +99,8 @@ class WorkflowRevisionGateTest {
 
     @Test
     fun aNullExecutorOnAnUnknownRoleGoesToTheKeeper() {
-        val roleOnly = qTask("b").copy(executor = null)
-        val verdict = propose(base.copy(tasks = base.tasks.map { if (it.id.value == "b") roleOnly else it }))
+        // Only the executor changes: the step keeps its wait for the approval.
+        val verdict = propose(base.copy(tasks = base.tasks.map { if (it.id.value == "b") it.copy(executor = null) else it }))
         assertIs<WorkflowRevisionVerdict.NeedsKeeper>(verdict)
     }
 

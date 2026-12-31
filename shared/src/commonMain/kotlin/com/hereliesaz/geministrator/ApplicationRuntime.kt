@@ -327,7 +327,7 @@ class ApplicationRuntime private constructor(
 
     /** The queen's earlier reviews, for when she sets up a swarm; empty with no record or one that cannot be read. */
     internal suspend fun swarmReviewsForPlanning(): List<String> = try {
-        queenScoreStore?.state()?.let { com.hereliesaz.geministrator.workflow.improvement.reviewsForPlanning(it) }.orEmpty()
+        queenScoreStore?.state()?.let { com.hereliesaz.geministrator.workflow.improvement.reviewsForPlanning(it, doubtedSwarms()) }.orEmpty()
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (_: Exception) {

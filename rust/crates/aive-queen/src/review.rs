@@ -15,7 +15,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 use crate::nanny::{blank, same_ignoring_case, trim, ANTAGONIST_ROLE};
-use crate::scoring::{cut, judged_poor, verdict_on, word, Verdict};
+use crate::scoring::{cut, judged_poor, role_in, verdict_on, word, Verdict};
 use crate::{read, text, unknown, write};
 
 mod evidence;
@@ -213,6 +213,136 @@ fn owed(run: &EndedRun) -> Review {
         poor: false,
         objective: text::line(&run.objective, KEPT_OBJECTIVE_MAX),
     }
+}
+
+/// An ended run and how it ended, for a queen with no model.
+#[derive(Debug, Deserialize)]
+struct ByRules {
+    run: EndedRun,
+    status: String,
+}
+
+/// What one creature's steps came to: lost, completed, all of them, and tries past the first.
+#[derive(Default, Clone, Copy)]
+struct Tally {
+    lost: usize,
+    done: usize,
+    steps: usize,
+    retries: i64,
+}
+
+fn tally(tasks: &[Task], role_id: &str) -> Tally {
+    let mut tally = Tally::default();
+    for task in tasks
+        .iter()
+        .filter(|t| t.role_id.as_deref() == Some(role_id))
+    {
+        let lost = task.quarantined || matches!(task.status.as_str(), "Failed" | "Escalated");
+        tally.lost += usize::from(lost);
+        tally.done += usize::from(!lost && task.status == "Completed");
+        tally.steps += 1;
+        tally.retries += (task.attempt - 1).max(0);
+    }
+    tally
+}
+
+/// The review of a queen with no model. Fewest lost steps first, then the larger share completed, then the
+/// fewest retries, then the role id, so no two creatures share a place. A swarm that did not finish is poor.
+fn by_rules(ask: &ByRules) -> Review {
+    let mut review = owed(&ask.run);
+    let mut ranked: Vec<(String, Tally)> = review
+        .creatures
+        .iter()
+        .map(|role| (role.clone(), tally(&ask.run.tasks, role)))
+        .collect();
+    ranked.sort_by(|(a_id, a), (b_id, b)| {
+        a.lost
+            .cmp(&b.lost)
+            // done / steps, compared without division.
+            .then_with(|| (b.done * a.steps).cmp(&(a.done * b.steps)))
+            .then_with(|| a.retries.cmp(&b.retries))
+            .then_with(|| utf16_order(a_id, b_id))
+    });
+    review.order = ranked
+        .into_iter()
+        .map(|(role_id, t)| Reviewed {
+            role_id,
+            why: format!(
+                "Judged by rules: {} of {} steps completed, {} lost, {} retried.",
+                t.done, t.steps, t.lost, t.retries
+            ),
+        })
+        .collect();
+    review.poor = ask.status != "Completed";
+    review
+}
+
+/// A later swarm continuing others, whose test or CI step failed at `at_epoch_millis`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LaterFailure {
+    parents: Vec<String>,
+    at_epoch_millis: i64,
+}
+
+#[derive(Debug, Deserialize)]
+struct Doubts {
+    later: Vec<LaterFailure>,
+    verdicts: Vec<VerdictLine>,
+}
+
+/// The swarms to mark doubted, each once. A clue, not a finding: it changes no points, and a verdict the keeper
+/// gives after the failure settles it.
+fn doubted(ask: &Doubts) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for failure in &ask.later {
+        for parent in &failure.parents {
+            let settled = ask
+                .verdicts
+                .iter()
+                .any(|v| v.run_id == *parent && v.at_epoch_millis >= failure.at_epoch_millis);
+            if !settled && !found.contains(parent) {
+                found.push(parent.clone());
+            }
+        }
+    }
+    found
+}
+
+/// A step score as it was given: who did the step, and what it was worth.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StepScore {
+    worker_ref: String,
+    points: i64,
+}
+
+/// A creature's points from the step scores, which are given as each step happens and by nobody's judgment.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Automatic {
+    role_id: String,
+    points: i64,
+}
+
+/// What every creature's steps have scored, corrections included, in the order creatures first appear. Never the
+/// queen or the Antagonist.
+fn automatic(lines: &[StepScore]) -> Vec<Automatic> {
+    let mut found: IndexMap<&str, i64> = IndexMap::new();
+    for line in lines {
+        if let Some(role) = role_in(&line.worker_ref)
+            .filter(|role| *role != ORCHESTRATOR_ROLE && *role != ANTAGONIST_ROLE)
+        {
+            *found.entry(role).or_default() += line.points;
+        }
+    }
+    found
+        .into_iter()
+        .map(|(role, points)| Automatic {
+            role_id: role.to_owned(),
+            points,
+        })
+        .collect()
 }
 
 /// A review on record, by the ending it is of.
@@ -469,6 +599,9 @@ struct VerdictLine {
 struct Ledger {
     reviews: Vec<Review>,
     verdicts: Vec<VerdictLine>,
+    /// The swarms a later one has given reason to doubt.
+    #[serde(default)]
+    doubted: Vec<String>,
 }
 
 impl Ledger {
@@ -632,7 +765,12 @@ fn for_planning(ledger: &Ledger) -> Vec<String> {
                     if good { "good" } else { "poor" }
                 )
             });
-            format!("{head}{hers}{keeper}")
+            let doubted = if ledger.doubted.contains(&review.run_id) {
+                " A later swarm continuing it failed a check: doubted."
+            } else {
+                ""
+            };
+            format!("{head}{hers}{keeper}{doubted}")
         })
         .collect()
 }
@@ -686,6 +824,9 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
         "creatures" => write(&creatures(&read::<Vec<Task>>(json)?)),
         "owed" => write(&owed(&read(json)?)),
         "due" => write(&due(&read(json)?)),
+        "byRules" => write(&by_rules(&read(json)?)),
+        "doubted" => write(&doubted(&read(json)?)),
+        "automatic" => write(&automatic(&read::<Vec<StepScore>>(json)?)),
         "nested" => write(&nested(&read(json)?)),
         "asks" => write(&asks(&read(json)?)),
         "parse" => write(&parse(&read(json)?)),
@@ -746,6 +887,7 @@ mod tests {
         Ledger {
             reviews,
             verdicts: Vec::new(),
+            doubted: Vec::new(),
         }
     }
 
@@ -783,6 +925,67 @@ mod tests {
     }
 
     #[test]
+    fn a_queen_with_no_model_places_every_creature_by_its_steps() {
+        let mut ended = run();
+        ended.tasks = vec![
+            step("a", "planner", 1),
+            step("b", "builder", 3),
+            step("c", "checker", 1),
+        ];
+        ended.tasks[2].status = "Failed".to_owned();
+        let review = by_rules(&ByRules {
+            run: ended,
+            status: "Failed".to_owned(),
+        });
+        let placed: Vec<&str> = review.order.iter().map(|r| r.role_id.as_str()).collect();
+        assert_eq!(placed, ["planner", "builder", "checker"]);
+        assert!(review.poor);
+        assert_eq!(
+            review.order[1].why,
+            "Judged by rules: 1 of 1 steps completed, 0 lost, 2 retried."
+        );
+    }
+
+    #[test]
+    fn a_later_failed_check_doubts_the_parent_until_the_keeper_judges_it_again() {
+        let ask = |judged_at| {
+            doubted(&Doubts {
+                later: vec![LaterFailure {
+                    parents: vec!["r1".to_owned()],
+                    at_epoch_millis: 10,
+                }],
+                verdicts: vec![VerdictLine {
+                    run_id: "r1".to_owned(),
+                    approved: true,
+                    at_epoch_millis: judged_at,
+                }],
+            })
+        };
+        assert_eq!(ask(5), ["r1"]);
+        assert!(ask(11).is_empty());
+    }
+
+    #[test]
+    fn step_scores_add_up_per_creature_with_their_corrections() {
+        let line = |worker: &str, points| StepScore {
+            worker_ref: worker.to_owned(),
+            points,
+        };
+        let found = automatic(&[
+            line("role:builder|provider:a|model:m", 2),
+            line("role:builder", -2),
+            line("role:checker|provider:a", -1),
+            line("provider:a", 2),
+            line("role:orchestrator", 2),
+        ]);
+        let points: Vec<(&str, i64)> = found
+            .iter()
+            .map(|a| (a.role_id.as_str(), a.points))
+            .collect();
+        assert_eq!(points, [("builder", 0), ("checker", -1)]);
+    }
+
+    #[test]
     fn nothing_is_marked_until_she_has_been_asked() {
         assert!(marks(&ledger(Vec::new())).swarms.is_empty());
     }
@@ -811,6 +1014,7 @@ mod tests {
     fn the_keepers_verdict_sits_beside_hers_and_changes_no_mark() {
         let state = Ledger {
             reviews: vec![reviewed(true)],
+            doubted: Vec::new(),
             verdicts: vec![VerdictLine {
                 run_id: "r1".to_owned(),
                 approved: true,

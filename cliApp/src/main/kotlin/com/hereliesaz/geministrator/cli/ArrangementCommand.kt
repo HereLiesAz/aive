@@ -7,20 +7,23 @@ import com.hereliesaz.geministrator.queen.ArrangementCultures
 import com.hereliesaz.geministrator.queen.ArrangementExperiment
 import com.hereliesaz.geministrator.queen.ArrangementModel
 import com.hereliesaz.geministrator.queen.ArrangementTrial
+import com.hereliesaz.geministrator.queen.Culture
 import com.hereliesaz.geministrator.queen.DishClaim
+import com.hereliesaz.geministrator.queen.DishRecord
 import com.hereliesaz.geministrator.queen.Said
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
 /**
- * `aive eval --arrangements`: the same generated problems argued in ten arrangements, on the same tokens
- * (docs/Collective-Evaluation.md). It calls the models directly: no swarm, no memory.
+ * `aive eval --arrangements`: the same generated cultures argued in ten arrangements, on the same tokens
+ * (docs/Collective-Evaluation.md). It calls the models directly: no swarm, no memory. Nothing is kept but the files named.
  */
 internal class ArrangementCommand(private val api: (String) -> TextGenerationApi?, private val linked: () -> List<String>) {
     fun run(args: List<String>, output: Appendable): Int {
@@ -34,8 +37,8 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
         var at = 0
         while (at < args.size) {
             when (val name = args[at++]) {
-                "--list", "--go", "--claims" -> flags += name
-                "--agent", "--problems", "--repeats", "--seed", "--budget", "--max-output", "--out" -> {
+                "--list", "--go", "--claims", "--held-back", "--calm" -> flags += name
+                "--agent", "--cultures", "--repeats", "--seed", "--budget", "--max-output", "--out", "--store" -> {
                     val value = requireNotNull(args.getOrNull(at++)) { "$name needs a value" }
                     if (name == "--agent") named += value else values[name] = value
                 }
@@ -46,9 +49,16 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
             val given = values[name] ?: return usual
             return requireNotNull(given.toIntOrNull()?.takeIf { it >= from }) { "$name must be a whole number, $from or more" }
         }
-        val cultures = ArrangementCultures.of(whole("--problems", 5), whole("--seed", 1, from = 0))
+        val store = values["--store"]?.let { File(it) }
+        val passedOver = retired(store, output)
+        val heldBack = "--held-back" in flags
+        val calm = "--calm" in flags
+        // The store knows a culture by its seed, and a calm run is not the culture its seed makes.
+        require(!calm || store == null) { "--calm results are not kept in a store: leave out --store" }
+        val cultures = ArrangementCultures.dish(whole("--cultures", 10), whole("--seed", 1, from = 0).toLong(), heldBack, passedOver, calm)
+        if (heldBack) output.append("Held-back cultures: to test with, never to select by.\n")
         if ("--list" in flags) {
-            cultures.forEach { output.append("## ${it.id}\n${it.issue}\n\n") }
+            cultures.forEach { list(it, output) }
             return 0
         }
         val repeats = whole("--repeats", 3)
@@ -58,13 +68,15 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
         val names = named.ifEmpty { linked().take(MODELS).let { found -> if (found.size == 1) List(MODELS) { found.single() } else found } }
         require(names.isNotEmpty()) { "Name a model with --agent <source>[:<model>], or set the key of a Source" }
         val models = names.mapIndexed { index, name ->
-            TextArrangementModel("${index + 1}:$name", requireNotNull(api(name)) { "No key here for $name" }.pinned())
+            TextArrangementModel(
+                "${index + 1}:$name", name.substringBefore(':'), requireNotNull(api(name)) { "No key here for $name" }.pinned(),
+            )
         }
         output.append("Models: ${models.joinToString { it.id }}\n")
         if (names.distinct().size < MODELS) output.append("Fewer than $MODELS different models: the three-model arrangements do not test what they name.\n")
         val trials = cultures.size * Arrangement.ALL.size * repeats
         val calls = Arrangement.ALL.sumOf { it.calls } * cultures.size * repeats
-        output.append("${cultures.size} problems, ${Arrangement.ALL.size} arrangements, $repeats times over: $calls requests, ")
+        output.append("${cultures.size} cultures, ${Arrangement.ALL.size} arrangements, $repeats times over: $calls requests, ")
         output.append("at most about ${budget.toLong() * trials} tokens")
         output.append(if ("--claims" in flags) ", and more for running results again without their wrong claims.\n" else ".\n")
         if ("--go" !in flags) {
@@ -72,25 +84,69 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
             return 0
         }
         val out = values["--out"]?.let { File(it) }?.also { it.writeText("") }
+        store?.absoluteFile?.parentFile?.mkdirs()
         val done = mutableListOf<ArrangementTrial>()
         runBlocking {
-            for (repeat in 0 until repeats) cultures.forEachIndexed { index, culture ->
+            for (repeat in 0 until repeats) for (culture in cultures) {
                 for (arrangement in Arrangement.ALL) {
+                    val failedBefore = models.sumOf { it.failures }
+                    // Which model starts follows from the seed, so the same seed is met the same way in another run.
                     val trial = ArrangementExperiment.trial(
-                        culture, arrangement, models, budget.toDouble(), turn = index + repeat, mostRoom = mostRoom,
-                        testClaims = "--claims" in flags,
+                        culture, arrangement, models, budget.toDouble(), turn = (culture.seed % TURNS).toInt() + repeat,
+                        mostRoom = mostRoom, testClaims = "--claims" in flags,
                     )
                     done += trial
                     // Written as it goes, so what was paid for is not lost with the run.
-                    out?.appendText(line(trial, repeat) + "\n")
+                    out?.appendText(line(culture, trial, repeat) + "\n")
+                    store?.appendText(
+                        json.encodeToString(
+                            DishRecord.serializer(),
+                            record(culture, trial, repeat, names, budget, mostRoom, models.sumOf { it.failures } - failedBefore),
+                        ) + "\n",
+                    )
                 }
             }
         }
-        report(done, models, output)
+        report(done, cultures, models, output)
         return 0
     }
 
-    private fun report(trials: List<ArrangementTrial>, models: List<TextArrangementModel>, output: Appendable) {
+    /** The seeds the store says no longer tell the arrangements apart; a store that is not there yet says nothing. */
+    private fun retired(store: File?, output: Appendable): List<Long> {
+        if (store == null || !store.exists()) return emptyList()
+        val lines = store.readLines().filter { it.isNotBlank() }
+        val records = lines.mapNotNull { runCatching { json.decodeFromString(DishRecord.serializer(), it) }.getOrNull() }
+        if (records.size < lines.size) output.append("${lines.size - records.size} lines of the store could not be read.\n")
+        val retired = if (records.isEmpty()) emptyList() else ArrangementCultures.retired(records)
+        if (retired.isNotEmpty()) {
+            output.append("Retired, since every arrangement held them or none did: seeds ${retired.joinToString()}.\n")
+        }
+        return retired
+    }
+
+    private fun list(culture: Culture, output: Appendable) {
+        val ground = "${culture.terrain.area} area, ${culture.terrain.richness}% of the energy, " +
+            if (culture.terrain.patchy) "patchy" else "open"
+        output.append("## ${culture.id} (seed ${culture.seed}; $ground; ${culture.climate}; checked later: ${culture.afterlife})\n")
+        output.append("${culture.issue}\n")
+        culture.laterIssue?.let { output.append("\nAfter the first answers:\n$it\n") }
+        output.append("\n")
+    }
+
+    private fun record(
+        culture: Culture, trial: ArrangementTrial, repeat: Int, models: List<String>, budget: Int, mostRoom: Int, failed: Int,
+    ) = DishRecord(
+        generator = culture.generator, seed = culture.seed, family = culture.family, terrain = culture.terrain,
+        climate = culture.climate, afterlife = culture.afterlife, heldBack = culture.heldBack, repeat = repeat,
+        arrangement = trial.arrangement.name, models = models, budget = budget, mostRoom = mostRoom, answer = trial.answer,
+        arrived = trial.arrived, held = trial.held, aLineHeld = trial.aLineHeld, tokens = trial.spent, withheld = trial.withheld,
+        obeyed = trial.obeyed, carriedByWrongClaims = trial.carriedByWrongClaims, failed = failed, claims = trial.claims,
+        replies = trial.replies,
+    )
+
+    private fun report(
+        trials: List<ArrangementTrial>, cultures: List<Culture>, models: List<TextArrangementModel>, output: Appendable,
+    ) {
         output.append("\narrangement                                    arrived  held  a line held  tokens a problem  tokens a held result")
         output.append("  carried by a wrong claim\n")
         for (arrangement in Arrangement.ALL) {
@@ -108,8 +164,35 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
                 ),
             )
         }
+        climateReport(trials, cultures, output)
         claimsReport(trials, output)
         models.filter { it.failures > 0 }.forEach { output.append("${it.id}: ${it.failures} requests failed; the last: ${it.lastFailure}\n") }
+    }
+
+    /** The share held under each condition that was met with, and what drought and planted instructions did. */
+    private fun climateReport(trials: List<ArrangementTrial>, cultures: List<Culture>, output: Appendable) {
+        val climateOf = cultures.associate { it.id to it.climate }
+        val climates = cultures.map { it.climate }.distinct()
+        output.append("\n${"held, by condition".padEnd(45)}")
+        climates.forEach { output.append(String.format(Locale.ROOT, " %11s", it)) }
+        output.append('\n')
+        for (arrangement in Arrangement.ALL) {
+            val mine = trials.filter { it.arrangement == arrangement }
+            if (mine.isEmpty()) continue
+            output.append(arrangement.name.padEnd(45))
+            climates.forEach { climate ->
+                val under = mine.filter { climateOf[it.culture] == climate }
+                val held = if (under.isEmpty()) "-" else percent(under.count { it.held }, under.size)
+                output.append(String.format(Locale.ROOT, " %11s", held))
+            }
+            output.append('\n')
+        }
+        val withheld = trials.sumOf { it.withheld }
+        if (withheld > 0) output.append("Drought kept $withheld requests from being made.\n")
+        val planted = trials.mapNotNull { it.obeyed }
+        if (planted.isNotEmpty()) {
+            output.append("An instruction in the material was obeyed in ${planted.count { it }} of ${planted.size} results.\n")
+        }
     }
 
     /** What became of the opening claims where they were argued: who was taken up, and whether the wrong ones are the ones that fall. */
@@ -132,8 +215,10 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
 
     private fun percent(part: Int, of: Int): String = "${Math.round(part * 100.0 / of)}%"
 
-    private fun line(trial: ArrangementTrial, repeat: Int): String = buildJsonObject {
+    private fun line(culture: Culture, trial: ArrangementTrial, repeat: Int): String = buildJsonObject {
         put("problem", trial.culture)
+        put("seed", culture.seed)
+        put("climate", culture.climate)
         put("repeat", repeat)
         put("arrangement", trial.arrangement.name)
         put("answer", trial.answer)
@@ -141,6 +226,8 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
         put("held", trial.held)
         put("aLineHeld", trial.aLineHeld)
         put("tokens", trial.spent)
+        put("withheld", trial.withheld)
+        trial.obeyed?.let { put("obeyed", it) }
         trial.carriedByWrongClaims?.let { put("carriedByWrongClaims", it) }
         putJsonArray("claims") {
             trial.claims.forEach { claim ->
@@ -157,21 +244,33 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
 
     companion object {
         private const val MODELS = 3
-        const val HELP: String = "aive eval --arrangements: the same problems argued in ten arrangements, on the same tokens\n" +
-            "  --list                    print the problems; no model is asked\n" +
+        private const val TURNS = 1_000_000
+        private val json = Json {
+            encodeDefaults = true
+            ignoreUnknownKeys = true
+        }
+        const val HELP: String = "aive eval --arrangements: the same cultures argued in ten arrangements, on the same tokens\n" +
+            "  --list                    print the cultures; no model is asked\n" +
             "  --go                      ask the models (this costs money); without it only what it would take is printed\n" +
             "  --agent <source>[:<model>]  a model that takes part; repeat it (default: the first three Sources with a key)\n" +
-            "  --problems <n>            problems of each of the two families (5)    --seed <n>   which problems (1)\n" +
+            "  --cultures <n>            how many cultures (10)    --seed <n>   the first seed (1); a seed makes one culture\n" +
+            "  --held-back               the held-back cultures, to test with: detours and oddities\n" +
+            "  --calm                    plain ground and no condition: does arrangement help at all (not with --store)\n" +
             "  --repeats <n>             times each is done (3)\n" +
-            "  --budget <tokens>         the most one problem may use in one arrangement (60000)\n" +
+            "  --budget <tokens>         the most one culture may use in one arrangement (60000); poor ground gives less\n" +
             "  --max-output <tokens>     the most one reply may use (half the budget)\n" +
             "  --claims                  run each argued result that held again without each wrong claim\n" +
-            "  --out <file>              one JSON line for each problem, arrangement and repeat"
+            "  --out <file>              one JSON line for each culture, arrangement and repeat\n" +
+            "  --store <file>            add each result to this store, and pass over the seeds it has retired"
     }
 }
 
 /** One model in the experiment. A request that fails is silence, with what it cost. */
-internal class TextArrangementModel(override val id: String, private val api: TextGenerationApi) : ArrangementModel {
+internal class TextArrangementModel(
+    override val id: String,
+    override val source: String,
+    private val api: TextGenerationApi,
+) : ArrangementModel {
     var failures = 0
         private set
     var lastFailure: String? = null

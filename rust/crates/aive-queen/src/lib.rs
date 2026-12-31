@@ -9,6 +9,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 mod collective;
+mod dish;
 mod dispute;
 mod eval;
 mod evidence;
@@ -45,6 +46,7 @@ pub fn call(op: &str, json: &str) -> Result<String, String> {
         Some(("training_loop", name)) => training_loop::call(name, json),
         Some(("plan", name)) => plan::call(name, json),
         Some(("eval", name)) => eval::call(name, json),
+        Some(("dish", name)) => dish::call(name, json),
         Some(("plan_loop", name)) => plan_loop::call(name, json),
         Some(("dispute", name)) => dispute::call(name, json),
         Some(("residual", name)) => residual::call(name, json),

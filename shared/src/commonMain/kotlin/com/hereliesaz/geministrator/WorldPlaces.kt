@@ -152,6 +152,7 @@ import com.hereliesaz.geministrator.resources.affordance_off
 import com.hereliesaz.geministrator.resources.places_starved_roles
 import com.hereliesaz.geministrator.resources.places_starved_roles_switch
 import com.hereliesaz.geministrator.resources.places_starved_roles_note
+import com.hereliesaz.geministrator.resources.run_doubted
 import com.hereliesaz.geministrator.resources.run_verdict_stands_good
 import com.hereliesaz.geministrator.resources.run_verdict_stands_poor
 import com.hereliesaz.geministrator.resources.run_verdict_title
@@ -540,6 +541,7 @@ private fun PastHives(
     val standings by produceState<Map<WorkflowRunId, RunStanding>>(emptyMap(), actions, ended, given) {
         value = actions.verdict?.let { verdict -> ended.mapNotNull { id -> verdict.standing(id)?.let { id to it } }.toMap() }.orEmpty()
     }
+    val doubted by produceState(emptySet<String>(), actions, ended, given) { value = actions.verdict?.doubted?.invoke().orEmpty() }
     var judging by remember { mutableStateOf<WorkflowRunId?>(null) }
     val scope = rememberLoggedScope()
     // A hive is archived whole, so the control stands once, under the first swarm of it that is listed.
@@ -550,6 +552,7 @@ private fun PastHives(
             TapItem({ actions.openRun(run.id); onClose() }, project.name, tag = "work-run-${run.id.value}") { RunLines(project, run, run.id == liveRunId) }
             val verdict = actions.verdict
             val standing = standings[run.id]
+            if (run.id.value in doubted) Text(stringResource(Res.string.run_doubted), style = hudCaps(9))
             if (verdict != null && standing != null) {
                 val ask = when (standing.approved) {
                     null -> Res.string.run_verdict_title

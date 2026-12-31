@@ -37,7 +37,7 @@ The owner: "even when a hive is scored well for the result it created, if that r
 
 - The end of a run gives its first score, not its last.
 - A correction has to reach what was built on the score, not only the total.
-- Partly built. A step you run again has its earlier pass taken back; you can judge any ended swarm and change your mind; and the app's choices follow both. A verdict also reaches the value tuning, creature reserves, hatchlings, the training export and what the queen is told. The rest of the design, and what stands in the way, is in [`../Procedural-Ecosystem.md`](../Procedural-Ecosystem.md), "Retroactive scoring".
+- Partly built. A swarm that continues another and fails a test or CI step marks the earlier one **doubted** (Past hives and the queen's planning packet say so): no points change, and a verdict you give afterwards settles it. A step you run again has its earlier pass taken back; you can judge any ended swarm and change your mind; and the app's choices follow both. A verdict also reaches the value tuning, creature reserves, hatchlings, the training export and what the queen is told. The rest of the design, and what stands in the way, is in [`../Procedural-Ecosystem.md`](../Procedural-Ecosystem.md), "Retroactive scoring".
 
 ## Ruled 2026-12-30: the queen reviews every ended swarm
 
@@ -47,9 +47,11 @@ The owner: "Score the swarm harshly, smaller penalties for well performing creat
 - **What she gives.** Good or poor, and every creature in order from best to worst with a line on each. A creature is a role that had a step; never the queen, and never the Antagonist, which is no neuron creature and a separate entity from the queen (the owner, 2026-12-30). She reads what it found and any step it took over, and gives it no place. She gives an order, not numbers, so no two marks can be equal. An answer that does not place each creature once is asked for once more.
 - **Marks** (`workflow/improvement/SwarmReview.kt`; the numbers are provisional). Good swarm: the worst takes +1 and each place above it one more. Poor swarm: the best takes -5 and each place below it 5 more.
 - **The keeper's verdict is added, not mixed in.** The owner: "Keeper scoring is added to scores. It does not replace. It does not automatically mix. It SHOULD tell the queen something else that she didn't know before." It never changes her judgment or her marks, and her review is not told it. It keeps its own effects (below), and it reaches her in her planning packet beside what she gave; a later verdict on an older swarm brings that swarm back to her.
-- **Unreviewed.** No Source, a spend cap or an answer with no full order: every creature takes -10.
+- **No model.** A queen with no Source reviews by rules: fewest lost steps (failed, escalated or quarantined) first, then the larger share completed, then the fewest retries, then the role id; a swarm that did not finish is poor. (Default; not ruled.)
+- **Unreviewed.** With a model, a spend cap or an answer with no full order: every creature takes -10.
 - **Closing the app is no ending.** The owner: "If the app closes, the swarm should be paused." / "That's not a swarm ending." A review the closing cut off, or a swarm that ended before her model was attached, is reviewed at the next opening, and nothing is marked until then. No creature is retired while a review is under way, and `aive run` stays for it. A swarm taken up again owes a new review. Swarms from before these rulings owe none.
 - **What a mark does.** It is added up per role on the creature card, and moves the role's reserve by 100 a point of 10,000, so -10 is what a barren run costs.
+- **Automatic scores.** Each step is scored as it happens, by rule (the values below). A creature card shows their total per creature as **Step score**, beside the queen's marks and added to neither them nor the reserve.
 - **Planning.** Her last 8 reviews go into her planning packet (`swarmReviews`), each as it now stands, unreviewed ones included.
 
 ## Ruled 2026-12-30: an agent queen's authority, and who scores

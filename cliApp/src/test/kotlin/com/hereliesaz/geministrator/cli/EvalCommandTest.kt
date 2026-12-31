@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator.cli
 import com.hereliesaz.geministrator.providers.llm.TextGenerationApi
 import com.hereliesaz.geministrator.providers.llm.TextGenerationResult
 import com.hereliesaz.geministrator.queen.CollectiveEvalTasks
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -48,7 +49,7 @@ class EvalCommandTest {
     }
 
     @Test fun theArrangementsAreSizedBeforeAnythingIsAsked() {
-        assertEquals(0, command.run(listOf("--arrangements", "--agent", "good", "--agent", "bad", "--agent", "good", "--problems", "1"), output))
+        assertEquals(0, command.run(listOf("--arrangements", "--agent", "good", "--agent", "bad", "--agent", "good", "--cultures", "2"), output))
         assertTrue(output.contains("804 requests"), output.toString())
         assertTrue(good.prompts.isEmpty() && bad.prompts.isEmpty())
     }
@@ -59,9 +60,27 @@ class EvalCommandTest {
             override suspend fun generate(prompt: String) = TextGenerationResult("ANSWER: 1", inputTokens = 100, outputTokens = 50)
         }
         val arrangements = EvalCommand(emptyMap(), api = { any }, linked = { listOf("a", "b", "c") })
-        assertEquals(0, arrangements.run(listOf("--arrangements", "--go", "--problems", "1", "--repeats", "1"), output))
+        assertEquals(0, arrangements.run(listOf("--arrangements", "--go", "--cultures", "2", "--repeats", "1"), output))
         assertTrue(Regex("(?m)^alone +0% +0%").containsMatchIn(output), output.toString())
         assertTrue("three lines, three models, by lot" in output, output.toString())
+    }
+
+    @Test fun theStoreKeepsEachResultAndPassesOverASeedThatToldNothingApart() {
+        val any = object : TextGenerationApi {
+            override val modelId = "any"
+            override suspend fun generate(prompt: String) = TextGenerationResult("So.", inputTokens = 100, outputTokens = 50)
+        }
+        val arrangements = EvalCommand(emptyMap(), api = { any }, linked = { listOf("a", "b", "c") })
+        val store = File.createTempFile("dish", ".jsonl").apply { delete(); deleteOnExit() }
+        val args = listOf("--arrangements", "--go", "--cultures", "1", "--repeats", "1", "--store", store.path)
+        assertEquals(0, arrangements.run(args, output))
+        assertEquals(10, store.readLines().size)
+        val seed = Regex("\"seed\":(\\d+)").find(store.readLines().first())!!.groupValues[1]
+        output.clear()
+        assertEquals(0, arrangements.run(listOf("--arrangements", "--list", "--cultures", "1", "--store", store.path), output))
+        // Nothing was answered, so no arrangement held that culture: its seed is passed over.
+        assertTrue("seeds $seed." in output, output.toString())
+        assertFalse("(seed $seed;" in output, output.toString())
     }
 
     @Test fun oneModelOrAnUnknownOptionIsRefused() {

@@ -101,6 +101,7 @@ dependencies = [
 name = "aive-queen"
 version = "0.1.0"
 dependencies = [
+ "aive-core",
  "aive-memory",
  "indexmap",
  "regex",

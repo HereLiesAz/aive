@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
  * The queen's review of an ended swarm, and the mark each creature takes from it (the owner, 2026-12-30): a swarm that
  * performed poorly is scored harshly, with smaller penalties for the creatures that did well in it; no two creatures of a
  * reviewed swarm get the same mark; and a swarm that ends, finished or stopped, without her completing its review costs every
- * creature 10. She gives an order, never numbers, so two marks cannot be equal. The keeper's verdict is a score of its own,
+ * creature 10. A queen with no model reviews by rules instead. She gives an order, never numbers, so two marks cannot be equal. The keeper's verdict is a score of its own,
  * added beside hers: it never replaces her judgment or changes her marks, and she is told it as something she did not know
  * (the owner, 2026-12-30). Closing the app is no ending: an unfinished swarm is paused, and a review cut off, or one no host
  * was there to ask her for, is taken up at the next opening with nothing marked until then. The penalty is written only once
@@ -53,6 +53,8 @@ data class SwarmMarks(
     val queenPoor: Set<String> = emptySet(),
     /** Each reviewed or owed swarm's marks, by run id, oldest first. */
     val marks: Map<String, Map<RoleDefinitionId, CreatureMark>> = emptyMap(),
+    /** What each creature's steps have scored as they happened; nobody's judgment, and added to none of the marks. */
+    val automatic: Map<RoleDefinitionId, Int> = emptyMap(),
 ) {
     fun pointsOf(runId: String): Map<RoleDefinitionId, Int> = marks[runId].orEmpty().mapValues { it.value.points }
 }
@@ -91,6 +93,18 @@ private fun WorkflowRun.reviewEnded(): ReviewEndedRun = ReviewEndedRun(id.value,
 
 /** The review [run] owes, as it is kept when she cannot complete it. */
 internal fun owedReview(run: WorkflowRun): SwarmReview = askQueenRules("review.owed", run.reviewEnded())
+
+@Serializable
+private data class ReviewByRules(val run: ReviewEndedRun, val status: String)
+
+/** The review a queen with no model gives [run]: every creature placed by what its steps came to. */
+internal fun reviewByRules(run: WorkflowRun): SwarmReview {
+    val tasks = run.taskRuns.values.map {
+        ReviewTask(it.taskDefinitionId.value, it.assignedRoleId?.value, it.status.name, it.attempt, it.isQuarantined)
+    }
+    val ended = ReviewEndedRun(run.id.value, run.updatedAtEpochMillis, run.objective, tasks)
+    return askQueenRules("review.byRules", ReviewByRules(ended, run.status.name))
+}
 
 /** What decides whether a run owes a review. */
 @Serializable
@@ -139,12 +153,40 @@ internal fun nestedSwarms(run: WorkflowRun, stored: List<WorkflowRun>, prefix: S
 private data class ReviewVerdictLine(val runId: String, val approved: Boolean, val atEpochMillis: Long)
 
 @Serializable
-private data class ReviewLedger(val reviews: List<SwarmReview>, val verdicts: List<ReviewVerdictLine>)
-
-private fun QueenScoreState.reviewLedger(): ReviewLedger = ReviewLedger(
-    reviews,
-    scores.mapNotNull { line -> line.approved?.let { ReviewVerdictLine(line.runId, it, line.atEpochMillis) } },
+private data class ReviewLedger(
+    val reviews: List<SwarmReview>,
+    val verdicts: List<ReviewVerdictLine>,
+    val doubted: List<String> = emptyList(),
 )
+
+private fun QueenScoreState.verdictLines(): List<ReviewVerdictLine> =
+    scores.mapNotNull { line -> line.approved?.let { ReviewVerdictLine(line.runId, it, line.atEpochMillis) } }
+
+private fun QueenScoreState.reviewLedger(doubted: Set<String> = emptySet()): ReviewLedger =
+    ReviewLedger(reviews, verdictLines(), doubted.toList())
+
+/** A later swarm continuing [parents], whose test or CI step failed at [atEpochMillis]. */
+@Serializable
+internal data class LaterFailure(val parents: List<String>, val atEpochMillis: Long)
+
+@Serializable
+private data class ReviewDoubtsAsk(val later: List<LaterFailure>, val verdicts: List<ReviewVerdictLine>)
+
+/** The swarms [later] gives reason to doubt: marked only, and settled by a verdict the keeper gives afterwards. */
+internal fun swarmsInDoubt(later: List<LaterFailure>, state: QueenScoreState): Set<String> =
+    askQueenRules<ReviewDoubtsAsk, List<String>>("review.doubted", ReviewDoubtsAsk(later, state.verdictLines())).toSet()
+
+@Serializable
+private data class ReviewStepScore(val workerRef: String, val points: Int)
+
+@Serializable
+private data class ReviewAutomatic(val roleId: String, val points: Int)
+
+private fun QueenScoreState.automaticScores(): Map<RoleDefinitionId, Int> = askQueenRules<List<ReviewStepScore>, List<ReviewAutomatic>>(
+    "review.automatic",
+    scores.filter { it.area == ScoreArea.WorkerChoice }
+        .mapNotNull { line -> line.workerRef?.let { ReviewStepScore(it, line.points) } },
+).associate { RoleDefinitionId(it.roleId) to it.points }
 
 @Serializable
 private data class ReviewMark(val roleId: String, val points: Int, val why: String?)
@@ -163,6 +205,7 @@ internal fun QueenScoreState.swarmMarks(): SwarmMarks {
         marks = read.swarms.associate { swarm ->
             swarm.runId to swarm.marks.associate { RoleDefinitionId(it.roleId) to CreatureMark(it.points, it.why) }
         },
+        automatic = automaticScores(),
     )
 }
 
@@ -170,8 +213,8 @@ internal fun QueenScoreState.swarmMarks(): SwarmMarks {
  * Her earlier reviews as her planning packet carries them, oldest news first: what she gave, and after it, apart from it, what
  * the keeper judged. A verdict on an older swarm brings that swarm back to her.
  */
-internal fun reviewsForPlanning(state: QueenScoreState): List<String> =
-    askQueenRules("review.forPlanning", state.reviewLedger())
+internal fun reviewsForPlanning(state: QueenScoreState, doubted: Set<String> = emptySet()): List<String> =
+    askQueenRules("review.forPlanning", state.reviewLedger(doubted))
 
 /**
  * The creatures a swarm owes a review: every role that had a step. Never the queen, and never the Antagonist, which is not a
