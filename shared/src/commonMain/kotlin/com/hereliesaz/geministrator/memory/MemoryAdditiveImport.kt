@@ -7,10 +7,17 @@ import kotlinx.serialization.json.Json
 /*
  * Importing memory only ever ADDS (docs/Memory-layer.md). A document that comes in (a bank export, a backup) is never installed over what is
  * held. A record that matches one that is held is discarded; a new one is added; an altered one is added beside the held one, under an id
- * that carries a mark of its content, so bringing the same document in again finds it and adds nothing.
+ * that carries a mark of its content, so bringing the same document in again finds it and adds nothing. A held record that comes back under
+ * such an id, from a device that held another version under the same id, is a match too (MemorySync.kt).
  */
 
 private val TOKEN = Regex("[^,|;]+")
+
+/** An id an import made: the content mark it came in with and the id it had before. */
+internal data class ImportedRecordId(val mark: String, val base: String)
+
+/** [id] taken apart, or null when no import made it (rust/crates/aive-memory/src/imports.rs). */
+internal expect fun importedIdNatively(id: String): ImportedRecordId?
 
 /**
  * [snapshots] as records to deposit beside [held] (the banks they go into). Every reference between the added records (a section's episode,
@@ -67,6 +74,22 @@ internal fun addedRecordsOf(snapshots: List<MemorySnapshot>, held: List<MemorySn
         metadata = metadata(edge.metadata),
     )
 
+    // A record held here that another device took in under an import id and now sends back: the mark in the id is the held record's own.
+    fun <T> returned(id: String, held: Map<String, T>, serializer: KSerializer<T>, parts: List<String> = emptyList()) {
+        if (id in heldIds || !id.startsWith("imp-")) return
+        val origin = importedIdNatively(id) ?: return
+        val mine = held[origin.base] ?: return
+        if (contentMark(json.encodeToString(serializer, mine)) != origin.mark) return
+        discarded += id
+        (parts + id).forEach { came -> importedIdNatively(came)?.let { renamed[came] = it.base } }
+    }
+    snapshots.forEach { snapshot ->
+        snapshot.episodes.forEach { returned(it.id.value, episodes, MemoryEpisode.serializer(), it.chunks.map { c -> c.id.value }) }
+        snapshot.sections.forEach { returned(it.id.value, sections, MemorySection.serializer()) }
+        snapshot.nodes.filterNot { it.id.isTag }.forEach { returned(it.id.value, nodes, MemoryNode.serializer()) }
+        snapshot.edges.forEach { returned(it.id.value, edges, MemoryEdge.serializer()) }
+    }
+
     // Which records differ from the held one of the same id, and which match it.
     val matches = mutableListOf<Pair<String, () -> Boolean>>()
     fun <T> settle(id: String, record: T, mine: T?, serializer: KSerializer<T>, relink: (T) -> T, parts: List<String> = emptyList()) {
@@ -116,6 +139,19 @@ internal fun addedRecordsOf(snapshots: List<MemorySnapshot>, held: List<MemorySn
                 entry.copy(id = MemoryQueueId(id), episodeId = MemoryEpisodeId(name(entry.episodeId.value)))
             },
         )
+    }
+}
+
+/**
+ * Whether [mine] holds a memory that [theirs] lacks, by the import's own rules: what would be added to theirs if ours were brought in. A tag
+ * is one record everywhere and the queue is this device's own work, so neither counts unless the tag is one they do not have.
+ */
+internal fun holdsMore(mine: MemoryBackupPayload, theirs: MemoryBackupPayload): Boolean {
+    val held = theirs.banks.values.toList()
+    val tags = held.flatMap { it.nodes }.filter { it.id.isTag }.mapTo(hashSetOf()) { it.id.value }
+    return addedRecordsOf(mine.banks.values.toList(), held).any { added ->
+        added.episodesToAdd.isNotEmpty() || added.sectionsToAdd.isNotEmpty() || added.edgesToAdd.isNotEmpty() ||
+            added.nodesToAdd.any { !it.id.isTag || it.id.value !in tags }
     }
 }
 

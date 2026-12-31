@@ -9,6 +9,8 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.memory.MemoryBackupDestination
 import com.hereliesaz.geministrator.memory.MemoryBackupDestinationKind
+import com.hereliesaz.geministrator.memory.MemorySyncFile
+import com.hereliesaz.geministrator.memory.SyncedMemory
 import com.hereliesaz.geministrator.memory.asMemoryBackupFileName
 import com.hereliesaz.geministrator.net.boundedBodyText
 import com.russhwolf.settings.Settings
@@ -16,6 +18,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -28,6 +31,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -40,8 +44,8 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /*
- * The keeper's private repository on GitHub, made with their sign-in (docs/Private-Repository.md): what swarms produce, archived hives
- * and sealed memory backups. It is off until the keeper switches it on. Nothing is sent to a repository that is not private.
+ * The keeper's private repository on GitHub, made with their sign-in (docs/Private-Repository.md): what swarms produce, archived hives,
+ * sealed memory backups and the sealed memory their devices share. It is off until the keeper switches it on. Nothing is sent to a repository that is not private.
  */
 
 /** GitHub said no, or the repository cannot be used. The message carries no token. */
@@ -91,14 +95,22 @@ class GitHubPrivateRepository(
     }
 
     /** Writes [files] (path to text) as one commit, leaving every other file as it is. */
-    suspend fun put(files: Map<String, String>, message: String): String = writing.withLock {
+    suspend fun put(files: Map<String, String>, message: String): String = checkNotNull(write(files, message) { _, _ -> true })
+
+    /** [put], building only on a head that [onto] accepts; null, with nothing written, when it does not. */
+    private suspend fun write(
+        files: Map<String, String>,
+        message: String,
+        onto: suspend (Found, String) -> Boolean,
+    ): String? = writing.withLock {
         require(files.isNotEmpty()) { "Nothing to write" }
         require(files.keys.all(::isSafePath)) { "A path leaves the repository" }
         val repository = open()
         val api = "$apiUrl/repos/${repository.fullName}/git"
         val branch = repository.branch.encodeURLPathPart()
         repeat(ATTEMPTS) { attempt ->
-            val head = json(client.get("$api/ref/heads/$branch") { github() }, "read the branch").obj("object").text("sha")
+            val head = head(repository)
+            if (!onto(repository, head)) return@withLock null
             val base = json(client.get("$api/commits/$head") { github() }, "read the last commit").obj("tree").text("sha")
             val tree = json(
                 client.post("$api/trees") {
@@ -150,14 +162,60 @@ class GitHubPrivateRepository(
     /** The text of [path], or null when there is no such file. */
     suspend fun read(path: String): String? {
         require(isSafePath(path)) { "A path leaves the repository" }
+        return raw(open(), path)
+    }
+
+    /** The text of [path] with GitHub's mark of that version of it, both as of one commit; null when there is no such file. */
+    suspend fun readMarked(path: String): Pair<String, String>? {
+        require(isSafePath(path)) { "A path leaves the repository" }
         val repository = open()
-        val encoded = path.split('/').joinToString("/") { it.encodeURLPathPart() }
-        val response = client.get("$apiUrl/repos/${repository.fullName}/contents/$encoded") {
+        val head = head(repository)
+        val mark = markOf(repository, path, head) ?: return null
+        val text = raw(repository, path, head) ?: return null
+        return text to mark
+    }
+
+    /**
+     * Writes [content] to [path] only while the file there still has [mark] (null: there is still no file). False, with nothing written,
+     * when it does not: another device wrote it since it was read.
+     */
+    suspend fun replace(path: String, content: String, mark: String?, message: String): Boolean {
+        // What is written must be something [read] can take back.
+        if (content.encodeToByteArray().size > MAX_READ_BYTES) {
+            throw PrivateRepositoryException("$path is larger than can be read back, so it was not sent")
+        }
+        return write(mapOf(path to content), message) { repository, head -> markOf(repository, path, head) == mark } != null
+    }
+
+    private suspend fun head(repository: Found): String = json(
+        client.get("$apiUrl/repos/${repository.fullName}/git/ref/heads/${repository.branch.encodeURLPathPart()}") { github() },
+        "read the branch",
+    ).obj("object").text("sha")
+
+    /** The mark (blob sha) of the file at [path] as of [commit], from its folder's listing, which carries no file content. */
+    private suspend fun markOf(repository: Found, path: String, commit: String): String? {
+        val folder = encoded(path.substringBeforeLast('/', ""))
+        val response = client.get("$apiUrl/repos/${repository.fullName}/contents/$folder") {
+            github()
+            parameter("ref", commit)
+        }
+        if (response.status.value == 404) return null
+        val listing = Json.parseToJsonElement(checked(response, "list $folder", MAX_REPLY_BYTES)) as? JsonArray
+            ?: throw PrivateRepositoryException("GitHub's reply is not a list of files")
+        val name = path.substringAfterLast('/')
+        return listing.map { it.jsonObject }.firstOrNull { it.text("name") == name }?.text("sha")
+    }
+
+    private suspend fun raw(repository: Found, path: String, commit: String? = null): String? {
+        val response = client.get("$apiUrl/repos/${repository.fullName}/contents/${encoded(path)}") {
             github(accept = "application/vnd.github.raw+json")
+            commit?.let { parameter("ref", it) }
         }
         if (response.status.value == 404) return null
         return checked(response, "read $path", MAX_READ_BYTES)
     }
+
+    private fun encoded(path: String): String = path.split('/').joinToString("/") { it.encodeURLPathPart() }
 
     private fun HttpRequestBuilder.github(accept: String = "application/vnd.github+json") {
         header(HttpHeaders.Authorization, "Bearer $token")
@@ -221,6 +279,17 @@ class GitHubMemoryBackupDestination(private val repository: GitHubPrivateReposit
     }
 }
 
+/** The sealed memory the keeper's devices share: one file in the private repository (memory/MemorySync.kt). */
+class GitHubMemorySyncFile(private val repository: GitHubPrivateRepository) : MemorySyncFile {
+    override suspend fun read(): SyncedMemory? = repository.readMarked(PATH)?.let { (sealed, mark) -> SyncedMemory(sealed, mark) }
+
+    override suspend fun replace(sealed: String, mark: String?): Boolean = repository.replace(PATH, sealed, mark, "Memory sync")
+
+    companion object {
+        const val PATH = "sync/memory.aive-memory"
+    }
+}
+
 /**
  * The private repository in use, set by the app while the keeper is signed in and has it switched on, and what has been sent to it.
  */
@@ -239,6 +308,16 @@ object PrivateRepositoryKeeper {
                 repository = null
                 problem = null
             }
+        }
+
+    private var syncing by mutableStateOf(settings?.getBoolean(SYNC, false) == true)
+
+    /** Whether the keeper has switched memory sync on. It runs when they ask, and only while the repository is in use. */
+    var sync: Boolean
+        get() = syncing
+        set(value) {
+            settings?.putBoolean(SYNC, value)
+            syncing = value
         }
 
     var repository: GitHubPrivateRepository? by mutableStateOf(null)
@@ -308,4 +387,5 @@ object PrivateRepositoryKeeper {
         ArtifactFilePlanner.safeName("${project.name} ${project.id.value.takeLast(8)}", "hive")
 
     private const val ON = "aive.keep.on"
+    private const val SYNC = "aive.keep.sync"
 }

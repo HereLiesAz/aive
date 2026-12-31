@@ -20,7 +20,7 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 - **Partly.** Bank size and recall time are measured at 1, 10 and 100 sessions of made-up chat (`cargo bench -p aive-memory --bench bank_size`; [numbers](architecture/GRAPH_OF_TAGS.md)). A bank holds about 10 bytes per byte of chat at 100 sessions and 29 at one, where about 135 KB is empty tables. Recall over ten banks is about twice as slow as over one holding the same chats, and takes twice the memory. The real 172 KB chat has not been measured again.
 - **Partly.** The memory plugin for command-line agents. Wanted, but not the current focus (the owner, 2026-12-30). Memory banks kept as git commits belong to this plugin and never to the app ([design](architecture/MEMORY_GIT_BANKS.md)). Built for Claude Code, Codex and Gemini CLI, and not yet used in a live session. Antigravity waits: its transcript's line format is documented nowhere and it has no session-end hook. Each prompt waits about 1.6 seconds for it on a 4-core cloud machine with 20 sessions banked ([numbers](architecture/MEMORY_GIT_BANKS.md)).
 - **Partly.** The [private repository](Private-Repository.md) for produced files, backups and archived hives is built and off until switched on. Left: use it with a real account.
-- **Open.** Sync across devices through a private repository in the keeper's own GitHub, encrypted on the device. `MemoryBackupCrypto` and `MemoryBackupDestination` exist, with a local file and the private repository as destinations. The questions to settle first are in section 11.
+- **Partly.** [Sync across devices](Private-Repository.md#sync-memory-across-devices) through that repository, sealed on the device: swarm memory, on a button, off until switched on. Built, no tests run. Left: try it between two devices. Not synced: procedures and habits, and the links between swarms.
 
 ## 3. World and controls
 New controls need the keeper's agreement first.
@@ -123,7 +123,6 @@ Each line gives the question, then what happens until it is answered.
 - Should banks outside every project (imported chats, role lessons, conversations with no run) reach other prompts? They reach only their own lineage.
 - May the unused files of the `memory-layer-epoch8` release be deleted? All 54 files are still published.
 - Habits ([list](architecture/HABITS_AS_MEMORY.md), section 10): is an operation named by its server's id or name; how strength, fading and overrides weigh; how many flags are shown; must a model have been offered a habit; do habits cross projects.
-- For sync: where the passphrase comes from (never the GitHub token, never the repository), whether keys sync, and how two devices' changes merge.
 - Should the memory plugin bundle a Java runtime?
 
 **Providers and Rust**
@@ -160,6 +159,7 @@ Each line gives the question, then what happens until it is answered.
 
 **Built on a stated default; say so to change it**
 - The only working rule sent to every role agent ahead of its own instructions is the permission rule: never make a change not requested; ask first (`SwarmInstructions.kt`).
+- Memory sync: you type the passphrase each time (it is stored nowhere), keys and settings do not sync, changes merge by the import's rule, and it runs only when you press **Sync now**.
 - A slotted habit takes one token or whole number per slot and at most one slot of each kind.
 - A repository is its host and `owner/name`, and a moved project belongs to both. Habits read the newest 12 banks of the repository besides the project's 12.
 - Every step that can write to a linked repository waits for plan approval.

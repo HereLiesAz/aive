@@ -88,6 +88,15 @@
     <string name="repo_keep_title">Private repository</string>
     <string name="repo_keep_lead">Keeps what your swarms produce, your archived hives and sealed backups in %1$s, a private repository on your account. Anything shaped like a key is masked.</string>
     <string name="repo_keep_failed">GitHub did not take the last thing sent: %1$s</string>
+    <string name="repo_sync_title">Sync memory</string>
+    <string name="repo_sync_lead">Shares what your swarms remember between your devices through this repository, sealed under a passphrase you type on each one. It only adds. No keys or settings go with it.</string>
+    <string name="repo_sync_passphrase_label">Sync passphrase</string>
+    <string name="repo_sync_now">Sync now</string>
+    <string name="repo_sync_sent">Synced. What was new here is in the repository too.</string>
+    <string name="repo_sync_current">Synced. The repository already had everything here.</string>
+    <string name="repo_sync_unreadable">The memory of %1$d swarms could not be read and was not sent.</string>
+    <string name="repo_sync_changing">Another device kept writing. Try again.</string>
+    <string name="repo_sync_failed">Sync did not finish: %1$s</string>
     <string name="store_group_hives">Hives</string>
     <string name="store_group_roles">Roles</string>
     <string name="store_group_models">Models</string>

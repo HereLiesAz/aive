@@ -916,6 +916,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_expand_lineage_node(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_imported_id_parts(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_lineage_term_frequency(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_load_pos_tagger(
@@ -1512,6 +1514,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_expand_lineage_node(`paths`: RustBuffer.ByValue,`nodeId`: RustBuffer.ByValue,`resolution`: RustBuffer.ByValue,`maxResults`: Int,`includeConflicts`: Byte,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_imported_id_parts(`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_lineage_term_frequency(`paths`: RustBuffer.ByValue,`term`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_load_pos_tagger(`gz`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1930,6 +1934,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_expand_lineage_node() and 0xFFFF) != 4652) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_imported_id_parts() and 0xFFFF) != 25088) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_lineage_term_frequency() and 0xFFFF) != 9887) {
@@ -11863,6 +11870,53 @@ public object FfiConverterTypeHiveEpisodeRecord: FfiConverterRustBuffer<HiveEpis
             FfiConverterString.write(value.`id`, buf)
             FfiConverterString.write(value.`taskRunId`, buf)
             FfiConverterBoolean.write(value.`queued`, buf)
+    }
+}
+
+
+
+/**
+ * An id an import made, taken apart (`aive_memory::imports`).
+ */
+data class ImportedIdParts (
+    /**
+     * The content mark of the record as it came in.
+     */
+    var `mark`: kotlin.String
+    , 
+    /**
+     * The id it had where it came from.
+     */
+    var `base`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeImportedIdParts: FfiConverterRustBuffer<ImportedIdParts> {
+    override fun read(buf: ByteBuffer): ImportedIdParts {
+        return ImportedIdParts(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ImportedIdParts) = (
+            FfiConverterString.allocationSize(value.`mark`) +
+            FfiConverterString.allocationSize(value.`base`)
+    )
+
+    override fun write(value: ImportedIdParts, buf: ByteBuffer) {
+            FfiConverterString.write(value.`mark`, buf)
+            FfiConverterString.write(value.`base`, buf)
     }
 }
 
@@ -24868,6 +24922,38 @@ public object FfiConverterOptionalTypeHabitOverrideRecord: FfiConverterRustBuffe
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeImportedIdParts: FfiConverterRustBuffer<ImportedIdParts?> {
+    override fun read(buf: ByteBuffer): ImportedIdParts? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeImportedIdParts.read(buf)
+    }
+
+    override fun allocationSize(value: ImportedIdParts?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeImportedIdParts.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ImportedIdParts?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeImportedIdParts.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeObservedExecutor: FfiConverterRustBuffer<ObservedExecutor?> {
     override fun read(buf: ByteBuffer): ObservedExecutor? {
         if (buf.get().toInt() == 0) {
@@ -29651,6 +29737,20 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterUInt.lower(`maxResults`),
         FfiConverterBoolean.lower(`includeConflicts`),
         FfiConverterTypeRecallOptions.lower(`options`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The mark and first id of `id`; `None` when no import made it. Pure.
+         */ fun `importedIdParts`(`id`: kotlin.String): ImportedIdParts? {
+            return FfiConverterOptionalTypeImportedIdParts.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_imported_id_parts(
+    
+        
+        FfiConverterString.lower(`id`),_status)
 }
     )
     }

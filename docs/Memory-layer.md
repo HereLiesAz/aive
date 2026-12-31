@@ -324,7 +324,9 @@ history is held (`rawUsage`: characters and episodes), nothing more.
   a new one is added; an altered one is added beside the held one under an id carrying a mark of its content
   (`MemoryAdditiveImport.kt`: references between the added records follow; references to an ancestor's records are left
   alone), so the same document brought in twice adds nothing the second time. A tag is one record in every bank and takes
-  the added memories. Procedures follow the same rule (`ProcedureArchives.kt`); a source (`ProcedureArtifact`) is addressed
+  the added memories. A held record that comes back under an import id, because another device held another version under the
+  same id, is a match too: the mark in the id is the held record's own. Sync across devices is this same rule both ways
+  (`MemorySync.kt`, [Private repository](Private-Repository.md)). Procedures follow the same rule (`ProcedureArchives.kt`); a source (`ProcedureArtifact`) is addressed
   by the SHA-256 of its own bytes, so identical bytes are one source.
 - **Runs fold into their habit.** The runs of one action (the same operation with the same values, in the same place, ended the same
   way) become one record as they are written, with how often it ran and what followed it; the newest six runs of a workflow stay whole.

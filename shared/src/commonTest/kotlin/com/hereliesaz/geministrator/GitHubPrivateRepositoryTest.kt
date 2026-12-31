@@ -12,6 +12,7 @@ import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.memory.SyncedMemory
 import com.hereliesaz.geministrator.workflow.WorkflowRunFactory
 import com.russhwolf.settings.MapSettings
 import com.russhwolf.settings.Settings
@@ -57,6 +58,8 @@ private class FakeGitHub(var exists: Boolean = false, var private: Boolean = tru
                 path.endsWith("/git/commits") -> reply("""{"sha":"c1"}""", HttpStatusCode.Created)
                 path.endsWith("/git/refs/heads/main") -> reply("{}")
                 "/contents/backups/The" in path -> reply("sealed text")
+                path.endsWith("/contents/sync") -> reply("""[{"name":"memory.aive-memory","sha":"b1"}]""")
+                path.endsWith("/contents/sync/memory.aive-memory") -> reply("sealed memory")
                 else -> reply("""{"message":"Not Found"}""", HttpStatusCode.NotFound)
             }
         },
@@ -114,6 +117,20 @@ class GitHubPrivateRepositoryTest {
         val destination = GitHubMemoryBackupDestination(github.repository())
         assertEquals("az/aive-keep/backups/The Aive memory.aive-memory", destination.save("The Aive memory", "sealed text"))
         assertEquals("sealed text", destination.load())
+    }
+
+    @Test
+    fun theSharedMemoryIsWrittenOnlyOverTheVersionThatWasRead() = runTest {
+        val github = FakeGitHub(exists = true)
+        val file = GitHubMemorySyncFile(github.repository())
+        assertEquals(SyncedMemory("sealed memory", "b1"), file.read())
+
+        assertFalse(file.replace("newer", "an older mark"))
+        assertFalse(file.replace("newer", null))
+        assertTrue(github.calls.none { it.startsWith("POST") || it.startsWith("PATCH") }, github.calls.toString())
+
+        assertTrue(file.replace("newer", "b1"))
+        assertTrue("sync/memory.aive-memory" in github.tree(), github.tree())
     }
 
     @Test

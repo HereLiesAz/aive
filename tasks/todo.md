@@ -90,7 +90,8 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] Stage 6, evolution (part; sections 4, F). Left: docs/roadmap.md §6.
 - [x] Stage 7, return (part): fossils (`dish/fossil.rs`, `queen/Fossils.kt`, `--wild`). Release is the existing switch on a hatchling.
 - [x] Private repository by GitHub sign-in: produced files, backups, archived hives (§2). Defaults: `aive-keep`, off until switched on.
-- [ ] Sync across devices through it, encrypted on the device (§2). Defaults: a passphrase you type; keys do not sync.
+- [x] Sync across devices through it, encrypted on the device (§2). Defaults: a passphrase you type; keys do not sync.
+  - Also by default: the passphrase is stored nowhere, sync runs only on **Sync now**, memory banks only. Not compiled (Kotlin) or tested.
 - [x] Controller: Play build steps audited (2026-12-31; findings in roadmap §5).
 - [ ] Controller: Play publishing waits for CI (§5). Not mine to change without the owner: the workflows repository.
 - [x] Memory plugin and bank measurement leftovers (§2), where no device or live session is needed. Prompt delay: 1.6 s median.
