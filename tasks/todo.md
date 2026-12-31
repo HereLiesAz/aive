@@ -180,3 +180,10 @@ Stages 0, 4, 5, 6 and 7: what the roadmap listed as left, built where the design
 - [x] Stage 6: confidence raised and checked, places to look at first, the better fed asked, hatchling instructions, dish genes, shared fate, best per climate and `--bred`. Regression tests written, not run; no Kotlin compiled.
 - [x] Stage 7: a changed ask is read as a season fossil. Regression tests written, not run; no Kotlin compiled.
 - Left: scarcity, fog, oddity and infestation from the record; depth and loss shaping a variant; carrying a dish colony into real swarms.
+
+
+## Termux proot package pin (2026-12-31)
+
+- [x] Update the build-time proot package from Termux 5.1.107.106 to 5.1.107.107 using the SHA-256 published in Termux's Packages index.
+- [x] Update the bundled third-party notice to the same package and digest.
+- [ ] Verify Android release/CI build and the daily Termux pin watcher on the updated main commit.

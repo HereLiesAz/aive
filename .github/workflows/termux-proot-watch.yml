@@ -13,6 +13,11 @@ name: Termux proot watch
 on:
   schedule:
     - cron: '23 5 * * *'
+  push:
+    branches: [main]
+    paths:
+      - androidApp/build.gradle.kts
+      - THIRD_PARTY_NOTICES.md
   release:
     types: [published, prereleased]
   workflow_run:
