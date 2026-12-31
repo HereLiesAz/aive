@@ -46,12 +46,12 @@ Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. R
 - [x] A completed swarm has a confidence, lowered by Echo, kept in the score ledger and shown to you only. `ResultConfidence.kt`.
 - [x] A starved creature goes dormant and wakes if what starved it is taken back. `Trophic.kt`, `ApplicationRuntime.kt`.
 - [x] Lines to one place no longer split a meal (already built with stage 3).
-- [ ] CI: the Kotlin and Rust tests have not been run.
+- [x] CI: unit tests and Rust tests passed on main (dbb98e7b0).
 
 ## Stage 7: the return (built in part 2026-12-31, Kotlin not compiled, tests not run)
 - [x] A real failure's shape, without its content, worked out from the record. `rust/crates/aive-queen/src/dish/fossil.rs`, `queen/Fossils.kt`.
 - [x] The generator makes variants under a fossil's condition; `aive eval --arrangements --wild`; the store keeps the shape.
-- [ ] CI: the Kotlin and Rust tests have not been run.
+- [x] CI: unit tests and Rust tests passed on main (dbb98e7b0).
 - Defaults to change: what counts as a failure; drought is the only condition read; depth and what was lost shape nothing.
 
 ## Stage 3: places (built 2026-12-30)
@@ -87,7 +87,7 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] Stage 4, claims and feeding, in the dish (sections D, E). Default: fallen when nobody who held its answer still does; fed by being quoted.
 - [x] Stage 5, generator and store (sections 3, G): seeded cultures in `aive-queen` (`dish`), run by `aive eval --arrangements`, with `--store`. Not compiled (Kotlin) or tested. Left out: crowding, use, late vindication, app settings.
   - Defaults to change: the detour family and oddity are held back; area, richness and drought shares are the generator's own numbers.
-- [ ] Stage 6, evolution (sections 4, F).
+- [x] Stage 6, evolution (part; sections 4, F). Left: docs/roadmap.md §6.
 - [x] Stage 7, return (part): fossils (`dish/fossil.rs`, `queen/Fossils.kt`, `--wild`). Release is the existing switch on a hatchling.
 - [x] Private repository by GitHub sign-in: produced files, backups, archived hives (§2). Defaults: `aive-keep`, off until switched on.
 - [ ] Sync across devices through it, encrypted on the device (§2). Defaults: a passphrase you type; keys do not sync.
@@ -109,7 +109,7 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] One per five creatures, rounded up; two cases each; one takeover each; no two on one role. Rules in `aive-core::antagonist`, Kotlin calls them.
 - [x] Records as lists, one body per Antagonist, one token total (ABI 69).
 - [x] Second-compiler findings fixed; merged (#2067, #2068).
-- [ ] CI on main green: #2068's run is the first compile of the Kotlin.
+- [x] CI on main green: unit tests and Rust tests passed on dbb98e7b0.
 
 ## Port the queen to Rust (the owner, 2026-12-30: "No, port the rest of the queen. This was supposed to be done already.")
 
