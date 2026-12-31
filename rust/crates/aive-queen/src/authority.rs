@@ -454,7 +454,16 @@ fn judge(world: &mut Situation, asked: &Value) -> Result<Change, Reason> {
     let asked = Asked(object);
     let mut change = Change {
         op: op.to_owned(),
-        why: short(asked.maybe("why")?.unwrap_or_default().as_str(), 300),
+        // Only a reason: a blank one, as a [`Change`] sent back carries, refuses nothing.
+        why: short(
+            asked
+                .maybe("why")
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+                .as_str(),
+            300,
+        ),
         ..Change::default()
     };
     match op.split_once('.') {
