@@ -834,6 +834,14 @@ The keeper ruled that the queen must be able to adjust a running swarm throughou
 - **What stays as it was.** Every other swarm keeps asking the keeper to approve a repair. No remote interface gains any route (invariant 8).
 - **Residual risk.** The queen spends model calls on a repair without being asked; it is bounded by the attempt cap, the keeper's spend caps and the allowance. A swarm whose goal is worded to look like a request to be taught gets the same treatment; a goal that came from outside is never routed there.
 
+### An agent queen changes the swarm (keeper's ruling, 2026-12-30)
+
+A queen whose creature is filled by an agent changes swarms, creatures and the ecology's values with no approval of the keeper's ([what she may and may not](architecture/REWARD_LEARNING.md#her-authority-as-built)).
+
+- **Held in code.** The changes are a closed set; a change with any other operation or field is refused whole. None decides an approval, grants a capability, authority or tool, raises a budget or touches a score.
+- **Outside content.** In a swarm that read it, she writes no words, so it cannot become an instruction labelled as the keeper's.
+- **Residual risk.** Within that set she can stop or redo work, rewrite the instructions of creatures for later swarms and spend within your caps, on a model's judgment. A step's objective that reaches her prompt may try to steer her. Every change is recorded with what it wrote over; undoing one is by hand.
+
 ### Peer messages and advice
 
 Specialists of one project can send each other advisory notes ([Collective cognition](architecture/COLLECTIVE_COGNITION.md)).

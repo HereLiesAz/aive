@@ -41,6 +41,7 @@ import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.RepositoryRef
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import com.hereliesaz.geministrator.domain.isTerminal
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRun
@@ -489,6 +490,8 @@ class ApplicationRuntime private constructor(
      * and a host with no screen stays for it.
      */
     fun reviewsPending(): Boolean {
+        // A turn of hers in hand keeps a host with no screen as a review does.
+        if (withPlatformLock(queenTurns) { queenTurns.isNotEmpty() }) return true
         if (queenScoreStore == null || !queenAttached) return false
         val ended = endingKeys(com.hereliesaz.geministrator.workflow.improvement.owingReview(liveRuns.value.map { it.current.state.run }))
         return withPlatformLock(reviewsSent) { reviewsUnderWay.isNotEmpty() || ended.any { it !in reviewsSent } }
@@ -761,6 +764,87 @@ class ApplicationRuntime private constructor(
 
     /** What the Antagonist's own reviews have left for the cycle to apply to a run ([antagonistWatchLocked]). */
     internal val antagonistWatch = AntagonistWatch()
+
+    /** What the queen changed herself and the values she set (ApplicationRuntimeAuthority.kt). */
+    internal val authority = com.hereliesaz.geministrator.queen.AuthorityBook(persistence.inferenceSettings)
+
+    /** Runs whose turn of hers is under way. */
+    private val queenTurns = mutableSetOf<String>()
+
+    private fun queenTurnUnderWay(runId: String): Boolean = withPlatformLock(queenTurns) { runId in queenTurns }
+
+    /**
+     * Gives her a turn over [run] each time more of its steps have ended, one at a time. With [endedToo] false a run she
+     * never had a turn in is left alone: one that ended before she could act is not taken up again.
+     */
+    private fun queenTurnLocked(definition: com.hereliesaz.geministrator.domain.WorkflowDefinition, run: WorkflowRun, endedToo: Boolean = true) {
+        if (!queenAttached) return
+        val id = run.id.value
+        if (!endedToo && !authority.hadTurn(id)) return
+        if (queenTurnUnderWay(id) || !authorityCovers(definition, run)) return
+        if (!authority.turnDue(id, run.taskRuns.values.count { it.status.isTerminal() })) return
+        withPlatformLock(queenTurns) { queenTurns.add(id) }
+        launchQueenWork(id) {
+            try {
+                takeQueenTurn(run.id)
+            } finally {
+                withPlatformLock(queenTurns) { queenTurns.remove(id) }
+            }
+        }
+    }
+
+    internal suspend fun liveDefinition(runId: WorkflowRunId): com.hereliesaz.geministrator.domain.WorkflowDefinition? =
+        runtimeMutex.withLock { liveRun(runId)?.current?.definition }
+
+    /** Shows what she just changed. */
+    internal suspend fun queenRecorded() = runtimeMutex.withLock { publishCurrent() }
+
+    /**
+     * A change of hers to the steps of the live run [runId]. It meets the revision gate, and what the gate would reject or
+     * hold for the keeper is not hers to make. [added] goes through [amendRunLocked]; otherwise a step not started takes
+     * it, [reassigned] with its creature. Null when done, else why not.
+     */
+    internal suspend fun queenEditSteps(
+        runId: WorkflowRunId,
+        added: Boolean,
+        reassigned: Pair<TaskDefinitionId, com.hereliesaz.geministrator.domain.RoleDefinitionId>? = null,
+        edit: (List<com.hereliesaz.geministrator.domain.TaskDefinition>) -> List<com.hereliesaz.geministrator.domain.TaskDefinition>,
+    ): String? = holding(runId) { live ->
+        if (live == null) return@holding getString(Res.string.rt_no_workflow)
+        val snapshot = live.current
+        val run = newestRun(snapshot.state.run)
+        if (!live.unfinished || run.globalPause != null || run.spendPause != null || run.keeperPause != null) {
+            return@holding getString(Res.string.rt_paused_or_stopped)
+        }
+        val tasks = edit(snapshot.definition.tasks)
+        // A step may have started while she thought: what has started stays as it was read.
+        val was = snapshot.definition.tasks.associateBy { it.id }
+        val notStarted = setOf(TaskRunStatus.Created, TaskRunStatus.Blocked, TaskRunStatus.Ready)
+        if (tasks.any { task -> task != was[task.id] && run.taskRuns[task.id]?.status?.let { it !in notStarted } == true }) {
+            return@holding getString(Res.string.rt_changed_during_negotiation)
+        }
+        val roles = run.roleSnapshot.filter(RoleDefinition::enabled)
+        if (reassigned != null && roles.none { it.id == reassigned.second }) return@holding getString(Res.string.rt_changed_during_negotiation)
+        when (val verdict = com.hereliesaz.geministrator.workflow.WorkflowRevisionGate.checkAmendment(snapshot.definition, tasks, roles, "queen")) {
+            is com.hereliesaz.geministrator.workflow.WorkflowRevisionVerdict.Reject -> return@holding verdict.reasons.joinToString(" ")
+            is com.hereliesaz.geministrator.workflow.WorkflowRevisionVerdict.NeedsKeeper ->
+                return@holding verdict.findings.joinToString(" ") { it.message }
+            com.hereliesaz.geministrator.workflow.WorkflowRevisionVerdict.Accept -> Unit
+        }
+        if (added) return@holding amendRunLocked(live, tasks)
+        val merged = snapshot.definition.copy(tasks = tasks)
+        val before = com.hereliesaz.geministrator.workflow.WorkflowGraphValidator.validate(snapshot.definition).toSet()
+        val errors = com.hereliesaz.geministrator.workflow.WorkflowGraphValidator.validate(merged).filterNot { it in before }
+        if (errors.isNotEmpty()) return@holding errors.joinToString(" ") { it.humanReadable() }
+        val taskRuns = reassigned?.let { (task, role) ->
+            run.taskRuns[task]?.let { run.taskRuns + (task to it.copy(assignedRoleId = role, assignedProviderId = null)) }
+        } ?: run.taskRuns
+        val followed = run.copy(definitionSnapshot = merged, taskRuns = taskRuns)
+        persistence.runs.put(followed)
+        live.commit(snapshot.copy(definition = merged, state = snapshot.state.copy(run = followed)))
+        publish(live)
+        null
+    }
 
     /** Each run's takeover plea waiting on the keeper in Messages; set under the lock by [antagonistWatchLocked]. */
     internal val takeoverPleas = LinkedHashMap<String, WaitingPlea>()
@@ -3408,7 +3492,8 @@ class ApplicationRuntime private constructor(
                     takeover = com.hereliesaz.geministrator.queen.QueenTakeoverRef(run.id.value, waiting.gateId),
                 )
             }
-            listOfNotNull(plea) + com.hereliesaz.geministrator.queen.revisionAdvisoryNotes(run.id.value, revisionAdvisories[run.id.value].orEmpty()) +
+            listOfNotNull(plea) + com.hereliesaz.geministrator.queen.authorityNotes(definition, run, roles, authority.acts(run.id.value)) +
+                com.hereliesaz.geministrator.queen.revisionAdvisoryNotes(run.id.value, revisionAdvisories[run.id.value].orEmpty()) +
                 com.hereliesaz.geministrator.queen.queenUpdate(
                 definition, run, roles, queenLevel(), review, researchRecords[run.id.value],
                 missing = queenMissing[run.id.value].orEmpty(),
@@ -3465,6 +3550,7 @@ class ApplicationRuntime private constructor(
                             queenSuggestLocked(run, snapshot.definition, governed.run)
                             queenDisputeLocked(snapshot.definition, governed.run)
                             queenReviewLocked(governed.run)
+                            queenTurnLocked(snapshot.definition, governed.run)
                             run.current = snapshot.copy(state = governed)
                             publish(run)
                             approveDelegatedGatesLocked(run)
@@ -3520,8 +3606,9 @@ class ApplicationRuntime private constructor(
             }
         }
         val reviewSent = queenReviewLocked(run.current.state.run)
+        queenTurnLocked(run.current.definition, run.current.state.run, endedToo = false)
         // A review stays "due" when no model can give one, so what holds the run is work in hand, not work owed.
-        if (run !== shown && reviewSent && !reviewUnderWay(ended.id.value) &&
+        if (run !== shown && reviewSent && !reviewUnderWay(ended.id.value) && !queenTurnUnderWay(ended.id.value) &&
             !takeoverPleas.containsKey(ended.id.value) && !antagonistWatch.hasWork(ended.id.value)) {
             letGo(run)
         }

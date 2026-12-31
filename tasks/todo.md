@@ -97,8 +97,8 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 
 ### Agent queen's authority and scoring (ruled 2026-12-30, docs/architecture/REWARD_LEARNING.md)
 - [x] A programmatic queen's swarm review, by rules (order: lost steps, share completed, retries; default, not ruled).
-- [ ] An agent queen changes the ecology and the swarm herself (today: plans, rulings, review; the rest is code or the keeper).
-- [ ] Deny list for her: the owner's rules (not their values), all scoring, approvals, permissions, tool ceilings, spend caps (last four: default, not ruled).
+- [x] An agent queen changes the ecology and the swarm herself (steps, rest and stop, creatures, the ecology's values; not yet: antagonist counts, consolidation threshold, Echo effect constants, dish mutation). Not run.
+- [x] Deny list for her: the owner's rules (not their values), all scoring, approvals, permissions, tool ceilings, spend caps (last four: default, not ruled). In code (`aive-queen/src/authority.rs`).
 - [x] Automatic scores given at once: the per-step scores, shown per creature on its card.
 - [ ] Guest scorer (perhaps): an agent scored only by the keeper.
 - [x] The Antagonist is not a creature: out of the queen's ranking.

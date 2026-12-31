@@ -47,7 +47,7 @@ New controls need the keeper's agreement first.
 - **Open, in the controller.** Play publishing does not wait for this repository's CI, and the release build runs no tests of its own: every Android push to `main` reaches the internal and alpha tracks even when `unit-tests` fails. Audited 2026-12-31; its build steps otherwise pin their checkouts, check the signed bundle (16 KB alignment, nothing from the GitHub build) and clean up the signing key. `cargo-ndk` is whatever is newest that day.
 
 ## 6. Collective intelligence and learning
-- **Open.** An agent queen may change anything in the ecology and the swarm but the owner's rules (their values she may change) and the scoring; a programmatic queen gets programmatic options ([ruling](architecture/REWARD_LEARNING.md#ruled-2026-12-30-an-agent-queens-authority-and-who-scores)).
+- **Partly.** An agent queen changes steps, the swarm's rest and stop, creatures and the ecology's values herself, with the deny list held in code and every change recorded ([as built](architecture/REWARD_LEARNING.md#her-authority-as-built)). Left: the values not yet hers, and a rule by which a programmatic queen chooses among her options (none given).
 - **Partly.** Scoring holds the queen's score (by rules when she has no model), the keeper's, and automatic step scores given at once. Left: perhaps a guest scorer whom only the keeper scores (same ruling).
 
 The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). The engine parts are built; these are what is left.

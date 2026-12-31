@@ -63,6 +63,36 @@ The owner: "Because the queen is sometimes programmatic, it's good to give her p
 - **Scores:** hers, the keeper's, perhaps a guest scorer's (an agent scored by nobody but the keeper), and programmatic ones, given automatically and at once.
 - **Read as the owner's rules** (not ruled; say otherwise if wrong): approvals, permissions, tool ceilings and spending caps. She cannot grant herself or a creature any of them.
 
+### Her authority as built
+
+A queen is an agent queen when a model can speak for her and her creature (the orchestrator) is filled by an agent. She is asked when more steps of a swarm have ended than at her last turn, one turn at a time, within what may be spent. Training, habit and dispute test swarms are not hers to change. The rules are in `aive-queen/src/authority.rs`; `ApplicationRuntimeAuthority.kt` applies what they accept. Her prompt states the situation and what she may change, and gives her no character.
+
+| She may | How it takes hold |
+|---|---|
+| Rewrite a step not started, give it to another creature, make it wait for more, add a step, send a step round again | At once, in this swarm. A step change meets the revision gate |
+| Rest the swarm, end her own rest, stop it | At once |
+| Rewrite a creature's instructions, rename or describe it, move it to another Source, put it to sleep, wake it, make one from another | From the next swarm |
+| Set the values below | For swarms made after the change, so records already written are not reread |
+
+Values she may set: the trophic pot (`start`, `read`, `approval`, `barren`, `fed`, `hungry`), `mutation.chance`, `mutation.echoThatAdds`, `inbreeding.kinship`, `inbreeding.rate`, and Echo's `ownOutput`, `nearClone` and `strangerPerPoint`. Each has bounds.
+
+**Denied, in code.** A change with an operation or a field outside the set is refused whole.
+
+- **Scoring:** the score ledger, score values, verdicts, marks, reviews, confidence, `trophic.mark`, and what a poor verdict costs a reserve.
+- **Approvals:** she cannot decide, remove or skip one, reword an approved step, send round a swarm's steps that include a waiting approval, or copy a creature that approves. A step she adds that changes something waits at your approval.
+- **Permissions and tools:** a step goes only to a creature that can do and use no more than its present one. A creature she makes holds what its parent holds.
+- **Spending:** budgets, allowances and caps.
+- **Your rules:** the Antagonist, waking a swarm you paused, and putting the orchestrator to sleep.
+- **Outside content:** in a swarm that read it, she writes no words (instructions, objectives, names), which would otherwise be kept as yours.
+
+Every change, made or refused, is kept with her reason and what it wrote over, shown in Messages for that swarm, and written to the log (Settings > Log).
+
+**A programmatic queen** can be given the changes of a fixed shape that would be accepted as things stand (`authority.options`) and have the chosen ones applied (`applyQueenOptions`). No rule for choosing among them was given, so nothing chooses yet.
+
+**Defaults, not ruled:** the turn's timing; the Antagonist out of her reach; the trophic value of an approval by a creature counted as ecology; values taking hold for later swarms; creature changes taking hold from the next swarm; a creature she makes not being hatched, so it does not starve.
+
+**Not yet hers:** the Antagonist's counts and takeover rules, memory consolidation's likeness threshold, the constants of Echo's effects, a creature's Echo and reserve directly, and the dish's mutation rate.
+
 ## The values and how they are tuned (`ScoreValues.kt`)
 
 | Value | Sign | Starts at |

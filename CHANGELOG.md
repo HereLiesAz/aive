@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The queen's own changes (2026-12-31)
+
+- **Added** where her creature is filled by an agent, the queen changes a swarm herself as its steps end: she rewrites, adds, reassigns and repeats steps, rests or stops the swarm, edits, wakes, sleeps and makes creatures, and sets the values the ecology's rules use. No approval of yours is asked for these. Scoring, approvals, permissions, tools, spending and your rules are refused. Each change and refusal is shown in Messages and the log. Not yet run on live models.
+
 ## The rest of the ecosystem (2026-12-31)
 
 - **Added** a swarm is also marked doubted when what it committed is later read as taken back: every file it replaced is found as it was before, after having been read from the repository as the swarm left it. Past hives and the queen say which of the two it was. No points change, and your next verdict on it settles it. Only changes made through the app's approved file proposals are seen. Not compiled or run.

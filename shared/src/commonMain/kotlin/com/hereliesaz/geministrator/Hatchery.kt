@@ -43,7 +43,7 @@ internal fun hatchFromRun(
         tokenBudget = null,
         geneticTokenCap = first.effectiveTokenBudget(),
         hatchedFromRunId = run.id.value,
-    ), EchoBirthSeed(run.id, ids, echo, emptyMap(), emptyMap()), reports, configuredModels)
+    ), EchoBirthSeed(run.id, ids, echo, emptyMap(), emptyMap(), EcologyValueBook.at(run.createdAtEpochMillis)), reports, configuredModels)
     // Likeness is not inferred from the currently edited roster or provider names: without the run's own it stays unknown.
     val kinships = if (run.roleSnapshot.isEmpty()) emptyMap() else hatchKinships(run, contributors, reports)
     val matches = if (run.roleSnapshot.isEmpty()) emptyMap() else hatchMatches(run, contributors, reports)
@@ -70,7 +70,7 @@ internal fun hatchFromRun(
         hatchedFromRunId = run.id.value,
     )
     val grown = withExtraParents(run, pairChild, contributors.drop(2))
-    return mutateHatchedGenome(run, grown, EchoBirthSeed(run.id, ids, echo, kinships, matches), reports, configuredModels)
+    return mutateHatchedGenome(run, grown, EchoBirthSeed(run.id, ids, echo, kinships, matches, EcologyValueBook.at(run.createdAtEpochMillis)), reports, configuredModels)
 }
 
 /** A child has at most this many parents, the same bound a pollinated child has. */
@@ -238,14 +238,15 @@ internal fun hatchMatches(
 }
 
 @Serializable
-private data class MutationAsk(val echo: Int)
+private data class MutationAsk(val echo: Int, val chance: Int?, val echoThatAdds: Int?)
 
 /** The chance of a mutation, in hundredths of a percent: the generator's amount, and what the child's own [echo] adds (`evolution.mutationChance`). */
-internal fun mutationChance(echo: Int): Int = askQueenRules("evolution.mutationChance", MutationAsk(echo))
+internal fun mutationChance(echo: Int, values: EcologyValues = EcologyValues()): Int =
+    askQueenRules("evolution.mutationChance", MutationAsk(echo, values.mutationChance, values.echoThatAdds))
 
 /** Each functional locus has its own stable, independently keyed draw. */
 private fun mutationDraw(run: WorkflowRun, echo: Int, locus: String): Boolean {
-    val chance = mutationChance(echo)
+    val chance = mutationChance(echo, EcologyValueBook.at(run.createdAtEpochMillis))
     return ("${run.id.value}:$locus-mutation-v1").hashCode().toUInt() % 10_000u < chance.toUInt()
 }
 

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{dish, read, unknown, write};
 
 /// Echo past this, in hundredths, adds no more mutation.
-const ECHO_THAT_ADDS: i32 = 6_000;
+pub(crate) const ECHO_THAT_ADDS: i32 = 6_000;
 /// Echo's ceiling, in hundredths.
 const ECHO_MAX: i32 = 10_000;
 
@@ -18,12 +18,18 @@ const ECHO_MAX: i32 = 10_000;
 struct MutationAsk {
     /// The child's Echo at birth, in hundredths.
     echo: i32,
+    /// The generator's amount as the queen set it, and the Echo past which it adds no more; unset, the values here.
+    #[serde(default)]
+    chance: Option<i32>,
+    #[serde(default, rename = "echoThatAdds")]
+    echo_that_adds: Option<i32>,
 }
 
 /// The chance of a mutation, in hundredths of a percent: the generator's amount, which every hive gets, and what the
 /// child's own Echo adds, 1% for each 10 points up to 6% at Echo 60.
-fn mutation_chance(echo: i32) -> i32 {
-    dish::MUTATION + echo.clamp(0, ECHO_THAT_ADDS) / 10
+fn mutation_chance(ask: &MutationAsk) -> i32 {
+    let adds = ask.echo_that_adds.unwrap_or(ECHO_THAT_ADDS).max(0);
+    ask.chance.unwrap_or(dish::MUTATION) + ask.echo.clamp(0, adds) / 10
 }
 
 /// One role of the run, with only what is heritable about it.
@@ -283,7 +289,7 @@ fn best_fed(ask: &FedAsk) -> Option<&str> {
 
 pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
     match op {
-        "mutationChance" => write(&mutation_chance(read::<MutationAsk>(json)?.echo)),
+        "mutationChance" => write(&mutation_chance(&read::<MutationAsk>(json)?)),
         "match" => write(&matches(&read(json)?)),
         "wake" => write(&wake(read(json)?)),
         "confidence" => write(&confidence(&read(json)?)),
@@ -301,9 +307,22 @@ mod tests {
 
     #[test]
     fn echo_adds_to_the_generators_amount() {
-        let chances = [0, 1_500, 3_000, 6_000, 10_000].map(mutation_chance);
+        let of = |echo| {
+            mutation_chance(&MutationAsk {
+                echo,
+                chance: None,
+                echo_that_adds: None,
+            })
+        };
+        let chances = [0, 1_500, 3_000, 6_000, 10_000].map(of);
         assert_eq!(chances, [200, 350, 500, 800, 800]);
-        assert_eq!(mutation_chance(-1), dish::MUTATION);
+        assert_eq!(of(-1), dish::MUTATION);
+        let changed = MutationAsk {
+            echo: 9_000,
+            chance: Some(0),
+            echo_that_adds: Some(1_000),
+        };
+        assert_eq!(mutation_chance(&changed), 100);
     }
 
     fn role(id: &str, model: &str, authorities: &[&str], parents: &[&str]) -> serde_json::Value {
