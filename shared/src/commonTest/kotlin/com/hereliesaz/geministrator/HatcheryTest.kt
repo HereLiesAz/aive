@@ -132,13 +132,14 @@ class HatcheryTest {
         fun childOf(partner: RoleDefinition) = pairWith(partner).let { (source, roster) ->
             assertNotNull(hatchFromRun(source, roster, reports = evidence(source)))
         }
-        // The engineer's own child remembers from the engineer's bank: five genes of six. A stranger on the same
-        // Source and model, permitted nothing, shares three of six.
+        // The engineer's own child is the engineer: every gene. A stranger on the same Source and model, permitted
+        // nothing and born of another, shares three genes of five.
         val kin = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("twin"),
             instructions = "Something else entirely.", parents = listOf(engineer.id))
-        val stranger = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("twin"), authorities = emptySet())
-        assertEquals(83, match(kin))
-        assertEquals(50, match(stranger))
+        val stranger = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("twin"), authorities = emptySet(),
+            parents = listOf(com.hereliesaz.geministrator.domain.RoleDefinitionId("other")))
+        assertEquals(100, match(kin))
+        assertEquals(60, match(stranger))
         assertFalse(childOf(kin).instructions in setOf(engineer.instructions + "\n\n" + kin.instructions,
             kin.instructions + "\n\n" + engineer.instructions))
         assertEquals(engineer.instructions, childOf(stranger).instructions)
@@ -151,7 +152,7 @@ class HatcheryTest {
         for (partner in listOf(twin, other)) {
             val roster = listOf(engineer, partner)
             val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to partner), roster)
-            assertEquals(listOf(66), hatchMatches(source, roster, evidence(source)).values.toList())
+            assertEquals(listOf(100), hatchMatches(source, roster, evidence(source)).values.toList())
             assertEquals(emptyMap(), hatchMatches(source, roster, emptyList()))
         }
     }
@@ -223,7 +224,7 @@ class HatcheryTest {
         val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to unlike), two)
         val reports = evidence(source).map { it.copy(model = "model-${it.taskDefinitionId.value}") }
         assertEquals(setOf(40), hatchKinships(source, two, reports).values.toSet())
-        assertEquals(setOf(42), hatchMatches(source, two, reports).values.toSet())
+        assertEquals(setOf(60), hatchMatches(source, two, reports).values.toSet())
         val hybrid = assertNotNull(hatchFromRun(source, two, reports = reports))
         assertEquals(setOf(engineer.id, unlike.id), hybrid.parents.toSet())
         assertFalse(hybrid.enabled)
@@ -306,7 +307,7 @@ class HatcheryTest {
         assertEquals(spatialAgentGenome(mixed), spatialLineageGenomes(roster + (hybrid.id to hybrid))[hybrid.id])
     }
 
-    /** Kinship 80 with the engineer, so not a near-clone; their genes match 66%, since capabilities are not genes. */
+    /** Kinship 80 with the engineer, so not a near-clone; their genes match 100%, since capabilities are not genes. */
     private val partner = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("partner"),
         capabilitiesRequired = engineer.capabilitiesRequired + AgentCapability.Testing)
     private val extra = engineer.copy(

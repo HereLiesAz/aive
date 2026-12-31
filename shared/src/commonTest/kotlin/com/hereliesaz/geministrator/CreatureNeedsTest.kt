@@ -370,9 +370,9 @@ class CreatureNeedsTest {
         val settled = EchoHistory(balances = mapOf(engineer.id to 500, clone.id to 1_000)).advance(source, evidence)
         assertNull(settled.balances[child.id])
         // The consumer receives the clone's output once (+40); both known parent balances sum (they are near-clones),
-        // and their genes, which differ only in the bank each remembers from (66%), add 9.
+        // and their genes, identical since neither was born of anything, add 60.
         val inherited = settled.withBirths(listOf(child))
-        assertEquals(2_440, inherited.balances[child.id])
+        assertEquals(7_540, inherited.balances[child.id])
         assertEquals(inherited, inherited.withBirths(listOf(child)))
         assertEquals(inherited, inherited.advance(source, evidence))
         assertNull(settled.withBirths(listOf(child.copy(hatchedFromRunId = "wrong"))).balances[child.id])

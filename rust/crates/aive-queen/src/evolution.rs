@@ -59,13 +59,13 @@ struct Shared {
     share: i32,
 }
 
-/// The banks a creature remembers from: its own and its ancestors'.
-fn lineage<'a>(of: &'a Creature, all: &BTreeMap<&str, &'a Creature>) -> BTreeSet<&'a str> {
-    let mut seen = BTreeSet::from([of.id.as_str()]);
+/// The creatures whose banks this one was born remembering: its ancestors'.
+fn ancestors<'a>(of: &'a Creature, all: &BTreeMap<&str, &'a Creature>) -> BTreeSet<&'a str> {
+    let mut seen = BTreeSet::new();
     let mut waiting = vec![of];
     while let Some(creature) = waiting.pop() {
         for parent in &creature.parents {
-            if seen.insert(parent) {
+            if seen.insert(parent.as_str()) {
                 waiting.extend(all.get(parent.as_str()).copied());
             }
         }
@@ -73,9 +73,9 @@ fn lineage<'a>(of: &'a Creature, all: &BTreeMap<&str, &'a Creature>) -> BTreeSet
     seen
 }
 
-/// The genome of section 5: Source and model, what it remembers, and what it may touch. Instructions are not in it.
+/// The genome of section 5, but for memory: Source and model, and what it may touch. Instructions are not in it.
 /// None where the Source or the model is unknown.
-fn genes(of: &Creature, all: &BTreeMap<&str, &Creature>) -> Option<BTreeSet<String>> {
+fn configured(of: &Creature) -> Option<BTreeSet<String>> {
     let source = of.source.as_deref().filter(|s| !s.is_empty())?;
     let model = of.model.as_deref().filter(|m| !m.is_empty())?;
     let mut genes = BTreeSet::from([format!("source:{source}"), format!("model:{model}")]);
@@ -84,27 +84,55 @@ fn genes(of: &Creature, all: &BTreeMap<&str, &Creature>) -> Option<BTreeSet<Stri
         genes.insert("unrestricted".to_owned());
     }
     genes.extend(of.tools.iter().map(|t| format!("tool:{t}")));
-    genes.extend(lineage(of, all).iter().map(|id| format!("memory:{id}")));
     Some(genes)
+}
+
+struct Candidate<'a> {
+    id: &'a str,
+    configured: BTreeSet<String>,
+    ancestors: BTreeSet<&'a str>,
+}
+
+/// What one of a pair remembers, as genes: its ancestors' banks, and its own where the other was born remembering it.
+/// So a clone carries the same memory genes as its parent, and two creatures born of nothing carry none.
+fn genes(of: &Candidate, other: &Candidate) -> BTreeSet<String> {
+    let own = other.ancestors.contains(of.id).then_some(of.id);
+    let mut genes = of.configured.clone();
+    genes.extend(
+        of.ancestors
+            .iter()
+            .copied()
+            .chain(own)
+            .map(|id| format!("memory:{id}")),
+    );
+    genes
 }
 
 /// Every pair of the possible parents whose genes are both known.
 fn matches(ask: &MatchAsk) -> Vec<Shared> {
     let all: BTreeMap<&str, &Creature> = ask.creatures.iter().map(|c| (c.id.as_str(), c)).collect();
-    let known: Vec<(&str, BTreeSet<String>)> = ask
+    let known: Vec<Candidate> = ask
         .of
         .iter()
-        .filter_map(|id| Some((id.as_str(), genes(all.get(id.as_str())?, &all)?)))
+        .filter_map(|id| {
+            let creature = *all.get(id.as_str())?;
+            Some(Candidate {
+                id: id.as_str(),
+                configured: configured(creature)?,
+                ancestors: ancestors(creature, &all),
+            })
+        })
         .collect();
     let mut shared = Vec::new();
-    for (i, (a, mine)) in known.iter().enumerate() {
-        for (b, theirs) in &known[i + 1..] {
-            let both = mine.intersection(theirs).count();
+    for (i, a) in known.iter().enumerate() {
+        for b in &known[i + 1..] {
+            let (mine, theirs) = (genes(a, b), genes(b, a));
+            let both = mine.intersection(&theirs).count();
             // Never empty: a known genome has at least its Source.
-            let either = mine.union(theirs).count();
+            let either = mine.union(&theirs).count();
             shared.push(Shared {
-                a: (*a).to_owned(),
-                b: (*b).to_owned(),
+                a: a.id.to_owned(),
+                b: b.id.to_owned(),
                 share: i32::try_from(both * 100 / either).unwrap_or(100),
             });
         }
@@ -194,14 +222,19 @@ mod tests {
 
     #[test]
     fn a_match_is_the_share_of_genes_in_common() {
-        // Source, model and unrestricted tools are shared; the two memory banks are not.
+        // Configured alike and born of nothing: the same genes.
         let two = [role("a", "m", &[], &[]), role("b", "m", &[], &[])];
-        assert_eq!(shares(&two, &["a", "b"]), [60]);
+        assert_eq!(shares(&two, &["a", "b"]), [100]);
         let other_model = [role("a", "m", &[], &[]), role("b", "n", &[], &[])];
-        assert_eq!(shares(&other_model, &["a", "b"]), [33]);
-        // A child remembers from its parent's bank as well as its own.
+        assert_eq!(shares(&other_model, &["a", "b"]), [50]);
+        // A clone is its parent: it was born remembering the parent's bank.
         let descent = [role("a", "m", &[], &[]), role("c", "m", &[], &["a"])];
-        assert_eq!(shares(&descent, &["a", "c"]), [80]);
+        assert_eq!(shares(&descent, &["a", "c"]), [100]);
+        // Born of different parents, or only one born of any, they remember differently.
+        let strangers = [role("a", "m", &[], &["x"]), role("b", "m", &[], &["y"])];
+        assert_eq!(shares(&strangers, &["a", "b"]), [60]);
+        let one = [role("a", "m", &[], &[]), role("b", "m", &[], &["y"])];
+        assert_eq!(shares(&one, &["a", "b"]), [75]);
         // Grandparents count, through a parent that is in the run; a loop in the record ends.
         let line = [
             role("a", "m", &[], &["c"]),

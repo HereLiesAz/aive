@@ -218,7 +218,7 @@ private data class SharedGenes(val a: String, val b: String, val share: Int)
 
 /**
  * How many of their genes each pair of contributors has in common, as a percentage (`evolution.match`): Source, model,
- * authorities, tool ceiling and the memory banks of their lineage. Instructions are not genes. A pair is left out
+ * authorities, tool ceiling and the memory banks they were born remembering. Instructions are not genes. A pair is left out
  * where either Source or model is unknown.
  */
 internal fun hatchMatches(
