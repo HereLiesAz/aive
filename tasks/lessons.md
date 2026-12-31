@@ -162,3 +162,5 @@ The same offer (a controller change to the Play pipeline) was put at the end of 
 ## The owner's written prompts stay (2026-12-30)
 
 The owner: "No, KEEP antagonist's initial prompt as I explicitly wrote it". A design's *proposed* cut to text the owner wrote is not a default. Rule: never remove or reword the Antagonist's prompt; before cutting any prompt, check whether the owner wrote it, and keep it if so.
+
+- 2026-12-31: Termux retains only the newest proot package. When its watcher reports a newer package, update the build URL and SHA-256 from the package index and the third-party notice together; keep dependency verification in the build and run the Android release task.
