@@ -13,6 +13,7 @@ import com.hereliesaz.geministrator.providers.AgentProvider
 import com.hereliesaz.geministrator.providers.AgentRunHandle
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.providers.ProviderActionResult
+import com.hereliesaz.geministrator.providers.situation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -121,10 +122,12 @@ private class CompletingGovernedProvider : AgentProvider {
 
     override suspend fun start(request: AgentTaskRequest): AgentRunHandle {
         // Assert policy delivery at the provider boundary without using the policy as the oracle.
-        assertTrue(request.roleInstructions.contains("Timestamp every response: mm/dd/yyyy hh:mm am/pm"))
-        assertTrue(request.roleInstructions.contains("caller outside its own tests"))
-        assertTrue(request.roleInstructions.contains("versionMinor"))
-        assertTrue(request.roleInstructions.contains("request a Glee Audit from the Antagonist"))
+        assertTrue(request.roleInstructions.startsWith("- Never make a change not explicitly requested"))
+        assertTrue(!request.roleInstructions.contains("Timestamp every response"))
+        assertTrue(!request.roleInstructions.contains("request a Glee Audit"))
+        val situation = requireNotNull(request.situation())
+        assertTrue(situation.startsWith("Waiting on this:"))
+        assertTrue("Permitted: " in situation)
         if (request.taskRunId.value.endsWith("-review")) {
             assertTrue(request.roleInstructions.contains(com.hereliesaz.geministrator.domain.BuiltInRoles.CodeReviewer.instructions))
             assertTrue(!request.roleInstructions.contains("# You are the Antagonist."))

@@ -18,6 +18,8 @@ import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.providers.ProviderActionResult
 import com.hereliesaz.geministrator.providers.ProviderArtifact
 import com.hereliesaz.geministrator.providers.ProviderBilling
+import com.hereliesaz.geministrator.providers.SITUATION_PROMPT_LABEL
+import com.hereliesaz.geministrator.providers.situation
 import com.hereliesaz.geministrator.workflow.MayChangeLines
 import com.hereliesaz.geministrator.workflow.WorkKind
 import com.hereliesaz.geministrator.workflow.approvedEnginePlan
@@ -90,7 +92,13 @@ class ExternalSessionAgentProvider(
             ?: throw IllegalStateException("This step has no role, so no joined session can be chosen for it")
         val title = (request.orchestrationContext.taskName ?: request.objective.lineSequence().firstOrNull().orEmpty()).trim().take(120)
         val upstream = request.contextArtifacts.filter { !it.textContent.isNullOrBlank() }
-        val context = upstream.take(CONTEXT_COUNT_MAX).map {
+        // The step's situation goes as context of its own: after long role instructions the offer would cut it off.
+        val situation = listOfNotNull(
+            request.situation()?.let {
+                OfferContext(label = SITUATION_PROMPT_LABEL, text = ControlRedaction.scrub(it).take(CONTEXT_MAX), untrusted = upstream.isNotEmpty())
+            },
+        )
+        val context = situation + upstream.take(CONTEXT_COUNT_MAX).map {
             OfferContext(
                 label = "${it.kind}: ${it.label}".take(160),
                 text = ControlRedaction.scrub(it.textContent.orEmpty()).take(CONTEXT_MAX),

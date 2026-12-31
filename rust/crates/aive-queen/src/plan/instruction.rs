@@ -14,6 +14,13 @@ static TEACHING_WORDS: LazyLock<Regex> = LazyLock::new(|| {
     pattern(r"\b(teach|taught|tutor|learn|explain|walk me through|ins and outs|show me how)")
 });
 
+/// A step is put as a situation (docs/Procedural-Ecosystem.md, section A): the planner names what is at issue and who is
+/// to be asked, and writes no part for them to play.
+const AT_ISSUE_INSTRUCTION: &str = concat!(
+    " A step's objective says what is at issue and what is needed from the answer, and its role says who is asked.",
+    " Write nothing in an objective about what the one asked is, or how well to do it.",
+);
+
 /// The linked repository: its name, and where it lives by the app's name for it.
 #[derive(Deserialize)]
 pub(crate) struct Repository {
@@ -43,6 +50,7 @@ pub(crate) struct Ask {
 pub(crate) fn new_workflow(ask: &Ask) -> String {
     let mut out = "Create the minimal executable dependency-correct workflow DAG needed to satisfy the objective.".to_owned();
     out.push_str(SMALLEST_PLAN_INSTRUCTION);
+    out.push_str(AT_ISSUE_INSTRUCTION);
     out.push_str(&ask.resources_instruction);
     if let Some(repository) = &ask.repository {
         out.push_str(" A repository is linked (");
@@ -123,7 +131,7 @@ mod tests {
     fn no_repository_and_no_lesson_keeps_the_original_instruction() {
         assert_eq!(
             new_workflow(&ask("Fix the login bug", None)),
-            format!("{BASE}{SMALLEST_PLAN_INSTRUCTION} RESOURCES")
+            format!("{BASE}{SMALLEST_PLAN_INSTRUCTION}{AT_ISSUE_INSTRUCTION} RESOURCES")
         );
     }
 

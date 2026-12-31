@@ -20,6 +20,7 @@ import com.hereliesaz.geministrator.providers.ProviderArtifact
 import com.hereliesaz.geministrator.providers.llm.TextGenerationApi
 import com.hereliesaz.geministrator.providers.llm.InterruptibleGeneration
 import com.hereliesaz.geministrator.providers.llm.TextGenerationResult
+import com.hereliesaz.geministrator.providers.situation
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -447,6 +448,7 @@ internal class LocalWorkspaceAgentProvider(
         appendLine("Design a pre-code verification contract. Do not inspect or infer implementation code.")
         appendLine("Task: ${request.objective.trim()}")
         appendLine("Role instructions: ${request.roleInstructions.trim()}")
+        request.situation()?.let { appendLine(it) }
         if (request.acceptanceCriteria.isNotEmpty()) {
             appendLine("Acceptance criteria:")
             request.acceptanceCriteria.forEach { appendLine("- ${it.description.trim()}") }
@@ -735,6 +737,7 @@ internal class LocalWorkspaceAgentProvider(
         appendLine("Repository root: ${root.name}")
         appendLine("Task: ${request.objective.trim()}")
         appendLine("Role instructions: ${request.roleInstructions.trim()}")
+        request.situation()?.let { appendLine(it) }
         if (request.acceptanceCriteria.isNotEmpty()) {
             appendLine("Acceptance criteria:")
             request.acceptanceCriteria.forEach { appendLine("- ${it.description.trim()}") }
@@ -767,6 +770,11 @@ internal class LocalWorkspaceAgentProvider(
         appendLine()
         appendLine("ROLE INSTRUCTIONS")
         appendLine(request.roleInstructions.trim())
+        request.situation()?.let {
+            appendLine()
+            appendLine("SITUATION")
+            appendLine(it)
+        }
         if (request.acceptanceCriteria.isNotEmpty()) {
             appendLine()
             appendLine("ACCEPTANCE CRITERIA")

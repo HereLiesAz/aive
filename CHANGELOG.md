@@ -4,6 +4,15 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Positions (2026-12-31)
+
+Not compiled (Kotlin) and no tests run.
+
+- **Changed** each step of a swarm is sent its situation: what waits on it, what has been said to it and by whom, what it may touch, and the form of its answer. It is asked to quote what it takes up and to say what changed its mind.
+- **Changed** the rules sent to every agent ahead of its own instructions are cut to one: never make a change you did not ask for, and ask first. The others (time stamps, audit requests, terseness and the like) are gone; your own instructions to a creature are where such things go.
+- **Changed** the planner and the plan reviewer are no longer cast in parts: a step's objective says what is at issue, and its role says who is asked.
+- **Unchanged** the Antagonist's prompt is sent as written.
+
 ## Fixes (2026-12-31)
 
 - **Fixed** Past hives shows a confidence as soon as it is worked out, and works it out for swarms that completed before there was one.

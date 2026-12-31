@@ -100,7 +100,16 @@ A run is named after its host (`claude:`, `codex:`, `gemini:` and the session's 
 
 ### The delay of a prompt
 
-A prompt waits for the hook: the script, the start of the `aive` program and the search. `python3 scripts/measure-prompt-hook.py` measures it on a throwaway home folder, repository and seed. It banks made-up sessions through the hooks, then times the same prompt again and again, beside the start of the program alone. It needs `aive` on the PATH or `--aive <file>`. No numbers are recorded yet.
+A prompt waits for the hook: the script, the start of the `aive` program and the search. `python3 scripts/measure-prompt-hook.py` measures it on a throwaway home folder, repository and seed. It banks made-up sessions through the hooks, then times the same prompt again and again, beside the start of the program alone. It needs `aive` on the PATH or `--aive <file>`.
+
+Measured 2026-12-31 on a 4-core cloud machine, 20 made-up sessions banked, the same prompt 20 times, in milliseconds:
+
+| | median | fastest | slowest |
+|---|---|---|---|
+| A prompt, the whole hook | 1602 | 1521 | 1768 |
+| Starting the program alone | 341 | 314 | 384 |
+
+So a prompt waits about 1.6 seconds, of which about 1.3 is past the start of the program. No phone or laptop was measured, and no live session.
 
 ### The workflow
 

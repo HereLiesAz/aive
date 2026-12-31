@@ -116,6 +116,8 @@ An agent is given a situation:
 
 It answers as itself. It may agree, object, change its mind, or start somewhere else.
 
+**One exception, ruled by the owner on 2026-12-31:** the Antagonist keeps its initial prompt exactly as written ([section 8](#8-for-the-owner-to-decide)).
+
 This already exists in one place. When you ask the hive a question in chat, `K/queen/CollectiveAnswer.kt` tells each participant to "respond as yourself", and that "you may be persuaded by anything, or remain unconvinced". Each says in its own words whether another's argument changed its mind. The one who relays the result is told it is not a judge. The blueprint extends that from the chat to the work.
 
 ## Argument is the conflict
@@ -435,6 +437,14 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 | The chat path already speaks this way (`answerCollectively`): separate openings, replies addressed to a named utterance, self-reported persuasion, a relay that does not judge | Bring runs to it. It is the base to build on, not a second system |
 | The planner and plan reviewer assign work and judge it | The planner names what is at issue and who is to be asked |
 
+**Built 2026-12-31, not compiled (Kotlin) or tested.**
+
+- **The situation** (`rust/crates/aive-queen/src/situation.rs`, `K/workflow/StepSituation.kt`). Every run step's request carries a `Situation` block: what waits on it, what has been said to it (each upstream result, numbered, with the role and step it came from; a line to a place is not attributed), what it may touch, and the form of the answer. It is asked to quote what it takes up and to say by number what changed its mind, where its required form has room. Every provider that writes a prompt carries it.
+- **Roles.** A run step is still sent its role's limits and required forms, and your own instructions to it.
+- **The rules sent first** (`K/workflow/SwarmInstructions.kt`) are cut to one: never make a change not requested; ask first.
+- **Planner and reviewer.** The planner is told a step's objective says what is at issue and its role who is asked, and to write nothing about what the one asked is. The reviewer is no longer told "You are" its name.
+- **Not built:** "Room" is not stated. What an agent says changed its mind stays in its answer: no field is read from it, so `persuadedBy` is not recorded in runs.
+
 ### B. Retroactive scoring
 
 | Today | Change |
@@ -534,7 +544,7 @@ The binding rule holds in both: nothing is drawn that did not happen. The memory
 |---|---|---|
 | **0. Retroactive scoring** | Section B: a verdict you can give or change at any time, corrections that reach what was built on the score, then the later signals one by one | Useful now, in real work, whatever becomes of the rest. Everything after it learns from scores, so it comes first |
 | **1. One experiment** | Two problem families and a runner on the existing harness and conversation. No engine change | Whether arrangement and conflict help at all |
-| **2. Positions** | Section A | Whether agents argue better as themselves than in costume |
+| **2. Positions** | Section A, built 2026-12-31 | Whether agents argue better as themselves than in costume |
 | **3. Places** | Section C | Redundancy in real work |
 | **4. Claims and feeding** | Sections D and E, in the dish only | Whether a balance forms |
 | **5. The generator** | Terrain, climate, afterlife, held-back cultures, the store | Whether what is learned carries to new ground, and lasts |
@@ -575,7 +585,7 @@ Then take the winners, remove each false claim, and run the rest again. If the a
 
 ## 8. For the owner to decide
 
-1. **What becomes of the Antagonist?** It is a written character with a temperament, and it argues that an agent is *incompetent*: both things this design removes. *Proposed:* it keeps its place in the web (it may answer anyone, unasked) and loses the script.
+1. **What becomes of the Antagonist?** **Ruled 2026-12-31** (the owner): it keeps its initial prompt as written. None of it is cut or reworded, wherever it is sent from. The earlier proposal, that it lose the script, is not taken.
 2. **What becomes of your own instructions to a creature?** The form's "Your instructions" lets you write what this design would not. *Proposed:* keep it. It is you speaking, not the hive casting.
 3. **What if the need changed, and the result did not?** If what you wanted from it is different now, it did not fall short when it was made. *Proposed:* record that apart, with no blame.
 4. **Does a place open at the first line, or wait for more?** Whoever requested the work judges the lines as they compile it, so they need them together. *Proposed:* it waits for every line still running, and a line that falls does not hold it up.

@@ -18,6 +18,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.providers.situation
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -63,6 +64,69 @@ class ProviderTaskRequestFactoryTest {
         assertEquals("aaaaaaa", upstreamOf("next", mapOf("mine" to "aaaaaaa", "theirs" to "bbbbbbb"), *steps))
         val held = arrayOf(step("mine", "dev", held = true), step("theirs", "docs"), step("next", "dev", "mine", "theirs"))
         assertEquals("bbbbbbb", upstreamOf("next", mapOf("mine" to "aaaaaaa", "theirs" to "bbbbbbb"), *held), "held output is not built on")
+    }
+
+    @Test
+    fun aStepIsSentItsSituationWithWhoSaidWhatAndWhatWaits() {
+        val architect = RoleDefinition(id = RoleDefinitionId("architect"), name = "Architect", description = "d", instructions = "")
+        val definition = WorkflowDefinition(
+            id = WorkflowDefinitionId("definition"),
+            name = "Definition",
+            tasks = listOf(
+                TaskDefinition(id = TaskDefinitionId("design"), name = "Design", objective = "Lay it out", roleId = architect.id),
+                TaskDefinition(
+                    id = TaskDefinitionId("build"),
+                    name = "Build",
+                    objective = "Build it",
+                    roleId = architect.id,
+                    dependsOn = setOf(TaskDefinitionId("design")),
+                ),
+                TaskDefinition(
+                    id = TaskDefinitionId("check"),
+                    name = "Check",
+                    objective = "Say what does not hold.",
+                    roleId = architect.id,
+                    dependsOn = setOf(TaskDefinitionId("build")),
+                ),
+            ),
+        )
+        val said = ArtifactRef(
+            id = ArtifactId("plan"),
+            kind = ArtifactKind.CodeChange,
+            taskRunId = TaskRunId("design-run"),
+            label = "The layout",
+            textContent = "two modules",
+            createdAtEpochMillis = 1L,
+        )
+        val designRun = TaskRun(TaskRunId("design-run"), TaskDefinitionId("design"), TaskRunStatus.Completed, assignedRoleId = architect.id, artifacts = listOf(said))
+        val buildRun = TaskRun(TaskRunId("build-run"), TaskDefinitionId("build"), TaskRunStatus.Ready, assignedRoleId = architect.id)
+        val run = WorkflowRun(
+            id = WorkflowRunId("run"),
+            projectId = ProjectId("project"),
+            workflowDefinitionId = definition.id,
+            objective = "Ship",
+            status = WorkflowRunStatus.Running,
+            taskRuns = mapOf(TaskDefinitionId("design") to designRun, TaskDefinitionId("build") to buildRun),
+            createdAtEpochMillis = 1L,
+            updatedAtEpochMillis = 1L,
+            roleSnapshot = listOf(architect),
+        )
+
+        val request = buildProviderTaskRequest(
+            project = Project(id = run.projectId, name = "Project", createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L),
+            definition = definition,
+            run = run,
+            task = definition.tasks[1],
+            taskRun = buildRun,
+            role = architect,
+        )
+
+        val situation = requireNotNull(request.situation())
+        assertTrue("- Check (Architect): Say what does not hold." in situation, situation)
+        assertTrue("#1 by Architect, step \"Design\": The layout" in situation, situation)
+        assertTrue("Permitted: no repository comes with this task." in situation, situation)
+        // It is prompt context, never the role's instructions, which are read for secrets the task names.
+        assertFalse("The layout" in request.roleInstructions)
     }
 
     @Test
@@ -230,6 +294,11 @@ class ProviderTaskRequestFactoryTest {
         assertEquals("[redacted]", request.objective)
         assertFalse(request.roleInstructions.contains(role.instructions))
         assertEquals(listOf(allowedArtifact), request.contextArtifacts)
+        // What was said is numbered with who said it; a redacted run names no step, and an excluded kind is not told at all.
+        val situation = requireNotNull(request.situation())
+        assertTrue("#1 by Secret role: Allowed change" in situation, situation)
+        assertFalse("Sensitive review" in situation, situation)
+        assertTrue("say which, by its number" in situation, situation)
         val promptText = (request.promptContext.stablePrefix + request.promptContext.dynamicContext)
             .joinToString("\n") { it.content }
         assertFalse(promptText.contains("TOP SECRET"))

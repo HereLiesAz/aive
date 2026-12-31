@@ -108,6 +108,17 @@ internal fun buildProviderTaskRequest(
     // A step that can change a linked repository stops for a person's approval of its plan unless the step names a policy of its own
     // (THREAT_MODEL invariant 4); a step that only reads, or that changes nothing, keeps whatever it had.
     val planPolicy = planApprovalPolicyFor(task, role, project)
+    // The step's contract names its tools; a role's tool ceiling (none unless a selected revision set one) only narrows them.
+    val allowedTools = if (task.usesHostFileContext) emptyList() else effectiveAllowedTools(task.contract?.takeUnless { it.startingPoint }?.allowedTools, role.toolCeiling)
+    // The provider stops for approval unless the policy decision point lets the plan proceed.
+    val requirePlanApproval = !InProcessPolicyDecisionPoint.decide(
+        PolicyRequest(
+            subject = PolicySubject.of(role),
+            action = PolicyAction.ProceedPastPlan(planPolicy),
+            resource = PolicyResource.task(task.id, project.repository),
+            context = PolicyContext(workflowRunId = run.id, taskDefinitionId = task.id),
+        ),
+    ).isAllowed
 
     return AgentTaskRequest(
         taskRunId = taskRun.id,
@@ -124,17 +135,8 @@ internal fun buildProviderTaskRequest(
             .filterIsInstance<com.hereliesaz.geministrator.domain.TaskResource.UpstreamArtifacts>()
             .firstOrNull()?.fromTasks?.takeIf { it.isNotEmpty() }
             ?.let { named -> named.mapNotNull { run.taskRuns[it]?.id }.toSet().takeIf { it.isNotEmpty() } },
-        // The step's contract names its tools; a role's tool ceiling (none unless a selected revision set one) only narrows them.
-        allowedTools = if (task.usesHostFileContext) emptyList() else effectiveAllowedTools(task.contract?.takeUnless { it.startingPoint }?.allowedTools, role.toolCeiling),
-        // The provider stops for approval unless the policy decision point lets the plan proceed.
-        requirePlanApproval = !InProcessPolicyDecisionPoint.decide(
-            PolicyRequest(
-                subject = PolicySubject.of(role),
-                action = PolicyAction.ProceedPastPlan(planPolicy),
-                resource = PolicyResource.task(task.id, project.repository),
-                context = PolicyContext(workflowRunId = run.id, taskDefinitionId = task.id),
-            ),
-        ).isAllowed,
+        allowedTools = allowedTools,
+        requirePlanApproval = requirePlanApproval,
         promptContext = PromptContext(
             stablePrefix = listOf(
                 PromptContextBlock(
@@ -151,6 +153,7 @@ internal fun buildProviderTaskRequest(
             dynamicContext = buildList {
                 add(PromptContextBlock("Task", objective, ContextProvenance.KeeperWritten))
                 add(PromptContextBlock("Attempt", taskRun.attempt.toString(), ContextProvenance.KeeperWritten))
+                add(stepSituationBlock(project, definition, run, task, role, allowedTools, requirePlanApproval))
                 // What the last attempt got wrong, so this one can fix it (RetryPolicy.includeFailureContext).
                 taskRun.lastFailure?.takeIf { it.isNotBlank() && taskRun.attempt > 1 }?.let {
                     add(PromptContextBlock("Last attempt was turned back", it, ContextProvenance.AgentArtifact))

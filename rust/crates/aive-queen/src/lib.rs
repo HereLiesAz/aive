@@ -25,6 +25,7 @@ mod review;
 mod revision;
 mod scoring;
 mod signals;
+mod situation;
 mod text;
 mod training;
 mod training_loop;
@@ -40,6 +41,7 @@ pub fn call(op: &str, json: &str) -> Result<String, String> {
         Some(("scoring", name)) => scoring::call(name, json),
         Some(("evidence", name)) => evidence::call(name, json),
         Some(("signals", name)) => signals::call(name, json),
+        Some(("situation", name)) => situation::call(name, json),
         Some(("text", name)) => text::call(name, json),
         Some(("nanny", name)) => nanny::call(name, json),
         Some(("review", name)) => review::call(name, json),
