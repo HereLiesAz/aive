@@ -10,7 +10,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## The rest of the ecosystem (2026-12-31)
 
-- **Added** a swarm is also marked doubted when what it committed is later read as taken back: every file it replaced is found as it was before, after having been read from the repository as the swarm left it. Past hives and the queen say which of the two it was. No points change, and your next verdict on it settles it. Only changes made through the app's approved file proposals are seen. Not compiled or run.
+- **Added** a swarm is also marked doubted when what it committed is later read as taken back: every file it replaced is found as it was before, after having been read from the repository as the swarm left it. Past hives and the queen say which of the two it was. No points change, and your next verdict on it settles it. Only changes made through the app's approved file proposals are seen. Not yet run.
 - **Added** `aive eval --arrangements` also reports which claims an agent says, itself, changed its mind. Nothing is scored by it.
 - **Added** `aive eval --arrangements` reports how often a claim that was right was turned down, and only use showed it.
 - Confidence is raised where different models reached one place without hearing each other, and Past hives says how the less and the more confident results have held.
@@ -22,8 +22,6 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - A step lost after you changed what was asked and ran it again comes back as a season fossil, beside drought.
 
 ## Positions (2026-12-31)
-
-Not compiled (Kotlin) and no tests run.
 
 - **Changed** each step of a swarm is sent its situation: what waits on it, what has been said to it and by whom, what it may touch, and the form of its answer. It is asked to quote what it takes up and to say what changed its mind.
 - **Changed** the rules sent to every agent ahead of its own instructions are cut to one: never make a change you did not ask for, and ask first. The others (time stamps, audit requests, terseness and the like) are gone; your own instructions to a creature are where such things go.

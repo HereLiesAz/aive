@@ -94,7 +94,7 @@ The owner, 2026-12-30: "Mutation is necessary for both advancement and detriment
 - **Stagnation raises no alarm.** Nothing fails and no score falls, so nothing in the ledger would ever ask for a change. That is why mutation cannot wait for a failure. *Proposed:* repairing what went wrong and mutating are two separate jobs of the generator, and the second goes on when there is nothing to repair.
 - **It is constant.** Nothing tries to detect stagnation: results that have stopped moving can also mean the work is easy and well done, and the two look the same.
 - **One spare worth trying is the old way** (approved by the owner). Where the generator has changed how a step is arranged, a second line does it as it was arranged before, so both arrangements meet the same real task on the same day and can be compared. It costs about double on that step, and reads clearly only with one change to it. The generator tries it where it may raise the score; it is not automatic.
-- **Built 2026-12-31 (stage 6), not compiled or run:** the generator's amount is 2% of births for every hive (`dish::MUTATION`, a default), and a child's own Echo at birth adds up to 6% more (`evolution.mutationChance`). No line can change the first number. It is no part of what a culture's seed makes.
+- **Built 2026-12-31 (stage 6), not yet run:** the generator's amount is 2% of births for every hive (`dish::MUTATION`, a default), and a child's own Echo at birth adds up to 6% more (`evolution.mutationChance`). No line can change the first number. It is no part of what a culture's seed makes.
 - **It is judged over generations, not by one child.** *Proposed:* most mutations will do worse than usual. What matters is whether the line is ever better than it used to be.
 - **The cost is paid in lives, and here they can be remembered.** Nature keeps no account of why the dead died, so it pays for the same lesson over and over. *Proposed:* the ledger keeps every line that failed, with its genes and its environment. The deaths are still necessary. Fewer of them need to be repeats.
 
@@ -256,7 +256,7 @@ Variety comes from these: different models, different memories, different things
 
 ## 3. The generator
 
-**Built 2026-12-30 for the arrangement experiment, not compiled or run** ([what is made](Collective-Evaluation.md#the-cultures)): the four families and a detour, terrain, the climate below but for crowding, late need and long wear, held-back cultures and a store of seeds and results. Not built: crowding, use, late vindication, and changing the app's settings. Fossils came with stage 7 (below).
+**Built 2026-12-30 for the arrangement experiment, not yet run** ([what is made](Collective-Evaluation.md#the-cultures)): the four families and a detour, terrain, the climate below but for crowding, late need and long wear, held-back cultures and a store of seeds and results. Not built: crowding, use, late vindication, and changing the app's settings. Fossils came with stage 7 (below).
 
 It makes a **culture** from a seed. The same seed makes the same culture, so two colonies can be put through identical conditions.
 
@@ -327,7 +327,7 @@ Late need has to be fair: it must have been findable at the time. Otherwise the 
 - **The wild feeds it.** A real failure becomes a **fossil**: its shape (what was lost, at what depth, under what condition) is kept, without its content, and the generator makes variants.
 - **Some families and climates are held back** and used only to test, never to select.
 
-**Fossils built 2026-12-31 (stage 7), Kotlin not compiled, no tests run** ([how](Collective-Evaluation.md#real-failures-fossils)). What counts as a real failure, what a shape holds and what a variant takes from it are defaults:
+**Fossils built 2026-12-31 (stage 7), not yet run** ([how](Collective-Evaluation.md#real-failures-fossils)). What counts as a real failure, what a shape holds and what a variant takes from it are defaults:
 
 - **A real failure** is a step of an ended swarm that failed for good, a line lost where its place held included, or a result your latest verdict calls poor. A doubt and the queen's review are not: one only marks, the other is an agent's word. Training swarms and dispute tests are not the wild.
 - **Its shape** is what was lost (step, line or result), the depth (how many steps rest one on another below it) and the condition. The record shows two conditions for certain: drought, a Source that failed, and season, you changing what was asked and running again (drought told first where both are there). Any other is unknown, which is not calm: scarcity, fog, oddity and infestation leave nothing in the record that means them and nothing else. Nothing of the swarm's words or ids is in it.
@@ -363,7 +363,7 @@ Selection acts twice:
 
 There is **no single champion**. The best colony is kept for each kind of climate.
 
-**Built 2026-12-31, not compiled or run.** Both, each as far as a record goes. Creatures: where the app gives a step to a role by the authority it needs and the record of how those roles did says nothing, the one better fed by being taken up than all the others is given it (`evolution.bestFed`); on a tie, the usual one. A role the queen or you named stands. Colonies, in the dish: with `--store`, each climate keeps the arrangement whose results held most for the tokens, among the cultures every arrangement met under it, ties all kept and held-back cultures never counted (`dish.best`). `--bred` also runs those kept, and one variant of each one change away (lines, seats, models, who answers), one never tried where there is one, beside the arrangements always run (`dish.bred`). Each result keeps its colony's genes. Nothing carries a colony into your swarms, and there is no descent ledger.
+**Built 2026-12-31, not yet run.** Both, each as far as a record goes. Creatures: where the app gives a step to a role by the authority it needs and the record of how those roles did says nothing, the one better fed by being taken up than all the others is given it (`evolution.bestFed`); on a tie, the usual one. A role the queen or you named stands. Colonies, in the dish: with `--store`, each climate keeps the arrangement whose results held most for the tokens, among the cultures every arrangement met under it, ties all kept and held-back cultures never counted (`dish.best`). `--bred` also runs those kept, and one variant of each one change away (lines, seats, models, who answers), one never tried where there is one, beside the arrangements always run (`dish.bred`). Each result keeps its colony's genes. Nothing carries a colony into your swarms, and there is no descent ledger.
 
 ### Confidence is a second score
 
@@ -385,9 +385,9 @@ A result can be right with low confidence, as a clone's usually is. It can be wr
 - **The generator and you see it. The agents do not,** as with every score.
 - **It is not a memory's `confidence`.** That field already exists (`K/memory/MemoryModels.kt`) and helps decide what a fold keeps. This one must not feed it.
 
-**Built 2026-12-31 (stage 6), not compiled or run.** A swarm that completes has a confidence: 100 less the mean Echo, after the swarm, of whoever did each agent step (`evolution.confidence`). It is kept beside the scores (`QueenScoreState.confidences`), once for each way the swarm ended, and shown to you under the swarm in Past hives. No agent is sent it, it changes no score, choice or memory, and where no Echo is known there is none. That formula is a default.
+**Built 2026-12-31 (stage 6), not yet run.** A swarm that completes has a confidence: 100 less the mean Echo, after the swarm, of whoever did each agent step (`evolution.confidence`). It is kept beside the scores (`QueenScoreState.confidences`), once for each way the swarm ended, and shown to you under the swarm in Past hives. No agent is sent it, it changes no score, choice or memory, and where no Echo is known there is none. That formula is a default.
 
-**Raised and checked, built 2026-12-31, not compiled or run.** Where a swarm's places were reached by different models that did not hear each other (two or more completed lines, different reported models), the confidence takes back, of what Echo took, the share of the places reached that way. Nothing else raises it: memories are not read, and a run has no claims to be answered. How much it raises is a default. The check is one line in Past hives: of the swarms something was since said about (your verdict, or a standing doubt), the less confident half held so many of so many, the more confident half so many. It changes nothing by itself.
+**Raised and checked, built 2026-12-31, not yet run.** Where a swarm's places were reached by different models that did not hear each other (two or more completed lines, different reported models), the confidence takes back, of what Echo took, the share of the places reached that way. Nothing else raises it: memories are not read, and a run has no claims to be answered. How much it raises is a default. The check is one line in Past hives: of the swarms something was since said about (your verdict, or a standing doubt), the less confident half held so many of so many, the more confident half so many. It changes nothing by itself.
 
 ### Retroactive scoring
 
@@ -408,7 +408,7 @@ A result can be right with low confidence, as a clone's usually is. It can be wr
 
 You saying so is certain. The rest are clues: a later failure may not be this result's fault. *Proposed:* a clue marks the score as doubted, and it counts for less until you or a check settles it.
 
-**Built 2026-12-31, not compiled or run.** Two clues mark a swarm doubted (`review.doubted`): a swarm continuing it failing a test or CI step, and what it committed being taken back. The second is read only from swarms' own records: every file the commit replaced is later read from the repository as the commit left it, and after that found as it was before (`K/workflow/improvement/FileRecords.kt`). A branch that was never merged is never read as the commit left it, so it gives no clue; putting the change back again lifts the doubt; files the commit created are not looked at. A revert no swarm reads, a fix made some other way, a failure traced to a result and a later swarm redoing it are not seen: nothing in the record shows them without guessing.
+**Built 2026-12-31, not yet run.** Two clues mark a swarm doubted (`review.doubted`): a swarm continuing it failing a test or CI step, and what it committed being taken back. The second is read only from swarms' own records: every file the commit replaced is later read from the repository as the commit left it, and after that found as it was before (`K/workflow/improvement/FileRecords.kt`). A branch that was never merged is never read as the commit left it, so it gives no clue; putting the change back again lifts the doubt; files the commit created are not looked at. A revert no swarm reads, a fix made some other way, a failure traced to a result and a later swarm redoing it are not seen: nothing in the record shows them without guessing.
 
 **4. The blame goes where the argument went.** When a result falls short, the hive reads back through the record: which place gave way, which claim won there, who relied on it, and **whether anyone had objected and lost**. If someone had, the fault lies in how that objection was heard, which is the arrangement, and that is what changes. If nobody had, what was missing was somebody who would. Those need different repairs.
 
@@ -416,7 +416,7 @@ You saying so is certain. The rest are clues: a later failure may not be this re
 
 Culling is dormancy. A quiet creature leaves the active web as a spore and can be brought back, which it must be if what silenced it is later taken back. No memory is deleted.
 
-**Built 2026-12-31 (stage 6), not compiled or run.** A starved creature goes dormant (`RoleDefinition.dormant`) where the pruning switch is on, and wakes when its reserve, worked out again from the record, is above 0 (`evolution.wake`). It is looked at when a swarm ends, when a review lands and when you give a verdict. Switching a creature on yourself also ends its dormancy; one you switched off is never woken.
+**Built 2026-12-31 (stage 6), not yet run.** A starved creature goes dormant (`RoleDefinition.dormant`) where the pruning switch is on, and wakes when its reserve, worked out again from the record, is above 0 (`evolution.wake`). It is looked at when a swarm ends, when a review lands and when you give a verdict. Switching a creature on yourself also ends its dormancy; one you switched off is never woken.
 
 ## 5. The genome
 
@@ -429,7 +429,7 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 | | Who hears whom, and when | `dependsOn`, `TaskDefinition.resources` |
 | | How many lines, how much room | **New** |
 
-`instructions` is not in the genome. Under this design there is no part to inherit. **Built 2026-12-31, not compiled or run:** a hatched child carries its first parent's text as it is, a pollinated one the text of the parent it follows. Nothing is joined, added from another contributor or mutated (`K/Hatchery.kt`, `K/ReviewerPollen.kt`). Your instructions to a creature are kept (section 8).
+`instructions` is not in the genome. Under this design there is no part to inherit. **Built 2026-12-31, not yet run:** a hatched child carries its first parent's text as it is, a pollinated one the text of the parent it follows. Nothing is joined, added from another contributor or mutated (`K/Hatchery.kt`, `K/ReviewerPollen.kt`). Your instructions to a creature are kept (section 8).
 
 ## 6. Changes to the code
 
@@ -443,7 +443,7 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 | The chat path already speaks this way (`answerCollectively`): separate openings, replies addressed to a named utterance, self-reported persuasion, a relay that does not judge | Bring runs to it. It is the base to build on, not a second system |
 | The planner and plan reviewer assign work and judge it | The planner names what is at issue and who is to be asked |
 
-**Built 2026-12-31, not compiled (Kotlin) or tested.**
+**Built 2026-12-31, not yet run.**
 
 - **The situation** (`rust/crates/aive-queen/src/situation.rs`, `K/workflow/StepSituation.kt`). Every run step's request carries a `Situation` block: what waits on it, what has been said to it (each upstream result, numbered, with the role and step it came from; a line to a place is not attributed), what it may touch, and the form of the answer. It is asked to quote what it takes up and to say by number what changed its mind, where its required form has room. Every provider that writes a prompt carries it.
 - **Roles.** A run step is still sent its role's limits and required forms, and your own instructions to it.
@@ -467,7 +467,7 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 
 ### C. Places and lines
 
-**Built 2026-12-30, not compiled or run.** A planned step may carry a `place` name; steps with the same name are lines. The planner is told it may name places (`PLACE_INSTRUCTION`, `orchestration/Places.kt`). Whatever waits on one line waits on all of them, so the place waits for every line still working. A line that fails for good is set aside while another line of its place is not lost; losing the last one ends the swarm as any failed step does. A step that writes to a repository or needs your approval is never a line. Lines of one place do not split a consumer's meal. A step you build by hand has no place. The table says what it was before.
+**Built 2026-12-30, not yet run.** A planned step may carry a `place` name; steps with the same name are lines. The planner is told it may name places (`PLACE_INSTRUCTION`, `orchestration/Places.kt`). Whatever waits on one line waits on all of them, so the place waits for every line still working. A line that fails for good is set aside while another line of its place is not lost; losing the last one ends the swarm as any failed step does. A step that writes to a repository or needs your approval is never a line. Lines of one place do not split a consumer's meal. A step you build by hand has no place. The table says what it was before.
 
 | Today | Change |
 |---|---|
@@ -499,7 +499,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 
 | Today | Change |
 |---|---|
-| Echo comes from a formula. Two roles on one provider and model with different instructions score 50 to 70 kinship, which *lowers* Echo (`K/CreatureNeeds.kt`) | Measure **shared fate**: how often two lines fall to the same answer. With instructions gone, two agents on one model differ only by memory and what they have heard. Built 2026-12-31 in the dish, not compiled or run: each result keeps the pairs of lines that reached an answer and how many matched, and the report shows the share. It changes no Echo |
+| Echo comes from a formula. Two roles on one provider and model with different instructions score 50 to 70 kinship, which *lowers* Echo (`K/CreatureNeeds.kt`) | Measure **shared fate**: how often two lines fall to the same answer. With instructions gone, two agents on one model differ only by memory and what they have heard. Built 2026-12-31 in the dish, not yet run: each result keeps the pairs of lines that reached an answer and how many matched, and the report shows the share. It changes no Echo |
 | Unlike parents breed freely, and the pair that did the most work is used (`hatchFromRun` in `K/Hatchery.kt`). How alike they are does not choose the pair. | Unchanged |
 | Built 2026-12-31: the generator's 2% reaches every birth, and the child's own Echo adds up to 6% more. The match of two parents is the share of genes in common, and above 60% it gives the child more Echo (`evolution.match`, `inbreedingEcho`). The changes are one tool fewer, or, for a clone, another model; a child with neither to change cannot mutate | A gene every child has that can mutate |
 | Built 2026-12-31: no output is held for Echo. A completed swarm's confidence is lowered by it. Where a swarm fell short (doubted, or judged poor by you), the queen's planning packet names the places that rested on one model repeated, to look at first | Nothing more asked |
@@ -514,7 +514,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 - **With a clone, echo is near certain, and that says nothing against its work** (the owner). A decent model will probably be right even when it is the only one telling itself so. A clone's work is used, judged and scored like any other.
 - **Echo says where to look, not what to think.** Clones are where the problems an echo chamber causes are likeliest to be found. *Proposed:* when a result falls short, the places that rested on one voice repeated are looked at first. It lowers the **confidence** in a result (the owner), never the result's own score, and it holds nothing back.
 - *Proposed:* the ledger records who descends from whom, and which genes they share, so that this can be seen afterwards. Today one added line of advice takes a clone from 100 to 70, under the 95 that marks a near-clone, and the record no longer shows what it was (`configurationKinship`, `NEAR_CLONE_KINSHIP` in `K/CreatureNeeds.kt`).
-- **The match is the share of genes the parents have in common** (built 2026-12-31, not compiled or run): of all the genes either has, the percentage both have. A creature's genes are the Source and model its sessions reported, its authorities, its tool ceiling (one gene when it has none), and the memory banks it was born remembering: its ancestors'. A creature's own bank counts only against one born remembering it, so a clone matches its parent in full. Which genes count is a default. Where a Source or a model is unknown, so is the match. Near-clones, which pass on the sum of their Echo, are still told by configuration kinship.
+- **The match is the share of genes the parents have in common** (built 2026-12-31, not yet run): of all the genes either has, the percentage both have. A creature's genes are the Source and model its sessions reported, its authorities, its tool ceiling (one gene when it has none), and the memory banks it was born remembering: its ancestors'. A creature's own bank counts only against one born remembering it, so a clone matches its parent in full. Which genes count is a default. Where a Source or a model is unknown, so is the match. Near-clones, which pass on the sum of their Echo, are still told by configuration kinship.
 - *Proposed:* the harm is real and in the genes: a tool lost, a shorter reach, less room. Nobody is told to do worse. Whether a mutation *was* harmful is known only from what becomes of the child's results.
 - **A child that cannot do its parents' work still hatches**, and fails at it (the owner). Nothing refuses a birth, and a child still never gets a permission its parents did not have.
 
