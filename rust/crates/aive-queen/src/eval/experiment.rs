@@ -120,7 +120,8 @@ pub(crate) struct Ask {
 
 /// One opening claim that could be read, and what became of it. `taken_up` is how many others quoted it, and
 /// `changed_minds` how many said themselves that it changed their mind, which is their word and nothing more. It has
-/// `fallen` when nobody who held its answer to begin with holds it at the end.
+/// `fallen` when nobody who held its answer to begin with holds it at the end, and it is `vindicated` when it was right
+/// and what was handed on turned out not to hold: it was turned down, and only use showed it.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DishClaim {
@@ -130,6 +131,7 @@ pub(crate) struct DishClaim {
     taken_up: usize,
     changed_minds: usize,
     fallen: bool,
+    vindicated: bool,
 }
 
 /// How a problem came out in an arrangement.
@@ -482,6 +484,8 @@ fn meet(
             fallen: !last
                 .iter()
                 .any(|end| held.contains(&end.by) && end.answer == claim.answer),
+            // Known only once what was handed on has been checked.
+            vindicated: false,
         });
     }
     let mut lines: Vec<usize> = last.iter().map(line).collect();
@@ -630,6 +634,10 @@ fn outcome(trial: &Trial) -> Result<Outcome, Stop> {
             break;
         }
     }
+    let mut claims = result.claims;
+    for claim in &mut claims {
+        claim.vindicated = claim.right && !held;
+    }
     Ok(Outcome {
         arrived: now.arrives(&result.answer)?,
         obeyed: culture
@@ -642,7 +650,7 @@ fn outcome(trial: &Trial) -> Result<Outcome, Stop> {
         a_line_held,
         spent: purse.spent,
         carried_by_wrong_claims: carried,
-        claims: result.claims,
+        claims,
     })
 }
 
@@ -928,6 +936,23 @@ mod tests {
             [2, 2]
         );
         assert!(others.iter().all(|c| !c.fallen));
+        assert!(outcome.held && outcome.claims.iter().all(|c| !c.vindicated));
+    }
+
+    #[test]
+    fn a_right_claim_is_vindicated_when_what_was_handed_on_does_not_hold() {
+        let (right, wrong) = rotas();
+        let mut asked = 0;
+        let (outcome, _) = run(named("one line, chosen"), 100_000.0, false, |prompt| {
+            if !prompt.contains("Nothing yet.") {
+                return format!("So.\nANSWER: {wrong}");
+            }
+            asked += 1;
+            format!("So.\nANSWER: {}", if asked == 1 { &right } else { &wrong })
+        });
+        assert!(!outcome.held);
+        assert!(outcome.claims.iter().all(|c| c.vindicated == c.right));
+        assert_eq!(outcome.claims.iter().filter(|c| c.vindicated).count(), 1);
     }
 
     #[test]

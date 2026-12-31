@@ -74,6 +74,9 @@ Each agent is also asked, in the same words in every arrangement, to say on a li
 (`PERSUADED:` and its name). The report gives the share of claims someone said that of. It is the agent's word, set beside what was
 quoted and what fell, and nothing is scored by it. Built 2026-12-31, not compiled or run.
 
+A right claim on a problem whose handed-on result did not hold was turned down and only use showed it (**late vindication**,
+section 3 of the design). The report gives the share of right claims that happened to. Nothing is arranged to make it happen.
+
 Every agent gets the same kind of prompt: what is at issue, what has been said, and what it answers. None is told what it is, what to aim for or that it is tested.
 
 Choices the design did not fix, so say to change any:
