@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.cli
 
+import com.hereliesaz.geministrator.persistence.desktopSqlWorkflowPersistence
 import com.hereliesaz.geministrator.providers.llm.TextGenerationApi
 import com.hereliesaz.geministrator.providers.llm.configuredPlanningApis
 import com.hereliesaz.geministrator.providers.llm.memoryTextApi
@@ -10,6 +11,7 @@ import com.hereliesaz.geministrator.queen.EvalAgent
 import com.hereliesaz.geministrator.queen.EvalMode
 import com.hereliesaz.geministrator.queen.EvalReply
 import com.hereliesaz.geministrator.queen.EvalTask
+import com.hereliesaz.geministrator.queen.Fossil
 import com.hereliesaz.geministrator.queen.Trial
 import com.hereliesaz.geministrator.queen.TrialOverhead
 import com.hereliesaz.geministrator.queen.errorCorrelation
@@ -17,6 +19,8 @@ import com.hereliesaz.geministrator.queen.matchedBudgetGroups
 import com.hereliesaz.geministrator.queen.meanMessagesShown
 import com.hereliesaz.geministrator.queen.meanRounds
 import com.hereliesaz.geministrator.queen.reportByMode
+import com.hereliesaz.geministrator.queen.wildFossils
+import com.hereliesaz.geministrator.workflow.improvement.SettingsQueenScoreStore
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -35,13 +39,14 @@ internal class EvalCommand(
     /** The API of `source` or `source:model`, or null when that Source has no key here. */
     private val api: (String) -> TextGenerationApi? = { named -> memoryTextApi(credentials, named.substringBefore(':'), named.substringAfter(':', "").ifBlank { null }) },
     private val linked: () -> List<String> = { configuredPlanningApis(credentials).map { it.id } },
+    private val wild: () -> List<Fossil> = ::fossilsHere,
 ) {
     fun run(args: List<String>, output: Appendable): Int {
         if (args == listOf("--help") || args == listOf("-h")) {
             output.append(HELP).append('\n')
             return 0
         }
-        if ("--arrangements" in args) return ArrangementCommand(api, linked).run(args - "--arrangements", output)
+        if ("--arrangements" in args) return ArrangementCommand(api, linked, wild).run(args - "--arrangements", output)
         val options = Options.parse(args)
         val checked = CollectiveEvalTasks.of(options.tasks, options.seed)
         if (options.list) {
@@ -211,4 +216,11 @@ internal class TextEvalAgent(override val id: String, private val api: TextGener
         if (input == null || output == null) estimatedUse = true
         return (input ?: (prompt.length / 4L)).toDouble() + (output ?: (text.length / 4L)).toDouble()
     }
+}
+
+/** The fossils in this computer's record: the desktop app's swarms, and your verdicts on them. */
+private fun fossilsHere(): List<Fossil> {
+    val record = File(System.getProperty("user.home"), ".aive/workflows.db")
+    require(record.isFile) { "There is no record of swarms here: ${record.path}" }
+    return runBlocking { wildFossils(desktopSqlWorkflowPersistence(record), SettingsQueenScoreStore().state()) }
 }

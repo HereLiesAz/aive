@@ -52,6 +52,8 @@ class Culture internal constructor(
     internal val later: JsonElement?,
     internal val dry: JsonElement?,
     internal val planted: String?,
+    /** The fossil this is a variant of, when it is one. */
+    val fossil: Fossil? = null,
 ) {
     /** What is at issue after a change of season, or null when there is none. */
     val laterIssue: String?
@@ -71,7 +73,9 @@ class Culture internal constructor(
 }
 
 @Serializable
-private data class EvalCultureSet(val from: Long, val count: Int, val heldBack: Boolean, val skip: List<Long>, val calm: Boolean)
+private data class EvalCultureSet(
+    val from: Long, val count: Int, val heldBack: Boolean, val skip: List<Long>, val calm: Boolean, val fossils: List<Fossil>,
+)
 
 @Serializable
 private data class EvalWhichCulture(val seed: Int, val index: Int)
@@ -79,11 +83,15 @@ private data class EvalWhichCulture(val seed: Int, val index: Int)
 object ArrangementCultures {
     /**
      * [count] cultures from seed [from] upwards: the held-back ones or the others, leaving out the seeds in [skip]. The same seed
-     * makes the same culture. [calm] keeps each seed's problem and takes away what happens to it.
+     * makes the same culture. [calm] keeps each seed's problem and takes away what happens to it. With [fossils], each culture is
+     * a variant under the condition of one of them, taken in turn; none is made where no fossil has a condition that can be.
      */
-    fun dish(count: Int, from: Long, heldBack: Boolean = false, skip: Collection<Long> = emptyList(), calm: Boolean = false): List<Culture> {
+    fun dish(
+        count: Int, from: Long, heldBack: Boolean = false, skip: Collection<Long> = emptyList(), calm: Boolean = false,
+        fossils: List<Fossil> = emptyList(),
+    ): List<Culture> {
         require(count > 0) { "At least one culture is needed" }
-        return askQueenRules("dish.cultures", EvalCultureSet(from, count, heldBack, skip.toList(), calm))
+        return askQueenRules("dish.cultures", EvalCultureSet(from, count, heldBack, skip.toList(), calm, fossils))
     }
 
     /** The seeds in [records] that every arrangement has been through and all of them held, or none did. */

@@ -475,8 +475,11 @@ private fun AttachBar(
     }
 }
 
-/** An ended swarm as a verdict sees it: [approved] is the verdict that stands, null when none has been given. */
-internal data class RunStanding(val approved: Boolean?)
+/**
+ * An ended swarm as a verdict sees it: [approved] is the verdict that stands, null when none has been given;
+ * [confidence] is how much there was to go on behind its result (ResultConfidence.kt), null where unknown.
+ */
+internal data class RunStanding(val approved: Boolean?, val confidence: Int? = null)
 
 /** The keeper's verdict on an ended swarm, as the chat and Past hives ask for it: how it stands, and giving or changing it. */
 internal class RunVerdictActions(

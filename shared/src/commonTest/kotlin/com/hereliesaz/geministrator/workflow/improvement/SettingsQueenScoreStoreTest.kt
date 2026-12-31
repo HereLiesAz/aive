@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 class SettingsQueenScoreStoreTest {
     @Test
@@ -45,5 +46,22 @@ class SettingsQueenScoreStoreTest {
         assertEquals(1, SettingsQueenScoreStore(settings).append { QueenScoreBatch(listOf(line)) }.size)
         assertEquals(0, SettingsQueenScoreStore(settings).append { QueenScoreBatch(listOf(line)) }.size)
         assertEquals("qs-1", SettingsQueenScoreStore(settings).state().scores.single().id)
+    }
+
+    @Test
+    fun aResultsConfidenceIsWhatEchoLeavesAndIsKeptOnceForAnEnding() = runTest {
+        assertEquals(70, confidenceFromEcho(listOf(2_000, 4_000)))
+        assertEquals(100, confidenceFromEcho(listOf(0)))
+        assertNull(confidenceFromEcho(emptyList()))
+        val settings = MapSettings()
+        val kept = ResultConfidence("r1", "Completed", 70, atEpochMillis = 1L)
+        SettingsQueenScoreStore(settings).append { QueenScoreBatch(confidence = kept) }
+        SettingsQueenScoreStore(settings).append { QueenScoreBatch(confidence = kept.copy(confidence = 10, atEpochMillis = 2L)) }
+        val state = SettingsQueenScoreStore(settings).state()
+        assertEquals(listOf(kept), state.confidences)
+        assertEquals(70, state.confidenceOf("r1"))
+        assertNull(state.confidenceOf("r2"))
+        // It is no score: the ledger a planner reads is untouched.
+        assertEquals(emptyList(), state.scores)
     }
 }

@@ -2562,8 +2562,6 @@ pub const STEP_ALLOWANCE_EXCEEDED: &str = "STEP_ALLOWANCE_EXCEEDED";
 pub const RELAY_LEASE_LOST: &str = "RELAY_LEASE_LOST";
 /// Blocking code: a spend cap stopped the run.
 pub const SPEND_CAP_STOP: &str = "SPEND_CAP_STOP";
-/// Blocking code: an input awaits the queen.
-pub const OUTPUT_QUARANTINE_PENDING: &str = "OUTPUT_QUARANTINE_PENDING";
 /// Blocking code: a change nobody approved.
 pub const APPROVAL_NOT_GRANTED: &str = "APPROVAL_NOT_GRANTED";
 /// Blocking code: a gate turned the output back.
@@ -2585,9 +2583,7 @@ fn run_state(task: &Task) -> RunState {
 /// The reduction of a blocking code the settling reads.
 fn why(code: &str) -> Why {
     match code {
-        EXECUTOR_UNAVAILABLE | ROLE_BUDGET_SPENT | SPEND_CAP_STOP | OUTPUT_QUARANTINE_PENDING => {
-            Why::Held
-        }
+        EXECUTOR_UNAVAILABLE | ROLE_BUDGET_SPENT | SPEND_CAP_STOP => Why::Held,
         CONDITION_NOT_MET => Why::ConditionNotMet,
         APPROVAL_NOT_GRANTED => Why::ApprovalNotGranted,
         OPTIONAL_STEP_SKIPPED => Why::OptionalSkipped,

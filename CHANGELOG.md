@@ -4,6 +4,17 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The return (2026-12-31)
+
+- **Added** `aive eval --arrangements --wild` makes its cultures from your real failures: a step or a line your swarms lost for good, or a result you judged poor, comes back as its shape alone, and a new problem is put through the same condition. Today that condition is a Source that stopped answering. It reads the desktop app's record on this computer (ecosystem stage 7). Not yet run on live models.
+
+## Evolution (2026-12-31)
+
+- **Added** a completed swarm shows a confidence out of 100 under it in Past hives: how much there was to go on behind its result. Echo lowers it. No agent is sent it and it changes no score.
+- **Changed** no output is held for a creature's Echo, and the queen is no longer asked to release one. A hold you set on a step, and every approval, works as before.
+- **Changed** a starved creature the app switches off (Evolve › Decisions › Starved roles) is now dormant: it comes back on by itself if what starved it is taken back, such as a poor verdict you change.
+- **Changed** how alike two parents are, for the Echo their child inherits and so its chance of mutating, is now the share of genes they have in common (Source, model, what they may touch, and what they remember), not how alike their instructions are.
+
 ## Several swarms, learning and remote hosts (2026-12-30)
 
 - **Changed** `aive eval --arrangements` now runs cultures made from a seed: five kinds of problem, ground of different sizes and patchiness, and conditions that really happen (less room, a Source that stops answering, a question that changes, a missing note, a stray statement, a planted instruction). `--store` keeps each result and passes over seeds that no longer tell the arrangements apart; `--held-back` makes the ones kept for testing; `--calm` keeps the problems and drops the conditions. `--problems` is now `--cultures` (ecosystem stage 5). Not yet run on live models.

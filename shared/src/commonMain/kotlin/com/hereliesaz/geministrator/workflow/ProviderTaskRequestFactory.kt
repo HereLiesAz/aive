@@ -42,13 +42,13 @@ import kotlinx.serialization.json.Json
 /**
  * The commit [task]'s working copy starts from: the nearest finished work upstream of it, looking past reviews, approvals and other
  * tasks that made no commit. Where several tasks are equally near, the one of the same role comes first, so a specialist goes on from
- * its own work; otherwise the last one listed. Held or quarantined output is never built on. Null when nothing upstream has a commit.
+ * its own work; otherwise the last one listed. Held output is never built on. Null when nothing upstream has a commit.
  */
 internal fun upstreamCommitOf(definition: WorkflowDefinition, run: WorkflowRun, task: TaskDefinition): String? {
     val byId = definition.tasks.associateBy(TaskDefinition::id)
     val excluded = definition.payloadRedactionPolicy.excludedArtifactKinds
     val seen = mutableSetOf(task.id)
-    var level = definition.releasedDependencies(task, run)
+    var level = definition.releasedDependencies(task)
     while (level.isNotEmpty()) {
         val near = level.filter { seen.add(it) }
         val found = near.mapNotNull { id ->
@@ -58,7 +58,7 @@ internal fun upstreamCommitOf(definition: WorkflowDefinition, run: WorkflowRun, 
             val own = found.lastOrNull { (id, _) -> task.roleId != null && byId[id]?.roleId == task.roleId }
             return (own ?: found.last()).second
         }
-        level = near.flatMap { id -> byId[id]?.let { definition.releasedDependencies(it, run) }.orEmpty() }
+        level = near.flatMap { id -> byId[id]?.let { definition.releasedDependencies(it) }.orEmpty() }
     }
     return null
 }
@@ -89,7 +89,7 @@ internal fun buildProviderTaskRequest(
     } else {
         "$swarmInstructions\n\n${role.promptInstructions()}"
     }
-    val dependencyArtifacts = definition.releasedDependencies(task, run)
+    val dependencyArtifacts = definition.releasedDependencies(task)
         .mapNotNull(run.taskRuns::get)
         .flatMap(TaskRun::artifacts)
         .filter { it.kind !in redaction.excludedArtifactKinds }
@@ -204,7 +204,7 @@ internal fun estimateTaskInputTokens(
     correctiveContext: List<PromptContextBlock> = emptyList(),
 ): Int {
     val redaction = definition.payloadRedactionPolicy
-    val artifactChars = definition.releasedDependencies(task, run)
+    val artifactChars = definition.releasedDependencies(task)
         .mapNotNull(run.taskRuns::get)
         .flatMap(TaskRun::artifacts)
         .filter { it.kind !in redaction.excludedArtifactKinds }

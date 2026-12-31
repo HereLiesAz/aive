@@ -289,14 +289,14 @@ class ApplicationRuntimeLiveEditTest {
             assertTrue(fixture.runtime.setOutputHold(build, true))
             val held = fixture.live()
             assertTrue(held.definition.tasks.single { it.id == build }.holdOutput)
-            assertEquals(emptyList(), held.definition.releasedDependencies(held.definition.tasks.single { it.id == ship }, held.run))
+            assertEquals(emptyList(), held.definition.releasedDependencies(held.definition.tasks.single { it.id == ship }))
             assertEquals(true, fixture.persistence.runs.get(fixture.run.id)?.definitionSnapshot?.tasks?.single { it.id == build }?.holdOutput)
             assertEquals(false, fixture.persistence.definitions.get(fixture.definition.id)?.tasks?.single { it.id == build }?.holdOutput)
             assertEquals(false, fixture.runtime.setOutputHold(build, true), "it is held already")
 
             assertTrue(fixture.runtime.setOutputHold(build, false))
             val released = fixture.live()
-            assertEquals(listOf(build), released.definition.releasedDependencies(released.definition.tasks.single { it.id == ship }, released.run))
+            assertEquals(listOf(build), released.definition.releasedDependencies(released.definition.tasks.single { it.id == ship }))
         } finally {
             fixture.scope.cancel()
         }

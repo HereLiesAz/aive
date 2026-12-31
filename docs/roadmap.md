@@ -17,7 +17,7 @@ The app is already in the Play Console and each release reaches the internal and
 ## 2. Memory
 Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 
-- **Partly.** Bank size and recall time are measured at 1, 10 and 100 sessions of made-up chat (`cargo bench -p aive-memory --bench bank_size`; [numbers](architecture/GRAPH_OF_TAGS.md)). A bank holds about 10 bytes per byte of chat at 100 sessions and 29 at one, where about 135 KB is empty tables. The real 172 KB chat has not been measured again, nor recall over several banks.
+- **Partly.** Bank size and recall time are measured at 1, 10 and 100 sessions of made-up chat (`cargo bench -p aive-memory --bench bank_size`; [numbers](architecture/GRAPH_OF_TAGS.md)). A bank holds about 10 bytes per byte of chat at 100 sessions and 29 at one, where about 135 KB is empty tables. Recall over ten banks is about twice as slow as over one holding the same chats, and takes twice the memory. The real 172 KB chat has not been measured again.
 - **Partly.** The memory plugin for command-line agents. Wanted, but not the current focus (the owner, 2026-12-30). Memory banks kept as git commits belong to this plugin and never to the app ([design](architecture/MEMORY_GIT_BANKS.md)). Built for Claude Code, Codex and Gemini CLI, and not yet used in a live session. Antigravity waits: its transcript's line format is documented nowhere and it has no session-end hook. The delay each prompt adds is not measured yet; `scripts/measure-prompt-hook.py` measures it and needs a built `aive`.
 - **Partly.** The [private repository](Private-Repository.md) for produced files, backups and archived hives is built and off until switched on. Left: use it with a real account.
 - **Open.** Sync across devices through a private repository in the keeper's own GitHub, encrypted on the device. `MemoryBackupCrypto` and `MemoryBackupDestination` exist, with a local file and the private repository as destinations. The questions to settle first are in section 11.
@@ -42,10 +42,9 @@ New controls need the keeper's agreement first.
 - **Partly.** Shared compute: a signed approval proves that the paired device recorded it, not that a person pressed the button. Steps that start GitHub Actions stay on the device they came from ([design](architecture/COMPUTE_RELAY_E2E.md)).
 - **Owner.** Set `AIVE_RELAY_OWNER_TOKEN` where the compute relay runs, different from the pool token: it does not start without one. Update every device and the relay together.
 - **Owner.** Put the store's real public key in the repository. Until then a device trusts the keys the store names the first time it asks.
-- **Open, in the controller.** Not audited: the Play build steps in `HereLiesAz/workflows`.
 - **Owner.** Protect `main`: it has no branch protection. Require `unit-tests` and `build`.
 - **Owner.** Add `gradle/verification-metadata.xml`, so Gradle checks its dependencies. It is written by one Gradle run on a computer with the Android SDK: `./gradlew --write-verification-metadata sha256 :androidApp:assembleDebug :desktopApp:assemble`. A dependency that only another system or task downloads must be added from a run there, or CI refuses it.
-- **Open, in the controller.** Play publishing does not wait for this repository's CI to pass.
+- **Open, in the controller.** Play publishing does not wait for this repository's CI, and the release build runs no tests of its own: every Android push to `main` reaches the internal and alpha tracks even when `unit-tests` fails. Audited 2026-12-31; its build steps otherwise pin their checkouts, check the signed bundle (16 KB alignment, nothing from the GitHub build) and clean up the signing key. `cargo-ndk` is whatever is newest that day.
 
 ## 6. Collective intelligence and learning
 - **Open.** An agent queen may change anything in the ecology and the swarm but the owner's rules (their values she may change) and the scoring; a programmatic queen gets programmatic options ([ruling](architecture/REWARD_LEARNING.md#ruled-2026-12-30-an-agent-queens-authority-and-who-scores)).
@@ -58,7 +57,7 @@ The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). T
 - **Owner.** Run `aive eval --go` on real Sources ([collective evaluation](Collective-Evaluation.md)); it costs money. World models and active inference wait for the result.
 
 ### The procedural ecosystem
-The design, and what it would replace, is [Procedural-Ecosystem.md](Procedural-Ecosystem.md). Most of stage 0 is built, and the added Echo and mutation of stage 6. The stages are its section 7, in order; its questions for the owner are in section 11 here.
+The design, and what it would replace, is [Procedural-Ecosystem.md](Procedural-Ecosystem.md). Most of stage 0 is built, and most of stage 6. The stages are its section 7, in order; its questions for the owner are in section 11 here.
 
 - **Partly.** Stage 0, retroactive scoring (design section B). Built: a verdict on any ended swarm, changed as often as you like, and everything built on the score follows it: the app's choices, the value tuning, creature reserves, hatchlings, the training export and what the queen is told. The first later signal is built: a swarm continuing another that fails a test or CI step marks the earlier one doubted, with no points. Left: the other signals, one at a time. Needs nothing below it.
 - **Owner.** Run `aive eval --arrangements --go` on real Sources: stage 1, the experiment, which shows whether arrangement and conflict help at all. It is built ([how](Collective-Evaluation.md#the-arrangement-experiment)) and costs money; `--cultures 10 --repeats 1` is the smallest worth reading.
@@ -66,8 +65,8 @@ The design, and what it would replace, is [Procedural-Ecosystem.md](Procedural-E
 - **Partly.** Stage 3, places: several lines to one place, one arrival enough, and a lost line costs a line and not the swarm (section C). Built for planned agent steps. Left: lines that write code, and naming a place by hand.
 - **Partly.** Stage 4, claims and feeding, in the dish only: the experiment records which claims are quoted and which fall ([how](Collective-Evaluation.md#the-arrangement-experiment)). Left: feeding that changes who is asked, which is stage 6, and an agent's own word that a claim changed its mind.
 - **Partly.** Stage 5, the generator: built for the arrangement experiment ([what is made](Collective-Evaluation.md#the-cultures)): seeded cultures with terrain, climate and afterlife, held-back cultures, and a store of seeds and results. Left: crowding, the afterlife's use and late vindication, and the app's own settings as something the generator changes (section 3).
-- **Open.** Stage 6, evolution: the generator sets the mutation amount and Echo adds to it; Echo lowers a confidence score and holds nothing back; parents' likeness is measured by shared genes; a quiet creature goes dormant and can come back (sections 4 and F). Today only the added Echo and mutation above a 60% match is built.
-- **Open.** Stage 7, the return: release into real work, and real failures coming back as fossils.
+- **Partly.** Stage 6, evolution. Built, not compiled or run: the generator sets the mutation amount and Echo adds to it; Echo lowers a confidence number on a completed swarm's result and holds nothing back; parents' likeness is the share of genes in common; a starved creature goes dormant and wakes if what starved it is taken back (sections 4 and F). Left, all proposed in the design: what raises a confidence and checks it against what happens, marking the places to look at first, two levels of selection, breeding from what worked, genomes in the dish's store, measuring shared fate, a spore bank that carries creatures between hives, how a hatchling's instructions are made, and feeding that changes who is asked.
+- **Partly.** Stage 7, the return. Built, Kotlin not compiled and no tests run: real failures (a step or a line lost for good, a result you judged poor) are read from the desktop's record as fossils, and `aive eval --arrangements --wild` makes variants of them ([how](Collective-Evaluation.md#real-failures-fossils)). Release is the existing one: you switch a hatched creature on. Left: a condition other than drought read from a real swarm, depth and what was lost shaping a variant, a phone's and a headless engine's records, carrying what did well in the dish into real swarms, and measuring whether the wild improves.
 
 ## 7. Models and training
 
@@ -159,7 +158,7 @@ Each line gives the question, then what happens until it is answered.
 - Before the generator exists (stage 5), who sets how many lines a place gets? *Proposed:* the planner; one unless it names more.
 - May lines write code? Using parts of several would need a merge. *Proposed:* not yet.
 - A chat post, script or action cannot judge between lines. *Proposed:* refuse a place that feeds one directly.
-- Is a line stopped by a budget, spend cap or quarantine still running? *Proposed:* yes; the place waits for it.
+- Is a line stopped by a budget or spend cap still running? *Proposed:* yes; the place waits for it.
 
 **Built on a stated default; say so to change it**
 - A slotted habit takes one token or whole number per slot and at most one slot of each kind.

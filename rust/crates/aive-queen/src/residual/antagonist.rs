@@ -104,7 +104,6 @@ struct Step {
     run_id: String,
     role_id: Option<String>,
     status: String,
-    quarantined: bool,
     /// The text of its first artifact that has any.
     text: Option<String>,
 }
@@ -181,11 +180,11 @@ fn by_id<'a>(steps: impl Iterator<Item = &'a Step>) -> Vec<&'a Step> {
     sorted
 }
 
-/// A step's work after `: `, on one line, unless it has none or is held in quarantine.
+/// A step's work after `: `, on one line, unless it has none.
 fn work(step: &Step, max: usize) -> String {
     match &step.text {
-        Some(text) if !step.quarantined => format!(": {}", take(&text.replace('\n', " "), max)),
-        _ => String::new(),
+        Some(text) => format!(": {}", take(&text.replace('\n', " "), max)),
+        None => String::new(),
     }
 }
 
@@ -560,7 +559,6 @@ mod tests {
             run_id: format!("run-{id}"),
             role_id: Some(role.to_owned()),
             status: status.to_owned(),
-            quarantined: false,
             text: None,
         }
     }
@@ -655,25 +653,23 @@ mod tests {
     }
 
     #[test]
-    fn the_audit_is_about_one_roles_work_and_hides_what_is_held() {
-        let mut held = step("c", "engineer", "Completed");
-        held.quarantined = true;
-        held.text = Some("secret work".to_owned());
+    fn the_audit_is_about_one_roles_work() {
+        let mut done = step("c", "engineer", "Completed");
+        done.text = Some("its work".to_owned());
         let prompt = audit_prompt(&AuditAsk {
             host_id: "engineer".to_owned(),
             host_name: "Engineer".to_owned(),
             findings: "It repeated step a.".to_owned(),
             activity: activity(
-                vec![step("b", "planner", "Completed"), held],
+                vec![step("b", "planner", "Completed"), done],
                 &["engineer"],
                 Vec::new(),
             ),
         });
         assert!(prompt.contains("arguing incompetence"));
         assert!(prompt.contains("It repeated step a."));
-        assert!(prompt.contains("- c Completed\n"));
+        assert!(prompt.contains("- c Completed: its work\n"));
         assert!(!prompt.contains("- b "));
-        assert!(!prompt.contains("secret work"));
     }
 
     #[test]

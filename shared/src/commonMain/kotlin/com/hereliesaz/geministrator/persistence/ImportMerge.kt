@@ -159,9 +159,9 @@ internal fun additionsBeside(
         val id = theirs.id.value
         // A built-in one is here whether or not it has been stored.
         val here: RoleDefinition = heldRoles[id] ?: builtIns[id] ?: return@mapNotNull arrivingRoles[id]
-        if (isRoleCollectionMarkerId(id) || here.copy(enabled = theirs.enabled) == theirs) return@mapNotNull null
+        if (isRoleCollectionMarkerId(id) || here.copy(enabled = theirs.enabled, dormant = theirs.dormant) == theirs) return@mapNotNull null
         val copy = copyId(id, json.encodeToString(RoleDefinition.serializer(), theirs))
-        if (copy in heldRoles) null else theirs.copy(id = RoleDefinitionId(copy), enabled = false)
+        if (copy in heldRoles) null else theirs.copy(id = RoleDefinitionId(copy), enabled = false, dormant = false)
     }
 
     return ImportAdditions(

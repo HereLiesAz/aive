@@ -179,7 +179,7 @@ fun TaskExecutorContext.toAiveTaskEnvelope(
     resolvedSurfaces: List<AiveRoleSurfaceEnvelope> = emptyList(),
 ): AiveTaskEnvelope {
     val redaction = definition.payloadRedactionPolicy
-    val artifacts = definition.releasedDependencies(task, run)
+    val artifacts = definition.releasedDependencies(task)
         .flatMap { dependencyId -> run.taskRuns[dependencyId]?.artifacts.orEmpty() }
         .filterNot { it.kind in redaction.excludedArtifactKinds }
         .map { artifact ->

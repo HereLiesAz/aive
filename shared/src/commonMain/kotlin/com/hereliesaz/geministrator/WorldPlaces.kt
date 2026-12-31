@@ -152,6 +152,7 @@ import com.hereliesaz.geministrator.resources.affordance_off
 import com.hereliesaz.geministrator.resources.places_starved_roles
 import com.hereliesaz.geministrator.resources.places_starved_roles_switch
 import com.hereliesaz.geministrator.resources.places_starved_roles_note
+import com.hereliesaz.geministrator.resources.run_confidence
 import com.hereliesaz.geministrator.resources.run_doubted
 import com.hereliesaz.geministrator.resources.run_verdict_stands_good
 import com.hereliesaz.geministrator.resources.run_verdict_stands_poor
@@ -553,6 +554,7 @@ private fun PastHives(
             val verdict = actions.verdict
             val standing = standings[run.id]
             if (run.id.value in doubted) Text(stringResource(Res.string.run_doubted), style = hudCaps(9))
+            standing?.confidence?.let { Text(stringResource(Res.string.run_confidence, it), style = hudCaps(9)) }
             if (verdict != null && standing != null) {
                 val ask = when (standing.approved) {
                     null -> Res.string.run_verdict_title

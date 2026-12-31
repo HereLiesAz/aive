@@ -285,4 +285,15 @@ class TrophicTest {
         assertEquals(credit(null) * 2, credit("p"))
     }
 
+    @Test
+    fun aDormantRoleWakesWhenItsReserveComesBack() {
+        val asleep = engineer.copy(id = RoleDefinitionId("child"), hatchedFromRunId = "run-1", enabled = false, dormant = true)
+        val spent = asleep.copy(id = RoleDefinitionId("spent"))
+        val unrecorded = asleep.copy(id = RoleDefinitionId("unrecorded"))
+        val off = asleep.copy(id = RoleDefinitionId("off"), dormant = false)
+        val balances = mapOf(asleep.id to 100, spent.id to 0, off.id to 100)
+        assertEquals(setOf(asleep.id), wakingRoles(listOf(asleep, spent, unrecorded, off), balances))
+        // One already asleep is not sent to sleep again.
+        assertEquals(emptyList(), starvedRoles(listOf(spent), balances))
+    }
 }

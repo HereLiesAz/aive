@@ -319,7 +319,7 @@ class DistributedComputeExecutorIntegration(
         val repositoryChange = (distributed.delegate as? TaskExecutor.RepositoryOperation)?.takeIf { it.changesRepository() }
         val dependencies = when {
             repositoryChange != null -> approvedInputsOf(context.definition, repositoryChange)
-            slice != null -> context.definition.releasedDependencies(context.task, context.run).toSet()
+            slice != null -> context.definition.releasedDependencies(context.task).toSet()
             else -> emptySet()
         }
         val excluded = context.definition.payloadRedactionPolicy.excludedArtifactKinds

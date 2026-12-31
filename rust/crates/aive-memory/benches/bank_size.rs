@@ -12,6 +12,9 @@
 //!   question. The bench starts itself again to measure it; Linux alone says it.
 //! * **first recall**: opening the bank and answering one question, for the run that makes that graph, and for the next, which finds it.
 //!
+//!
+//! A second table asks the same 100 chats as ten banks of ten, the way recall reads many banks at once.
+//!
 //! The chats come from a fixed seed, so the bytes are the same at every run. The numbers are kept in docs/architecture/GRAPH_OF_TAGS.md.
 
 use aive_memory::bank::codec::text_hash;
@@ -35,6 +38,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const SESSIONS: [usize; 3] = [1, 10, 100];
+/// The several banks the last table asks at once, and the chats in each.
+const BANKS: usize = 10;
+const EACH: usize = 10;
 /// Pieces of one chat: a prompt, and what is said after it.
 const TURNS: usize = 12;
 const PARAGRAPHS: usize = 3;
@@ -556,8 +562,8 @@ fn milliseconds(time: Duration) -> f64 {
     time.as_secs_f64() * 1e3
 }
 
-/// Opens the bank as the app's recall does, asks it, and says what that took: first and middle time, bytes held and resident, hits.
-fn recall_only(path: &Path) {
+/// Opens the banks as the app's recall does, asks them, and says what that took: first and middle time, bytes held and resident, hits.
+fn recall_only(paths: &[String]) {
     let mut dice = Dice(0xfeed);
     let questions: Vec<MemoryQuery> = (0..QUESTIONS)
         .map(|_| {
@@ -568,8 +574,11 @@ fn recall_only(path: &Path) {
         .collect();
     let before = resident();
     let started = Instant::now();
-    let store = Arc::new(SqlMemoryStore::open_read_only(path, true).unwrap());
-    let recall = GraphRecall::new(vec![store])
+    let stores = paths
+        .iter()
+        .map(|path| Arc::new(SqlMemoryStore::open_read_only(Path::new(path), true).unwrap()))
+        .collect();
+    let recall = GraphRecall::new(stores)
         .with_contexts(SPACE)
         .with_embedder(Arc::new(AsModel(BuiltInTextEmbedder::new(DIMENSION))));
     let mut hits = recall.grip(&questions[0]).unwrap().hits.len();
@@ -591,6 +600,53 @@ fn recall_only(path: &Path) {
     );
 }
 
+/// Fills [`BANKS`] banks of [`EACH`] chats each, the same chats as the largest single bank, and asks them together.
+fn several(dir: &Path, analyzer: &Analyzer<'_>, embedder: &BuiltInTextEmbedder) {
+    std::fs::create_dir_all(dir).unwrap();
+    let mut chat = 0;
+    let paths: Vec<std::path::PathBuf> = (0..BANKS)
+        .map(|bank| {
+            let path = dir.join(format!("{bank}.db"));
+            let store = SqlMemoryStore::open(&path, true).unwrap();
+            chat += (0..EACH)
+                .map(|s| remember(&store, analyzer, bank * EACH + s))
+                .sum::<usize>();
+            embed(&store, embedder);
+            path
+        })
+        .collect();
+    let ask = || {
+        let asked = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg(RECALL_ONLY)
+            .args(&paths)
+            .output()
+            .unwrap();
+        let said = String::from_utf8(asked.stdout).unwrap();
+        let said: Vec<String> = said.split_whitespace().map(String::from).collect();
+        <[String; 5]>::try_from(said)
+            .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&asked.stderr)))
+    };
+    let [ever, ..] = ask();
+    let [first, middle, held, resident, hits] = ask();
+    let per = |bytes: &str| {
+        let bytes: f64 = bytes.parse().unwrap_or(f64::NAN);
+        format!("{:.0}", bytes * 1e3 / chat as f64)
+    };
+    println!("\nThe same chats as several banks:\n");
+    println!("| Banks | Chat | Held per 1,000 | Resident per 1,000 | First recall ever | First recall of a run | Recall |");
+    println!("|---|---|---|---|---|---|---|");
+    println!(
+        "| {BANKS} | {:.0} KB | {} | {} | {:.0} ms | {:.0} ms | {:.1} ms |",
+        chat as f64 / 1e3,
+        per(&held),
+        per(&resident),
+        ever.parse::<f64>().unwrap(),
+        first.parse::<f64>().unwrap(),
+        middle.parse::<f64>().unwrap(),
+    );
+    eprintln!("{BANKS} banks: {hits} hits");
+}
+
 /// The bytes of each table and index of the bank, the largest first.
 fn parts(path: &Path) -> Vec<(String, i64)> {
     let conn = Connection::open(path).unwrap();
@@ -604,7 +660,7 @@ fn parts(path: &Path) -> Vec<(String, i64)> {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if let Some(at) = args.iter().position(|a| a == RECALL_ONLY) {
-        return recall_only(Path::new(&args[at + 1]));
+        return recall_only(&args[at + 1..]);
     }
     let files = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -676,6 +732,7 @@ fn main() {
         last = (chat, parts(&path));
     }
     let (chat, parts) = last;
+    several(&dir.path().join("banks"), &analyzer, &embedder);
     println!("\nWhere the last bank's bytes are, per 1,000 of chat:\n");
     println!("| Table or index | Bytes |\n|---|---|");
     for (name, bytes) in parts {

@@ -87,8 +87,6 @@ struct Task {
     role_id: Option<String>,
     status: String,
     attempt: i64,
-    #[serde(default)]
-    quarantined: bool,
     /// The text of the step's first artifact that has any.
     #[serde(default)]
     text: Option<String>,
@@ -237,7 +235,7 @@ fn tally(tasks: &[Task], role_id: &str) -> Tally {
         .iter()
         .filter(|t| t.role_id.as_deref() == Some(role_id))
     {
-        let lost = task.quarantined || matches!(task.status.as_str(), "Failed" | "Escalated");
+        let lost = matches!(task.status.as_str(), "Failed" | "Escalated");
         tally.lost += usize::from(lost);
         tally.done += usize::from(!lost && task.status == "Completed");
         tally.steps += 1;
@@ -453,11 +451,7 @@ fn steps(prompt: &mut String, tasks: &[Task], role_id: &str) {
             "  step {}: {}, attempt {}",
             task.task_id, task.status, task.attempt
         ));
-        let made = task
-            .text
-            .as_deref()
-            .filter(|_| !task.quarantined)
-            .or(task.blocking.as_deref());
+        let made = task.text.as_deref().or(task.blocking.as_deref());
         if let Some(made) = made {
             prompt.push_str(": ");
             prompt.push_str(&clean(made, STEP_MAX));
@@ -850,7 +844,6 @@ mod tests {
             role_id: Some(role.to_owned()),
             status: "Completed".to_owned(),
             attempt,
-            quarantined: false,
             text: None,
             blocking: None,
         }
@@ -1072,17 +1065,17 @@ mod tests {
     }
 
     #[test]
-    fn a_step_shows_its_text_unless_held_in_quarantine() {
+    fn a_step_shows_its_text_or_what_blocks_it() {
         let mut task = step("a", "builder", 1);
         task.text = Some("made".to_owned());
-        task.blocking = Some("held".to_owned());
+        task.blocking = Some("waiting".to_owned());
         let mut shown = String::new();
         steps(&mut shown, std::slice::from_ref(&task), "builder");
         assert_eq!(shown, "  step a: Completed, attempt 1: made\n");
-        task.quarantined = true;
+        task.text = None;
         let mut shown = String::new();
         steps(&mut shown, std::slice::from_ref(&task), "builder");
-        assert_eq!(shown, "  step a: Completed, attempt 1: held\n");
+        assert_eq!(shown, "  step a: Completed, attempt 1: waiting\n");
     }
 
     #[test]

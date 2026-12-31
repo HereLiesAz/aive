@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use serde::de::IgnoredAny;
 use serde::Deserialize;
 
 use super::{culture, GENERATOR};
@@ -19,14 +20,21 @@ pub(super) struct Record {
     tokens: f64,
     /// Requests that failed of themselves, which is no part of any condition.
     failed: u32,
+    /// Set on a variant of a fossil, which is not the culture its seed makes.
+    #[serde(default)]
+    fossil: Option<IgnoredAny>,
 }
 
 /// The seeds that every colony has been through and that all of the results held, or none did. A result from another
-/// generator, one with failed requests and one where nothing was asked say nothing.
+/// generator, one with failed requests, one where nothing was asked and one on a fossil's variant say nothing.
 pub(super) fn retired(records: Vec<Record>) -> Vec<i64> {
     let mut by_seed: BTreeMap<i64, Vec<&Record>> = BTreeMap::new();
     for record in &records {
-        if record.generator == GENERATOR && record.failed == 0 && record.tokens > 0.0 {
+        if record.generator == GENERATOR
+            && record.fossil.is_none()
+            && record.failed == 0
+            && record.tokens > 0.0
+        {
             by_seed.entry(record.seed).or_default().push(record);
         }
     }
@@ -66,6 +74,7 @@ mod tests {
                 answer: answer(at),
                 tokens: 100.0,
                 failed: 0,
+                fossil: None,
             })
             .collect()
     }
@@ -94,6 +103,9 @@ mod tests {
         let mut missing = results(2, |_| String::new());
         missing.pop();
         assert!(retired(missing).is_empty());
+        let mut variant = results(2, |_| String::new());
+        variant[0].fossil = Some(IgnoredAny);
+        assert!(retired(variant).is_empty());
         let mut failed = results(2, |_| String::new());
         failed[0].failed = 1;
         assert!(retired(failed).is_empty());

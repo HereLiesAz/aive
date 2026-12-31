@@ -233,21 +233,24 @@ internal fun configurationKinship(
 /** Near-clone threshold from Node-Creature-Genome.md; applied only to comparable configurations. */
 internal const val NEAR_CLONE_KINSHIP = 95
 
-/** Above this match between its parents a child is inbred (the owner, 2026-12-30). Being unlike never adds a risk. */
+/** Above this match between its parents, the share of genes they have in common, a child is inbred (the owner, 2026-12-30). Being unlike never adds a risk. */
 internal const val INBREEDING_KINSHIP = 60
 
 /**
  * The Echo, in hundredths, that a child gets from its parents being alike: none up to [INBREEDING_KINSHIP], then 1.5 points for each
  * point of match, 60 points for identical parents (the rate is provisional). Echo adds to the chance of a mutation, so the inbred carry more.
  */
-internal fun inbreedingEcho(kinship: Int): Int = (kinship - INBREEDING_KINSHIP).coerceIn(0, 100 - INBREEDING_KINSHIP) * 150
+internal fun inbreedingEcho(match: Int): Int = (match - INBREEDING_KINSHIP).coerceIn(0, 100 - INBREEDING_KINSHIP) * 150
 
 /** Settlement evidence for the actual persisted lineage, not a newly simulated hatch. */
 internal data class EchoBirthSeed(
     val source: WorkflowRunId,
     val contributors: Set<RoleDefinitionId>,
     val balances: Map<RoleDefinitionId, Int>,
+    /** Configuration kinship by pair ([hatchKinships]); it says which pairs are near-clones. */
     val kinships: Map<Set<RoleDefinitionId>, Int>,
+    /** The share of genes by pair ([hatchMatches]); what makes a child inbred. */
+    val matches: Map<Set<RoleDefinitionId>, Int>,
 ) {
     /** Solo copies the parent; near-clones sum both; other hybrids inherit a quarter of the contributors' mean. A pair adds its [inbreedingEcho]. */
     fun inherited(parents: List<RoleDefinitionId>): Int? {
@@ -258,18 +261,19 @@ internal data class EchoBirthSeed(
         // locus (Hatchery.withExtraParents) and add nothing to the inherited Echo.
         val pair = parents.take(2)
         val kinship = kinships[pair.toSet()] ?: return null
+        val match = matches[pair.toSet()] ?: return null
         if (kinship >= NEAR_CLONE_KINSHIP) {
             val a = balances[pair[0]] ?: return null
             val b = balances[pair[1]] ?: return null
-            return (a + b + inbreedingEcho(kinship)).coerceAtMost(10_000)
+            return (a + b + inbreedingEcho(match)).coerceAtMost(10_000)
         }
         val values = contributors.map { balances[it] ?: return null }
-        return (values.sum() / (values.size * 4) + inbreedingEcho(kinship)).coerceAtMost(10_000)
+        return (values.sum() / (values.size * 4) + inbreedingEcho(match)).coerceAtMost(10_000)
     }
 
     /** What Echo adds to a birth's chance of mutating: the child's own, or, where a parent's balance is unknown, what the pair's likeness alone gives. */
     fun atBirth(parents: List<RoleDefinitionId>): Int =
-        inherited(parents) ?: parents.take(2).takeIf { it.size == 2 }?.let { kinships[it.toSet()] }?.let(::inbreedingEcho) ?: 0
+        inherited(parents) ?: parents.take(2).takeIf { it.size == 2 }?.let { matches[it.toSet()] }?.let(::inbreedingEcho) ?: 0
 }
 
 /**
@@ -360,7 +364,7 @@ internal data class EchoHistory(
             contributors.isNotEmpty()) {
             val ids = contributors.map { it.id }.toSet()
             val seed = EchoBirthSeed(run.id, ids, next.filterKeys { it in ids },
-                hatchKinships(run, contributors, reports))
+                hatchKinships(run, contributors, reports), hatchMatches(run, contributors, reports))
             seeded.births + (RoleDefinitionId("hatch-${run.id.value}") to seed)
         } else seeded.births
         return EchoHistory(next, newBirths, seeded.seen + run.id)
