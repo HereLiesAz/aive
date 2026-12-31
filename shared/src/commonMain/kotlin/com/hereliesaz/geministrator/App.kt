@@ -1197,6 +1197,7 @@ fun App(
         runtime?.let { active -> RunVerdictActions(
             standing = { active.runStanding(it) }, give = { id, good -> active.giveRunVerdict(id, good) },
             doubted = { active.doubtedSwarms() },
+            scored = active.confidenceRevisions,
         ) }
     }
     GeministratorTheme {

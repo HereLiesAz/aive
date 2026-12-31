@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator
 
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.Flow
 import com.hereliesaz.geministrator.resources.hive_attach_photos
 import androidx.compose.ui.text.style.TextOverflow
 import com.hereliesaz.geministrator.resources.hive_attach_clear
@@ -487,6 +489,8 @@ internal class RunVerdictActions(
     val give: suspend (WorkflowRunId, Boolean) -> Boolean,
     /** The swarms a later one has given reason to doubt; read once for a whole list. */
     val doubted: suspend () -> Set<String> = { emptySet() },
+    /** Moves when a confidence is written after a standing was read. */
+    val scored: Flow<Int> = emptyFlow(),
 )
 
 /**

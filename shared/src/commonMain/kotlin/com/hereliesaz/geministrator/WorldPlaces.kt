@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import kotlinx.coroutines.flow.emptyFlow
 import com.hereliesaz.geministrator.workflow.improvement.ProposalStatus
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementSource
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementProposal
@@ -539,7 +540,8 @@ private fun PastHives(
     // How the verdict stands on each ended swarm, read again after each one given.
     var given by remember { mutableIntStateOf(0) }
     val ended = shown.map { it.second }.filter { it.status.isTerminal() }.map { it.id }
-    val standings by produceState<Map<WorkflowRunId, RunStanding>>(emptyMap(), actions, ended, given) {
+    val scored by remember(actions) { actions.verdict?.scored ?: emptyFlow() }.collectAsState(0)
+    val standings by produceState<Map<WorkflowRunId, RunStanding>>(emptyMap(), actions, ended, given, scored) {
         value = actions.verdict?.let { verdict -> ended.mapNotNull { id -> verdict.standing(id)?.let { id to it } }.toMap() }.orEmpty()
     }
     val doubted by produceState(emptySet<String>(), actions, ended, given) { value = actions.verdict?.doubted?.invoke().orEmpty() }
