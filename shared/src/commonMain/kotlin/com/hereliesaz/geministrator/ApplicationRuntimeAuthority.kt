@@ -329,11 +329,8 @@ private suspend fun ApplicationRuntime.applyChange(runId: WorkflowRunId, change:
     }
 }
 
-private suspend fun ApplicationRuntime.editRole(id: String?, edit: (RoleDefinition) -> RoleDefinition): String? {
-    val role = storedRoles().firstOrNull { it.id.value == id } ?: return "The creature is gone."
-    saveRole(edit(role))
-    return null
-}
+private suspend fun ApplicationRuntime.editRole(id: String?, edit: (RoleDefinition) -> RoleDefinition): String? =
+    if (id != null && changeRole(id, edit)) null else "The creature is gone."
 
 /** The live definition of [runId], or the one kept with the run. */
 private suspend fun ApplicationRuntime.queenDefinition(runId: WorkflowRunId): WorkflowDefinition? =
