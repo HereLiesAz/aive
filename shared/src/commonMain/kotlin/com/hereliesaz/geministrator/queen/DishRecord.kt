@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /*
  * The dish's store (docs/Procedural-Ecosystem.md, section 6, G): a seed and one result of it. What is kept is the record: what the
  * seed made, who was asked, what each said and what became of it. What is concluded from it is worked out again each time it is
- * read, from the seed and the answer. Genomes and fossils are not kept: nothing makes them yet.
+ * read, from the seed and the answer. A variant of a fossil keeps the fossil's shape. Genomes are not kept: nothing makes them yet.
  */
 
 /** One reply as it was had: which model, by its place in [DishRecord.models], what it said and what it cost in tokens. */
@@ -40,4 +40,6 @@ data class DishRecord(
     val failed: Int,
     val claims: List<DishClaim>,
     val replies: List<DishReply>,
+    /** The fossil the culture was a variant of, when it was one. */
+    val fossil: Fossil? = null,
 )

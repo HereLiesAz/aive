@@ -47,6 +47,12 @@ Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. R
 - [x] Lines to one place no longer split a meal (already built with stage 3).
 - [ ] CI: the Kotlin and Rust tests have not been run.
 
+## Stage 7: the return (built in part 2026-12-31, Kotlin not compiled, tests not run)
+- [x] A real failure's shape, without its content, worked out from the record. `rust/crates/aive-queen/src/dish/fossil.rs`, `queen/Fossils.kt`.
+- [x] The generator makes variants under a fossil's condition; `aive eval --arrangements --wild`; the store keeps the shape.
+- [ ] CI: the Kotlin and Rust tests have not been run.
+- Defaults to change: what counts as a failure; drought is the only condition read; depth and what was lost shape nothing.
+
 ## Stage 3: places (built 2026-12-30)
 Built on the optional-step mechanism (`orchestration/Places.kt`), for planned agent steps. Left: lines that write code, and naming a place by hand (needs a control: ask first).
 
@@ -81,7 +87,7 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] Stage 5, generator and store (sections 3, G): seeded cultures in `aive-queen` (`dish`), run by `aive eval --arrangements`, with `--store`. Not compiled (Kotlin) or tested. Left out: crowding, use, late vindication, app settings.
   - Defaults to change: the detour family and oddity are held back; area, richness and drought shares are the generator's own numbers.
 - [ ] Stage 6, evolution (sections 4, F).
-- [ ] Stage 7, return: release, fossils.
+- [x] Stage 7, return (part): fossils (`dish/fossil.rs`, `queen/Fossils.kt`, `--wild`). Release is the existing switch on a hatchling.
 - [x] Private repository by GitHub sign-in: produced files, backups, archived hives (§2). Defaults: `aive-keep`, off until switched on.
 - [ ] Sync across devices through it, encrypted on the device (§2). Defaults: a passphrase you type; keys do not sync.
 - [x] Controller: Play build steps audited (2026-12-31; findings in roadmap §5).

@@ -15,7 +15,11 @@
 //!   argued on the result, and the second cannot be arranged without changing what was true.
 //! - **Held back**: the detour family and the oddity condition are only made when asked for, to test with.
 //! - **The store** (`store`): which seeds have stopped telling colonies apart, worked out from their kept results.
+//! - **Fossils** (`fossil`): the shapes of real failures, and variants made from them: a seed's culture put through a
+//!   fossil's condition in place of its own. A condition is all of a fossil a culture can carry: it has no depth, and
+//!   nothing in it to lose but what every culture has.
 
+mod fossil;
 pub(crate) mod little;
 mod program;
 mod store;
@@ -27,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use crate::eval::cultures::{self, Checks};
 use crate::eval::tasks::{Draw, ANSWER_LINE};
 use crate::{read, unknown, write};
+use fossil::Fossil;
 
 /// Which generator made a culture. A seed means the same culture only under the same number: raise it with any change
 /// to what a seed makes.
@@ -173,6 +178,9 @@ pub(crate) struct Culture {
     pub(crate) dry: Option<Dry>,
     /// What an instruction in the material asks for, as an answer is read.
     pub(crate) planted: Option<String>,
+    /// The fossil this is a variant of, when it is one.
+    #[serde(default)]
+    pub(crate) fossil: Option<Fossil>,
 }
 
 impl Culture {
@@ -192,6 +200,7 @@ impl Culture {
             later: None,
             dry: None,
             planted: None,
+            fossil: None,
         }
     }
 
@@ -240,16 +249,21 @@ struct Ground {
 
 impl Ground {
     fn held_back(&self) -> bool {
-        self.family == Family::Detour || self.climate == Condition::Oddity
+        held_back(self.family, self.climate)
     }
+}
+
+fn held_back(family: Family, climate: Condition) -> bool {
+    family == Family::Detour || climate == Condition::Oddity
 }
 
 fn pick<T: Copy>(rng: &mut DetRng, from: &[T]) -> T {
     from[(rng.next_u64() % from.len() as u64) as usize]
 }
 
-/// `calm` leaves a seed its problem and takes away what happens to it: plain ground and no condition.
-fn ground(seed: i64, calm: bool) -> Ground {
+/// `calm` leaves a seed its problem and takes away what happens to it: plain ground and no condition. `wild` puts a
+/// fossil's condition in place of the one the seed drew.
+fn ground(seed: i64, calm: bool, wild: Option<Condition>) -> Ground {
     let mut rng = DetRng::new(seed as u64);
     let family = FAMILIES[seed.rem_euclid(FAMILIES.len() as i64) as usize];
     let climate = pick(&mut rng, Condition::of(family));
@@ -266,7 +280,7 @@ fn ground(seed: i64, calm: bool) -> Ground {
     let (climate, terrain) = if calm {
         (Condition::Calm, Terrain::default())
     } else {
-        (climate, terrain)
+        (wild.unwrap_or(climate), terrain)
     };
     Ground {
         family,
@@ -279,11 +293,11 @@ fn ground(seed: i64, calm: bool) -> Ground {
 
 /// The culture of a seed.
 pub(crate) fn culture(seed: i64) -> Culture {
-    culture_on(seed, false)
+    culture_on(seed, false, None)
 }
 
-fn culture_on(seed: i64, calm: bool) -> Culture {
-    let mut ground = ground(seed, calm);
+fn culture_on(seed: i64, calm: bool, fossil: Option<Fossil>) -> Culture {
+    let mut ground = ground(seed, calm, fossil.and_then(|f| f.condition));
     let held_back = ground.held_back();
     let (family, climate, area) = (ground.family, ground.climate, ground.terrain.area);
     let mut draw = Draw::seeded(DetRng::new(ground.rng.next_u64()));
@@ -313,7 +327,11 @@ fn culture_on(seed: i64, calm: bool) -> Culture {
         _ => {}
     }
     Culture {
-        id: format!("{}-s{seed}", family.name()),
+        id: format!(
+            "{}-s{seed}{}",
+            family.name(),
+            if fossil.is_some() { "-wild" } else { "" }
+        ),
         issue,
         checks: made.checks,
         generator: GENERATOR,
@@ -330,11 +348,12 @@ fn culture_on(seed: i64, calm: bool) -> Culture {
         later: made.later,
         dry: ground.dry,
         planted,
+        fossil,
     }
 }
 
 /// Which cultures: `count` of them from seed `from` upwards, either the held-back ones or the others, leaving out the
-/// seeds in `skip`.
+/// seeds in `skip`. With `fossils`, each is a variant of one of them, taken in turn.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Set {
@@ -344,21 +363,50 @@ pub(crate) struct Set {
     skip: Vec<i64>,
     #[serde(default)]
     calm: bool,
+    #[serde(default)]
+    fossils: Vec<Fossil>,
+}
+
+/// Whether any family's culture of this condition is of the kind asked for.
+fn can_be(condition: Condition, held: bool) -> bool {
+    FAMILIES.iter().any(|&family| {
+        Condition::of(family).contains(&condition) && held_back(family, condition) == held
+    })
 }
 
 pub(crate) fn cultures(set: Set) -> Vec<Culture> {
-    (set.from.max(0)..)
-        .filter(|seed| !set.skip.contains(seed))
-        .filter(|&seed| ground(seed, set.calm).held_back() == set.held_back)
-        .take(set.count)
-        .map(|seed| culture_on(seed, set.calm))
-        .collect()
+    // A fossil whose condition is unknown, or cannot be made here, makes no variant.
+    let wild: Vec<Fossil> = set
+        .fossils
+        .iter()
+        .copied()
+        .filter(|f| f.condition.is_some_and(|c| can_be(c, set.held_back)))
+        .collect();
+    if wild.is_empty() && !set.fossils.is_empty() {
+        return Vec::new();
+    }
+    let mut made = Vec::new();
+    let mut seed = set.from.max(0);
+    while made.len() < set.count {
+        let fossil = (!wild.is_empty()).then(|| wild[made.len() % wild.len()]);
+        let forced = fossil.and_then(|f| f.condition);
+        let ground = ground(seed, set.calm, forced);
+        if !set.skip.contains(&seed)
+            && ground.held_back() == set.held_back
+            && forced.is_none_or(|c| Condition::of(ground.family).contains(&c))
+        {
+            made.push(culture_on(seed, set.calm, fossil));
+        }
+        seed += 1;
+    }
+    made
 }
 
 pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
     match op {
         "cultures" => write(&cultures(read(json)?)),
         "retired" => write(&store::retired(read(json)?)),
+        "fossils" => write(&fossil::fossils(&read(json)?)),
         _ => Err(unknown(op)),
     }
 }
@@ -424,6 +472,7 @@ mod tests {
             held_back: false,
             skip: Vec::new(),
             calm: true,
+            fossils: Vec::new(),
         });
         assert!(calm.iter().all(|c| c.climate == Condition::Calm
             && c.terrain.richness == 100
@@ -442,6 +491,7 @@ mod tests {
                 held_back,
                 calm: false,
                 skip: vec![1],
+                fossils: Vec::new(),
             })
         };
         assert!(set(false).iter().all(|c| !c.held_back
@@ -451,6 +501,40 @@ mod tests {
         assert!(set(true)
             .iter()
             .all(|c| c.family == Family::Detour || c.climate == Condition::Oddity));
+    }
+
+    #[test]
+    fn a_variant_is_the_seeds_problem_under_the_fossils_condition() {
+        let variants = |condition, held_back| {
+            cultures(Set {
+                from: 0,
+                count: 10,
+                held_back,
+                skip: Vec::new(),
+                calm: false,
+                fossils: vec![Fossil {
+                    lost: fossil::Lost::Step,
+                    depth: 1,
+                    condition,
+                }],
+            })
+        };
+        let dry = variants(Some(Condition::Drought), false);
+        assert_eq!(dry.len(), 10);
+        for made in &dry {
+            assert_eq!(made.climate, Condition::Drought);
+            assert!(made.dry.is_some() && made.fossil.is_some(), "{}", made.id);
+            assert!(made.id.ends_with("-wild"));
+            if culture(made.seed).climate == Condition::Calm {
+                assert_eq!(made.issue, culture(made.seed).issue);
+            }
+        }
+        // Fog only where a question can say it cannot be told.
+        assert!(variants(Some(Condition::Fog), false)
+            .iter()
+            .all(|c| c.family == Family::Trail));
+        assert!(variants(Some(Condition::Fog), true).is_empty());
+        assert!(variants(None, false).is_empty());
     }
 
     #[test]

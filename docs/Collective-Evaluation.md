@@ -115,8 +115,14 @@ A culture is made from one seed: the same seed gives the same problem, ground an
 
 **Not built.** Crowding (more said than one agent can hold): a line is three agents, so no more is ever said to one than it can hold. Of the afterlife, only late need and long wear are built. Use needs a second problem argued on the result. Late vindication cannot be arranged without changing what was true; "a line held" counts it where it happens.
 
+### Real failures: fossils
+
+`--wild` makes the cultures from real failures ([design](Procedural-Ecosystem.md#how-the-climate-evolves-proposed)). It reads the desktop app's record on this computer (`~/.aive/workflows.db`, and your verdicts), prints the shape of each fossil found, and makes `--cultures` variants, taking the fossils in turn: each is a seed's problem with the fossil's condition in place of the one the seed drew.
+
+A shape is what was lost (a step, a line, or a result you judged poor), how deep, and the condition. It carries none of the swarm's words. Today the only condition read from a record is drought, so every variant is a drought; a fossil whose condition is unknown makes none. A phone's record and a headless engine's are not read. `--wild` does not go with `--calm`.
+
 ### The store
 
-`--store <file>` adds one JSON line for each result: the seed and what it made, who was asked, every reply, the answer handed on and what became of it. It is added to and never rewritten. Genomes and fossils are not kept, because nothing makes them yet.
+`--store <file>` adds one JSON line for each result: the seed and what it made, who was asked, every reply, the answer handed on and what became of it. It is added to and never rewritten. A result on a fossil's variant keeps the fossil's shape, and does not count toward retiring a seed: the variant is not the culture the seed makes. Genomes are not kept, because nothing makes them yet.
 
 A seed is **retired** once all ten arrangements have been through it and every kept answer held, or none did: it no longer tells them apart. It is worked out each time from the seed and the answers, and a run with that store passes it over. A result with a failed request, one where nothing was asked, and one from another generator are not counted.

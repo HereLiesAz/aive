@@ -254,7 +254,7 @@ Variety comes from these: different models, different memories, different things
 
 ## 3. The generator
 
-**Built 2026-12-30 for the arrangement experiment, not compiled or run** ([what is made](Collective-Evaluation.md#the-cultures)): the four families and a detour, terrain, the climate below but for crowding, late need and long wear, held-back cultures and a store of seeds and results. Not built: crowding, use, late vindication, changing the app's settings, and fossils.
+**Built 2026-12-30 for the arrangement experiment, not compiled or run** ([what is made](Collective-Evaluation.md#the-cultures)): the four families and a detour, terrain, the climate below but for crowding, late need and long wear, held-back cultures and a store of seeds and results. Not built: crowding, use, late vindication, and changing the app's settings. Fossils came with stage 7 (below).
 
 It makes a **culture** from a seed. The same seed makes the same culture, so two colonies can be put through identical conditions.
 
@@ -324,6 +324,13 @@ Late need has to be fair: it must have been findable at the time. Otherwise the 
 - **A culture earns its place by telling colonies apart.** One that every colony survives, or none does, is retired and its seed kept.
 - **The wild feeds it.** A real failure becomes a **fossil**: its shape (what was lost, at what depth, under what condition) is kept, without its content, and the generator makes variants.
 - **Some families and climates are held back** and used only to test, never to select.
+
+**Fossils built 2026-12-31 (stage 7), Kotlin not compiled, no tests run** ([how](Collective-Evaluation.md#real-failures-fossils)). What counts as a real failure, what a shape holds and what a variant takes from it are defaults:
+
+- **A real failure** is a step of an ended swarm that failed for good, a line lost where its place held included, or a result your latest verdict calls poor. A doubt and the queen's review are not: one only marks, the other is an agent's word. Training swarms and dispute tests are not the wild.
+- **Its shape** is what was lost (step, line or result), the depth (how many steps rest one on another below it) and the condition. The only condition the record shows for certain is drought: a Source that failed. Any other is unknown, which is not calm. Nothing of the swarm's words or ids is in it.
+- **Not stored.** Fossils are worked out from the record each time, so a verdict you take back takes its fossil with it.
+- **A variant** is a seed's culture with the fossil's condition in place of its own. A fossil of unknown condition makes none, and neither the depth nor what was lost changes a culture: a culture has no place for them yet.
 
 ## 4. The procedure
 
@@ -502,7 +509,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 | Built 2026-12-30: cultures are made from the seeded generator (`DetRng`, `R/rng.rs`) in `rust/crates/aive-queen/src/dish.rs` | Nothing more asked |
 | Built 2026-12-30: the dish's runner is `aive eval --arrangements`, which runs cultures ([how](Collective-Evaluation.md#the-arrangement-experiment)). `K/queen/CollectiveEvalHarness.kt` still compares three ways on its own tasks | Nothing more asked |
 | The training swarm practises one domain and is judged by creatures (`K/queen/TrainingSwarm.kt`) | Leave it. The dish is separate, and judged by what becomes of the result |
-| Built 2026-12-30: seeds and results, in a file the command is given (`K/queen/DishRecord.kt`) | Add genomes with stage 6 and fossils with stage 7 |
+| Built 2026-12-30: seeds and results, in a file the command is given (`K/queen/DishRecord.kt`); a variant's result keeps its fossil's shape (stage 7) | Add genomes with stage 6 |
 
 ### H. The world
 
@@ -533,6 +540,8 @@ The binding rule holds in both: nothing is drawn that did not happen. The memory
 | **5. The generator** | Terrain, climate, afterlife, held-back cultures, the store | Whether what is learned carries to new ground, and lasts |
 | **6. Evolution** | Section F, two levels of selection, spores | Whether generations improve |
 | **7. The return** | Release into the wild, fossils coming back | Whether the wild improves |
+
+**Stage 7 is built in part.** Fossils come back ([above](#how-the-climate-evolves-proposed)). Release is what there already was: a hatched creature starts off, and you switch it on. Nothing carries an arrangement that did well in the dish into your swarms, and nothing yet measures whether the wild improves.
 
 ### Stage 1, the experiment
 

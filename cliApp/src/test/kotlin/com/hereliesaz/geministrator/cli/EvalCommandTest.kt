@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator.cli
 import com.hereliesaz.geministrator.providers.llm.TextGenerationApi
 import com.hereliesaz.geministrator.providers.llm.TextGenerationResult
 import com.hereliesaz.geministrator.queen.CollectiveEvalTasks
+import com.hereliesaz.geministrator.queen.Fossil
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -81,6 +82,22 @@ class EvalCommandTest {
         // Nothing was answered, so no arrangement held that culture: its seed is passed over.
         assertTrue("seeds $seed." in output, output.toString())
         assertFalse("(seed $seed;" in output, output.toString())
+    }
+
+    @Test fun aRealFailureComesBackAsAVariantUnderItsCondition() {
+        val wild = EvalCommand(emptyMap(), api = { null }, linked = { emptyList() }, wild = {
+            listOf(Fossil("step", 2, "drought"), Fossil("result", 1))
+        })
+        assertEquals(0, wild.run(listOf("--arrangements", "--wild", "--list", "--cultures", "2"), output))
+        assertTrue("Fossils in the record: 2." in output, output.toString())
+        assertEquals(2, Regex("A variant of a step lost at depth 2, condition drought").findAll(output).count(), output.toString())
+        assertFailsWith<IllegalArgumentException> { wild.run(listOf("--arrangements", "--wild", "--calm"), output) }
+    }
+
+    @Test fun aRecordWithNoFossilMakesNoVariant() {
+        val none = EvalCommand(emptyMap(), api = { null }, linked = { emptyList() }, wild = { emptyList() })
+        assertEquals(0, none.run(listOf("--arrangements", "--wild", "--list"), output))
+        assertFalse("(seed " in output, output.toString())
     }
 
     @Test fun oneModelOrAnUnknownOptionIsRefused() {

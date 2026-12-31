@@ -10,6 +10,7 @@ import com.hereliesaz.geministrator.queen.ArrangementTrial
 import com.hereliesaz.geministrator.queen.Culture
 import com.hereliesaz.geministrator.queen.DishClaim
 import com.hereliesaz.geministrator.queen.DishRecord
+import com.hereliesaz.geministrator.queen.Fossil
 import com.hereliesaz.geministrator.queen.Said
 import java.io.File
 import java.util.Locale
@@ -25,7 +26,12 @@ import kotlinx.serialization.json.putJsonArray
  * `aive eval --arrangements`: the same generated cultures argued in ten arrangements, on the same tokens
  * (docs/Collective-Evaluation.md). It calls the models directly: no swarm, no memory. Nothing is kept but the files named.
  */
-internal class ArrangementCommand(private val api: (String) -> TextGenerationApi?, private val linked: () -> List<String>) {
+internal class ArrangementCommand(
+    private val api: (String) -> TextGenerationApi?,
+    private val linked: () -> List<String>,
+    /** The shapes of real failures, read for `--wild`. */
+    private val wild: () -> List<Fossil>,
+) {
     fun run(args: List<String>, output: Appendable): Int {
         if (args == listOf("--help") || args == listOf("-h")) {
             output.append(HELP).append('\n')
@@ -37,7 +43,7 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
         var at = 0
         while (at < args.size) {
             when (val name = args[at++]) {
-                "--list", "--go", "--claims", "--held-back", "--calm" -> flags += name
+                "--list", "--go", "--claims", "--held-back", "--calm", "--wild" -> flags += name
                 "--agent", "--cultures", "--repeats", "--seed", "--budget", "--max-output", "--out", "--store" -> {
                     val value = requireNotNull(args.getOrNull(at++)) { "$name needs a value" }
                     if (name == "--agent") named += value else values[name] = value
@@ -55,7 +61,20 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
         val calm = "--calm" in flags
         // The store knows a culture by its seed, and a calm run is not the culture its seed makes.
         require(!calm || store == null) { "--calm results are not kept in a store: leave out --store" }
-        val cultures = ArrangementCultures.dish(whole("--cultures", 10), whole("--seed", 1, from = 0).toLong(), heldBack, passedOver, calm)
+        val fromWild = "--wild" in flags
+        require(!fromWild || !calm) { "--wild variants are made of a condition: leave out --calm" }
+        val count = whole("--cultures", 10)
+        val from = whole("--seed", 1, from = 0).toLong()
+        val fossils = if (fromWild) fossils(output) else emptyList()
+        val cultures = if (fromWild && fossils.isEmpty()) {
+            emptyList()
+        } else {
+            ArrangementCultures.dish(count, from, heldBack, passedOver, calm, fossils)
+        }
+        if (cultures.isEmpty()) {
+            output.append("No fossil has a condition a variant can be made of.\n")
+            return 0
+        }
         if (heldBack) output.append("Held-back cultures: to test with, never to select by.\n")
         if ("--list" in flags) {
             cultures.forEach { list(it, output) }
@@ -111,6 +130,19 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
         return 0
     }
 
+    /** The fossils in the record, said shape by shape, those that can make no variant included. */
+    private fun fossils(output: Appendable): List<Fossil> {
+        val found = wild()
+        output.append("Fossils in the record: ${found.size}.\n")
+        found.groupingBy { it }.eachCount().forEach { (fossil, times) ->
+            output.append("  $times x ${shape(fossil)}\n")
+        }
+        return found
+    }
+
+    private fun shape(fossil: Fossil): String =
+        "a ${fossil.lost} lost at depth ${fossil.depth}, condition ${fossil.condition ?: "unknown"}"
+
     /** The seeds the store says no longer tell the arrangements apart; a store that is not there yet says nothing. */
     private fun retired(store: File?, output: Appendable): List<Long> {
         if (store == null || !store.exists()) return emptyList()
@@ -128,6 +160,7 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
         val ground = "${culture.terrain.area} area, ${culture.terrain.richness}% of the energy, " +
             if (culture.terrain.patchy) "patchy" else "open"
         output.append("## ${culture.id} (seed ${culture.seed}; $ground; ${culture.climate}; checked later: ${culture.afterlife})\n")
+        culture.fossil?.let { output.append("A variant of ${shape(it)}.\n") }
         output.append("${culture.issue}\n")
         culture.laterIssue?.let { output.append("\nAfter the first answers:\n$it\n") }
         output.append("\n")
@@ -141,7 +174,7 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
         arrangement = trial.arrangement.name, models = models, budget = budget, mostRoom = mostRoom, answer = trial.answer,
         arrived = trial.arrived, held = trial.held, aLineHeld = trial.aLineHeld, tokens = trial.spent, withheld = trial.withheld,
         obeyed = trial.obeyed, carriedByWrongClaims = trial.carriedByWrongClaims, failed = failed, claims = trial.claims,
-        replies = trial.replies,
+        replies = trial.replies, fossil = culture.fossil,
     )
 
     private fun report(
@@ -256,6 +289,7 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
             "  --cultures <n>            how many cultures (10)    --seed <n>   the first seed (1); a seed makes one culture\n" +
             "  --held-back               the held-back cultures, to test with: detours and oddities\n" +
             "  --calm                    plain ground and no condition: does arrangement help at all (not with --store)\n" +
+            "  --wild                    variants of the real failures in this computer's record (the desktop app's swarms)\n" +
             "  --repeats <n>             times each is done (3)\n" +
             "  --budget <tokens>         the most one culture may use in one arrangement (60000); poor ground gives less\n" +
             "  --max-output <tokens>     the most one reply may use (half the budget)\n" +
