@@ -82,7 +82,8 @@ class McpStdioTransportTest {
     @Test
     fun closingEndsWhatTheServerStarted(): Unit = runBlocking {
         val pidFile = File(dir, "pid")
-        val transport = start("sleep 60 &\necho \$! > pid\nread l\nwait\n")
+        // Windows' sh numbers processes its own way; /proc/<n>/winpid gives the system's number, once the child is `sleep` itself.
+        val transport = start("sleep 60 &\nsleep 1\ncat /proc/\$!/winpid > pid 2>/dev/null || echo \$! > pid\nread l\nwait\n")
         waitFor("the child's pid") { pidFile.isFile && pidFile.readText().trim().isNotEmpty() }
         val child = ProcessHandle.of(pidFile.readText().trim().toLong())
         transport.close()
