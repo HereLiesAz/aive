@@ -1,3 +1,4 @@
+import java.io.File
 @file:Suppress("UnusedImport")
 import aive.build.NativeCore
 import java.time.Duration
@@ -211,23 +212,42 @@ sqldelight {
     }
 }
 
-// The app's own written docs (README.md and the top-level docs folder's .md files), copied at build time into a generated
-// compose-resources root under files/aive-docs/ with an index.txt of their names (resources cannot be listed at run time), so
-// the queen can read how the app works (retrieval/AiveDocsChunkSource.kt). There is no checked-in copy. The directory is wired
+// The repository's documentation, as it stands when the app is built, copied into a generated compose-resources root under
+// files/aive-docs/ with an index.txt of the names (resources cannot be listed at run time): the queen reads it while planning
+// (retrieval/AiveDocsChunkSource.kt) and the app writes it to a folder agents may read (AppDocs). Agent instruction files
+// (CLAUDE.md, AGENTS.md, SKILL.md, commands) and the working notes under tasks/ are not documentation and are left out.
+// There is no checked-in copy. The directory is wired
 // through compose.resources.customDirectory with the task as its provider, so every resource task depends on it by itself.
 // The same task packs the licence files under files/legal/, so every app carries them (Licences.kt shows them).
 val aiveDocsResourcesRoot = layout.buildDirectory.dir("generated/aiveDocs/composeResources")
 val bundleAiveDocs = tasks.register("bundleAiveDocs") {
-    val readme = rootProject.layout.projectDirectory.file("README.md").asFile
-    val docsDir = rootProject.layout.projectDirectory.dir("docs").asFile
+    val topDocs = listOf("README.md", "CHANGELOG.md", "THIRD_PARTY_NOTICES.md").map { rootProject.layout.projectDirectory.file(it).asFile }
+    // Narrow patterns, so no build or dependency folder is walked.
+    val docTrees = mapOf(
+        "docs" to listOf("**/*.md"),
+        "branding" to listOf("*.md"),
+        "connector" to listOf("*.md"),
+        "native" to listOf("*/*.md"),
+        "plugins" to listOf("*.md", "*/*.md", "*/*/*.md"),
+        "relay" to listOf("*.md"),
+        "rust" to listOf("*.md", "crates/*/*.md"),
+        "store-assets" to listOf("*/*.md"),
+        "tools" to listOf("*/*.md", "*/*/*.md"),
+    ).map { (folder, patterns) ->
+        folder to rootProject.fileTree(folder) {
+            include(patterns)
+            exclude("**/SKILL.md", "**/commands/**", "hosts/**")
+        }
+    }
     val rootDir = aiveDocsResourcesRoot
     // customDirectory for commonMain replaces the default composeResources folder instead of adding to it, so this root
     // carries a copy of the checked-in resources too: without it no string or drawable is built (Unresolved reference 'Res.string...').
     val ownResources = layout.projectDirectory.dir("src/commonMain/composeResources").asFile
     inputs.dir(ownResources).withPropertyName("ownComposeResources").withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.files(rootProject.fileTree("docs") { include("*.md") }).withPropertyName("aiveDocs")
-        .withPathSensitivity(PathSensitivity.RELATIVE)
-    if (readme.isFile) inputs.file(readme).withPropertyName("aiveReadme")
+    docTrees.forEach { (folder, tree) ->
+        inputs.files(tree).withPropertyName("aiveDocs-$folder").withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+    inputs.files(topDocs).withPropertyName("aiveTopDocs").withPathSensitivity(PathSensitivity.RELATIVE)
     val legal = listOf("LICENSE", "NOTICE", "LICENSING", "THIRD_PARTY_NOTICES.md").map { rootProject.layout.projectDirectory.file(it).asFile }
     inputs.files(legal).withPropertyName("legalFiles").withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.dir(rootDir)
@@ -238,17 +258,15 @@ val bundleAiveDocs = tasks.register("bundleAiveDocs") {
         if (ownResources.isDirectory) ownResources.copyRecursively(root, overwrite = true)
         val target = root.resolve("files/aive-docs")
         target.mkdirs()
-        val names = mutableListOf<String>()
-        if (readme.isFile) {
-            readme.copyTo(target.resolve("README.md"), overwrite = true)
-            names += "README.md"
+        val pages = mutableListOf<Pair<String, File>>()
+        topDocs.filter { it.isFile }.forEach { pages += it.name to it }
+        docTrees.forEach { (folder, tree) ->
+            tree.visit { if (!isDirectory) pages += "$folder/${relativePath.pathString}" to file }
         }
-        val docs = docsDir.listFiles { f -> f.isFile && f.extension == "md" }.orEmpty().sortedBy { it.name }
-        if (docs.isNotEmpty()) target.resolve("docs").mkdirs()
-        docs.forEach { f ->
-            val safe = f.name.replace(' ', '-')
-            f.copyTo(target.resolve("docs/$safe"), overwrite = true)
-            names += "docs/$safe"
+        val names = pages.sortedBy { it.first }.map { (path, source) ->
+            val safe = path.replace(' ', '-')
+            source.copyTo(target.resolve(safe), overwrite = true)
+            safe
         }
         target.resolve("index.txt").writeText(names.joinToString("\n") + "\n")
         // A missing licence file fails the build rather than shipping without it.

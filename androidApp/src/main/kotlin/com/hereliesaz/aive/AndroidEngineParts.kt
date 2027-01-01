@@ -1,5 +1,10 @@
 package com.hereliesaz.aive
 
+import java.io.File
+import com.hereliesaz.geministrator.unpackAppDocs
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import android.content.Context
 import com.hereliesaz.geministrator.ProviderCatalog
 import com.hereliesaz.geministrator.ProviderEnablement
@@ -39,6 +44,8 @@ internal fun installAndroidHosts(context: Context) {
     val app = context.applicationContext
     // Before anything opens the workflow store (WorkflowPersistenceFactory.durable).
     AndroidWorkflowPersistence.install(app)
+    // The app's documentation, in a folder agents may read without asking.
+    CoroutineScope(Dispatchers.IO).launch { unpackAppDocs(File(app.filesDir, "aive/app-docs")) }
     // Gemini in Google Search needs a browser view; this device has one (a Source the keeper adds on purpose).
     GoogleAiModeHost.install(AndroidAiModeBrowser(app))
     // Claude, ChatGPT and Gemini through the keeper's own signed-in account (docs/Web-Sessions.md): sign-in window, Keystore-sealed session, unseen WebView.

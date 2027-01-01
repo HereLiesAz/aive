@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.cli
 
+import com.hereliesaz.geministrator.unpackAppDocs
 import com.hereliesaz.geministrator.ApplicationRuntime
 import com.hereliesaz.geministrator.KeylessDefaults
 import com.hereliesaz.geministrator.KeylessDefaultsState
@@ -176,8 +177,8 @@ class HeadlessEngine private constructor(
             poolSettings: HeadlessPoolSettings? = null,
             /** Asks the person at the terminal whether an agent may have a secret; with no one to ask, only what was given before is. */
             consent: McpConsentGate = McpConsentGate.DenyUnasked,
-            /** Link the free keyless Sources, as the app does; the `aive` commands pass true. */
-            keyless: Boolean = false,
+            /** Do what the app does at start (link the free keyless Sources, unpack the documentation); the `aive` commands pass true. */
+            appStart: Boolean = false,
         ): HeadlessEngine {
             require(directory.isDirectory || directory.mkdirs()) { "Cannot create headless state directory" }
             val channel = FileChannel.open(
@@ -211,9 +212,10 @@ class HeadlessEngine private constructor(
                     deskPresent = { gateRef.get()?.attached() == true },
                     declineUnattendedAfterMillis = HeadlessDesk.declineAfterMillis(env),
                 )
+                if (appStart) unpackAppDocs(File(directory, "app-docs"))
                 val kept = HeadlessSecrets.kept()
                 val agentSecrets = AgentSecrets(kept, consent)
-                val providerCredentials = (if (keyless) HeadlessCredentials.keyless() else emptyMap()) +
+                val providerCredentials = (if (appStart) HeadlessCredentials.keyless() else emptyMap()) +
                     HeadlessSecrets.resolve(HeadlessCredentials.providers(env), agentSecrets) + HeadlessSecrets.remoteAgents(kept)
                 val repositoryCredentials = HeadlessSecrets.resolve(HeadlessCredentials.repositories(env), agentSecrets)
                 val providers = headlessProviders(providerCredentials, repositoryCredentials, httpClient, agentSecrets) +

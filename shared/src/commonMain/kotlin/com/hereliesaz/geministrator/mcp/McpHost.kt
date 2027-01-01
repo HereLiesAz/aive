@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.mcp
 
+import com.hereliesaz.geministrator.AppDocs
 import io.ktor.client.HttpClient
 import com.hereliesaz.geministrator.providers.ActionGate
 import kotlinx.coroutines.CancellationException
@@ -200,6 +201,8 @@ class McpHost(
         if (configured.isEmpty()) return null
         val offers = mutableListOf<McpToolOffer>()
         val used = mutableSetOf<String>()
+        val docs = AppDocs.location
+        val own = if (docs == null) 1 else 2
         configured.forEachIndexed { index, server ->
             val tools = try {
                 client(server).listTools()
@@ -211,7 +214,7 @@ class McpHost(
                 return@forEachIndexed
             }
             tools.forEach { tool ->
-                if (offers.size >= MAX_OFFERS - 1) return@forEach
+                if (offers.size >= MAX_OFFERS - own) return@forEach
                 offers += McpToolOffer(
                     name = offerName(index, tool.name, used),
                     description = buildString {
@@ -229,6 +232,7 @@ class McpHost(
         }
         if (offers.isEmpty()) return null
         if (elicitation != null) offers += askForSecretOffer
+        if (docs != null) offers += appDocsOffer(docs)
         return RunToolbox(runKey, offers, secrets.guidance())
     }
 
@@ -252,7 +256,15 @@ class McpHost(
                 rawText = rawText,
                 gate = gate,
             )
-            if (offer.serverId == OWN_SERVER_ID) return askForSecret(arguments).let { (words, given) -> outcome(words, isError = !given) }
+            if (offer.serverId == OWN_SERVER_ID) {
+                // The app's own pages: no permission to ask, and nothing from outside.
+                if (offer.toolName == AppDocs.READ_TOOL) {
+                    // A number by the schema, so not a string argument.
+                    val offset = (arguments["offset"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
+                    return outcome(AppDocs.read(arguments.mcpString("path").orEmpty(), offset), isError = false)
+                }
+                return askForSecret(arguments).let { (words, given) -> outcome(words, isError = !given) }
+            }
             val server = _servers.value.firstOrNull { it.id == offer.serverId }
                 ?: return outcome("The MCP server ${offer.serverName} was removed.", isError = true)
             val gate = allowed(server, offer, arguments)
@@ -427,6 +439,29 @@ class McpHost(
 
         /** The Aive's own tool: an agent asks the keeper for a password or key and gets a reference to it. Offered where there is a keeper to ask. */
         const val ASK_FOR_SECRET = "ask_for_secret"
+        private fun appDocsOffer(folder: String) = McpToolOffer(
+            name = AppDocs.READ_TOOL,
+            description = "[The Aive] Reads The Aive's own documentation, which you may do without asking. The same files are in the folder " +
+                "$folder. Call with no path for the list of pages, then with a page's path.",
+            inputSchema = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") {
+                    putJsonObject("path") {
+                        put("type", "string")
+                        put("description", "A page from the list, such as docs/README.md. Leave out for the list.")
+                    }
+                    putJsonObject("offset") {
+                        put("type", "integer")
+                        put("description", "Where to continue from, as the last reply said.")
+                    }
+                }
+            },
+            serverId = OWN_SERVER_ID,
+            serverName = OWN_SERVER_NAME,
+            toolName = AppDocs.READ_TOOL,
+            destructive = false,
+        )
+
         private val askForSecretOffer = McpToolOffer(
             name = ASK_FOR_SECRET,
             description = "[The Aive] Asks the user for a password, API key or token that another tool here needs and you were not given. The user " +
