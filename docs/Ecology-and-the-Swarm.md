@@ -146,7 +146,7 @@ Steps apply in order of report time within a run, and of settlement across runs,
 
 ### Trophic support: delivery, consumption, acceptance
 
-`Trophic.kt`. Delivery is what Echo counts; it is not what feeds. A producer-to-consumer path in a settled run is judged by what the consumer did with it:
+`Trophic.kt`. Delivery is what Echo counts; it is not what feeds. **Every attempt counts** (the owner, 2027-01-01): each attempt's output is judged, one output used by one step counts once however often that step was tried, and a verdict given is not taken back by a later attempt. A producer-to-consumer path in a settled run is judged by what the consumer did with it:
 
 | Outcome | Evidence | Effect on the producer's role |
 |---|---|---|

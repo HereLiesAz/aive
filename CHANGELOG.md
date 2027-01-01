@@ -6,8 +6,9 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## An agent queen sets the rest of the numbers (2027-01-01)
 
-- **Fixed** the queen can no longer wipe anything: she cannot set a creature's Echo or reserve, change how Echo is counted, or send a step round again, and a creature she makes begins with its parent's Echo.
+- **Fixed** the queen can no longer wipe anything: she cannot set a creature's Echo or reserve or change how Echo is counted, and a creature she makes begins with its parent's Echo.
 - **Fixed** trying a step again no longer drops the Echo of the attempt it replaces. Every attempt is kept with its swarm, whoever sent it round, and Echo adds up across all of them.
+- **Fixed** the reserve and a creature's observed traits count every attempt too, so she may still send a step round again.
 - **Added** she may set the memory numbers (they are your own memory settings, and you can set them back), the planning and training limits, and how many steps of a swarm run at once. The Antagonist, scoring, approvals, permissions, tools and spending stay out of her reach.
 - **Changed** the core's interface is version 75.
 

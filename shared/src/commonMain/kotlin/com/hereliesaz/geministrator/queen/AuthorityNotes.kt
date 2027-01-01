@@ -41,6 +41,7 @@ private fun doneVoice(op: String): QueenVoice = when (op) {
     "step.assign" -> QueenVoice.ActStepAssigned
     "step.wait" -> QueenVoice.ActStepWaits
     "step.add" -> QueenVoice.ActStepAdded
+    "step.redo" -> QueenVoice.ActStepRedone
     "swarm.rest" -> QueenVoice.ActSwarmRested
     "swarm.resume" -> QueenVoice.ActSwarmResumed
     "swarm.stop" -> QueenVoice.ActSwarmStopped

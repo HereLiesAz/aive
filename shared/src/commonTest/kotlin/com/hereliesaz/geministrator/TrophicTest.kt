@@ -21,6 +21,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.domain.keepingAttempts
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -97,6 +98,34 @@ class TrophicTest {
         val both = trophicEvidence(approved, reports(approved, fullDelivery)).getValue(engineer.id)
         assertEquals(TrophicRunEvidence(reads = 1, approvals = 1, barren = false), both)
         assertEquals(5_000 + 400 + 800, TrophicHistory().advance(approved, reports(approved, fullDelivery)).balances[engineer.id])
+    }
+
+    @Test
+    fun anotherAttemptAddsAndTakesNothingAway() {
+        val approved = run(reviewText = "VERDICT: approve")
+        val first = reports(approved, fullDelivery)
+        val build = TaskDefinitionId("build")
+        val review = TaskDefinitionId("review")
+
+        // Both sent round again and not yet started: what the first attempt did still counts.
+        val rewound = approved.copy(taskRuns = approved.taskRuns + listOf(build, review).associateWith {
+            approved.taskRuns.getValue(it).copy(
+                status = TaskRunStatus.Ready, attempt = 2, assignedProviderId = null, providerRunId = null, artifacts = emptyList(),
+            )
+        }).keepingAttempts(approved)
+        assertEquals(6_200, TrophicHistory().advance(rewound, first).balances[engineer.id])
+
+        // The second attempt's output is approved too: it adds to the first, and the plan it read again is not counted twice.
+        val built = approved.taskRuns.getValue(build)
+        val again = approved.copy(taskRuns = approved.taskRuns +
+            (build to built.copy(attempt = 2, providerRunId = ProviderRunId("run-session-build-2"),
+                artifacts = built.artifacts.map { it.copy(id = ArtifactId("run-artifact-build-2")) })) +
+            (review to approved.taskRuns.getValue(review).copy(attempt = 2, providerRunId = ProviderRunId("run-session-review-2"))),
+        ).keepingAttempts(approved)
+        val second = reports(again, mapOf("build" to "plan", "review" to "build")).map { report ->
+            if (report.taskDefinitionId == review) report.copy(deliveredArtifactIds = setOf("run-artifact-build-2")) else report
+        }
+        assertEquals(7_000, TrophicHistory().advance(again, first + second).balances[engineer.id])
     }
 
     @Test

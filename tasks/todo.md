@@ -272,7 +272,8 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [ ] Rust lints clean. Tests written, not run; Kotlin not compiled.
 
 ## The queen wipes nothing (2027-01-01)
-- [x] The owner: she may not wipe anything without permission, least of all Echo; setting it is only a test cheat. Removed: setting Echo or reserve, every value that counts Echo, and sending a step round again. A creature she makes begins with its parent's Echo. ABI 75.
+- [x] The owner: she may not wipe anything without permission, least of all Echo; setting it is only a test cheat. Removed: setting Echo or reserve and every value that counts Echo. A creature she makes begins with its parent's Echo. ABI 75.
 - [x] Every attempt is kept on the swarm (`earlierAttempts`) and counts toward Echo; exports carry them.
-- [ ] The reserve and the automatic scores still read only the latest attempt; redo stays off for her until the owner says.
+- [x] The owner: the reserve adds up across attempts too. It and the observed traits read every attempt (the score ledger already appends), so redo is hers again.
+- [ ] The owner asks for another name for the reserve, not a food word; proposed Contribution (Used, Overlooked, Ignored, Unused). Not renamed.
 - [ ] Rust lints clean. Tests written, not run; Kotlin not compiled.

@@ -282,6 +282,10 @@ private suspend fun ApplicationRuntime.applyChange(runId: WorkflowRunId, change:
                 approvalPolicy = if (change.gate) ApprovalPolicy.HumanApproval else ApprovalPolicy.None,
             )
         }
+        "step.redo" -> {
+            rewindToTask(requireNotNull(step), runId)
+            null
+        }
         "swarm.rest" -> {
             setKeeperPause(true, runId)
             val since = persistence.runs.get(runId)?.keeperPause?.pausedAtEpochMillis
