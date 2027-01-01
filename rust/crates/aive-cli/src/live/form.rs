@@ -4,11 +4,19 @@
 use super::link::{segment, Ask};
 use crate::input::Key;
 use serde_json::{json, Map, Value};
+use std::borrow::Cow;
 
 /// The longest name the app takes.
 pub const NAME_MAX: usize = 60;
 /// The longest objective of a creature, and the length the app cuts long text to.
 pub const OBJECTIVE_MAX: usize = 4_000;
+/// The longest single condition the app keeps.
+pub const CRITERION_MAX: usize = 500;
+
+/// A length as the app counts it.
+pub fn length(text: &str) -> usize {
+    text.encode_utf16().count()
+}
 
 /// An id as the app makes one from `text`.
 pub fn slug(text: &str) -> String {
@@ -24,11 +32,20 @@ pub fn slug(text: &str) -> String {
 }
 
 /// A list of conditions written on one line.
-fn criteria(text: &str) -> Vec<&str> {
+pub fn criteria(text: &str) -> Vec<&str> {
     text.split(';')
         .map(str::trim)
         .filter(|c| !c.is_empty())
         .collect()
+}
+
+/// The conditions, refused rather than cut.
+fn conditions(text: &str) -> Result<Vec<&str>, String> {
+    let list = criteria(text);
+    if list.iter().any(|c| length(c) > CRITERION_MAX) {
+        return Err(format!("A condition is over {CRITERION_MAX} characters."));
+    }
+    Ok(list)
 }
 
 /// One thing a choice can be: its id and what is shown.
@@ -76,21 +93,27 @@ pub enum Input {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field {
     /// Its label.
-    pub label: &'static str,
+    pub label: Cow<'static, str>,
     /// What it holds.
     pub input: Input,
+    /// Said under it.
+    pub about: String,
 }
 
 impl Field {
+    /// A field with nothing said under it.
+    pub fn new(label: impl Into<Cow<'static, str>>, input: Input) -> Self {
+        Self {
+            label: label.into(),
+            input,
+            about: String::new(),
+        }
+    }
+
     /// A text field holding `text`.
     pub fn text(label: &'static str, text: &str, max: usize) -> Self {
-        Self {
-            label,
-            input: Input::Text {
-                text: text.into(),
-                max,
-            },
-        }
+        let text = text.into();
+        Self::new(label, Input::Text { text, max })
     }
 
     /// The field's value as the form shows it; `here` marks the choice the
@@ -153,13 +176,18 @@ impl Field {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Purpose {
     /// Name, description, first creature, its objective, its role.
-    NewHive,
+    NewHive {
+        /// The queen's creature, added unless the first one is her.
+        queen: Option<Value>,
+    },
     /// What the queen is to draft a swarm for.
     Draft,
-    /// Name; the drafted creatures go with it.
+    /// Name, a role for each drafted creature, and whether to throw it away.
     SaveDraft {
         /// The drafted creatures.
         creatures: Vec<Value>,
+        /// The queen's creature, added unless the draft has her.
+        queen: Option<Value>,
     },
     /// Name, description; only what changed from `was` is sent.
     EditHive {
@@ -206,10 +234,12 @@ pub enum Outcome {
     Open,
     /// Left.
     Closed,
+    /// A draft thrown away.
+    Dropped,
     /// Send this.
     Send(Box<Ask>),
     /// Not yet: why.
-    Wanting(&'static str),
+    Wanting(String),
 }
 
 impl Form {
@@ -231,10 +261,15 @@ impl Form {
         match key {
             Key::Esc => return Outcome::Closed,
             Key::Enter => {
+                let thrown = matches!(self.purpose, Purpose::SaveDraft { .. })
+                    && self.fields.last().is_some_and(Field::flag);
+                if thrown {
+                    return Outcome::Dropped;
+                }
                 return match self.ask() {
                     Ok(ask) => Outcome::Send(Box::new(ask)),
                     Err(why) => Outcome::Wanting(why),
-                }
+                };
             }
             Key::Up => self.at = (self.at + fields - 1) % fields,
             Key::Down | Key::Tab => self.at = (self.at + 1) % fields,
@@ -247,7 +282,7 @@ impl Form {
         Outcome::Open
     }
 
-    fn ask(&self) -> Result<Ask, &'static str> {
+    fn ask(&self) -> Result<Ask, String> {
         let field = |i: usize| self.fields.get(i).ok_or("The form is incomplete.");
         let named = |i: usize| {
             field(i).and_then(|f| {
@@ -257,18 +292,19 @@ impl Form {
             })
         };
         Ok(match &self.purpose {
-            Purpose::NewHive => {
+            Purpose::NewHive { queen } => {
                 let role = field(4)?.one();
                 if role.is_empty() {
-                    return Err("It needs a role.");
+                    return Err("It needs a role.".into());
                 }
+                let first = json!({
+                    "name": named(2)?,
+                    "objective": field(3)?.typed(),
+                    "roleId": role,
+                });
                 let mut body = json!({
                     "name": named(0)?,
-                    "creatures": [{
-                        "name": named(2)?,
-                        "objective": field(3)?.typed(),
-                        "roleId": role,
-                    }],
+                    "creatures": with_queen(vec![first], queen.as_ref()),
                 });
                 if !field(1)?.typed().is_empty() {
                     body["description"] = field(1)?.typed().into();
@@ -281,12 +317,25 @@ impl Form {
                     .ok_or("Say what it is for.")?;
                 Ask::draft(json!({ "prompt": prompt }))
             }
-            Purpose::SaveDraft { creatures } => Ask::act(
-                "POST",
-                "/hives".into(),
-                json!({ "name": named(0)?, "creatures": creatures }),
-                "Made.",
-            ),
+            Purpose::SaveDraft { creatures, queen } => {
+                let mut out = creatures.clone();
+                for (i, creature) in out.iter_mut().enumerate() {
+                    let chosen = field(i + 1)?;
+                    if !matches!(chosen.input, Input::One { .. }) {
+                        continue;
+                    }
+                    if chosen.one().is_empty() {
+                        return Err(format!("{} needs a role (left and right).", chosen.label));
+                    }
+                    creature["roleId"] = chosen.one().into();
+                }
+                Ask::act(
+                    "POST",
+                    "/hives".into(),
+                    json!({ "name": named(0)?, "creatures": with_queen(out, queen.as_ref()) }),
+                    "Made.",
+                )
+            }
             Purpose::EditHive { id, was } => {
                 let changed = |i: usize| self.fields.get(i) != was.get(i);
                 let mut body = Map::new();
@@ -297,7 +346,7 @@ impl Form {
                     body.insert("description".into(), field(1)?.typed().into());
                 }
                 if body.is_empty() {
-                    return Err("Nothing is changed.");
+                    return Err("Nothing is changed.".into());
                 }
                 let path = format!("/hives/{}", segment(id));
                 Ask::act("PATCH", path, Value::Object(body), "Changed.")
@@ -305,7 +354,7 @@ impl Form {
             Purpose::AddCreature { hive } => {
                 let role = field(2)?.one();
                 if role.is_empty() {
-                    return Err("It needs a role.");
+                    return Err("It needs a role.".into());
                 }
                 Ask::act(
                     "POST",
@@ -316,7 +365,7 @@ impl Form {
                         "roleId": role,
                         "dependsOn": field(3)?.any(),
                         "requiresHumanApproval": field(4)?.flag(),
-                        "acceptanceCriteria": criteria(field(5)?.typed()),
+                        "acceptanceCriteria": conditions(field(5)?.typed())?,
                     }),
                     "Added.",
                 )
@@ -343,11 +392,11 @@ impl Form {
                 if changed(5) {
                     body.insert(
                         "acceptanceCriteria".into(),
-                        json!(criteria(field(5)?.typed())),
+                        json!(conditions(field(5)?.typed())?),
                     );
                 }
                 if body.is_empty() {
-                    return Err("Nothing is changed.");
+                    return Err("Nothing is changed.".into());
                 }
                 Ask::act(
                     "PATCH",
@@ -360,9 +409,21 @@ impl Form {
     }
 }
 
+/// `creatures`, with the queen added unless she is among them.
+fn with_queen(mut creatures: Vec<Value>, queen: Option<&Value>) -> Vec<Value> {
+    if let Some(queen) = queen {
+        if creatures.iter().all(|c| c["roleId"] != queen["roleId"]) {
+            creatures.push(queen.clone());
+        }
+    }
+    creatures
+}
+
 fn edit(input: &mut Input, key: Key) {
     match (input, key) {
-        (Input::Text { text, max }, Key::Char(c)) if text.chars().count() < *max => text.push(c),
+        (Input::Text { text, max }, Key::Char(c)) if length(text) + c.len_utf16() <= *max => {
+            text.push(c);
+        }
         (Input::Text { text, .. }, Key::Backspace) => {
             text.pop();
         }
@@ -408,25 +469,22 @@ mod tests {
         vec![
             Field::text("Name", "Coder", NAME_MAX),
             Field::text("Objective", "build", OBJECTIVE_MAX),
-            Field {
-                label: "Role",
-                input: Input::One {
+            Field::new(
+                "Role",
+                Input::One {
                     of: choices(&["coder", "critic"]),
                     at: 0,
                 },
-            },
-            Field {
-                label: "After",
-                input: Input::Any {
+            ),
+            Field::new(
+                "After",
+                Input::Any {
                     of: choices(&["a", "b"]),
                     on: vec![true, false],
                     at: 0,
                 },
-            },
-            Field {
-                label: "Ask me first",
-                input: Input::Flag(false),
-            },
+            ),
+            Field::new("Ask me first", Input::Flag(false)),
             Field::text("Done when", "it runs", OBJECTIVE_MAX),
         ]
     }
@@ -442,7 +500,7 @@ mod tests {
         let mut form = Form::new("t", purpose, was);
         assert_eq!(
             form.key(Key::Enter),
-            Outcome::Wanting("Nothing is changed.")
+            Outcome::Wanting("Nothing is changed.".into())
         );
         // The third field's role, then another creature to wait on.
         for key in [Key::Down, Key::Down, Key::Right, Key::Down, Key::Right] {
@@ -458,29 +516,77 @@ mod tests {
     fn a_new_hive_needs_names_and_a_role() {
         let mut form = Form::new(
             "t",
-            Purpose::NewHive,
+            Purpose::NewHive {
+                queen: Some(json!({"name": "Q", "roleId": "orchestrator"})),
+            },
             vec![
                 Field::text("Name", "", NAME_MAX),
                 Field::text("About", "", OBJECTIVE_MAX),
                 Field::text("First creature", "Coder", NAME_MAX),
                 Field::text("Objective", "build", OBJECTIVE_MAX),
-                Field {
-                    label: "Role",
-                    input: Input::One {
+                Field::new(
+                    "Role",
+                    Input::One {
                         of: choices(&["coder"]),
                         at: 0,
                     },
-                },
+                ),
             ],
         );
-        assert_eq!(form.key(Key::Enter), Outcome::Wanting("It needs a name."));
+        assert_eq!(
+            form.key(Key::Enter),
+            Outcome::Wanting("It needs a name.".into())
+        );
         form.key(Key::Char('S'));
         let (line, sent) = body(form.key(Key::Enter));
         assert_eq!(line, "POST /hives");
         assert_eq!(
             sent,
-            json!({"name": "S", "creatures": [{"name": "Coder", "objective": "build", "roleId": "coder"}]})
+            json!({"name": "S", "creatures": [
+                {"name": "Coder", "objective": "build", "roleId": "coder"},
+                {"name": "Q", "roleId": "orchestrator"}
+            ]})
         );
+    }
+
+    #[test]
+    fn a_draft_is_saved_only_with_usable_roles_and_can_be_thrown_away() {
+        let role = |of: &[&str]| {
+            Field::new(
+                "Coder",
+                Input::One {
+                    of: choices(of),
+                    at: 0,
+                },
+            )
+        };
+        let purpose = Purpose::SaveDraft {
+            creatures: vec![json!({"name": "Coder", "roleId": "engineer"})],
+            queen: Some(json!({"roleId": "orchestrator"})),
+        };
+        let fields = vec![
+            Field::text("Name", "S", NAME_MAX),
+            role(&["", "coder"]),
+            Field::new("Throw this draft away", Input::Flag(false)),
+        ];
+        let mut form = Form::new("t", purpose, fields);
+        assert!(matches!(form.key(Key::Enter), Outcome::Wanting(_)));
+        form.key(Key::Down);
+        form.key(Key::Right);
+        let (_, sent) = body(form.key(Key::Enter));
+        assert_eq!(
+            sent["creatures"],
+            json!([{"name": "Coder", "roleId": "coder"}, {"roleId": "orchestrator"}])
+        );
+        form.key(Key::Down);
+        form.key(Key::Char(' '));
+        assert_eq!(form.key(Key::Enter), Outcome::Dropped);
+    }
+
+    #[test]
+    fn a_condition_too_long_is_refused_not_cut() {
+        assert!(conditions(&"x".repeat(CRITERION_MAX)).is_ok());
+        assert!(conditions(&"x".repeat(CRITERION_MAX + 1)).is_err());
     }
 
     #[test]

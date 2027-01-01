@@ -41,11 +41,19 @@ again every two seconds (Sources only when you open Creatures or press `r`, and
 More only when you open it or press `r`).
 
 In a form, up/down or `Tab` picks a field, left/right a choice, `Space` ticks,
-`Enter` sends and `Esc` leaves. A refused form comes back as you filled it in.
-A draft can take minutes; the rest of the screen carries on meanwhile. Anything
-taken away is asked first. What the app keeps to itself it refuses here too:
-hives it shipped or installed, creatures that run scripts or change
-repositories, and removing a human approval.
+`Enter` sends and `Esc` leaves. A refused form comes back as you filled it in,
+once the keys are free. Anything taken away is asked first, and a `y` typed
+before the question was drawn counts for nothing. A new or drafted hive gets the
+queen, without whom it cannot start.
+
+A draft can take minutes; the rest of the screen carries on meanwhile. It waits
+for `d` and survives `Esc`. It lists every creature with its role, what it does,
+what it waits on and whether it asks you first; a creature drafted with a role
+that cannot be used here needs another picked.
+
+What the app keeps to itself it refuses here too: hives it shipped or installed,
+roles that run scripts or change repositories, and removing a human approval. A
+field the app cut short or masked a key in is shown, not edited.
 A cell holds one narrow left-to-right character; others (emoji, CJK, right-to-left
 scripts) show as `?`.
 

@@ -2,7 +2,10 @@
 //! is taken away.
 
 use super::app::{Live, Mode, Screen};
-use super::form::{slug, Choice, Field, Form, Input, Outcome, Purpose, NAME_MAX, OBJECTIVE_MAX};
+use super::form::{
+    criteria, length, slug, Choice, Field, Form, Input, Outcome, Purpose, CRITERION_MAX, NAME_MAX,
+    OBJECTIVE_MAX,
+};
 use super::link::{segment, Ask, Tag};
 use crate::input::Key;
 use serde_json::{json, Value};
@@ -23,23 +26,34 @@ fn strings(v: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
-/// A text field, shown only where changing it would lose part of it.
+/// A text field, shown only where sending it back would lose part of it: too
+/// long, cut short by the app, or with a key masked.
 fn kept(label: &'static str, text: &str, max: usize) -> Field {
-    if text.chars().count() > max {
-        return Field {
-            label,
-            input: Input::Fixed(text.into()),
-        };
+    if length(text) > max || text.ends_with('…') || text.contains("[redacted]") {
+        return Field::new(label, Input::Fixed(text.into()));
     }
     Field::text(label, text, max)
 }
 
 fn flag(on: bool) -> Field {
-    Field {
-        label: "Ask me first",
-        input: Input::Flag(on),
-    }
+    Field::new("Ask me first", Input::Flag(on))
 }
+
+/// A role a hive made here may use: an agent that cannot change a repository or
+/// run commands. The app refuses the others.
+fn usable(role: &Value) -> bool {
+    let source = s(role, "executionSource");
+    (source.is_empty() || source == "Agent")
+        && strings(role, "capabilitiesRequired").iter().all(|c| {
+            !matches!(
+                c.as_str(),
+                "RepositoryWrite" | "ShellExecution" | "PullRequestCreation"
+            )
+        })
+}
+
+/// The queen's role id.
+const QUEEN: &str = "orchestrator";
 
 /// A drafted creature as `POST /hives` takes it.
 fn drafted(c: &Value) -> Value {
@@ -77,16 +91,31 @@ impl Live {
         self.mode = Mode::Form(Box::new(form));
     }
 
-    /// The role field, holding `now`; a role no longer listed is still offered.
-    fn roles_field(&self, now: &str) -> Field {
-        let mut of: Vec<Choice> = self
-            .roles
+    fn usable_roles(&self, now: &str) -> Vec<Choice> {
+        self.roles
             .iter()
+            .filter(|r| usable(r) || s(r, "id") == now)
             .map(|r| Choice {
                 id: s(r, "id").into(),
                 name: s(r, "name").into(),
             })
-            .collect();
+            .collect()
+    }
+
+    /// The queen's creature: a hive cannot start without her.
+    fn queen(&self) -> Option<Value> {
+        let role = self
+            .roles
+            .iter()
+            .find(|r| s(r, "id") == QUEEN && usable(r))?;
+        let (name, about) = (s(role, "name"), s(role, "description"));
+        let objective = if about.is_empty() { name } else { about };
+        Some(json!({ "name": name, "objective": objective, "roleId": QUEEN }))
+    }
+
+    /// The role field, holding `now`; a role no longer listed is still offered.
+    fn roles_field(&self, now: &str) -> Field {
+        let mut of = self.usable_roles(now);
         if !now.is_empty() && of.iter().all(|c| c.id != now) {
             of.push(Choice {
                 id: now.into(),
@@ -94,10 +123,7 @@ impl Live {
             });
         }
         let at = of.iter().position(|c| c.id == now).unwrap_or(0);
-        Field {
-            label: "Role",
-            input: Input::One { of, at },
-        }
+        Field::new("Role", Input::One { of, at })
     }
 
     fn after_field(&self, hive: &str, myself: &str, now: &[String]) -> Field {
@@ -111,10 +137,7 @@ impl Live {
             })
             .collect();
         let on = of.iter().map(|c| now.contains(&c.id)).collect();
-        Field {
-            label: "After",
-            input: Input::Any { of, on, at: 0 },
-        }
+        Field::new("After", Input::Any { of, on, at: 0 })
     }
 
     /// False, with a note, when the app has said the hive is not to be changed.
@@ -151,6 +174,10 @@ impl Live {
             self.note = "The roles are not read yet.".into();
             return;
         }
+        if self.usable_roles("").is_empty() {
+            self.note = "No role can be used from a terminal.".into();
+            return;
+        }
         let fields = vec![
             Field::text("Name", "", NAME_MAX),
             Field::text("About", "", OBJECTIVE_MAX),
@@ -158,12 +185,24 @@ impl Live {
             Field::text("Its objective", "", OBJECTIVE_MAX),
             self.roles_field(""),
         ];
-        self.open_form(Form::new("A new hive", Purpose::NewHive, fields));
+        let purpose = Purpose::NewHive {
+            queen: self.queen(),
+        };
+        let mut form = Form::new("A new hive", purpose, fields);
+        form.notes = vec!["The queen is added to it.".into()];
+        self.open_form(form);
     }
 
     fn draft(&mut self) {
         if let Some(form) = self.drafted.take() {
             self.open_form(*form);
+        } else if self.draft_value.is_some() {
+            if self.roles.is_empty() {
+                self.note = "The roles are not read yet.".into();
+            } else if let Some(value) = self.draft_value.take() {
+                let form = self.draft_form(&value);
+                self.open_form(form);
+            }
         } else if self.drafting {
             self.note = "The queen is still drafting.".into();
         } else {
@@ -172,30 +211,76 @@ impl Live {
         }
     }
 
-    /// Takes the queen's draft. It is shown at once if the keys are free.
+    /// Keeps the queen's draft until `d` asks for it: a form that opened by
+    /// itself could be saved by a key meant for the list.
     pub(super) fn take_draft(&mut self, value: &Value) {
         self.drafting = false;
+        self.asked = None;
         self.dirty = true;
-        let creatures: Vec<Value> = value["creatures"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(drafted)
-            .collect();
+        self.draft_value = Some(value.clone());
+        self.note = "The draft is ready: d on Hives shows it.".into();
+    }
+
+    /// The draft to look through: a name, each creature with its role, and
+    /// what it does under it.
+    fn draft_form(&self, value: &Value) -> Form {
+        let raw = value["creatures"].as_array().map_or(&[][..], Vec::as_slice);
+        let creatures: Vec<Value> = raw.iter().map(drafted).collect();
         let name: String = s(value, "suggestedName").chars().take(NAME_MAX).collect();
-        let mut form = Form::new(
-            "The queen's draft (nothing is saved yet)",
-            Purpose::SaveDraft { creatures },
-            vec![Field::text("Name", &name, NAME_MAX)],
-        );
-        form.notes = strings(value, "notes");
-        if self.mode == Mode::Browse && self.screen == Screen::Hives && self.inside_hive().is_none()
-        {
-            self.open_form(form);
-        } else {
-            self.drafted = Some(Box::new(form));
-            self.note = "The draft is ready: d on Hives shows it.".into();
+        let mut fields = vec![Field::text("Name", &name, NAME_MAX)];
+        for c in &creatures {
+            let role = s(c, "roleId");
+            let input = if c["kind"] == "approval" {
+                Input::Fixed("an approval gate".into())
+            } else {
+                let mut of = self.usable_roles("");
+                let at = of.iter().position(|r| r.id == role);
+                if at.is_none() {
+                    // Not swapped for another without being chosen.
+                    let name = if role.is_empty() {
+                        "choose a role".into()
+                    } else {
+                        format!("choose: {role} cannot be used here")
+                    };
+                    of.insert(
+                        0,
+                        Choice {
+                            id: String::new(),
+                            name,
+                        },
+                    );
+                }
+                Input::One {
+                    of,
+                    at: at.unwrap_or(0),
+                }
+            };
+            let mut field = Field::new(s(c, "name").to_owned(), input);
+            let after: Vec<&str> = creatures
+                .iter()
+                .filter(|other| strings(c, "dependsOn").iter().any(|d| d == s(other, "id")))
+                .map(|other| s(other, "name"))
+                .collect();
+            let mut about = s(c, "objective").to_owned();
+            if !after.is_empty() {
+                about = format!("{about}\nafter {}", after.join(", "));
+            }
+            if c["requiresHumanApproval"] == true {
+                about.push_str("\nasks you first");
+            }
+            field.about = about;
+            fields.push(field);
         }
+        fields.push(Field::new("Throw this draft away", Input::Flag(false)));
+        let purpose = Purpose::SaveDraft {
+            creatures,
+            queen: self.queen(),
+        };
+        let mut form = Form::new("The queen's draft (nothing is saved yet)", purpose, fields);
+        form.notes = strings(value, "notes");
+        form.notes
+            .push("The queen is added if it lacks her.".into());
+        form
     }
 
     /// The chosen hive's row, when it may be changed.
@@ -277,26 +362,25 @@ impl Live {
         let role = if kind == "agent" {
             self.roles_field(s(&c, "roleId"))
         } else {
-            Field {
-                label: "Role",
-                input: Input::Fixed("an approval gate".into()),
-            }
+            Field::new("Role", Input::Fixed("an approval gate".into()))
         };
         let approval = if kind == "approval" || s(&c, "approval") == "human" {
-            Field {
-                label: "Ask me first",
-                input: Input::Fixed("yes (removed only in the app)".into()),
-            }
+            Field::new(
+                "Ask me first",
+                Input::Fixed("yes (removed only in the app)".into()),
+            )
         } else {
             flag(false)
         };
-        let criteria = strings(&c, "acceptanceCriteria");
-        let joined = criteria.join("; ");
-        let criteria = if criteria.iter().any(|c| c.contains(';') || c.ends_with('…')) {
-            Field {
-                label: CRITERIA,
-                input: Input::Fixed(joined),
-            }
+        let list = strings(&c, "acceptanceCriteria");
+        let joined = list.join("; ");
+        // Shown only where one line would not give the same conditions back.
+        let criteria = if criteria(&joined) != list
+            || list
+                .iter()
+                .any(|c| length(c) > CRITERION_MAX || c.ends_with('…'))
+        {
+            Field::new(CRITERIA, Input::Fixed(joined))
         } else {
             kept(CRITERIA, &joined, OBJECTIVE_MAX)
         };
@@ -358,22 +442,47 @@ impl Live {
         self.mode = Mode::Confirm {
             question,
             ask: Box::new(ask),
+            shown: false,
         };
+    }
+
+    /// A refused form comes back as it was, once the keys are free.
+    pub(super) fn bring_back(&mut self) {
+        if self.mode != Mode::Browse {
+            return;
+        }
+        if let Some((why, form)) = self.returned.pop_front() {
+            self.mode = Mode::Form(form);
+            self.note = why;
+            self.dirty = true;
+        }
     }
 
     /// Keys while a form is open.
     pub(super) fn fill(&mut self, k: Key, mut form: Box<Form>) -> Vec<Ask> {
         match form.key(k) {
-            Outcome::Closed => return Vec::new(),
-            Outcome::Wanting(why) => self.note = why.into(),
+            Outcome::Closed => {
+                // A draft took the queen some work: leaving does not lose it.
+                if matches!(form.purpose, Purpose::SaveDraft { .. }) {
+                    self.drafted = Some(form);
+                    self.note = "Kept: d shows it again.".into();
+                }
+                return Vec::new();
+            }
+            Outcome::Dropped => {
+                self.note = "Thrown away.".into();
+                return Vec::new();
+            }
+            Outcome::Wanting(why) => self.note = why,
             Outcome::Send(ask) => {
+                // Kept until the app agrees, so a refusal loses nothing.
                 if ask.tag == Tag::Draft {
                     self.drafting = true;
                     self.note = "The queen is drafting.".into();
+                    self.asked = Some(form);
                 } else {
                     self.note = "Sent.".into();
-                    // Kept until the app agrees, so a refusal loses nothing.
-                    self.sent = Some((ask.tag.clone(), form));
+                    self.sent.push_back((ask.tag.clone(), form));
                 }
                 return vec![*ask];
             }
@@ -463,7 +572,10 @@ mod tests {
         let removal = [Key::Down, Key::Down, Key::Char('D')];
         press(&mut app, &removal);
         assert!(press(&mut app, &[Key::Enter]).is_empty());
-        let asks = press(&mut app, &[Key::Char('D'), Key::Char('y')]);
+        // A yes typed ahead of the question removes nothing.
+        assert!(press(&mut app, &[Key::Char('D'), Key::Char('y')]).is_empty());
+        app.drawn();
+        let asks = press(&mut app, &[Key::Char('y')]);
         assert_eq!(
             (asks[0].method, asks[0].path.as_str()),
             ("DELETE", "/hives/h/creatures/b")
@@ -508,6 +620,91 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_form_waits_while_the_keys_are_busy() {
+        let mut app = live();
+        press(&mut app, &[Key::Char('2'), Key::Down, Key::Char('e')]);
+        let asks = press(&mut app, &[Key::Char('!'), Key::Enter]);
+        press(&mut app, &[Key::Char('n')]);
+        app.answered(
+            Answer {
+                tag: asks[0].tag.clone(),
+                result: Err("No.".into()),
+            },
+            0,
+        );
+        let title = |app: &Live| match &app.mode {
+            Mode::Form(form) => form.title.clone(),
+            other => panic!("no form: {other:?}"),
+        };
+        assert_eq!(title(&app), "A new hive");
+        press(&mut app, &[Key::Esc]);
+        assert_eq!(title(&app), "Change the hive");
+    }
+
+    #[test]
+    fn a_new_hive_gets_the_queen_and_only_usable_roles() {
+        let mut app = live();
+        give(
+            &mut app,
+            Tag::Roles,
+            json!([
+                {"id": "engineer", "name": "Engineer", "capabilitiesRequired": ["RepositoryWrite"]},
+                {"id": "coder", "name": "Coder", "executionSource": "Agent"},
+                {"id": "orchestrator", "name": "Orchestrator", "description": "Leads."},
+            ]),
+        );
+        press(&mut app, &[Key::Char('2'), Key::Char('n'), Key::Char('H')]);
+        press(&mut app, &[Key::Down, Key::Down, Key::Char('c')]);
+        let asks = press(&mut app, &[Key::Enter]);
+        let sent = body(&asks[0]);
+        assert_eq!(sent["creatures"][0]["roleId"], "coder");
+        assert_eq!(
+            sent["creatures"][1],
+            json!({"name": "Orchestrator", "objective": "Leads.", "roleId": "orchestrator"})
+        );
+    }
+
+    #[test]
+    fn what_the_app_masked_or_cut_is_not_sent_back() {
+        for text in ["password=[redacted]", "long…"] {
+            assert!(matches!(kept("About", text, 100).input, Input::Fixed(_)));
+        }
+        assert!(matches!(kept("About", "🦀🦀", 3).input, Input::Fixed(_)));
+        assert!(matches!(kept("About", "ok", 3).input, Input::Text { .. }));
+    }
+
+    #[test]
+    fn a_draft_is_never_opened_by_itself_and_survives_leaving() {
+        let mut app = live();
+        press(&mut app, &[Key::Char('2'), Key::Char('d'), Key::Char('x')]);
+        let asks = press(&mut app, &[Key::Enter]);
+        app.answered(
+            Answer {
+                tag: asks[0].tag.clone(),
+                result: Err("No queen.".into()),
+            },
+            0,
+        );
+        press(&mut app, &[Key::Char('d')]);
+        let Mode::Form(form) = &app.mode else {
+            panic!("the words are gone")
+        };
+        assert_eq!(form.fields[0].shown(false), "x");
+        press(&mut app, &[Key::Enter]);
+        let draft = json!({"suggestedName": "N", "creatures": [
+            {"id": "one", "name": "One", "objective": "o", "roleId": "engineer"},
+        ]});
+        give(&mut app, Tag::Draft, draft);
+        assert_eq!(app.mode, Mode::Browse);
+        press(&mut app, &[Key::Char('d')]);
+        // The role cannot be used here, so nothing is saved until one is chosen.
+        assert!(press(&mut app, &[Key::Enter]).is_empty());
+        press(&mut app, &[Key::Down, Key::Right, Key::Esc, Key::Char('d')]);
+        let asks = press(&mut app, &[Key::Enter]);
+        assert_eq!(body(&asks[0])["creatures"][0]["roleId"], "coder");
+    }
+
+    #[test]
     fn a_draft_waits_for_free_keys_and_keeps_its_order() {
         let mut app = live();
         press(&mut app, &[Key::Char('2'), Key::Char('d'), Key::Char('x')]);
@@ -536,10 +733,9 @@ mod tests {
             Tag::Desk,
             json!({"sessions": [{"id": "s1", "label": "claude"}]}),
         );
-        let asks = press(
-            &mut app,
-            &[Key::Char('6'), Key::Down, Key::Char('D'), Key::Char('y')],
-        );
+        press(&mut app, &[Key::Char('6'), Key::Down, Key::Char('D')]);
+        app.drawn();
+        let asks = press(&mut app, &[Key::Char('y')]);
         assert_eq!(asks[0].path, "/desk/sessions/s1/remove");
         assert!(asks[0].desk);
     }

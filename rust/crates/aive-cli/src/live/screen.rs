@@ -2,7 +2,7 @@
 //! agent wrote, so every character is cleaned before it reaches the terminal.
 
 use super::app::{status_words, Live, Mode, Row, Screen};
-use super::form::{Form, Purpose};
+use super::form::Form;
 use super::world;
 use crate::render::{draw_markers, project};
 use aive_ascii::frame::{Cell, FrameBuffer, FLAG_BOLD, FLAG_DIM, FLAG_SELECTED};
@@ -324,28 +324,34 @@ fn draw_form(fb: &mut FrameBuffer, form: &Form, width: usize, height: usize) {
         (form.title.clone(), INK, FLAG_BOLD),
         (String::new(), FAINT, 0),
     ];
-    let mut seen = 0;
+    let (mut start, mut end) = (0, 0);
     for (i, field) in form.fields.iter().enumerate() {
         let here = i == form.at;
         let mark = if here { '>' } else { ' ' };
         let text = format!("{mark} {}: {}", field.label, field.shown(here));
         let flags = if here { FLAG_BOLD } else { 0 };
-        lines.extend(wrap(&text, width).into_iter().map(|l| (l, INK, flags)));
         if here {
-            seen = lines.len();
+            start = lines.len();
         }
-    }
-    if let Purpose::SaveDraft { creatures } = &form.purpose {
-        lines.push((String::new(), FAINT, 0));
-        for c in creatures {
-            let text = format!("  {}  {}", s(c, "name"), s(c, "objective"));
-            lines.extend(wrap(&text, width).into_iter().map(|l| (l, FAINT, 0)));
+        lines.extend(wrap(&text, width).into_iter().map(|l| (l, INK, flags)));
+        if !field.about.is_empty() {
+            for line in wrap(&field.about, width.saturating_sub(4)) {
+                lines.push((format!("    {line}"), FAINT, 0));
+            }
+        }
+        if here {
+            end = lines.len();
         }
     }
     for note in &form.notes {
         lines.extend(wrap(note, width).into_iter().map(|l| (l, FAINT, 0)));
     }
-    let first = seen.saturating_sub(height);
+    // The field in hand is on screen with what is said under it; at the last
+    // one, so are the notes.
+    if form.at + 1 == form.fields.len() {
+        end = lines.len();
+    }
+    let first = end.saturating_sub(height).min(start);
     for (i, (line, rgb, flags)) in lines.iter().skip(first).take(height).enumerate() {
         put(fb, 0, 2 + i, line, *rgb, *flags);
     }
@@ -404,7 +410,7 @@ pub fn draw(fb: &mut FrameBuffer, app: &Live, renderer: &mut Renderer, cell_aspe
                     put(fb, 0, 5 + i, line, INK, 0);
                 }
             }
-            Mode::ConfirmStop { swarm } => {
+            Mode::ConfirmStop { swarm, .. } => {
                 let ask = "Stop this swarm? Steps in progress end at once.";
                 put(fb, 0, 2, ask, INK, FLAG_BOLD);
                 let which = app.swarms.iter().find(|r| s(r, "id") == swarm);

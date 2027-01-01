@@ -71,6 +71,8 @@ pub enum Mode {
     },
     /// Asking before a swarm is stopped.
     ConfirmStop {
+        /// The question has been on screen: a yes typed ahead of it is not one.
+        shown: bool,
         /// The swarm.
         swarm: String,
     },
@@ -89,6 +91,8 @@ pub enum Mode {
         question: String,
         /// Sent on a yes.
         ask: Box<Ask>,
+        /// The question has been on screen.
+        shown: bool,
     },
 }
 
@@ -149,10 +153,16 @@ pub struct Live {
     pub(super) listed: Vec<&'static str>,
     /// A draft has been asked for and not answered.
     pub(super) drafting: bool,
-    /// A draft that arrived while the keys were busy.
+    /// A draft as it arrived, until `d` shows it.
+    pub(super) draft_value: Option<Value>,
+    /// A draft left for later, or the words a failed one was asked with.
     pub(super) drafted: Option<Box<Form>>,
-    /// The form last sent, until the app agrees to it.
-    pub(super) sent: Option<(Tag, Box<Form>)>,
+    /// The words the draft being made was asked with.
+    pub(super) asked: Option<Box<Form>>,
+    /// Forms sent, until the app agrees to each.
+    pub(super) sent: std::collections::VecDeque<(Tag, Box<Form>)>,
+    /// Refused forms and why, until the keys are free.
+    pub(super) returned: std::collections::VecDeque<(String, Box<Form>)>,
     /// The creature focused in the world.
     pub focus: Option<usize>,
     /// What the last action came to.
@@ -545,24 +555,27 @@ impl Live {
     /// Takes one answer; may ask for more.
     pub fn answered(&mut self, answer: Answer, now_ms: u64) -> Vec<Ask> {
         self.reading.retain(|t| *t != answer.tag);
-        let form = match &self.sent {
-            Some((tag, _)) if *tag == answer.tag => self.sent.take(),
-            _ => None,
-        };
+        // Requests are answered in the order sent: the oldest is this one.
+        let form = self
+            .sent
+            .iter()
+            .position(|(tag, _)| *tag == answer.tag)
+            .and_then(|at| self.sent.remove(at));
         let value = match (answer.result, &answer.tag) {
             (Ok(v), _) => v,
             (Err(why), Tag::Done(_)) => {
-                // A refused form comes back as it was.
-                if let (Some((_, form)), Mode::Browse) = (form, &self.mode) {
-                    self.mode = Mode::Form(form);
+                if let Some((_, form)) = form {
+                    self.returned.push_back((why.clone(), form));
                 }
                 self.note = why;
                 self.dirty = true;
+                self.bring_back();
                 return Vec::new();
             }
             (Err(why), Tag::Draft) => {
                 self.drafting = false;
-                self.note = why;
+                self.drafted = self.asked.take();
+                self.note = format!("{why}  d shows what you asked.");
                 self.dirty = true;
                 return Vec::new();
             }
@@ -684,8 +697,10 @@ impl Live {
             Input::Resize(w, h) => {
                 self.size = (w, h);
                 // Lines wrap anew at another width: read again from the top.
-                if let Mode::Request { scroll, read, .. } = &mut self.mode {
-                    (*scroll, *read) = (0, 0);
+                match &mut self.mode {
+                    Mode::Request { scroll, read, .. } => (*scroll, *read) = (0, 0),
+                    Mode::Confirm { shown, .. } | Mode::ConfirmStop { shown, .. } => *shown = false,
+                    _ => {}
                 }
                 self.dirty = true;
                 Vec::new()
@@ -700,16 +715,26 @@ impl Live {
             }
             Input::Key(k) => {
                 self.dirty = true;
-                match std::mem::take(&mut self.mode) {
+                let asks = match std::mem::take(&mut self.mode) {
                     Mode::Browse => self.browse(k, now_ms),
                     Mode::Objective { hive, text } => self.typing(k, hive, text),
                     Mode::Request { id, scroll, read } => self.read_request(k, id, scroll, read),
-                    Mode::ConfirmStop { swarm } => self.confirm(k, &swarm),
+                    // A yes to a question not yet drawn is not a yes.
+                    mode @ (Mode::Confirm { shown: false, .. }
+                    | Mode::ConfirmStop { shown: false, .. })
+                        if k == Key::Char('y') =>
+                    {
+                        self.mode = mode;
+                        Vec::new()
+                    }
+                    Mode::ConfirmStop { swarm, .. } => self.confirm(k, &swarm),
                     Mode::PickSource { role, at } => self.pick(k, role, at),
                     Mode::Form(form) => self.fill(k, form),
                     Mode::Confirm { ask, .. } if k == Key::Char('y') => vec![*ask],
                     Mode::Confirm { .. } => Vec::new(),
-                }
+                };
+                self.bring_back();
+                asks
             }
         }
     }
@@ -800,7 +825,12 @@ impl Live {
                         .any(|r| s(r, "id") == id && !ended(s(r, "status")))
                 };
                 match swarm {
-                    Some(swarm) if going(&swarm) => self.mode = Mode::ConfirmStop { swarm },
+                    Some(swarm) if going(&swarm) => {
+                        self.mode = Mode::ConfirmStop {
+                            swarm,
+                            shown: false,
+                        }
+                    }
                     Some(_) => self.note = "That swarm has already ended.".into(),
                     None => {}
                 }
@@ -887,10 +917,12 @@ impl Live {
     /// Called once a frame is on the terminal: what it showed has been read.
     pub fn drawn(&mut self) {
         let window = screen::window(self);
-        if let Mode::Request { scroll, read, .. } = &mut self.mode {
-            if *scroll <= *read {
+        match &mut self.mode {
+            Mode::Request { scroll, read, .. } if *scroll <= *read => {
                 *read = (*read).max(*scroll + window);
             }
+            Mode::Confirm { shown, .. } | Mode::ConfirmStop { shown, .. } => *shown = window > 0,
+            _ => {}
         }
     }
 
@@ -1074,7 +1106,10 @@ mod tests {
         );
         press(&mut app, &[Key::Char('3'), Key::Down]);
         assert!(press(&mut app, &[Key::Char('x'), Key::Enter]).is_empty());
-        let asks = press(&mut app, &[Key::Char('x'), Key::Char('y')]);
+        // A yes typed ahead of the question stops nothing.
+        assert!(press(&mut app, &[Key::Char('x'), Key::Char('y')]).is_empty());
+        app.drawn();
+        let asks = press(&mut app, &[Key::Char('y')]);
         assert_eq!(paths(&asks), ["/runs/r1/stop"]);
     }
 
