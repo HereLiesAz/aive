@@ -1,6 +1,7 @@
 //! What the live view holds and does. Pure: it is fed inputs, a clock and the
 //! app's answers, and returns the requests to make.
 
+use super::form::Form;
 use super::link::{segment, Answer, Ask, Tag};
 use super::screen;
 use super::world::Body;
@@ -16,7 +17,7 @@ const OBJECTIVE_MAX: usize = 20_000;
 const EVENTS_KEPT: usize = 200;
 const ORBIT_STEP: f32 = 0.12;
 
-/// The five screens, on keys `1` to `5`.
+/// The six screens, on keys `1` to `6`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Screen {
     /// The open swarm as a picture.
@@ -30,16 +31,19 @@ pub enum Screen {
     Creatures,
     /// What waits for the keeper.
     Waiting,
+    /// Sessions, proposals, schedules, packages, repositories and settings.
+    More,
 }
 
 impl Screen {
     /// In key order.
-    pub const ALL: [(Screen, &'static str); 5] = [
+    pub const ALL: [(Screen, &'static str); 6] = [
         (Screen::World, "World"),
         (Screen::Hives, "Hives"),
         (Screen::Swarms, "Swarms"),
         (Screen::Creatures, "Creatures"),
         (Screen::Waiting, "Waiting"),
+        (Screen::More, "More"),
     ];
 }
 
@@ -67,6 +71,8 @@ pub enum Mode {
     },
     /// Asking before a swarm is stopped.
     ConfirmStop {
+        /// The question has been on screen: a yes typed ahead of it is not one.
+        shown: bool,
         /// The swarm.
         swarm: String,
     },
@@ -76,6 +82,17 @@ pub enum Mode {
         role: String,
         /// The highlighted choice.
         at: usize,
+    },
+    /// Filling in a hive or a creature.
+    Form(Box<Form>),
+    /// Asking before something is taken away.
+    Confirm {
+        /// What is asked.
+        question: String,
+        /// Sent on a yes.
+        ask: Box<Ask>,
+        /// The question has been on screen.
+        shown: bool,
     },
 }
 
@@ -125,7 +142,27 @@ pub struct Live {
     pub events: Vec<Value>,
     events_of: Option<String>,
     /// The chosen row's id on each screen.
-    cursor: [Option<String>; 5],
+    pub(super) cursor: [Option<String>; 6],
+    /// The open hive's creatures are what is listed.
+    pub inside: bool,
+    /// The creature chosen there.
+    creature: Option<String>,
+    /// More's views as read, or why one could not be.
+    pub(super) listings: std::collections::BTreeMap<&'static str, Result<Value, String>>,
+    /// Those read since the screen was opened.
+    pub(super) listed: Vec<&'static str>,
+    /// A draft has been asked for and not answered.
+    pub(super) drafting: bool,
+    /// A draft as it arrived, until `d` shows it.
+    pub(super) draft_value: Option<Value>,
+    /// A draft left for later, or the words a failed one was asked with.
+    pub(super) drafted: Option<Box<Form>>,
+    /// The words the draft being made was asked with.
+    pub(super) asked: Option<Box<Form>>,
+    /// Forms sent, until the app agrees to each.
+    pub(super) sent: std::collections::VecDeque<(Tag, Box<Form>)>,
+    /// Refused forms and why, until the keys are free.
+    pub(super) returned: std::collections::VecDeque<(String, Box<Form>)>,
     /// The creature focused in the world.
     pub focus: Option<usize>,
     /// What the last action came to.
@@ -196,6 +233,9 @@ impl Live {
 
     /// The id chosen on the screen shown.
     pub fn chosen(&self) -> Option<&str> {
+        if self.screen == Screen::Hives && self.inside_hive().is_some() {
+            return self.creature.as_deref();
+        }
         self.cursor[self.screen as usize].as_deref()
     }
 
@@ -302,6 +342,26 @@ impl Live {
         };
         match self.screen {
             Screen::World => Vec::new(),
+            Screen::More => self.more_rows(),
+            Screen::Hives if self.inside => self
+                .open_hive
+                .as_ref()
+                .and_then(|h| self.hive_details.get(h))
+                .map(|d| list(d, "creatureList"))
+                .unwrap_or_default()
+                .iter()
+                .map(|c| {
+                    let after = list(c, "dependsOn").len();
+                    let after = if after == 0 {
+                        String::new()
+                    } else {
+                        format!("  after {after}")
+                    };
+                    let role = s(c, "roleId");
+                    let what = if role.is_empty() { s(c, "kind") } else { role };
+                    row(s(c, "id"), format!("{:<24} {what}{after}", s(c, "name")))
+                })
+                .collect(),
             Screen::Hives => self
                 .hives
                 .iter()
@@ -412,7 +472,11 @@ impl Live {
             Screen::Hives => {
                 asks.push(Ask::get(Tag::Hives, "/hives"));
                 asks.extend(self.open_hive.as_deref().map(hive));
+                if self.inside || self.roles.is_empty() {
+                    asks.push(Ask::get(Tag::Roles, "/roles"));
+                }
             }
+            Screen::More => asks.extend(self.listing_reads()),
             Screen::Swarms => {
                 asks.push(swarms());
                 if let Some(id) = self.open_swarm.as_deref() {
@@ -491,10 +555,33 @@ impl Live {
     /// Takes one answer; may ask for more.
     pub fn answered(&mut self, answer: Answer, now_ms: u64) -> Vec<Ask> {
         self.reading.retain(|t| *t != answer.tag);
+        // Requests are answered in the order sent: the oldest is this one.
+        let form = self
+            .sent
+            .iter()
+            .position(|(tag, _)| *tag == answer.tag)
+            .and_then(|at| self.sent.remove(at));
         let value = match (answer.result, &answer.tag) {
             (Ok(v), _) => v,
             (Err(why), Tag::Done(_)) => {
+                if let Some((_, form)) = form {
+                    self.returned.push_back((why.clone(), form));
+                }
                 self.note = why;
+                self.dirty = true;
+                self.bring_back();
+                return Vec::new();
+            }
+            (Err(why), Tag::Draft) => {
+                self.drafting = false;
+                self.drafted = self.asked.take();
+                self.note = format!("{why}  d shows what you asked.");
+                self.dirty = true;
+                return Vec::new();
+            }
+            (Err(why), Tag::Listing(path)) => {
+                self.listed.push(path);
+                self.listings.insert(path, Err(why));
                 self.dirty = true;
                 return Vec::new();
             }
@@ -540,6 +627,12 @@ impl Live {
                 set(&mut self.desk_view, value, &mut self.dirty);
             }
             Tag::Farewell => {}
+            Tag::Draft => self.take_draft(&value),
+            Tag::Listing(path) => {
+                self.listed.push(path);
+                self.dirty |= !matches!(self.listings.get(path), Some(Ok(v)) if *v == value);
+                self.listings.insert(path, Ok(value));
+            }
             Tag::Hive(id) => {
                 self.dirty |= self.hive_details.get(&id) != Some(&value);
                 self.hive_details.insert(id, value);
@@ -579,8 +672,9 @@ impl Live {
                 self.note = value
                     .get("said")
                     .and_then(Value::as_str)
-                    .map_or(done, str::to_owned);
+                    .map_or_else(|| done.clone(), str::to_owned);
                 self.dirty = true;
+                self.changed(&done, &value);
                 // A started swarm is opened.
                 let started = s(&value, "id");
                 if self.screen == Screen::Hives
@@ -603,8 +697,10 @@ impl Live {
             Input::Resize(w, h) => {
                 self.size = (w, h);
                 // Lines wrap anew at another width: read again from the top.
-                if let Mode::Request { scroll, read, .. } = &mut self.mode {
-                    (*scroll, *read) = (0, 0);
+                match &mut self.mode {
+                    Mode::Request { scroll, read, .. } => (*scroll, *read) = (0, 0),
+                    Mode::Confirm { shown, .. } | Mode::ConfirmStop { shown, .. } => *shown = false,
+                    _ => {}
                 }
                 self.dirty = true;
                 Vec::new()
@@ -619,13 +715,26 @@ impl Live {
             }
             Input::Key(k) => {
                 self.dirty = true;
-                match std::mem::take(&mut self.mode) {
+                let asks = match std::mem::take(&mut self.mode) {
                     Mode::Browse => self.browse(k, now_ms),
                     Mode::Objective { hive, text } => self.typing(k, hive, text),
                     Mode::Request { id, scroll, read } => self.read_request(k, id, scroll, read),
-                    Mode::ConfirmStop { swarm } => self.confirm(k, &swarm),
+                    // A yes to a question not yet drawn is not a yes.
+                    mode @ (Mode::Confirm { shown: false, .. }
+                    | Mode::ConfirmStop { shown: false, .. })
+                        if k == Key::Char('y') =>
+                    {
+                        self.mode = mode;
+                        Vec::new()
+                    }
+                    Mode::ConfirmStop { swarm, .. } => self.confirm(k, &swarm),
                     Mode::PickSource { role, at } => self.pick(k, role, at),
-                }
+                    Mode::Form(form) => self.fill(k, form),
+                    Mode::Confirm { ask, .. } if k == Key::Char('y') => vec![*ask],
+                    Mode::Confirm { .. } => Vec::new(),
+                };
+                self.bring_back();
+                asks
             }
         }
     }
@@ -661,22 +770,29 @@ impl Live {
             (Some(i), true) => (i + 1).min(rows.len().saturating_sub(1)),
             (Some(i), false) => i.saturating_sub(1),
         };
-        self.cursor[self.screen as usize] = rows.get(next).map(|r| r.id.clone());
+        let to = rows.get(next).map(|r| r.id.clone());
+        if self.screen == Screen::Hives && self.inside_hive().is_some() {
+            self.creature = to;
+        } else {
+            self.cursor[self.screen as usize] = to;
+        }
         self.scroll = 0;
     }
 
     fn browse(&mut self, k: Key, now_ms: u64) -> Vec<Ask> {
-        if let Key::Char(c @ '1'..='5') = k {
+        if let Key::Char(c @ '1'..='6') = k {
             self.screen = Screen::ALL[c as usize - '1' as usize].0;
             self.note.clear();
             self.scroll = 0;
             self.sources_read = false;
+            self.listed.clear();
             return self.refresh(now_ms);
         }
         match k {
             Key::Char('q') => self.quit = true,
             Key::Char('r') => {
                 self.sources_read = false;
+                self.listed.clear();
                 return self.refresh(now_ms);
             }
             _ if self.screen == Screen::World => self.orbit(k),
@@ -684,12 +800,17 @@ impl Live {
             Key::Down | Key::Char('j') => self.step(true),
             Key::Enter => return self.open(now_ms),
             Key::Esc => match self.screen {
+                Screen::Hives if self.inside => self.inside = false,
                 Screen::Hives => self.open_hive = None,
                 Screen::Swarms => self.open_swarm = None,
                 _ => {}
             },
             Key::Char('s') if self.screen == Screen::Hives => {
-                if let Some(hive) = self.chosen_in_list().or_else(|| self.open_hive.clone()) {
+                let chosen = match self.inside_hive() {
+                    Some(hive) => Some(hive.to_owned()),
+                    None => self.chosen_in_list().or_else(|| self.open_hive.clone()),
+                };
+                if let Some(hive) = chosen {
                     self.mode = Mode::Objective {
                         hive,
                         text: String::new(),
@@ -704,20 +825,27 @@ impl Live {
                         .any(|r| s(r, "id") == id && !ended(s(r, "status")))
                 };
                 match swarm {
-                    Some(swarm) if going(&swarm) => self.mode = Mode::ConfirmStop { swarm },
+                    Some(swarm) if going(&swarm) => {
+                        self.mode = Mode::ConfirmStop {
+                            swarm,
+                            shown: false,
+                        }
+                    }
                     Some(_) => self.note = "That swarm has already ended.".into(),
                     None => {}
                 }
             }
+            Key::Char('D') if self.screen == Screen::More => self.remove_session(),
             Key::Char('[') => self.scroll = self.scroll.saturating_sub(5),
             Key::Char(']') => self.scroll = (self.scroll + 5).min(screen::below(self)),
+            Key::Char(_) if self.screen == Screen::Hives => self.hive_key(k),
             _ => {}
         }
         Vec::new()
     }
 
     /// The chosen row, only while it is still listed.
-    fn chosen_in_list(&self) -> Option<String> {
+    pub(super) fn chosen_in_list(&self) -> Option<String> {
         let chosen = self.chosen()?;
         self.rows()
             .iter()
@@ -749,7 +877,12 @@ impl Live {
         };
         self.scroll = 0;
         match self.screen {
-            Screen::Hives => self.open_hive = Some(id),
+            Screen::Hives if self.inside => return Vec::new(),
+            Screen::Hives => {
+                self.open_hive = Some(id);
+                self.inside = true;
+                self.creature = None;
+            }
             Screen::Swarms => self.open_swarm = Some(id),
             Screen::Creatures => {
                 let now = self
@@ -776,7 +909,7 @@ impl Live {
                         "Approvals are decided in the app, or with `aive`, not here.".into();
                 }
             }
-            Screen::World => return Vec::new(),
+            Screen::World | Screen::More => return Vec::new(),
         }
         self.refresh(now_ms)
     }
@@ -784,10 +917,12 @@ impl Live {
     /// Called once a frame is on the terminal: what it showed has been read.
     pub fn drawn(&mut self) {
         let window = screen::window(self);
-        if let Mode::Request { scroll, read, .. } = &mut self.mode {
-            if *scroll <= *read {
+        match &mut self.mode {
+            Mode::Request { scroll, read, .. } if *scroll <= *read => {
                 *read = (*read).max(*scroll + window);
             }
+            Mode::Confirm { shown, .. } | Mode::ConfirmStop { shown, .. } => *shown = window > 0,
+            _ => {}
         }
     }
 
@@ -971,7 +1106,10 @@ mod tests {
         );
         press(&mut app, &[Key::Char('3'), Key::Down]);
         assert!(press(&mut app, &[Key::Char('x'), Key::Enter]).is_empty());
-        let asks = press(&mut app, &[Key::Char('x'), Key::Char('y')]);
+        // A yes typed ahead of the question stops nothing.
+        assert!(press(&mut app, &[Key::Char('x'), Key::Char('y')]).is_empty());
+        app.drawn();
+        let asks = press(&mut app, &[Key::Char('y')]);
         assert_eq!(paths(&asks), ["/runs/r1/stop"]);
     }
 

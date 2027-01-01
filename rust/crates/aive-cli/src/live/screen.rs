@@ -2,6 +2,7 @@
 //! agent wrote, so every character is cleaned before it reaches the terminal.
 
 use super::app::{status_words, Live, Mode, Row, Screen};
+use super::form::Form;
 use super::world;
 use crate::render::{draw_markers, project};
 use aive_ascii::frame::{Cell, FrameBuffer, FLAG_BOLD, FLAG_DIM, FLAG_SELECTED};
@@ -109,8 +110,45 @@ fn detail(app: &Live, width: usize) -> Vec<(String, u32)> {
             let Some(hive) = open else { return out };
             add(s(hive, "name").into(), INK);
             add(s(hive, "description").into(), FAINT);
-            for c in hive["creatureList"].as_array().into_iter().flatten() {
-                add(format!("  {}  {}", s(c, "name"), s(c, "objective")), INK);
+            let creatures = hive["creatureList"].as_array().into_iter().flatten();
+            if app.inside_hive().is_none() {
+                for c in creatures {
+                    add(format!("  {}  {}", s(c, "name"), s(c, "objective")), INK);
+                }
+                return out;
+            }
+            // The chosen creature in full.
+            let all: Vec<&Value> = creatures.collect();
+            let Some(c) = all.iter().find(|c| Some(s(c, "id")) == app.chosen()) else {
+                return out;
+            };
+            add(String::new(), FAINT);
+            add(s(c, "objective").into(), INK);
+            let named = |id: &Value| {
+                let id = id.as_str().unwrap_or_default();
+                let found = all.iter().find(|c| s(c, "id") == id);
+                found.map_or(id, |c| s(c, "name")).to_owned()
+            };
+            let after: Vec<String> = c["dependsOn"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(named)
+                .collect();
+            if !after.is_empty() {
+                add(format!("After: {}", after.join(", ")), FAINT);
+            }
+            if s(c, "approval") == "human" || s(c, "kind") == "approval" {
+                add("Waits for you.".into(), FAINT);
+            }
+            for done in c["acceptanceCriteria"].as_array().into_iter().flatten() {
+                let done = done.as_str().unwrap_or_default();
+                add(format!("Done when: {done}"), FAINT);
+            }
+        }
+        Screen::More => {
+            for line in app.more_detail() {
+                add(line, INK);
             }
         }
         Screen::Swarms => {
@@ -250,15 +288,25 @@ fn footer(fb: &mut FrameBuffer, app: &Live) {
         (Mode::Request { .. }, _) => "j k scroll   y allow   n decline   Esc back".to_owned(),
         (Mode::ConfirmStop { .. }, _) => "y stop it   any other key keeps it going".to_owned(),
         (Mode::PickSource { .. }, _) => "j k move   Enter set   Esc cancel".to_owned(),
+        (Mode::Form(_), _) => {
+            "up/down field   left/right choose   Space tick   Enter send   Esc leave".into()
+        }
+        (Mode::Confirm { .. }, _) => "y yes   any other key leaves it".into(),
         (Mode::Browse, Screen::World) => "h j k l orbit   + - zoom   Tab creature   q quit".into(),
+        (Mode::Browse, Screen::Hives) if app.inside_hive().is_some() => {
+            "j k   a add   e change   D remove   s start   Esc back   [ ] scroll   q quit".into()
+        }
         (Mode::Browse, Screen::Hives) => {
-            "j k move   Enter open   s start   [ ] scroll   q quit".into()
+            "j k   Enter open   s start   n new   d draft   e change   D delete   q quit".into()
         }
         (Mode::Browse, Screen::Swarms) => {
             "j k move   Enter open   x stop   [ ] scroll   q quit".into()
         }
         (Mode::Browse, Screen::Creatures) => "j k move   Enter set its Source   q quit".into(),
         (Mode::Browse, Screen::Waiting) => "j k move   Enter read a request   q quit".into(),
+        (Mode::Browse, Screen::More) => {
+            "j k move   D remove a session   r reread   [ ] scroll   q quit".into()
+        }
     };
     let said = [&app.trouble, &app.desk_trouble, &app.note]
         .into_iter()
@@ -267,6 +315,46 @@ fn footer(fb: &mut FrameBuffer, app: &Live) {
     put(fb, 0, h - 2, said, INK, 0);
     let pad = format!("{keys:<w$}");
     put(fb, 0, h - 1, &pad, FAINT, FLAG_DIM);
+}
+
+/// A form: its heading, its fields, and what the creatures of a draft are. The
+/// field the keys are on is kept on screen.
+fn draw_form(fb: &mut FrameBuffer, form: &Form, width: usize, height: usize) {
+    let mut lines: Vec<(String, u32, u8)> = vec![
+        (form.title.clone(), INK, FLAG_BOLD),
+        (String::new(), FAINT, 0),
+    ];
+    let (mut start, mut end) = (0, 0);
+    for (i, field) in form.fields.iter().enumerate() {
+        let here = i == form.at;
+        let mark = if here { '>' } else { ' ' };
+        let text = format!("{mark} {}: {}", field.label, field.shown(here));
+        let flags = if here { FLAG_BOLD } else { 0 };
+        if here {
+            start = lines.len();
+        }
+        lines.extend(wrap(&text, width).into_iter().map(|l| (l, INK, flags)));
+        if !field.about.is_empty() {
+            for line in wrap(&field.about, width.saturating_sub(4)) {
+                lines.push((format!("    {line}"), FAINT, 0));
+            }
+        }
+        if here {
+            end = lines.len();
+        }
+    }
+    for note in &form.notes {
+        lines.extend(wrap(note, width).into_iter().map(|l| (l, FAINT, 0)));
+    }
+    // The field in hand is on screen with what is said under it; at the last
+    // one, so are the notes.
+    if form.at + 1 == form.fields.len() {
+        end = lines.len();
+    }
+    let first = end.saturating_sub(height).min(start);
+    for (i, (line, rgb, flags)) in lines.iter().skip(first).take(height).enumerate() {
+        put(fb, 0, 2 + i, line, *rgb, *flags);
+    }
 }
 
 /// Draws the whole screen.
@@ -322,7 +410,7 @@ pub fn draw(fb: &mut FrameBuffer, app: &Live, renderer: &mut Renderer, cell_aspe
                     put(fb, 0, 5 + i, line, INK, 0);
                 }
             }
-            Mode::ConfirmStop { swarm } => {
+            Mode::ConfirmStop { swarm, .. } => {
                 let ask = "Stop this swarm? Steps in progress end at once.";
                 put(fb, 0, 2, ask, INK, FLAG_BOLD);
                 let which = app.swarms.iter().find(|r| s(r, "id") == swarm);
@@ -335,6 +423,12 @@ pub fn draw(fb: &mut FrameBuffer, app: &Live, renderer: &mut Renderer, cell_aspe
                 let lines = request_lines(app, id);
                 for (i, line) in lines.iter().skip(*scroll).take(window(app)).enumerate() {
                     put(fb, 0, 2 + i, line, INK, 0);
+                }
+            }
+            Mode::Form(form) => draw_form(fb, form, w, body),
+            Mode::Confirm { question, .. } => {
+                for (i, line) in wrap(question, w).iter().take(body).enumerate() {
+                    put(fb, 0, 2 + i, line, INK, FLAG_BOLD);
                 }
             }
             Mode::PickSource { at, .. } => {
