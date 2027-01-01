@@ -6,8 +6,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Source-scan invariants for the queen's suggestions: only the keeper's tap in the app applies one, no gate or
- * delegation can see one, and the keeper's remote and scripted interfaces cannot reach it.
+ * Source-scan invariants for the queen's suggestions: only the keeper applies one (a tap in the app, or the
+ * terminal of an engine they started: ApplicationRuntimeSuggestions.kt), no gate or delegation can see one, and the
+ * keeper's remote and scripted interfaces cannot reach it.
  */
 class QueenSuggestionInvariantsTest {
     private val root = File("src/commonMain/kotlin/com/hereliesaz/geministrator")
@@ -26,11 +27,17 @@ class QueenSuggestionInvariantsTest {
         assertEquals(emptyList<String>(), mentioning(sources("control"), "acceptQueenSuggestion"))
         assertEquals(emptyList<String>(), mentioning(sources("mcp"), "acceptQueenSuggestion"))
         assertEquals(emptyList<String>(), mentioning(sources("control"), "dismissQueenSuggestion"))
+        for (remote in listOf("control", "mcp", "chat")) {
+            assertEquals(emptyList<String>(), mentioning(sources(remote), "decideQueenSuggestion"), remote)
+        }
     }
 
     @Test
-    fun onlyTheRuntimeAndTheAppCallAccept() {
-        assertEquals(listOf("App.kt", "ApplicationRuntime.kt"), mentioning(sources(), "acceptQueenSuggestion"))
+    fun onlyTheRuntimeTheAppAndTheKeepersTerminalEntryCallAccept() {
+        assertEquals(
+            listOf("App.kt", "ApplicationRuntime.kt", "ApplicationRuntimeSuggestions.kt"),
+            mentioning(sources(), "acceptQueenSuggestion"),
+        )
     }
 
     @Test
