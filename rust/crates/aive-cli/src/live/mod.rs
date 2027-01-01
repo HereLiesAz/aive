@@ -203,7 +203,13 @@ pub fn run(o: &Options, profile: &Profile) -> i32 {
     if !o.app && !keeper {
         eprintln!("aive-cli: without the terminal passphrase, what waits at the desk is not shown");
     }
-    let (asks, answers) = match link::spawn(client) {
+    // Approvals go only down the line to an engine started here, with the key the passphrase made.
+    let line = match (own.as_mut(), client.desk_key()) {
+        (Some(engine), Some(key)) if keeper && !listing => engine.line(key.to_owned()),
+        _ => None,
+    };
+    let approver = line.is_some();
+    let (asks, answers) = match link::spawn(client, line) {
         Ok(v) => v,
         Err(m) => return fail(&m),
     };
@@ -227,6 +233,7 @@ pub fn run(o: &Options, profile: &Profile) -> i32 {
     let mut app = Live::new(desk, guard.backend().size(), o.cell_aspect);
     app.keeper = keeper;
     app.owned = own.is_some();
+    app.approver = approver;
     let mut renderer = Renderer::new(RenderConfig::default().with_cell_aspect(o.cell_aspect));
     let mode = color_mode(output_depth(o, profile, true));
     let started = Instant::now();

@@ -23,9 +23,15 @@ internal class OwnedEngine(
         output.flush()
     }
 
-    /** Returns when the owner closes the pipe, or ends. */
-    fun follow() {
-        while (true) input.readLine() ?: return
+    /**
+     * Answers what the owner asks, one line at a time, with [answer] (nothing, where none is given). Returns when the owner closes the
+     * pipe, or ends.
+     */
+    suspend fun follow(answer: suspend (String) -> JsonObject? = { null }) {
+        while (true) {
+            val line = input.readLine() ?: return
+            answer(line)?.let(::say)
+        }
     }
 
     companion object {

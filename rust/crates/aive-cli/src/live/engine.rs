@@ -8,7 +8,7 @@ use aive_runtime::mcp::ControlClient;
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::ffi::{OsStr, OsString};
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -159,14 +159,61 @@ fn listen(stream: impl Read + Send + 'static, marked: Option<Sender<String>>, ta
     });
 }
 
+/// The engine's input: gone once it has been asked to stop.
+type Input = Arc<Mutex<Option<ChildStdin>>>;
+
 /// An engine this terminal started.
 #[derive(Debug)]
 pub struct Owned {
     child: Child,
-    input: Option<ChildStdin>,
-    /// What the engine says to this program.
-    said: Receiver<String>,
+    input: Input,
+    /// What the engine says to this program, until [`Owned::line`] takes it.
+    said: Option<Receiver<String>>,
     tail: Tail,
+}
+
+/// The keeper's own line to an engine started here: its input and its output,
+/// which no other program was given. What only the keeper may do goes this way.
+pub struct Line {
+    input: Input,
+    said: Receiver<String>,
+    key: String,
+    sent: u64,
+}
+
+impl Line {
+    /// Asks the engine `message`, with the desk `key` it demands, and waits up
+    /// to `within` for the answer.
+    pub fn ask(&mut self, mut message: Value, within: Duration) -> Result<Value, String> {
+        self.sent += 1;
+        message["id"] = self.sent.into();
+        message["key"] = self.key.clone().into();
+        let gone = || "the engine has stopped".to_owned();
+        {
+            let mut input = self.input.lock().unwrap_or_else(PoisonError::into_inner);
+            let input = input.as_mut().ok_or_else(gone)?;
+            writeln!(input, "{message}")
+                .and_then(|()| input.flush())
+                .map_err(|_| gone())?;
+        }
+        let deadline = Instant::now() + within;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let said = self.said.recv_timeout(left).map_err(|e| match e {
+                RecvTimeoutError::Timeout => "the engine did not answer".to_owned(),
+                RecvTimeoutError::Disconnected => gone(),
+            })?;
+            let reply: Value = serde_json::from_str(&said).unwrap_or_default();
+            // An answer that came too late for its own question is passed over.
+            if reply["id"].as_u64() != Some(self.sent) {
+                continue;
+            }
+            if reply["ok"] == true {
+                return Ok(reply);
+            }
+            return Err(reply["said"].as_str().unwrap_or("Refused.").to_owned());
+        }
+    }
 }
 
 impl Owned {
@@ -197,11 +244,11 @@ impl Owned {
         if let Some(err) = child.stderr.take() {
             listen(err, None, Arc::clone(&tail));
         }
-        let input = child.stdin.take();
+        let input = Arc::new(Mutex::new(child.stdin.take()));
         let mut engine = Self {
             child,
             input,
-            said,
+            said: Some(said),
             tail,
         };
         engine.wait_ready(within)?;
@@ -210,8 +257,9 @@ impl Owned {
 
     fn wait_ready(&mut self, within: Duration) -> Result<(), String> {
         let deadline = Instant::now() + within;
+        let said = self.said.as_ref().ok_or("the engine has no output")?;
         let why = loop {
-            match self.said.recv_timeout(Duration::from_millis(100)) {
+            match said.recv_timeout(Duration::from_millis(100)) {
                 Ok(message) => {
                     let message: Value = serde_json::from_str(&message).unwrap_or_default();
                     if message.get("ready").is_some() {
@@ -235,9 +283,24 @@ impl Owned {
         Err(format!("the engine {why}.\n{}", said.join("\n")))
     }
 
+    /// The keeper's line, once: `key` is the desk key every request carries.
+    pub fn line(&mut self, key: String) -> Option<Line> {
+        Some(Line {
+            input: Arc::clone(&self.input),
+            said: self.said.take()?,
+            key,
+            sent: 0,
+        })
+    }
+
     /// Asks the engine to stop by closing its input, and ends it if it does not.
     pub fn stop(&mut self) {
-        drop(self.input.take());
+        let input = self
+            .input
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        drop(input);
         let deadline = Instant::now() + STOP_WITHIN;
         while Instant::now() < deadline {
             match self.child.try_wait() {
@@ -360,6 +423,26 @@ mod tests {
         assert!(matches!(engine.child.try_wait(), Ok(None)));
         engine.stop();
         assert!(engine.child.try_wait().unwrap().unwrap().success());
+
+        // The keeper's line carries the key and takes the answer that is its own.
+        let mut engine = Owned::start(
+            &shell(
+                r#"echo '@aive {"ready":"x"}'; read asked; case "$asked" in *'"key":"k"'*) echo '@aive {"id":9,"ok":true}'; echo '@aive {"id":1,"ok":true,"said":"Approved."}';; esac; cat >/dev/null"#,
+            ),
+            false,
+            Duration::from_secs(20),
+        )
+        .unwrap();
+        let mut line = engine.line("k".into()).unwrap();
+        assert!(engine.line("k".into()).is_none());
+        let reply = line
+            .ask(serde_json::json!({}), Duration::from_secs(20))
+            .unwrap();
+        assert_eq!(reply["said"], "Approved.");
+        engine.stop();
+        assert!(line
+            .ask(serde_json::json!({}), Duration::from_secs(1))
+            .is_err());
 
         let failed = Owned::start(
             &shell("echo the store is in use >&2; exit 1"),

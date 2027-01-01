@@ -1,9 +1,16 @@
 //! Requests to the app on their own thread, so the screen never waits on one.
 
+use super::engine::Line;
 use aive_runtime::mcp::{ControlClient, ControlReply, ControlUnreachable};
 use serde_json::Value;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
+use std::time::Duration;
+
+/// The method of a request that goes down the keeper's own line to the engine,
+/// not over the control API.
+pub const LINE: &str = "LINE";
+const LINE_WITHIN: Duration = Duration::from_secs(60);
 
 /// What an answer is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +33,8 @@ pub enum Tag {
     Sources,
     /// `GET /approvals`.
     Approvals,
+    /// Everything one waiting approval is about, by its row.
+    Waiting(String),
     /// The keeper desk (`aive serve` only).
     Desk,
     /// Letting go of the desk on leaving.
@@ -73,6 +82,17 @@ impl Ask {
             method: "GET",
             path: path.into(),
             body: None,
+            desk: false,
+        }
+    }
+
+    /// Something only the keeper may ask, down the line to the engine.
+    pub fn line(tag: Tag, message: Value) -> Self {
+        Self {
+            tag,
+            method: LINE,
+            path: String::new(),
+            body: Some(message.to_string()),
             desk: false,
         }
     }
@@ -152,15 +172,23 @@ pub fn read_reply(reply: Result<ControlReply, ControlUnreachable>) -> Result<Val
 /// Starts the request threads: one for everything, and one for what can take
 /// long (the queen's draft, an MCP server being checked), which nothing else
 /// should wait behind. They end when the sender is dropped.
-pub fn spawn(client: ControlClient) -> Result<(Sender<Ask>, Receiver<Answer>), String> {
+///
+/// `line` is the keeper's own line to an engine started here, where there is one.
+pub fn spawn(
+    client: ControlClient,
+    line: Option<Line>,
+) -> Result<(Sender<Ask>, Receiver<Answer>), String> {
     let client = Arc::new(client);
     let (asks, inbox) = channel::<Ask>();
     let (outbox, answers) = channel::<Answer>();
     let quick = worker(Arc::clone(&client), outbox.clone())?;
-    let drafts = worker(client, outbox)?;
+    let drafts = worker(client, outbox.clone())?;
+    let keeper = keeper(line, outbox);
     std::thread::spawn(move || {
         for ask in inbox {
-            let to = if ask.tag == Tag::Draft || ask.path.ends_with("/check") {
+            let to = if ask.method == LINE {
+                &keeper
+            } else if ask.tag == Tag::Draft || ask.path.ends_with("/check") {
                 &drafts
             } else {
                 &quick
@@ -171,6 +199,33 @@ pub fn spawn(client: ControlClient) -> Result<(Sender<Ask>, Receiver<Answer>), S
         }
     });
     Ok((asks, answers))
+}
+
+/// The thread that holds the keeper's line, one request at a time.
+fn keeper(mut line: Option<Line>, outbox: Sender<Answer>) -> Sender<Ask> {
+    let (asks, inbox) = channel::<Ask>();
+    std::thread::spawn(move || {
+        for ask in inbox {
+            let message = ask
+                .body
+                .and_then(|body| serde_json::from_str(&body).ok())
+                .unwrap_or_default();
+            let result = match line.as_mut() {
+                Some(line) => line.ask(message, LINE_WITHIN),
+                None => Err("This engine was not started here.".into()),
+            };
+            if outbox
+                .send(Answer {
+                    tag: ask.tag,
+                    result,
+                })
+                .is_err()
+            {
+                return;
+            }
+        }
+    });
+    asks
 }
 
 /// One thread sending what it is given, in order.

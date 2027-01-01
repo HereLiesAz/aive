@@ -190,6 +190,12 @@ impl ControlClient {
         }
     }
 
+    /// The desk key, once the passphrase has made it: for the keeper's own
+    /// terminal to hand to an engine it started, over that engine's input.
+    pub fn desk_key(&self) -> Option<&str> {
+        self.key.as_ref().and_then(|key| key.to_str().ok())
+    }
+
     fn check(&self) -> Option<Check> {
         let text = std::fs::read_to_string(self.desk.as_deref()?).ok()?;
         Check::parse(&text)
@@ -338,6 +344,7 @@ mod tests {
         assert!(found.desk_credential().is_err());
         assert_eq!(found.unlock("the crows know my name é"), Unlock::Open);
         assert!(found.desk_credential().is_ok());
+        assert!(found.desk_key().is_some_and(|key| !key.is_empty()));
         // Only the keeper's terminal looks for the key.
         assert!(!ControlClient::find(|_| None, &home)
             .unwrap()

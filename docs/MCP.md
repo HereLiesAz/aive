@@ -98,7 +98,7 @@ This was written from OpenAI's documentation (December 2026) and has not been ru
 
 ## The Aive CLI
 
-`aive serve` hosts the same control API without the desktop app, on its own port (41246) and database. Point the bridge at it with `AIVE_CONTROL_URL` and `AIVE_CONTROL_TOKEN_FILE`. Approvals there are given in the headless process's own terminal or in `aive desk` (below). See [CLI.md](CLI.md).
+`aive serve` hosts the same control API without the desktop app, on its own port (41246) and database. Point the bridge at it with `AIVE_CONTROL_URL` and `AIVE_CONTROL_TOKEN_FILE`. Approvals there are given in the headless process's own terminal, in `aive desk` (below) or in the `aive-cli` that started the engine. See [CLI.md](CLI.md).
 
 ## What is exposed
 

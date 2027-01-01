@@ -8,6 +8,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 - **Changed** `aive-cli` now works with nothing else running: it attaches to an `aive serve` already running, else starts the engine from its own package and stops it on leaving (asking first while swarms are at work). The desktop app is reached with `--app`; `--serve` is gone. Not yet run against a real engine.
 - **Added** the terminal passphrase is set from inside `aive-cli`: offered while there is none, changed with `--set-passphrase`.
+- **Added** a creature waiting for approval is approved from `aive-cli`, once everything it is about has been on screen. It goes down the input of the engine `aive-cli` started, with the passphrase's key, not over the API.
 
 ## Resonance (2027-01-01)
 

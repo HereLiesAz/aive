@@ -270,9 +270,31 @@ fn detail(app: &Live, width: usize) -> Vec<(String, u32)> {
     out
 }
 
-/// A request in full, as lines of the screen's width.
+/// A line with every character this screen cannot draw written out by its
+/// number, so that nothing of an approval is left out or moved.
+fn spelled(line: &str) -> String {
+    line.chars()
+        .map(|c| match c {
+            c if one_cell(c) || c == '\n' => c.to_string(),
+            c if blank(c) => " ".to_owned(),
+            c => format!("\\u{{{:x}}}", u32::from(c)),
+        })
+        .collect()
+}
+
+/// A request, or a waiting approval, in full, as lines of the screen's width.
 pub fn request_lines(app: &Live, id: &str) -> Vec<String> {
     let width = usize::from(app.size().0);
+    if !id.starts_with("desk:") {
+        return match app.approval.as_ref().filter(|a| a.row == id) {
+            Some(approval) if !approval.lines.is_empty() => approval
+                .lines
+                .iter()
+                .flat_map(|line| wrap(&spelled(line), width))
+                .collect(),
+            _ => vec!["Asking the engine...".into()],
+        };
+    }
     let Some(request) = app.request(id) else {
         return vec!["That request is gone.".into()];
     };
@@ -367,7 +389,10 @@ fn footer(fb: &mut FrameBuffer, app: &Live) {
     }
     let keys = match (&app.mode, app.screen) {
         (Mode::Objective { .. }, _) => "Enter start   Esc cancel".to_owned(),
-        (Mode::Request { .. }, _) => "j k scroll   y allow   n decline   Esc back".to_owned(),
+        (Mode::Request { id, .. }, _) if !id.starts_with("desk:") => {
+            "j k Space scroll   y approve   Esc back".to_owned()
+        }
+        (Mode::Request { .. }, _) => "j k Space scroll   y allow   n decline   Esc back".to_owned(),
         (Mode::ConfirmStop { .. }, _) => "y stop it   any other key keeps it going".to_owned(),
         (Mode::PickSource { .. }, _) => "j k move   Enter set   Esc cancel".to_owned(),
         (Mode::Form(_), _) => {
@@ -655,6 +680,11 @@ mod tests {
         );
         let shown = text(&app);
         assert!(shown.contains("Write well."), "{shown}");
+    }
+
+    #[test]
+    fn what_cannot_be_drawn_is_written_out() {
+        assert_eq!(spelled("a\u{202e}b\tc"), "a\\u{202e}b c");
     }
 
     #[test]
