@@ -1,6 +1,6 @@
 # Chunked prompts
 
-Some sources take only so many characters in one message (Google AI Mode: 1,800) but keep a conversation. For those a long prompt can go in parts, as a person would paste a long text into a chat. `providers/llm/.../ChunkedPrompt.kt` does it.
+Some sources take only so many characters in one message (Google AI Mode: fewer than 1,300) but keep a conversation. For those a long prompt can go in parts, as a person would paste a long text into a chat. `providers/llm/.../ChunkedPrompt.kt` does it.
 
 **When it helps.** Only where the limit is per message and the source remembers what came before (a chat session, a browser thread). A source whose API is stateless and replays the whole exchange on every call (the hosted REST text APIs here) gains nothing: each call carries every part again, so the window is the same. For those, a prompt that is too long fails over to another source (`ErrorKind.InputTooLong`, `ProviderFailover`).
 
@@ -14,6 +14,10 @@ Some sources take only so many characters in one message (Google AI Mode: 1,800)
 
 **Plugging a source in.** Implement `ConversationChannel` (`send(message): reply`, the source keeping the conversation) and wrap it: `ChunkingTextGenerationApi(open = { channel }, maxMessageChars = …)` is a `TextGenerationApi` that opens a fresh conversation per call.
 
-**Google AI Mode takes a long request as an attached file instead.** `GoogleAiModeApi` does not chunk: over 1,800 characters it opens the blank AI Mode page, attaches the request as `request.md` (`AiModePage.attachDocument`), types a short question pointing at it (`typeAndSend`) and reads the answer as usual. The Android WebView does the attach by answering the page's file chooser with a file in this app's private cache, deleted when the view closes. Where the view cannot attach, or the page does not take the file, the error still says "takes at most 1800", so the request fails over to another source and is never cut or sent another way. The controls are found by the page's own labels and are not verified against the live page.
+**Google AI Mode sends parts.** It takes only messages shorter than 1,300 characters (`GoogleAiMode.MAX_QUESTION_CHARS`). `GoogleAiModeApi` sends a longer request as parts typed into one blank AI Mode page (`AiModePage.typeAndSend`), each ending in a line of its own (`[end of message N]`) that marks where its reply starts. Twenty parts carry about 20,000 characters.
 
-**The chunker is not wired to anything, because no source needs it.** The one source with a per-message limit, Google AI Mode, attaches a long request as a file (above). The signed-in chat sites driven through their pages (`WebChatDriver`) keep a conversation and could implement `ConversationChannel`, but no per-message limit is known for any of them, so there is nothing to cut to. Wiring one in needs a measured limit, or a ruling that AI Mode should send parts instead of a file.
+**Past that, or where the parts do not go through, the request is attached as a file** (`request.md`, `AiModePage.attachDocument`) with a short question pointing at it. Only the Android view can attach: it answers the page's file chooser with a file in this app's private cache, deleted when the view closes. Where neither works, the error says "takes at most 1299", so the request fails over to another source and is never cut.
+
+The page's controls are found by its own labels. None of this has been tried against the live page, and whether AI Mode waits for the last part is not known.
+
+The signed-in chat sites driven through their pages (`WebChatDriver`) keep a conversation and could implement `ConversationChannel`, but no per-message limit is known for any of them.

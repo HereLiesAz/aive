@@ -99,7 +99,7 @@ Each needs one real run. Write the result in the changelog and delete the line.
 - An MCP server that another app on the phone serves over HTTP; command-line agents; the switch that shares data with the maintainer.
 
 **With live accounts**
-- Claude, ChatGPT and Gemini through their web pages: sign-in, page selectors and model menus. Google AI Mode too.
+- Claude, ChatGPT and Gemini through their web pages: sign-in, page selectors and model menus. Google AI Mode too, with a request long enough to go in [parts](Chunked-Prompts.md).
 - Each command-line agent's model and thinking flags, signed in, and whether each loads its role kit. The Codex log reader against a real session.
 - Peers that write typed lines, a real provider's acknowledgement timing, the spend ledger, and cancelling through the OpenAI-compatible endpoint.
 - The chat bots; the MCP live acceptance test, and one tool run each on OpenAI and xAI.
@@ -172,7 +172,6 @@ Each line gives the question, then what happens until it is answered.
 - `rustls-graviola` 0.4.6 has no independent audit. Look again when it publishes one. The swap is confined to `build_client` in `rust/crates/aive-runtime/src/llm/client.rs`.
 - `tokenizers` 1.0 has no offsets, word ids or overflows, which `native/djl-tokenizer` needs ([audit](DEPENDENCIES.md)). Look again when it does.
 - `npm install -g` of a command-line agent and Termux packages have no digest we control to check against.
-- No source has a known per-message limit that needs a request cut into chunks ([chunked prompts](Chunked-Prompts.md)).
 
 ## Rulings kept here
 These are recorded nowhere else in current documents. The wording is the roadmap's own record of each ruling.

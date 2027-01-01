@@ -11,10 +11,13 @@ import kotlin.concurrent.Volatile
 object GoogleAiMode {
     const val ID = com.hereliesaz.geministrator.ProviderCatalog.GOOGLE_AI_MODE_ID
 
-    /** The longest question the search page takes in its address; a longer one is refused rather than cut, so nothing is silently lost. */
-    const val MAX_QUESTION_CHARS = 1_800
+    /**
+     * The most one message may hold: AI Mode takes only messages shorter than 1,300 characters. A longer request goes in parts or as a
+     * file, and is refused where neither works; it is never cut.
+     */
+    const val MAX_QUESTION_CHARS = 1_299
 
-    /** AI Mode with no question yet, for a request that goes in as an attached document instead of in the address. */
+    /** AI Mode with no question yet, for a request too long for one message: it goes in parts, or as an attached document. */
     const val BLANK_URL = "https://www.google.com/search?udm=50&hl=en"
 
     /** What is asked of the page when the request itself is the attached document. */
@@ -100,8 +103,11 @@ object GoogleAiMode {
     private val ENDS = listOf(FINISHED, Regex("""(?m)^\s*Sponsored\s*$"""), Regex("""(?m)^\s*Ask anything\s*$"""))
 
     /** True once the page text holds a finished answer to [question]. */
-    fun finished(pageText: String, question: String): Boolean =
-        FINISHED.containsMatchIn(pageText) && answerStart(pageText, question) != null
+    fun finished(pageText: String, question: String): Boolean {
+        // Only after the question: an earlier answer in the same conversation ends with the same line.
+        val start = answerStart(pageText, question) ?: return false
+        return FINISHED.containsMatchIn(pageText.substring(start))
+    }
 
     private fun answerStart(pageText: String, question: String): Int? {
         val q = question.trim()
@@ -180,18 +186,27 @@ class GoogleAiModeApi(
     private companion object {
         /** The address the view is on now, after any redirect. */
         const val CURRENT_URL = "(function(){return location.href})()"
+
+        /** Room each part leaves for the line that marks its end. */
+        const val MARKER_ROOM = 24
+
+        /** How long the blank page has to show its question box. */
+        const val BOX_WAIT_MILLIS = 20_000L
     }
 
     override suspend fun generate(prompt: String): TextGenerationResult {
         val question = prompt.trim()
         require(question.isNotEmpty()) { "Google AI Mode needs a question" }
-        if (question.length > GoogleAiMode.MAX_QUESTION_CHARS) return generateFromAttachedDocument(question)
+        if (question.length > GoogleAiMode.MAX_QUESTION_CHARS) return generateOverLimit(question)
         val text = browser.withPage(GoogleAiMode.url(question)) { page -> readAnswer(page, question) }
         return TextGenerationResult(text = text)
     }
 
-    /** Waits on [page] for the finished answer to [asked] and returns it. */
-    private suspend fun readAnswer(page: AiModePage, asked: String): String {
+    /**
+     * Waits on [page] for the finished answer to [asked] and returns it. [pages] gives the page's text without this request's own
+     * words, which is what is read for a refusal.
+     */
+    private suspend fun readAnswer(page: AiModePage, asked: String, pages: (String) -> String = { it }): String {
         val started = now()
         var last = ""
         var stableSince = started
@@ -201,9 +216,9 @@ class GoogleAiModeApi(
             page.loadProblem()?.let { throw GoogleAiModeUnavailable(it) }
             // Until an answer has begun, the address and the page say whether Google is refusing; once one has, only a refusal's own words count.
             if (last.isEmpty()) {
-                GoogleAiMode.diagnose(page.evaluate(CURRENT_URL), seen, now() - started)?.let { throw GoogleAiModeUnavailable(it) }
+                GoogleAiMode.diagnose(page.evaluate(CURRENT_URL), pages(seen), now() - started)?.let { throw GoogleAiModeUnavailable(it) }
             } else {
-                GoogleAiMode.refusal(seen)?.let { throw GoogleAiModeUnavailable(it) }
+                GoogleAiMode.refusal(pages(seen))?.let { throw GoogleAiModeUnavailable(it) }
             }
             val answer = GoogleAiMode.answer(seen, asked)
             if (answer != null) {
@@ -229,13 +244,48 @@ class GoogleAiModeApi(
         return checkNotNull(done)
     }
 
+    /** A request over one message's limit goes in parts ([ChunkedPrompt]); where the parts do not go through, as an attached file. */
+    private suspend fun generateOverLimit(request: String): TextGenerationResult {
+        val why = try {
+            val text = browser.withPage(GoogleAiMode.BLANK_URL) { page ->
+                ChunkedPrompt.send(PageConversation(page), request, GoogleAiMode.MAX_QUESTION_CHARS - MARKER_ROOM)
+            }
+            return TextGenerationResult(text = text)
+        } catch (e: ChunkedPromptException) {
+            e.message.orEmpty()
+        }
+        return generateFromAttachedDocument(request, why)
+    }
+
     /**
-     * A request over the address's limit goes as an attached document: the blank AI Mode page, the request attached as a file, then
-     * a short question pointing at it. Where the view cannot attach (or the page does not take it) it fails the same way an over-long
-     * question always has, in words that let another source take the work; the text is never cut and never sent another way.
+     * One AI Mode page as a conversation: each message is typed into the question box and ends in a line of its own, which its reply
+     * follows on the page.
      */
-    private suspend fun generateFromAttachedDocument(request: String): TextGenerationResult {
-        val tooLong = "The question is ${request.length} characters; Google AI Mode takes at most ${GoogleAiMode.MAX_QUESTION_CHARS}"
+    private inner class PageConversation(private val page: AiModePage) : ConversationChannel {
+        private val mine = mutableSetOf<String>()
+        private var count = 0
+
+        override suspend fun send(message: String): String {
+            val marker = "[end of message ${++count}]"
+            val typed = "$message\n$marker"
+            mine += typed.lines().map(String::trim).filter(String::isNotEmpty)
+            val started = now()
+            while (!page.typeAndSend(typed)) {
+                if (now() - started >= BOX_WAIT_MILLIS) throw ChunkedPromptException("The page's question box was not found.")
+                pause(pollMillis)
+            }
+            return readAnswer(page, marker) { seen -> seen.lines().filterNot { it.trim() in mine }.joinToString("\n") }
+        }
+    }
+
+    /**
+     * The other way for a long request: the blank AI Mode page, the request attached as a file, then a short question pointing at it.
+     * Where the view cannot attach (or the page does not take it) it fails in words that let another source take the work; the text is
+     * never cut and never sent another way.
+     */
+    private suspend fun generateFromAttachedDocument(request: String, notInParts: String): TextGenerationResult {
+        val tooLong = "The question is ${request.length} characters; Google AI Mode takes at most ${GoogleAiMode.MAX_QUESTION_CHARS} " +
+            "a message, and it did not go in parts ($notInParts)"
         val text = browser.withPage(GoogleAiMode.BLANK_URL) { page ->
             if (!page.attachDocument(GoogleAiMode.ATTACHED_REQUEST_FILE, request)) {
                 throw GoogleAiModeUnavailable("$tooLong, and it could not be attached as a file here.")

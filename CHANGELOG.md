@@ -4,6 +4,15 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Free keyless sources are on by default (2027-01-01)
+
+- **Changed** Google AI Mode and the ChatGPT and Perplexity guest chats now start linked, once, like the free gateways, and take automatic work in turn with them. Disconnect any in Sources.
+- **Changed** `aive serve` and `aive run` link the free gateways.
+
+## Google AI Mode takes long requests in parts (2027-01-01)
+
+- **Changed** AI Mode takes only messages shorter than 1,300 characters, so a longer request now goes to it in parts, on Android and the desktop, instead of being refused past 1,800. A very long one is attached as a file where that works, else it moves to another Source. Not yet tried against Google's page.
+
 ## A passphrase for your terminal (2027-01-01)
 
 - **Changed** the key that lets a terminal act as you is no longer a file any program of yours could read. It is made from a **terminal passphrase** and kept nowhere; only a check of it is on disk. Set one under This device › Control API (for `aive serve`, `aive desk --set-passphrase`), and `aive desk` and `aive-cli` ask for it. Until one is set, a terminal gets no more than a connected agent. The old file is removed. A passphrase set in the build just before this one must be set again. Not yet run against a real app.

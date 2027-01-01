@@ -217,6 +217,13 @@ object ProviderCatalog {
             .sortedBy { freeReliabilityRank(it.id) }
             .take(3)
 
+    /**
+     * Every Source that is free and needs neither a key nor an account: on by default. The built-in keyless ones, and, where this
+     * device has a browser view, Google AI Mode and the guest chats.
+     */
+    val freeKeylessEntries: List<ProviderCatalogEntry>
+        get() = builtInEntries.filter { it.keyOptional } + browserEntries() + guestEntries()
+
     /** The providers built into Aive. */
     val builtInEntries: List<ProviderCatalogEntry> = listOf(
         ProviderCatalogEntry(
@@ -520,8 +527,8 @@ object ProviderCatalog {
     fun isCliAgent(id: String): Boolean = CliAgentSpecs.byId(id) != null
 
     /**
-     * Gemini in Google Search, through a browser view on this device: no key, no login. Only where the platform provides the view,
-     * never connected by default and never chosen automatically (docs/Keepers-Room.md): the keeper adds it on purpose.
+     * Gemini in Google Search, through a browser view on this device: no key, no login. Only where the platform provides the view;
+     * on by default with the other free keyless Sources (docs/Keepers-Room.md).
      */
     private fun browserEntries(): List<ProviderCatalogEntry> =
         if (!googleAiModeAvailable) emptyList() else listOf(
@@ -533,7 +540,7 @@ object ProviderCatalog {
                 description = "Gemini in Google Search, asked through a hidden browser on this device. No key and no login. " +
                     "It answers one question at a time: no instructions, no tools, no structured output, so it suits a role that " +
                     "researches or explains, not one that must return a form. Google sees the question and this device's address, " +
-                    "and may ask for a human check. Used only by roles that prefer it.",
+                    "and may ask for a human check.",
                 descriptionRes = Res.string.catalog_google_ai_mode_id_description,
                 keyOptional = true,
             ),

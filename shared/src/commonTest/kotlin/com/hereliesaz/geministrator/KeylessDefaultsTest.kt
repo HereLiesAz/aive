@@ -50,6 +50,23 @@ class KeylessDefaultsTest {
     }
 
     @Test
+    fun whereThereIsABrowserViewAiModeAndTheGuestChatsAreDefaultedToo() {
+        val aiMode = ProviderCatalog.googleAiModeAvailable
+        val web = ProviderCatalog.webSessionsAvailable
+        ProviderCatalog.googleAiModeAvailable = true
+        ProviderCatalog.webSessionsAvailable = true
+        try {
+            val browserOnes = setOf(ProviderCatalog.GOOGLE_AI_MODE_ID, ProviderCatalog.CHATGPT_GUEST_ID, ProviderCatalog.PERPLEXITY_GUEST_ID)
+            // Added once to an install that already had its gateway defaults; never an account or a key's agent.
+            val plan = defaultsToApply(KeylessDefaultsState(emptySet(), allKeyless.toSet()))
+            assertEquals(browserOnes, plan.connect.toSet())
+        } finally {
+            ProviderCatalog.googleAiModeAvailable = aiMode
+            ProviderCatalog.webSessionsAvailable = web
+        }
+    }
+
+    @Test
     fun aSourceAlreadyConnectedIsNotReconnectedButIsRemembered() {
         val plan = defaultsToApply(KeylessDefaultsState(setOf(ProviderCatalog.KILO_ID), emptySet()))
         assertFalse(ProviderCatalog.KILO_ID in plan.connect)

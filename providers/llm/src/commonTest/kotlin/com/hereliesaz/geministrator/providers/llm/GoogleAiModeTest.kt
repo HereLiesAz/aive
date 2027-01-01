@@ -137,9 +137,37 @@ class GoogleAiModeTest {
         assertTrue(page.typed!!.length < GoogleAiMode.MAX_QUESTION_CHARS)
     }
 
+    /** A page that keeps a conversation: every message is echoed and answered, "CONTINUE" until the last part. */
+    private class ChatPage : AiModePage {
+        val sent = mutableListOf<String>()
+        private val shown = StringBuilder("AI Mode\n")
+        override suspend fun text(): String = shown.toString()
+        override suspend fun typeAndSend(question: String): Boolean {
+            sent += question
+            val reply = if ("(the last part" in question) "The summary is short." else "CONTINUE"
+            shown.append(question).append('\n').append(reply).append("\nAI responses may include mistakes.\n")
+            return true
+        }
+    }
+
+    @Test
+    fun aRequestOverOneMessageGoesInPartsEachUnderTheLimit() = runTest {
+        val clock = longArrayOf(0L)
+        val page = ChatPage()
+        val browser = object : AiModeBrowser {
+            override suspend fun <T> withPage(url: String, read: suspend (AiModePage) -> T): T = read(page)
+        }
+        val api = GoogleAiModeApi(browser, now = { clock[0] }, pause = { clock[0] += it })
+        // A coding request may say what a refusing page says; its own echo must not be read as Google refusing.
+        val result = api.generate("Say why a page asks you to enable javascript. " + "word ".repeat(600))
+        assertEquals("The summary is short.", result.text)
+        assertTrue(page.sent.size > 1, page.sent.size.toString())
+        assertTrue(page.sent.all { it.length < 1_300 }, page.sent.maxOf { it.length }.toString())
+    }
+
     @Test
     fun aViewThatCannotAttachFailsAsOverLongSoAnotherSourceCanTakeIt() = runTest {
-        val e = assertFailsWith<GoogleAiModeUnavailable> { fileApi(FilePage(listOf("AI Mode"), takesFile = false)).generate("x".repeat(5_000)) }
+        val e = assertFailsWith<GoogleAiModeUnavailable> { fileApi(FilePage(listOf("AI Mode"), takesFile = false)).generate("x".repeat(30_000)) }
         assertTrue("takes at most" in e.message.orEmpty(), e.message)
         assertTrue("attached as a file" in e.message.orEmpty(), e.message)
     }
@@ -147,7 +175,7 @@ class GoogleAiModeTest {
     @Test
     fun aPageWithNoQuestionBoxFailsTheSameWayAndSendsNothing() = runTest {
         val page = FilePage(listOf("AI Mode"), findsBox = false)
-        val e = assertFailsWith<GoogleAiModeUnavailable> { fileApi(page).generate("x".repeat(5_000)) }
+        val e = assertFailsWith<GoogleAiModeUnavailable> { fileApi(page).generate("x".repeat(30_000)) }
         assertTrue("takes at most" in e.message.orEmpty(), e.message)
         assertNull(page.typed)
     }

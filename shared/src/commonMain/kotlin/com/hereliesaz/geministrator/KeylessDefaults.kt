@@ -1,13 +1,13 @@
 package com.hereliesaz.geministrator
 
 /**
- * Keyless Sources start enabled (docs/Keepers-Room.md, Connections).
+ * Free keyless Sources start enabled (docs/Keepers-Room.md, Connections).
  *
- * A keyless Source is a built-in one that works with no key ([ProviderCatalogEntry.keyOptional]): the free
- * gateways Kilo, LLM7, OVHcloud and BlockRun, and the AI Horde image generator. Remote A2A agents, store models and
- * vendor CLIs are never in this set: the keeper adds those on purpose, and they are used only by a role that
- * names them. Ollama Cloud is not keyless (it needs an account key, and from 2026-11-09 credits for its larger
- * models), so it is never turned on here.
+ * These need neither a key nor an account ([ProviderCatalog.freeKeylessEntries]): the free gateways Kilo, LLM7, OVHcloud
+ * and BlockRun, the AI Horde image generator, and, where the device has a browser view, Google AI Mode and the ChatGPT and
+ * Perplexity guest chats. Remote A2A agents, store models, vendor CLIs and signed-in accounts are never in this set.
+ * Ollama Cloud is not keyless (it needs an account key, and from 2026-11-09 credits for its larger models), so it is
+ * never turned on here.
  *
  * Each Source is turned on once, ever: [KeylessDefaultsState.appliedIds] remembers which have had their
  * default, so a Source the keeper disconnects later is not turned back on at the next launch. One switch
@@ -25,8 +25,8 @@ data class KeylessDefaultsState(
 /** What to do at launch: connect [connect] (in this order) and then remember [applied]. */
 data class KeylessDefaultsPlan(val connect: List<String>, val applied: Set<String>)
 
-/** The keyless built-in Sources, text writers first and best limits first, then the image-only ones. */
-internal fun keylessSources(catalog: List<ProviderCatalogEntry> = ProviderCatalog.builtInEntries): List<ProviderCatalogEntry> =
+/** The free keyless Sources, text writers first and best limits first, then the image-only ones. */
+internal fun keylessSources(catalog: List<ProviderCatalogEntry> = ProviderCatalog.freeKeylessEntries): List<ProviderCatalogEntry> =
     catalog.filter { it.keyOptional }.sortedWith(
         compareBy({ ProviderCatalog.isImageOnly(it.id) }, { ProviderCatalog.freeReliabilityRank(it.id) }),
     )
@@ -38,7 +38,7 @@ internal fun keylessSources(catalog: List<ProviderCatalogEntry> = ProviderCatalo
  */
 fun defaultsToApply(
     state: KeylessDefaultsState,
-    catalog: List<ProviderCatalogEntry> = ProviderCatalog.builtInEntries,
+    catalog: List<ProviderCatalogEntry> = ProviderCatalog.freeKeylessEntries,
 ): KeylessDefaultsPlan {
     if (state.allOff) return KeylessDefaultsPlan(emptyList(), state.appliedIds)
     val fresh = keylessSources(catalog).map { it.id }.filter { it !in state.appliedIds }

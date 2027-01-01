@@ -7,19 +7,19 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Gemini in Google Search is a Source the keeper adds on purpose, and only where the platform has a browser view. */
+/** Gemini in Google Search is a Source only where the platform has a browser view, and on by default there. */
 class GoogleAiModeSourceTest {
     @Test
-    fun itIsListedOnlyWhereTheBrowserViewExistsAndNeverAsAKeylessDefault() {
+    fun itIsListedOnlyWhereTheBrowserViewExistsAndThereIsAKeylessDefault() {
         ProviderCatalog.googleAiModeAvailable = false
         try {
             assertNull(ProviderCatalog.entries.firstOrNull { it.id == ProviderCatalog.GOOGLE_AI_MODE_ID })
             ProviderCatalog.googleAiModeAvailable = true
             val entry = assertNotNull(ProviderCatalog.entry(ProviderCatalog.GOOGLE_AI_MODE_ID))
             assertTrue(entry.keyOptional)
-            // Not built in, so the first launch neither connects it nor offers it as a free first Source.
+            // Not built in, so it is not offered as a free first Source; the keyless defaults connect it all the same.
             assertFalse(ProviderCatalog.builtInEntries.any { it.id == entry.id })
-            assertFalse(keylessSources().any { it.id == entry.id })
+            assertTrue(keylessSources().any { it.id == entry.id })
             assertFalse(ProviderCatalog.firstRunFreeEntries().any { it.id == entry.id })
             assertEquals("google-ai-mode", entry.id)
         } finally {
