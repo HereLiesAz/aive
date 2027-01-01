@@ -24,6 +24,8 @@ data class QueenScoreState(
     val reviews: List<SwarmReview> = emptyList(),
     /** How much there was to go on behind each ended swarm's result (ResultConfidence.kt), oldest first. */
     val confidences: List<ResultConfidence> = emptyList(),
+    /** Who each creature born in the app descends from (Descent.kt), oldest first. */
+    val descent: List<Descent> = emptyList(),
 )
 
 /** What one look at a run adds: the queen's lines (their ids are given by the store) and the app's choice records. */
@@ -37,6 +39,8 @@ data class QueenScoreBatch(
     val review: SwarmReview? = null,
     /** A result's confidence; one already kept for the same ending of the same swarm is left out. */
     val confidence: ResultConfidence? = null,
+    /** Births; a child already kept is left out. */
+    val births: List<Descent> = emptyList(),
 )
 
 /** A line already stored under a key. */
@@ -89,6 +93,7 @@ private fun QueenScoreState.plus(batch: QueenScoreBatch): QueenScoreState {
         reviews = reviews + listOfNotNull(batch.review),
         confidences = confidences + listOfNotNull(batch.confidence)
             .filter { new -> confidences.none { it.runId == new.runId && it.ended == new.ended } },
+        descent = descent + batch.births.filter { new -> descent.none { it.child == new.child } }.distinctBy { it.child },
     )
 }
 

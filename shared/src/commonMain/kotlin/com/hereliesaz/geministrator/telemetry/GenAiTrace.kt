@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.telemetry
 
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
+import com.hereliesaz.geministrator.events.MindChanged
 import com.hereliesaz.geministrator.events.AgentAssigned
 import com.hereliesaz.geministrator.events.ApprovalDecisionReceived
 import com.hereliesaz.geministrator.events.ApprovalRequired
@@ -228,7 +229,7 @@ object WorkflowTraceBuilder {
                 }
                 is TaskBecameReady -> Unit
                 is ExternalRunCancelFailed, is PolicyDecisionRecorded, is TaskRerunRequested, is UiEventRecorded, is RunForked,
-                is ProviderResponseRecorded, is ResponseRecordMismatch -> Unit
+                is ProviderResponseRecorded, is ResponseRecordMismatch, is MindChanged -> Unit
                 is ExecutorAssigned -> pendingExecutor[event.taskDefinitionId] = event.executor.traceKind()
                 is AgentAssigned -> pendingRole[event.taskDefinitionId] = event.roleId.value
                 is TaskStarted -> {

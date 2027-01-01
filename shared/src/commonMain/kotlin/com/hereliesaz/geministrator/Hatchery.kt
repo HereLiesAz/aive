@@ -1,9 +1,6 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.domain.AgentProviderId
-import com.hereliesaz.geministrator.domain.effectiveTokenBudget
-import com.hereliesaz.geministrator.domain.effectiveExecutor
-import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
@@ -11,7 +8,11 @@ import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.domain.effectiveExecutor
+import com.hereliesaz.geministrator.domain.effectiveTokenBudget
+import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.queen.askQueenRules
+import com.hereliesaz.geministrator.workflow.improvement.DescentPair
 import kotlinx.serialization.Serializable
 
 /**
@@ -210,9 +211,6 @@ private data class CreatureGenes(
 @Serializable
 private data class MatchAsk(val creatures: List<CreatureGenes>, val of: List<String>)
 
-@Serializable
-private data class SharedGenes(val a: String, val b: String, val share: Int)
-
 /**
  * How many of their genes each pair of contributors has in common, as a percentage (`evolution.match`): Source, model,
  * authorities, tool ceiling and the memory banks they were born remembering. Instructions are not genes. A pair is left out
@@ -220,9 +218,15 @@ private data class SharedGenes(val a: String, val b: String, val share: Int)
  */
 internal fun hatchMatches(
     run: WorkflowRun, contributors: List<RoleDefinition>, reports: List<ProviderUsageRecorded>,
-): Map<Set<RoleDefinitionId>, Int> {
+): Map<Set<RoleDefinitionId>, Int> =
+    hatchShared(run, contributors, reports).associate { setOf(RoleDefinitionId(it.a), RoleDefinitionId(it.b)) to it.share }
+
+/** [hatchMatches] with the genes each pair has in common named, for the record of who descends from whom. */
+internal fun hatchShared(
+    run: WorkflowRun, contributors: List<RoleDefinition>, reports: List<ProviderUsageRecorded>,
+): List<DescentPair> {
     val profiles = hatchProfiles(run, contributors, reports)
-    if (profiles.size < 2) return emptyMap()
+    if (profiles.size < 2) return emptyList()
     val creatures = run.roleSnapshot.map { role ->
         CreatureGenes(
             role.id.value,
@@ -233,8 +237,7 @@ internal fun hatchMatches(
             role.parents.map { it.value },
         )
     }
-    return askQueenRules<MatchAsk, List<SharedGenes>>("evolution.match", MatchAsk(creatures, contributors.map { it.id.value }))
-        .associate { setOf(RoleDefinitionId(it.a), RoleDefinitionId(it.b)) to it.share }
+    return askQueenRules("evolution.match", MatchAsk(creatures, contributors.map { it.id.value }))
 }
 
 @Serializable

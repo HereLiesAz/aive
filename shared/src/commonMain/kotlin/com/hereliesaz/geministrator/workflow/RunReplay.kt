@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.events.MindChanged
 import com.hereliesaz.geministrator.events.AgentAssigned
 import com.hereliesaz.geministrator.events.ArtifactCreated
 import com.hereliesaz.geministrator.events.HumanDecisionRequired
@@ -77,6 +78,7 @@ internal fun WorkflowEvent.replayFacts(): ReplayFacts? = when (this) {
     is TaskEscalated -> ReplayFacts("TaskEscalated", taskDefinitionId.value, reason = reason)
     is HumanDecisionRequired -> ReplayFacts("HumanDecisionRequired", taskDefinitionId?.value.orEmpty(), reason = reason)
     is TaskCompleted -> ReplayFacts("TaskCompleted", taskDefinitionId.value)
+    is MindChanged -> ReplayFacts("MindChanged", taskDefinitionId.value)
     is TaskFailed -> ReplayFacts("TaskFailed", taskDefinitionId.value, reason = reason)
     is TaskCancelled -> ReplayFacts("TaskCancelled", taskDefinitionId.value)
     is ProviderUsageRecorded -> ReplayFacts(

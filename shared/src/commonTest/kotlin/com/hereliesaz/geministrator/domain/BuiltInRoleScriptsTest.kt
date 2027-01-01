@@ -13,7 +13,7 @@ class BuiltInRoleScriptsTest {
 
     @Test
     fun noBuiltInRoleIsGivenAPartToPlay() {
-        for (role in BuiltInRoles.all.filter { it.id != BuiltInRoles.Antagonist.id }) {
+        for (role in (BuiltInRoles.all + HallMonitorRole.definition).filter { it.id != BuiltInRoles.Antagonist.id }.distinctBy { it.id }) {
             assertFalse(coaching.containsMatchIn(role.instructions), "${role.name}: ${role.instructions}")
         }
     }

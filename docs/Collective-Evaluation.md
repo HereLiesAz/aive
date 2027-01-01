@@ -124,9 +124,9 @@ A culture is made from one seed: the same seed gives the same problem, ground an
 
 ### Real failures: fossils
 
-`--wild` makes the cultures from real failures ([design](Procedural-Ecosystem.md#how-the-climate-evolves-proposed)). It reads the desktop app's record on this computer (`~/.aive/workflows.db`, and your verdicts), prints the shape of each fossil found, and makes `--cultures` variants, taking the fossils in turn: each is a seed's problem with the fossil's condition in place of the one the seed drew.
+`--wild` makes the cultures from real failures ([design](Procedural-Ecosystem.md#how-the-climate-evolves-proposed)). It reads the desktop app's record on this computer (`~/.aive/workflows.db`, and your verdicts) and the headless engine's (`~/.aive/headless/workflows.db`, or under `AIVE_HEADLESS_HOME`), whichever are there, prints the shape of each fossil found, and makes `--cultures` variants, taking the fossils in turn: each is a seed's problem with the fossil's condition in place of the one the seed drew.
 
-A shape is what was lost (a step, a line, or a result you judged poor), how deep, and the condition. It carries none of the swarm's words. Two conditions are read from a record: drought, where a Source failed, and season, where you changed what was asked (a step run again with a new objective, or a swarm forked with one) and drought was not also seen. A fossil whose condition is unknown makes none. A phone's record and a headless engine's are not read. `--wild` does not go with `--calm`.
+A shape is what was lost (a step, a line, or a result you judged poor), how deep, and the condition. It carries none of the swarm's words. Two conditions are read from a record: drought, where a Source failed, and season, where you changed what was asked (a step run again with a new objective, or a swarm forked with one) and drought was not also seen. A fossil whose condition is unknown makes none. The headless engine keeps no verdicts, so its record gives only lost steps and lines. A phone's record is not read. `--wild` does not go with `--calm`.
 
 ### The store
 

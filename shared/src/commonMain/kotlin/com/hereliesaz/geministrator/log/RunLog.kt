@@ -19,6 +19,7 @@ import com.hereliesaz.geministrator.events.RunForked
 import com.hereliesaz.geministrator.events.shortFingerprint
 import com.hereliesaz.geministrator.events.TaskBecameReady
 import com.hereliesaz.geministrator.events.TaskCancelled
+import com.hereliesaz.geministrator.events.MindChanged
 import com.hereliesaz.geministrator.events.TaskCompleted
 import com.hereliesaz.geministrator.events.TaskEscalated
 import com.hereliesaz.geministrator.events.TaskFailed
@@ -72,6 +73,7 @@ private fun WorkflowEvent.taskOrNull(): TaskDefinitionId? = when (this) {
     is RetryScheduled -> taskDefinitionId
     is TaskEscalated -> taskDefinitionId
     is TaskCompleted -> taskDefinitionId
+    is MindChanged -> taskDefinitionId
     is TaskFailed -> taskDefinitionId
     is HumanDecisionRequired -> taskDefinitionId
     is TaskCancelled -> taskDefinitionId
@@ -101,6 +103,7 @@ internal fun WorkflowEvent.logText(): String = when (this) {
     is RetryScheduled -> "Retry scheduled, attempt $nextAttempt${if (delayMillis > 0L) " in ${(delayMillis + 500L) / 1000L} s" else ""}: $reason"
     is TaskEscalated -> "Escalated: $reason" + (reassignedRoleId?.let { " (reassigned to ${it.value})" } ?: "")
     is TaskCompleted -> "Completed"
+    is MindChanged -> "Says its mind was changed by what ${saidByTaskDefinitionId.value} handed in"
     is TaskFailed -> "Failed: $reason"
     is HumanDecisionRequired -> "Needs a person: $reason"
     is WorkflowCompleted -> "Run completed"
@@ -214,7 +217,7 @@ internal object RunEventWords {
         is ApprovalRequired, is ApprovalDecisionReceived, is VerificationFailed, is RetryScheduled, is TaskEscalated,
         is TaskFailed, is HumanDecisionRequired, is TaskCancelled, is ExternalRunCancelFailed, is TaskRerunRequested,
         is WorkflowCompleted, is WorkflowFailed, is WorkflowCancelled, is RunForked,
-        is ResponseRecordMismatch -> event.logText()
+        is ResponseRecordMismatch, is MindChanged -> event.logText()
         // An allowance is routine; a refusal, or one that asks for approval, is said.
         is PolicyDecisionRecorded -> if (event.effect != com.hereliesaz.geministrator.policy.PolicyEffect.Allow) event.logText() else null
     }

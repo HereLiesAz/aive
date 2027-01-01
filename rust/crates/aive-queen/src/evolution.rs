@@ -63,6 +63,8 @@ struct Shared {
     b: String,
     /// Genes both carry, as a percentage of the genes either does.
     share: i32,
+    /// The genes both carry.
+    genes: Vec<String>,
 }
 
 /// The creatures whose banks this one was born remembering: its ancestors'.
@@ -133,13 +135,15 @@ fn matches(ask: &MatchAsk) -> Vec<Shared> {
     for (i, a) in known.iter().enumerate() {
         for b in &known[i + 1..] {
             let (mine, theirs) = (genes(a, b), genes(b, a));
-            let both = mine.intersection(&theirs).count();
+            let genes: Vec<String> = mine.intersection(&theirs).cloned().collect();
+            let both = genes.len();
             // Never empty: a known genome has at least its Source.
             let either = mine.union(&theirs).count();
             shared.push(Shared {
                 a: a.id.to_owned(),
                 b: b.id.to_owned(),
                 share: i32::try_from(both * 100 / either).unwrap_or(100),
+                genes,
             });
         }
     }
@@ -346,6 +350,11 @@ mod tests {
         // Configured alike and born of nothing: the same genes.
         let two = [role("a", "m", &[], &[]), role("b", "m", &[], &[])];
         assert_eq!(shares(&two, &["a", "b"]), [100]);
+        let named: serde_json::Value = serde_json::from_str(
+            &call("match", &serde_json::json!({"creatures": &two, "of": ["a", "b"]}).to_string()).unwrap(),
+        )
+        .unwrap();
+        assert!(named[0]["genes"].as_array().unwrap().len() >= 2);
         let other_model = [role("a", "m", &[], &[]), role("b", "n", &[], &[])];
         assert_eq!(shares(&other_model, &["a", "b"]), [50]);
         // A clone is its parent: it was born remembering the parent's bank.

@@ -384,7 +384,7 @@ pub(crate) fn takes_up(reply: &str, claim: &str) -> bool {
 }
 
 /// The others, by the number they are shown under, that `reply` says changed its mind, on a line it set for saying so.
-fn persuaded_by(reply: &str) -> Vec<usize> {
+pub(crate) fn persuaded_by(reply: &str) -> Vec<usize> {
     reply
         .lines()
         .filter_map(|line| {

@@ -12,6 +12,7 @@ import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.releasedDependencies
+import com.hereliesaz.geministrator.events.MindChanged
 import com.hereliesaz.geministrator.providers.PromptContextBlock
 import com.hereliesaz.geministrator.providers.SITUATION_PROMPT_LABEL
 import com.hereliesaz.geministrator.queen.askQueenRules
@@ -70,11 +71,7 @@ internal fun stepSituationBlock(
         )
     }
 
-    val said = definition.releasedDependencies(task).flatMap { id ->
-        run.taskRuns[id]?.artifacts.orEmpty()
-            .filter { it.kind !in redaction.excludedArtifactKinds }
-            .map { handedInBy(id, it) }
-    }
+    val said = saidTo(definition, run, task).map { (id, artifact) -> handedInBy(id, artifact) }
     val waiting = definition.tasks
         .filter { task.id in definition.releasedDependencies(it) }
         .map { step ->
@@ -101,4 +98,35 @@ internal fun stepSituationBlock(
         content,
         if (said.isEmpty()) ContextProvenance.KeeperWritten else ContextProvenance.AgentArtifact,
     )
+}
+
+/** What has been said to [task], in the order its situation numbers it: each artifact of each released dependency. */
+private fun saidTo(definition: WorkflowDefinition, run: WorkflowRun, task: TaskDefinition): List<Pair<TaskDefinitionId, ArtifactRef>> =
+    definition.releasedDependencies(task).flatMap { id ->
+        run.taskRuns[id]?.artifacts.orEmpty()
+            .filter { it.kind !in definition.payloadRedactionPolicy.excludedArtifactKinds }
+            .map { id to it }
+    }
+
+@Serializable
+private data class SituationAnswered(val reply: String, val said: Int)
+
+/**
+ * What [task]'s [answers] say changed its mind, one event for each thing named. The mark and the numbers are the
+ * situation's (`situation.persuaded`); a number nothing was listed under names nothing.
+ */
+internal fun mindsChanged(
+    definition: WorkflowDefinition,
+    run: WorkflowRun,
+    task: TaskDefinition,
+    answers: List<ArtifactRef>,
+    nowEpochMillis: Long,
+): List<MindChanged> {
+    val said = saidTo(definition, run, task)
+    if (said.isEmpty()) return emptyList()
+    return answers.mapNotNull { it.textContent }
+        .flatMap { reply -> askQueenRules<SituationAnswered, List<Int>>("situation.persuaded", SituationAnswered(reply, said.size)) }
+        .distinct()
+        .mapNotNull { number -> said.getOrNull(number - 1) }
+        .map { (by, artifact) -> MindChanged(run.id, task.id, by, artifact.id, nowEpochMillis) }
 }

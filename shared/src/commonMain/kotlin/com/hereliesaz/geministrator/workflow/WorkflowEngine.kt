@@ -787,6 +787,9 @@ class WorkflowEngine(
             TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Completed)
         }
         eventSink.append(TaskCompleted(run.id, taskDefinitionId, nowEpochMillis))
+        definition.tasks.firstOrNull { it.id == taskDefinitionId }?.let { task ->
+            mindsChanged(definition, run, task, artifacts, nowEpochMillis).forEach { eventSink.append(it) }
+        }
 
         var nextRun = run.copy(
             taskRuns = run.taskRuns + (
@@ -907,6 +910,9 @@ class WorkflowEngine(
             journalEvent(entry, run.id, source, nowEpochMillis)?.let { eventSink.append(it) }
             if (entry is RunJournalEntry.TaskCompleted) {
                 val producingTask = definition.tasks.firstOrNull { it.id == entry.taskId }
+                producingTask?.let { task ->
+                    mindsChanged(definition, run, task, mergedByTask[task.id].orEmpty(), nowEpochMillis).forEach { eventSink.append(it) }
+                }
                 // Only a compiled check that actually ran and passed counts as verified (outputProblems is empty by it).
                 (producingTask?.verificationPolicy as? VerificationPolicy.Deterministic)?.let { policy ->
                     val handle = observationsByTask[producingTask.id]?.handle ?: return@let

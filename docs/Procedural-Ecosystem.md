@@ -363,7 +363,7 @@ Selection acts twice:
 
 There is **no single champion**. The best colony is kept for each kind of climate.
 
-**Built 2026-12-31, not yet run.** Both, each as far as a record goes. Creatures: where the app gives a step to a role by the authority it needs and the record of how those roles did says nothing, the one better fed by being taken up than all the others is given it (`evolution.bestFed`); on a tie, the usual one. A role the queen or you named stands. Colonies, in the dish: with `--store`, each climate keeps the arrangement whose results held most for the tokens, among the cultures every arrangement met under it, ties all kept and held-back cultures never counted (`dish.best`). `--bred` also runs those kept, and one variant of each one change away (lines, seats, models, who answers), one never tried where there is one, beside the arrangements always run (`dish.bred`). Each result keeps its colony's genes. Nothing carries a colony into your swarms, and there is no descent ledger.
+**Built 2026-12-31, not yet run.** Both, each as far as a record goes. Creatures: where the app gives a step to a role by the authority it needs and the record of how those roles did says nothing, the one better fed by being taken up than all the others is given it (`evolution.bestFed`); on a tie, the usual one. A role the queen or you named stands. Colonies, in the dish: with `--store`, each climate keeps the arrangement whose results held most for the tokens, among the cultures every arrangement met under it, ties all kept and held-back cultures never counted (`dish.best`). `--bred` also runs those kept, and one variant of each one change away (lines, seats, models, who answers), one never tried where there is one, beside the arrangements always run (`dish.bred`). Each result keeps its colony's genes. Nothing carries a colony into your swarms. The descent ledger was built 2027-01-01 (section F).
 
 ### Confidence is a second score
 
@@ -449,7 +449,9 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 - **Roles.** A run step is still sent its role's limits and required forms, and your own instructions to it.
 - **The rules sent first** (`K/workflow/SwarmInstructions.kt`) are cut to one: never make a change not requested; ask first.
 - **Planner and reviewer.** The planner is told a step's objective says what is at issue and its role who is asked, and to write nothing about what the one asked is. The reviewer is no longer told "You are" its name.
-- **Not built:** "Room" is not stated. What an agent says changed its mind stays in its answer: no field is read from it, so `persuadedBy` is not recorded in runs.
+- **What changed a mind** (built 2027-01-01, not yet run): the situation asks for `PERSUADED: #n` on a line of its own, and each listed number an answer names is recorded in the run as a `MindChanged` event. It is the agent's own word, shown in the log, and never scored.
+- **The Nanny** (`K/domain/HallMonitorRole.kt`) is no longer told it is one: the same duties are put to it without a part (2027-01-01).
+- **Not built:** "Room" is not stated.
 
 ### B. Retroactive scoring
 
@@ -483,7 +485,7 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 |---|---|
 | The smallest thing that can be withheld is a task's whole output (`holdOutput`) | A claim is what someone quoted to answer. It can fall while the rest goes on |
 | Downstream agents get the released artifacts of their direct dependencies (`releasedDependencies`) | They get them without what has fallen |
-| `persuadedBy` is recorded in the chat path (`CollectiveAssessment`), and `PersuasionStore` keeps what changed minds in disputes. It is never scored | Record the same in runs. Still never scored: it says what happened, not who was right |
+| `persuadedBy` is recorded in the chat path (`CollectiveAssessment`), `PersuasionStore` keeps what changed minds in disputes, and runs record it as `MindChanged`. It is never scored | Nothing more: it says what happened, not who was right |
 
 The original text stays in the session's record and is banked whole. A fallen claim leaves the conversation, not history.
 
@@ -513,7 +515,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 - **A clone is not a mutation.** It should be the same agent as its parent (the owner). *Proposed:* one that has mutated is no longer a clone but a variant, which is already what the hatchery calls it.
 - **With a clone, echo is near certain, and that says nothing against its work** (the owner). A decent model will probably be right even when it is the only one telling itself so. A clone's work is used, judged and scored like any other.
 - **Echo says where to look, not what to think.** Clones are where the problems an echo chamber causes are likeliest to be found. *Proposed:* when a result falls short, the places that rested on one voice repeated are looked at first. It lowers the **confidence** in a result (the owner), never the result's own score, and it holds nothing back.
-- *Proposed:* the ledger records who descends from whom, and which genes they share, so that this can be seen afterwards. Today one added line of advice takes a clone from 100 to 70, under the 95 that marks a near-clone, and the record no longer shows what it was (`configurationKinship`, `NEAR_CLONE_KINSHIP` in `K/CreatureNeeds.kt`).
+- Built 2027-01-01, not yet run: the ledger records who descends from whom, and which genes they share, once at birth (`K/workflow/improvement/Descent.kt`), so that this can be seen afterwards. Nothing shows it yet. A clone names its one parent; a pollinated child names its parents without the genes they share. Today one added line of advice takes a clone from 100 to 70, under the 95 that marks a near-clone, and the record no longer shows what it was (`configurationKinship`, `NEAR_CLONE_KINSHIP` in `K/CreatureNeeds.kt`).
 - **The match is the share of genes the parents have in common** (built 2026-12-31, not yet run): of all the genes either has, the percentage both have. A creature's genes are the Source and model its sessions reported, its authorities, its tool ceiling (one gene when it has none), and the memory banks it was born remembering: its ancestors'. A creature's own bank counts only against one born remembering it, so a clone matches its parent in full. Which genes count is a default. Where a Source or a model is unknown, so is the match. Near-clones, which pass on the sum of their Echo, are still told by configuration kinship.
 - *Proposed:* the harm is real and in the genes: a tool lost, a shorter reach, less room. Nobody is told to do worse. Whether a mutation *was* harmful is known only from what becomes of the child's results.
 - **A child that cannot do its parents' work still hatches**, and fails at it (the owner). Nothing refuses a birth, and a child still never gets a permission its parents did not have.

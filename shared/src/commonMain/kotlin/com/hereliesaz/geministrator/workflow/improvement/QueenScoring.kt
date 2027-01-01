@@ -5,6 +5,7 @@ import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.events.MindChanged
 import com.hereliesaz.geministrator.events.AgentAssigned
 import com.hereliesaz.geministrator.events.ProviderResponseRecorded
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
@@ -215,6 +216,7 @@ private data class ScoredEvent(
 private fun WorkflowEvent.scored(): ScoredEvent = when (this) {
     is TaskStarted -> ScoredEvent("TaskStarted", taskDefinitionId.value)
     is TaskCompleted -> ScoredEvent("TaskCompleted", taskDefinitionId.value, occurredAtEpochMillis)
+    is MindChanged -> ScoredEvent("MindChanged")
     is RetryScheduled -> ScoredEvent(
         "RetryScheduled", taskDefinitionId.value, occurredAtEpochMillis,
         providerFault = providerFault, delayMillis = delayMillis,

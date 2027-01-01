@@ -328,7 +328,7 @@ internal class ArrangementCommand(
             "  --cultures <n>            how many cultures (10)    --seed <n>   the first seed (1); a seed makes one culture\n" +
             "  --held-back               the held-back cultures, to test with: detours and oddities\n" +
             "  --calm                    plain ground and no condition: does arrangement help at all (not with --store)\n" +
-            "  --wild                    variants of the real failures in this computer's record (the desktop app's swarms)\n" +
+            "  --wild                    variants of the real failures in this computer's records (desktop app and headless)\n" +
             "  --repeats <n>             times each is done (3)\n" +
             "  --budget <tokens>         the most one culture may use in one arrangement (60000); poor ground gives less\n" +
             "  --max-output <tokens>     the most one reply may use (half the budget)\n" +

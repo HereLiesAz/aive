@@ -50,7 +50,7 @@ class FossilsTest {
                 createdAtEpochMillis = 1, updatedAtEpochMillis = 2, definitionSnapshot = definition,
             ),
         )
-        assertEquals(listOf(Fossil("step", 1, "drought")), wildFossils(persistence, QueenScoreState()))
+        assertEquals(listOf(Fossil("step", 1, "drought")), wildFossils(listOf(persistence), QueenScoreState()))
     }
 
     @Test
@@ -71,6 +71,24 @@ class FossilsTest {
                 editedObjective = "something else", occurredAtEpochMillis = 1,
             ),
         )
-        assertEquals(listOf(Fossil("step", 0, "season")), wildFossils(persistence, QueenScoreState()))
+        assertEquals(listOf(Fossil("step", 0, "season")), wildFossils(listOf(persistence), QueenScoreState()))
+    }
+
+    @Test
+    fun theFailuresOfEveryRecordAreReadAndASwarmHeldTwiceOnce() = runTest {
+        suspend fun record(id: String) = InMemoryWorkflowPersistence().also { persistence ->
+            val definition = WorkflowDefinition(WorkflowDefinitionId("d"), "work", tasks = listOf(step("first")))
+            persistence.projects.put(Project(ProjectId("p"), "hive", createdAtEpochMillis = 1, updatedAtEpochMillis = 1))
+            persistence.runs.put(
+                WorkflowRun(
+                    id = WorkflowRunId(id), projectId = ProjectId("p"), workflowDefinitionId = definition.id, objective = "o",
+                    status = WorkflowRunStatus.Failed,
+                    taskRuns = mapOf(state("first", TaskRunStatus.Failed, listOf(AgentProviderId("gone")))),
+                    createdAtEpochMillis = 1, updatedAtEpochMillis = 2, definitionSnapshot = definition,
+                ),
+            )
+        }
+        val found = wildFossils(listOf(record("desk"), record("headless"), record("desk")), QueenScoreState())
+        assertEquals(List(2) { Fossil("step", 0, "drought") }, found)
     }
 }

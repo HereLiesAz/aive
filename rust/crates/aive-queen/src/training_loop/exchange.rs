@@ -24,7 +24,7 @@ pub(super) struct AnswerPromptAsk {
 /// instructions.
 pub(super) fn answer_prompt(ask: &AnswerPromptAsk) -> String {
     let mut prompt = format!(
-        "You are the Nanny. You ruled {}: {}\nThe Antagonist challenged it, citing {}: {}\n",
+        "You, the Nanny, ruled {}: {}\nThe Antagonist challenged it, citing {}: {}\n",
         ask.ruling.call.word(),
         ask.ruling.reason,
         ask.challenge.fact_id,
