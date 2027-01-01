@@ -47,6 +47,7 @@ dependencies = [
  "aive-core",
  "aive-runtime",
  "crossterm",
+ "serde_json",
  "tokio",
 ]
 

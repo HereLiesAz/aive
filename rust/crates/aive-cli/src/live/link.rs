@@ -1,0 +1,174 @@
+//! Requests to the app on their own thread, so the screen never waits on one.
+
+use aive_runtime::mcp::{ControlClient, ControlReply, ControlUnreachable};
+use serde_json::Value;
+use std::sync::mpsc::{channel, Receiver, Sender};
+
+/// What an answer is for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Tag {
+    /// `GET /status`.
+    Status,
+    /// `GET /hives`.
+    Hives,
+    /// `GET /hives/{id}`.
+    Hive(String),
+    /// `GET /runs`.
+    Swarms,
+    /// `GET /runs/{id}`.
+    Swarm(String),
+    /// `GET /runs/{id}/events`.
+    Events(String),
+    /// `GET /roles`.
+    Roles,
+    /// `GET /providers`.
+    Sources,
+    /// `GET /approvals`.
+    Approvals,
+    /// The keeper desk (`aive serve` only).
+    Desk,
+    /// Letting go of the desk on leaving.
+    Farewell,
+    /// Something the keeper did; the text says what, once it is done.
+    Done(String),
+}
+
+/// One request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ask {
+    /// What the answer is for.
+    pub tag: Tag,
+    /// `GET`, `POST` or `PUT`.
+    pub method: &'static str,
+    /// Below `/control/v1`.
+    pub path: String,
+    /// The JSON body.
+    pub body: Option<String>,
+    /// Needs the desk's credential.
+    pub desk: bool,
+}
+
+impl Ask {
+    /// A read.
+    pub fn get(tag: Tag, path: impl Into<String>) -> Self {
+        Self {
+            tag,
+            method: "GET",
+            path: path.into(),
+            body: None,
+            desk: false,
+        }
+    }
+
+    /// A change, reported as `done` when the app agrees.
+    pub fn act(method: &'static str, path: String, body: Value, done: impl Into<String>) -> Self {
+        Self {
+            tag: Tag::Done(done.into()),
+            method,
+            path,
+            body: Some(body.to_string()),
+            desk: false,
+        }
+    }
+}
+
+/// One answer: the `result` the app gave, or why not.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Answer {
+    /// The request's tag.
+    pub tag: Tag,
+    /// The result, or a line for the keeper.
+    pub result: Result<Value, String>,
+}
+
+/// An id as one path segment.
+pub fn segment(id: &str) -> String {
+    id.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'~' => {
+                char::from(b).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// Reads the app's envelope, `{"ok":..,"result":..}` or `{"ok":false,"error":..}`.
+pub fn read_reply(reply: Result<ControlReply, ControlUnreachable>) -> Result<Value, String> {
+    let reply = reply.map_err(|ControlUnreachable(why)| why)?;
+    let mut body: Value = serde_json::from_str(&reply.body)
+        .map_err(|_| format!("the app answered {} with no JSON", reply.status))?;
+    if body.get("ok").and_then(Value::as_bool) == Some(true) {
+        return Ok(body.get_mut("result").map(Value::take).unwrap_or_default());
+    }
+    Err(body
+        .pointer("/error/message")
+        .and_then(Value::as_str)
+        .map_or_else(
+            || format!("the app refused ({})", reply.status),
+            str::to_owned,
+        ))
+}
+
+/// Starts the request thread. It ends when the sender is dropped.
+pub fn spawn(client: ControlClient) -> Result<(Sender<Ask>, Receiver<Answer>), String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let (asks, inbox) = channel::<Ask>();
+    let (outbox, answers) = channel::<Answer>();
+    std::thread::spawn(move || {
+        for ask in inbox {
+            let sent = runtime.block_on(async {
+                if ask.desk {
+                    client.send_desk(ask.method, &ask.path, ask.body).await
+                } else {
+                    client.send(ask.method, &ask.path, ask.body).await
+                }
+            });
+            let answer = Answer {
+                tag: ask.tag,
+                result: read_reply(sent),
+            };
+            if outbox.send(answer).is_err() {
+                return;
+            }
+        }
+    });
+    Ok((asks, answers))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reply(status: u16, body: &str) -> Result<ControlReply, ControlUnreachable> {
+        Ok(ControlReply {
+            status,
+            body: body.into(),
+        })
+    }
+
+    #[test]
+    fn the_envelope_is_opened() {
+        assert_eq!(
+            read_reply(reply(200, r#"{"ok":true,"result":[1]}"#)),
+            Ok(serde_json::json!([1]))
+        );
+        assert_eq!(
+            read_reply(reply(
+                403,
+                r#"{"ok":false,"error":{"code":"x","message":"No."}}"#
+            )),
+            Err("No.".into())
+        );
+        assert!(read_reply(reply(500, "oops")).is_err());
+    }
+
+    #[test]
+    fn an_id_stays_one_segment() {
+        assert_eq!(segment("run-1_a"), "run-1_a");
+        assert_eq!(segment("a/../b c"), "a%2F%2E%2E%2Fb%20c");
+    }
+}

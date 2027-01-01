@@ -259,7 +259,7 @@ impl App {
                 };
                 self.view.isolated = self.isolated;
             }
-            Key::Char(_) => self.dirty = was_dirty,
+            Key::Char(_) | Key::Enter | Key::Backspace => self.dirty = was_dirty,
         }
     }
 

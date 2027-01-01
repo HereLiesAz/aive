@@ -1,0 +1,261 @@
+//! The live view: the running app, or `aive serve`, in a terminal. It reads and
+//! steers over the control API on this computer. It approves nothing, installs
+//! nothing and touches no secret; the API has no such doors for it.
+
+mod app;
+mod link;
+mod screen;
+mod world;
+
+use crate::args::{exit, Options};
+use crate::profile::Profile;
+use crate::render::color_mode;
+use crate::runner::output_depth;
+use crate::term::{self, Backend, CrosstermBackend, TerminalGuard};
+use aive_ascii::{ColorMode, DiffWriter, FrameBuffer, RenderConfig, Renderer};
+use aive_runtime::mcp::ControlClient;
+use app::Live;
+use link::{Answer, Ask, Tag};
+use std::io::{self, Write};
+use std::sync::mpsc::{Receiver, Sender};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// How long an input is waited for before answers are looked at again.
+const WAIT: Duration = Duration::from_millis(50);
+/// How long leaving waits for the app to hear that the desk has gone.
+const FAREWELL: Duration = Duration::from_secs(2);
+
+/// The listing for a pipe: what there is and what waits, once, no escapes.
+fn plain(
+    asks: &Sender<Ask>,
+    answers: &Receiver<Answer>,
+    out: &mut dyn Write,
+    desk: bool,
+) -> Result<(), String> {
+    let wanted = [
+        (Tag::Hives, "/hives", "Hives"),
+        (Tag::Swarms, "/runs?limit=20", "Swarms"),
+        (Tag::Approvals, "/approvals", "Waiting"),
+    ];
+    let mut app = Live::new(false, (80, 24), 2.0);
+    for (tag, path, _) in &wanted {
+        asks.send(Ask::get(tag.clone(), *path))
+            .map_err(|e| e.to_string())?;
+    }
+    // Looked at, not attached: a listing must not look like a keeper at the desk.
+    if desk {
+        let mut look = Ask::get(Tag::Desk, "/desk");
+        look.desk = true;
+        asks.send(look).map_err(|e| e.to_string())?;
+    }
+    for _ in 0..wanted.len() + usize::from(desk) {
+        let answer = answers.recv().map_err(|e| e.to_string())?;
+        if let Err(why) = &answer.result {
+            return Err(why.clone());
+        }
+        app.answered(answer, 0);
+    }
+    let screens = [
+        app::Screen::Hives,
+        app::Screen::Swarms,
+        app::Screen::Waiting,
+    ];
+    for ((_, _, title), screen) in wanted.iter().zip(screens) {
+        app.screen = screen;
+        writeln!(out, "{title}").map_err(|e| e.to_string())?;
+        for row in app.rows() {
+            let line: String = format!("{}  {}", row.id, row.text)
+                .chars()
+                .map(screen::clean)
+                .collect();
+            writeln!(out, "  {line}").map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// The interactive loop. `now` is a millisecond clock.
+fn drive<B: Backend>(
+    backend: &mut B,
+    app: &mut Live,
+    (asks, answers): (&Sender<Ask>, &Receiver<Answer>),
+    (renderer, mode, cell_aspect): (&mut Renderer, ColorMode, f32),
+    now: &mut dyn FnMut() -> u64,
+) -> io::Result<()> {
+    let send = |asks: &Sender<Ask>, list: Vec<Ask>| -> io::Result<()> {
+        for ask in list {
+            asks.send(ask)
+                .map_err(|_| io::Error::other("the request thread ended"))?;
+        }
+        Ok(())
+    };
+    let mut fb = FrameBuffer::new(0, 0);
+    let mut writer = DiffWriter::new();
+    loop {
+        send(asks, app.tick(now()))?;
+        while let Ok(answer) = answers.try_recv() {
+            let more = app.answered(answer, now());
+            send(asks, more)?;
+        }
+        if app.dirty {
+            app.dirty = false;
+            let (w, h) = app.size();
+            if fb.width() != usize::from(w) || fb.height() != usize::from(h) {
+                fb.resize(usize::from(w), usize::from(h));
+                backend.write(b"\x1b[2J")?;
+            }
+            screen::draw(&mut fb, app, renderer, cell_aspect);
+            let bytes = writer.encode(&mut fb, mode);
+            if !bytes.is_empty() {
+                backend.write(bytes)?;
+            }
+            app.drawn();
+        }
+        let mut input = backend.poll(WAIT)?;
+        while let Some(event) = input {
+            let more = app.handle(event, now());
+            send(asks, more)?;
+            if app.quit {
+                return Ok(());
+            }
+            input = backend.poll(Duration::ZERO)?;
+        }
+    }
+}
+
+/// `aive-cli` with no simulation asked for.
+pub fn run(o: &Options, profile: &Profile) -> i32 {
+    let fail = |m: &str| {
+        eprintln!("aive-cli: {m}");
+        exit::FAILURE
+    };
+    let Some(home) = std::env::home_dir() else {
+        return fail("the home folder could not be found");
+    };
+    let found = if o.serve {
+        ControlClient::find_serve(crate::real_env, &home)
+    } else {
+        ControlClient::find(crate::real_env, &home)
+    };
+    let client = match found {
+        Ok(c) => c,
+        Err(m) => return fail(&m),
+    };
+    let desk = client.has_desk();
+    let (asks, answers) = match link::spawn(client) {
+        Ok(v) => v,
+        Err(m) => return fail(&m),
+    };
+    if o.headless || !term::is_tty() {
+        return match plain(&asks, &answers, &mut io::stdout(), desk) {
+            Ok(()) => exit::OK,
+            Err(m) if o.serve => fail(&m),
+            Err(m) => fail(&format!("{m} For `aive serve`, use `aive-cli --serve`.")),
+        };
+    }
+    term::install_panic_hook(Arc::new(term::restore_real_terminal));
+    let mut guard = match TerminalGuard::new(CrosstermBackend) {
+        Ok(g) => g,
+        Err(e) => {
+            term::restore_real_terminal();
+            return fail(&format!("cannot enter terminal mode: {e}"));
+        }
+    };
+    let mut app = Live::new(desk, guard.backend().size(), o.cell_aspect);
+    let mut renderer = Renderer::new(RenderConfig::default().with_cell_aspect(o.cell_aspect));
+    let mode = color_mode(output_depth(o, profile, true));
+    let started = Instant::now();
+    let mut now = move || started.elapsed().as_millis() as u64;
+    let result = drive(
+        guard.backend(),
+        &mut app,
+        (&asks, &answers),
+        (&mut renderer, mode, o.cell_aspect),
+        &mut now,
+    );
+    let _ = guard.restore();
+    if let Some(bye) = app.farewell() {
+        if asks.send(bye).is_ok() {
+            while let Ok(a) = answers.recv_timeout(FAREWELL) {
+                if a.tag == Tag::Farewell {
+                    break;
+                }
+            }
+        }
+    }
+    match result {
+        Ok(()) => exit::OK,
+        Err(e) => fail(&e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::{Input, Key};
+    use crate::term::FakeBackend;
+    use serde_json::json;
+    use std::sync::mpsc::channel;
+
+    #[test]
+    fn the_loop_draws_asks_and_quits() {
+        let mut fake = FakeBackend {
+            size: (80, 24),
+            ..FakeBackend::default()
+        };
+        fake.queue.push_back(Input::Key(Key::Char('2')));
+        fake.quit_after_polls = 6;
+        let (asks, sent) = channel();
+        let (back, answers) = channel();
+        back.send(Answer {
+            tag: Tag::Hives,
+            result: Ok(json!([{"id": "h", "name": "Site"}])),
+        })
+        .unwrap();
+        let mut app = Live::new(false, (80, 24), 2.0);
+        let mut clock = 0;
+        let mut now = || {
+            clock += 10;
+            clock
+        };
+        drive(
+            &mut fake,
+            &mut app,
+            (&asks, &answers),
+            (
+                &mut Renderer::new(RenderConfig::default()),
+                ColorMode::Mono,
+                2.0,
+            ),
+            &mut now,
+        )
+        .unwrap();
+        assert!(app.quit);
+        let paths: Vec<String> = sent.try_iter().map(|a: Ask| a.path).collect();
+        assert!(paths.iter().any(|p| p == "/hives"), "{paths:?}");
+        assert!(String::from_utf8_lossy(&fake.written).contains("Site"));
+    }
+
+    #[test]
+    fn the_plain_listing_has_no_escapes() {
+        let (asks, _sent) = channel();
+        let (back, answers) = channel();
+        for (tag, result) in [
+            (Tag::Hives, json!([{"id": "h", "name": "a\u{1b}b"}])),
+            (Tag::Swarms, json!([])),
+            (Tag::Approvals, json!({})),
+        ] {
+            back.send(Answer {
+                tag,
+                result: Ok(result),
+            })
+            .unwrap();
+        }
+        let mut out = Vec::new();
+        plain(&asks, &answers, &mut out, false).unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("Hives") && text.contains("a b"));
+        assert!(!text.contains('\u{1b}'));
+    }
+}

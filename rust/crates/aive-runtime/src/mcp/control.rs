@@ -12,19 +12,25 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const DEFAULT_URL: &str = "http://127.0.0.1:41242";
+/// `aive serve`'s own port.
+const SERVE_URL: &str = "http://127.0.0.1:41246";
+/// The header that carries the keeper desk's credential.
+const DESK_HEADER: &str = "x-aive-desk";
 /// A draft asks a provider.
 const TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
 /// What the control API answered.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct ControlReply {
-    pub(super) status: u16,
-    pub(super) body: String,
+pub struct ControlReply {
+    /// The HTTP status.
+    pub status: u16,
+    /// The body as the app wrote it.
+    pub body: String,
 }
 
 /// The app could not be asked; the text says what to do about it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct ControlUnreachable(pub(super) String);
+pub struct ControlUnreachable(pub String);
 
 /// Where the token is.
 enum Token {
@@ -36,6 +42,8 @@ enum Token {
 pub struct ControlClient {
     base: String,
     token: Token,
+    /// `aive serve`'s desk credential; the desktop app has none.
+    desk: Option<PathBuf>,
     http: HttpClient,
 }
 
@@ -65,9 +73,6 @@ impl ControlClient {
         let base = env("AIVE_CONTROL_URL")
             .or_else(|| written("url"))
             .unwrap_or_else(|| DEFAULT_URL.into());
-        if !is_this_computer(&base) {
-            return Err("The control API address must be on this computer (127.0.0.1)".into());
-        }
         let token = match env("AIVE_CONTROL_TOKEN") {
             Some(token) => Token::Given(token),
             None => Token::File(
@@ -76,19 +81,87 @@ impl ControlClient {
                     .map_or_else(|| folder.join("control-token"), PathBuf::from),
             ),
         };
+        Self::at(&base, token, None)
+    }
+
+    /// Finds `aive serve` instead of the desktop app, as `aive desk` does:
+    /// `AIVE_HEADLESS_CONTROL_URL`, `AIVE_HEADLESS_TOKEN_FILE` and
+    /// `AIVE_HEADLESS_DESK_TOKEN_FILE`, then the `control.json` under
+    /// `AIVE_HEADLESS_HOME` or `home/.aive/headless`.
+    pub fn find_serve(env: impl Fn(&str) -> Option<String>, home: &Path) -> Result<Self, String> {
+        let env = |name: &str| env(name).filter(|value| !value.trim().is_empty());
+        let folder = env("AIVE_HEADLESS_HOME")
+            .map_or_else(|| home.join(".aive").join("headless"), PathBuf::from)
+            .join("control");
+        let written: Value = std::fs::read_to_string(folder.join("control.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+        let written = |field: &str| written.get(field)?.as_str().map(str::to_owned);
+        let file = |name: &str, field: &str, fallback: &str| {
+            env(name)
+                .or_else(|| written(field))
+                .map_or_else(|| folder.join(fallback), PathBuf::from)
+        };
+        let base = env("AIVE_HEADLESS_CONTROL_URL")
+            .or_else(|| written("url"))
+            .unwrap_or_else(|| SERVE_URL.into());
+        let token = Token::File(file(
+            "AIVE_HEADLESS_TOKEN_FILE",
+            "tokenFile",
+            "control-token",
+        ));
+        let desk = file(
+            "AIVE_HEADLESS_DESK_TOKEN_FILE",
+            "deskTokenFile",
+            "desk-token",
+        );
+        Self::at(&base, token, Some(desk))
+    }
+
+    fn at(base: &str, token: Token, desk: Option<PathBuf>) -> Result<Self, String> {
+        if !is_this_computer(base) {
+            return Err("The control API address must be on this computer (127.0.0.1)".into());
+        }
         Ok(Self {
             base: base.trim_end_matches('/').to_owned(),
             token,
+            desk,
             http: build_client().map_err(|e| e.to_string())?,
         })
     }
 
+    /// True where there is a keeper desk to answer.
+    pub fn has_desk(&self) -> bool {
+        self.desk.is_some()
+    }
+
     /// Sends one request to `path` under `/control/v1`. A refusal is a reply with its status.
-    pub(super) async fn send(
+    pub async fn send(
         &self,
         method: &str,
         path: &str,
         body: Option<String>,
+    ) -> Result<ControlReply, ControlUnreachable> {
+        self.request(method, path, body, false).await
+    }
+
+    /// [`Self::send`] with the desk's credential, for the `/desk` routes.
+    pub async fn send_desk(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<String>,
+    ) -> Result<ControlReply, ControlUnreachable> {
+        self.request(method, path, body, true).await
+    }
+
+    async fn request(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<String>,
+        desk: bool,
     ) -> Result<ControlReply, ControlUnreachable> {
         let away = |_| {
             ControlUnreachable(format!(
@@ -96,7 +169,8 @@ impl ControlClient {
                 self.base
             ))
         };
-        let method = Method::from_bytes(method.as_bytes()).expect("a method from the tool table");
+        let method = Method::from_bytes(method.as_bytes())
+            .map_err(|_| ControlUnreachable(format!("not a request method: {method}")))?;
         let url = format!("{}/control/v1{path}", self.base);
         let request = self
             .http
@@ -107,10 +181,30 @@ impl ControlClient {
             // Between requests nothing here watches a kept connection, and the app may close it.
             .header(CONNECTION, "close")
             .body(body.unwrap_or_default());
+        let request = match desk {
+            true => request.header(DESK_HEADER, self.desk_credential()?),
+            false => request,
+        };
         let response = request.send().await.map_err(away)?;
         let status = response.status().as_u16();
         let body = response.text().await.map_err(away)?;
         Ok(ControlReply { status, body })
+    }
+
+    fn desk_credential(&self) -> Result<HeaderValue, ControlUnreachable> {
+        let none = || {
+            ControlUnreachable(
+                "No desk credential found. Start 'aive serve' (it makes one) and run this as the same user.".into(),
+            )
+        };
+        let file = self.desk.as_deref().ok_or_else(none)?;
+        let text = std::fs::read_to_string(file).unwrap_or_default();
+        if text.trim().is_empty() {
+            return Err(none());
+        }
+        let mut value = HeaderValue::from_str(text.trim()).map_err(|_| none())?;
+        value.set_sensitive(true);
+        Ok(value)
     }
 
     fn authorization(&self) -> Result<HeaderValue, ControlUnreachable> {
@@ -166,6 +260,27 @@ mod tests {
         ] {
             assert!(!is_this_computer(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn serve_is_found_by_what_it_wrote_and_has_a_desk() {
+        let home = std::env::temp_dir().join(format!("aive-serve-find-{}", std::process::id()));
+        let folder = home.join(".aive").join("headless").join("control");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("control.json"),
+            r#"{"url":"http://127.0.0.1:5005/"}"#,
+        )
+        .unwrap();
+        let found = ControlClient::find_serve(|_| None, &home).unwrap();
+        assert_eq!(found.base, "http://127.0.0.1:5005");
+        assert!(found.has_desk());
+        assert!(!ControlClient::find(|_| None, &home).unwrap().has_desk());
+        let far = |name: &str| {
+            (name == "AIVE_HEADLESS_CONTROL_URL").then(|| "http://10.0.0.1:1".to_owned())
+        };
+        assert!(ControlClient::find_serve(far, &home).is_err());
+        let _ = std::fs::remove_dir_all(home);
     }
 
     #[test]

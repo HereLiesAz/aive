@@ -15,6 +15,10 @@ pub enum Key {
     Right,
     /// Tab.
     Tab,
+    /// Enter.
+    Enter,
+    /// Backspace.
+    Backspace,
     /// Escape.
     Esc,
     /// Ctrl-C.

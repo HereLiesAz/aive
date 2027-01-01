@@ -193,8 +193,8 @@ Stages 0, 4, 5, 6 and 7: what the roadmap listed as left, built where the design
 Today it draws a canned simulation (`hygiene_cascade`) and starts no agent. It becomes a client of the running app or `aive serve`, over the control API (`rust/crates/aive-runtime`).
 
 - [x] Scrub and fork a replay (`[` `]`, `--fork`, `--rule`), as the original design asked. Written; tests not run here.
-- [ ] The world shows real hives, swarms and creatures; the simulation stays behind `--scenario` and `--replay`.
-- [ ] Screens: hives and swarms; start and stop; a swarm's events; creatures and their Sources; what is waiting for you.
-- [ ] Answer the keeper desk from it.
-- [ ] Out, as the API refuses them: approving, installing agents, secrets. Those stay in `aive`.
-- [ ] Docs (`rust/crates/aive-cli/README.md`, `docs/CLI.md`, `docs/FULL-UI-CLI.md`) and tests with each part.
+- [x] The world shows real hives, swarms and creatures; the simulation stays behind `--scenario` and `--replay`.
+- [x] Screens: hives and swarms; start and stop; a swarm's events; creatures and their Sources; what is waiting for you.
+- [x] Answer the keeper desk from it (`--serve`).
+- [x] Out, as the API refuses them: approving, installing agents, secrets. Those stay in `aive`.
+- [x] Docs (`rust/crates/aive-cli/README.md`, `docs/CLI.md`, `docs/FULL-UI-CLI.md`) and tests with each part. Tests not run; run by hand against a stand-in app, not a real one.

@@ -13,7 +13,7 @@ mod server;
 mod stdio;
 
 pub use command::{require_usable, split_command_line, CommandError};
-pub use control::ControlClient;
+pub use control::{ControlClient, ControlReply, ControlUnreachable};
 pub use http::{post, McpPost, McpReply};
 pub use jsonrpc::{
     error_of, id_of, is_request, is_response_to, notification, parse, request, RpcError,
