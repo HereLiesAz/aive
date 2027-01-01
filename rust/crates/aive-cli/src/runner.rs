@@ -7,7 +7,7 @@ use crate::render::{color_mode, draw_chrome, draw_markers, View};
 use crate::sim::{read_file, Session};
 use crate::term::Backend;
 use aive_ascii::{DiffWriter, FrameBuffer, RenderConfig, Renderer};
-use aive_core::replay::{verify, ReplayError, VerifyError};
+use aive_core::replay::{fork, verify, write_replay, Record, ReplayError, VerifyError};
 use aive_core::Rules;
 use std::io::{self, Write};
 use std::time::Duration;
@@ -41,7 +41,7 @@ fn verify_failure(path: &str, e: &VerifyError) -> (i32, String) {
 }
 
 /// `--replay F --verify`: returns the exit code.
-pub fn run_verify(path: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub fn run_verify(path: &str, rules: &Rules, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let replay = match read_file(path) {
         Ok(r) => r,
         Err(e) => {
@@ -50,7 +50,7 @@ pub fn run_verify(path: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             return code;
         }
     };
-    match verify(&replay, &Rules::default()) {
+    match verify(&replay, rules) {
         Ok(()) => {
             let _ = writeln!(
                 out,
@@ -67,6 +67,46 @@ pub fn run_verify(path: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     }
 }
 
+/// `--replay F --from-tick N --fork G`: branches `F` at tick `N` under the
+/// given rules, writes `G` and says where the two first differ.
+pub fn run_fork(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let path = o.replay.as_deref().unwrap_or_default();
+    let target = o.fork.as_deref().unwrap_or_default();
+    let mut go = || -> Result<(), (i32, String)> {
+        let parent = read_file(path).map_err(|e| read_failure(path, &e))?;
+        let from = o.from_tick.unwrap_or(0);
+        let child =
+            fork(&parent, from, &o.rules, |_, _| {}).map_err(|e| verify_failure(path, &e))?;
+        let differs = child.records.iter().find_map(|r| {
+            let Record::Tick(c) = r else { return None };
+            parent
+                .records
+                .iter()
+                .any(|p| matches!(p, Record::Tick(p) if p.tick == c.tick && p.hash != c.hash))
+                .then_some(c.tick)
+        });
+        let failed = |e: String| (exit::FAILURE, format!("cannot write {target}: {e}"));
+        let file = std::fs::File::create(target).map_err(|e| failed(e.to_string()))?;
+        write_replay(io::BufWriter::new(file), &child)
+            .map_err(|e| failed(e.to_string()))?
+            .flush()
+            .map_err(|e| failed(e.to_string()))?;
+        let differs = differs.map_or_else(
+            || "no tick differs from the parent".to_string(),
+            |t| format!("first differs from the parent at tick {t}"),
+        );
+        writeln!(out, "forked at tick {from} into {target}: {differs}")
+            .map_err(|e| (exit::FAILURE, e.to_string()))
+    };
+    match go() {
+        Ok(()) => exit::OK,
+        Err((code, m)) => {
+            let _ = writeln!(err, "aive-cli: {m}");
+            code
+        }
+    }
+}
+
 /// Non-interactive run: structured progress lines plus a final plain-text
 /// frame dump. No escapes, no raw mode, no sleeping.
 pub fn run_plain(o: &Options, start_tick: u64, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -74,16 +114,17 @@ pub fn run_plain(o: &Options, start_tick: u64, out: &mut dyn Write, err: &mut dy
         let mut s = match &o.replay {
             Some(p) => {
                 let replay = read_file(p).map_err(|e| read_failure(p, &e))?;
-                Session::from_replay(&replay, o.from_tick).map_err(|e| verify_failure(p, &e))?
+                Session::from_replay(&replay, o.from_tick, o.rules)
+                    .map_err(|e| verify_failure(p, &e))?
             }
             None => {
                 let w = make_writer(o).map_err(|m| (exit::FAILURE, m))?;
-                Session::live(o.seed, &o.scenario, w).map_err(|m| (exit::USAGE, m))?
+                Session::live(o.seed, &o.scenario, o.rules, w).map_err(|m| (exit::USAGE, m))?
             }
         };
         let last = s.last_tick();
         let step = 20;
-        let mut t = 0;
+        let mut t = s.first_tick();
         while t <= last {
             s.advance_to(t)
                 .map_err(|e| (exit::FAILURE, e.to_string()))?;
@@ -168,7 +209,8 @@ pub fn run_loop<B: Backend>(
             return Ok(());
         }
         app.poll_resize(t);
-        if app.advance(t) {
+        // The clock moved on, or a key scrubbed.
+        if app.advance(t) || app.tick() != session.tick() {
             session.advance_to(app.tick())?;
         }
         if t < next_frame {
@@ -219,18 +261,20 @@ pub fn prepare(o: &Options) -> Result<(Session, u64, AppConfig), (i32, String)> 
         Some(p) => {
             let replay = read_file(p).map_err(|e| read_failure(p, &e))?;
             start = o.from_tick.unwrap_or(0);
-            Session::from_replay(&replay, o.from_tick).map_err(|e| verify_failure(p, &e))?
+            Session::from_replay(&replay, o.from_tick, o.rules)
+                .map_err(|e| verify_failure(p, &e))?
         }
         None => {
             let w = make_writer(o).map_err(|m| (exit::FAILURE, m))?;
-            Session::live(o.seed, &o.scenario, w).map_err(|m| (exit::USAGE, m))?
+            Session::live(o.seed, &o.scenario, o.rules, w).map_err(|m| (exit::USAGE, m))?
         }
     };
-    start = start.min(s.last_tick());
+    start = start.clamp(s.first_tick(), s.last_tick());
     s.advance_to(start)
         .map_err(|e| (exit::FAILURE, e.to_string()))?;
     let cfg = AppConfig {
         cell_aspect: o.cell_aspect,
+        first_tick: s.first_tick(),
         last_tick: s.last_tick(),
     };
     Ok((s, start, cfg))
@@ -251,10 +295,10 @@ mod tests {
     use crate::input::{Input, Key};
     use crate::sim::CHECKPOINT_EVERY;
     use crate::term::{FakeBackend, TerminalGuard};
-    use aive_core::replay::{record_hygiene_cascade, write_replay};
+    use aive_core::replay::record_hygiene_cascade;
 
     fn session() -> Session {
-        Session::live(1, "hygiene_cascade", None).unwrap()
+        Session::live(1, "hygiene_cascade", Rules::default(), None).unwrap()
     }
 
     fn cfg() -> LoopConfig {
@@ -441,7 +485,10 @@ mod tests {
         let spaced = journal(6).replace("\":", "\": ").replace(",\"", ", \"");
         let path = tmp("spaced.jsonl", &spaced);
         let (mut o, mut e) = (Vec::new(), Vec::new());
-        assert_eq!(run_verify(&path, &mut o, &mut e), exit::OK);
+        assert_eq!(
+            run_verify(&path, &Rules::default(), &mut o, &mut e),
+            exit::OK
+        );
         let opts = Options {
             replay: Some(path.clone()),
             from_tick: Some(50),
@@ -456,7 +503,7 @@ mod tests {
         let good = journal(11);
         let gp = tmp("good.jsonl", &good);
         let (mut o, mut e) = (Vec::new(), Vec::new());
-        assert_eq!(run_verify(&gp, &mut o, &mut e), exit::OK);
+        assert_eq!(run_verify(&gp, &Rules::default(), &mut o, &mut e), exit::OK);
 
         // Flip the hash on tick 123.
         let bad: String = good
@@ -473,14 +520,25 @@ mod tests {
             .collect();
         let bp = tmp("bad.jsonl", &bad);
         let (mut o, mut e) = (Vec::new(), Vec::new());
-        assert_eq!(run_verify(&bp, &mut o, &mut e), exit::DIVERGED);
+        assert_eq!(
+            run_verify(&bp, &Rules::default(), &mut o, &mut e),
+            exit::DIVERGED
+        );
         assert!(String::from_utf8(e).unwrap().contains("tick 123"));
 
         let mp = tmp("junk.jsonl", "not json\n");
         let (mut o, mut e) = (Vec::new(), Vec::new());
-        assert_eq!(run_verify(&mp, &mut o, &mut e), exit::USAGE);
         assert_eq!(
-            run_verify("/definitely/not/here.jsonl", &mut o, &mut e),
+            run_verify(&mp, &Rules::default(), &mut o, &mut e),
+            exit::USAGE
+        );
+        assert_eq!(
+            run_verify(
+                "/definitely/not/here.jsonl",
+                &Rules::default(),
+                &mut o,
+                &mut e
+            ),
             exit::FAILURE
         );
         for p in [gp, bp, mp] {
@@ -510,7 +568,10 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         assert_eq!(run_plain(&o, 0, &mut out, &mut err), exit::OK);
         let (mut o2, mut e2) = (Vec::new(), Vec::new());
-        assert_eq!(run_verify(&path, &mut o2, &mut e2), exit::OK);
+        assert_eq!(
+            run_verify(&path, &Rules::default(), &mut o2, &mut e2),
+            exit::OK
+        );
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.lines().next().unwrap().contains("\"seed\":77"));
         assert_eq!(text.lines().filter(|l| l.contains("checkpoint")).count(), 6);
@@ -527,7 +588,7 @@ mod tests {
         };
         let (s, start, _) = prepare(&o).unwrap();
         assert_eq!((start, s.tick()), (116, 116));
-        let mut live = Session::live(5, "hygiene_cascade", None).unwrap();
+        let mut live = Session::live(5, "hygiene_cascade", Rules::default(), None).unwrap();
         live.advance_to(116).unwrap();
         assert_eq!(s.hash, live.hash);
         let _ = std::fs::remove_file(path);

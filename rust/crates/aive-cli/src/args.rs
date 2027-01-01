@@ -1,5 +1,7 @@
 //! Command-line parsing and exit codes.
 
+use aive_core::Rules;
+
 /// Process exit codes.
 pub mod exit {
     /// Success.
@@ -37,6 +39,10 @@ pub struct Options {
     pub cell_aspect: f32,
     /// Print the resolved profile and exit.
     pub print_profile: bool,
+    /// The simulation's rules, as changed by `--rule`.
+    pub rules: Rules,
+    /// Replay journal to branch the replay into.
+    pub fork: Option<String>,
 }
 
 impl Default for Options {
@@ -53,6 +59,8 @@ impl Default for Options {
             fps: None,
             cell_aspect: 2.0,
             print_profile: false,
+            rules: Rules::default(),
+            fork: None,
         }
     }
 }
@@ -77,6 +85,7 @@ aive-cli - native terminal front end for The Aive swarm
 USAGE:
   aive-cli [--scenario NAME] [--seed N] [--record FILE]
   aive-cli --replay FILE [--verify] [--headless] [--from-tick N]
+  aive-cli --replay FILE --from-tick N --fork NEW [--rule NAME=VALUE]...
   aive-cli mcp       serve The Aive on this computer to an MCP client, over
                      standard input and output (docs/MCP.md)
 
@@ -89,6 +98,12 @@ OPTIONS:
   --headless         never touch the terminal; no frame-rate sleeps
   --from-tick N      with --replay: restore nearest checkpoint, fast-forward
                      to tick N, then open the interactive view
+  --fork NEW         with --from-tick: branch the replay there into NEW
+  --rule NAME=VALUE  change a simulation rule (repeatable): trust_floor,
+                     cycle_flux_min, spawn_ticks, flux_ramp_per_sec,
+                     wave_speed, wave_start_radius, node_radius,
+                     cycle_echo_per_tick, trophic_drain_per_tick. A file made
+                     with --rule verifies and plays with the same --rule
   --no-color         disable colour (also honours NO_COLOR)
   --fps N            active frame rate (default 60 desktop / 24 Termux)
   --cell-aspect F    terminal cell height/width ratio (default 2.0)
@@ -101,6 +116,7 @@ KEYS (interactive):
   Tab                cycle focus (flagged and culling first)
   1-4                isolate layer (nodes, edges, pulses, hygiene); again = all
   Space              pause the sim clock (orbit continues)
+  [ ]                scrub back or on by one checkpoint
   ?                  help overlay      q / Esc / Ctrl-C   quit
 
 ENVIRONMENT:
@@ -123,6 +139,30 @@ fn value<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a str, S
     args.get(*i)
         .map(String::as_str)
         .ok_or_else(|| format!("{flag} needs a value"))
+}
+
+/// Applies one `--rule name=value`.
+fn set_rule(rules: &mut Rules, text: &str) -> Result<(), String> {
+    let (name, value) = text
+        .split_once('=')
+        .ok_or_else(|| "--rule is NAME=VALUE".to_string())?;
+    let bad = || format!("--rule {name}: `{value}` is not a usable value");
+    let real = || value.parse::<f32>().ok().filter(|v| v.is_finite());
+    match name {
+        "trust_floor" => rules.trust_floor = real().ok_or_else(bad)?,
+        "cycle_flux_min" => rules.cycle_flux_min = real().ok_or_else(bad)?,
+        "spawn_ticks" => rules.spawn_ticks = value.parse().map_err(|_| bad())?,
+        "flux_ramp_per_sec" => rules.flux_ramp_per_sec = real().ok_or_else(bad)?,
+        "wave_speed" => rules.wave_speed = real().ok_or_else(bad)?,
+        "wave_start_radius" => rules.wave_start_radius = real().ok_or_else(bad)?,
+        "node_radius" => rules.node_radius = real().ok_or_else(bad)?,
+        "cycle_echo_per_tick" => rules.cycle_echo_per_tick = value.parse().map_err(|_| bad())?,
+        "trophic_drain_per_tick" => {
+            rules.trophic_drain_per_tick = value.parse().map_err(|_| bad())?;
+        }
+        other => return Err(format!("unknown rule: {other}")),
+    }
+    Ok(())
 }
 
 /// Parses arguments (without the program name).
@@ -158,6 +198,8 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
                         .map_err(|_| "--from-tick must be an unsigned integer".to_string())?,
                 );
             }
+            "--fork" => o.fork = Some(value(args, &mut i, a)?.to_string()),
+            "--rule" => set_rule(&mut o.rules, value(args, &mut i, a)?)?,
             "--no-color" => o.no_color = true,
             "--print-profile" => o.print_profile = true,
             "--fps" => {
@@ -190,6 +232,9 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     }
     if o.replay.is_some() && o.record.is_some() {
         return Err("--record cannot be combined with --replay".into());
+    }
+    if o.fork.is_some() && o.from_tick.is_none() {
+        return Err("--fork requires --replay and --from-tick".into());
     }
     if o.verify && o.from_tick.is_some() {
         return Err("--verify cannot be combined with --from-tick".into());
@@ -247,6 +292,22 @@ mod tests {
         assert!(p("--replay a --record b").is_err());
         assert!(p("--replay a --verify --from-tick 1").is_err());
         assert!(p("--cell-aspect 100").is_err());
+    }
+
+    #[test]
+    fn fork_and_rules() {
+        let Command::Run(o) =
+            p("--replay r --from-tick 80 --fork f --rule trust_floor=0.7 --rule spawn_ticks=4")
+                .unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(o.fork.as_deref(), Some("f"));
+        assert_eq!((o.rules.trust_floor, o.rules.spawn_ticks), (0.7, 4));
+        assert!(p("--replay r --fork f").is_err());
+        assert!(p("--rule bogus=1").is_err());
+        assert!(p("--rule trust_floor").is_err());
+        assert!(p("--rule trust_floor=nan").is_err());
     }
 
     #[test]

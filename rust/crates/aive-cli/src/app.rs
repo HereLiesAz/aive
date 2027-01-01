@@ -3,7 +3,7 @@
 
 use crate::input::{Input, Key, MouseKind};
 use crate::render::{project, View};
-use crate::sim::TICK_MS;
+use crate::sim::{CHECKPOINT_EVERY, TICK_MS};
 use aive_core::synth::HYGIENE_CASCADE_TICKS;
 use aive_core::RenderSnapshot;
 
@@ -21,6 +21,8 @@ const PICK_RADIUS: f32 = 1.6;
 pub struct AppConfig {
     /// Cell height divided by width.
     pub cell_aspect: f32,
+    /// First tick of the scenario: where a forked replay branched.
+    pub first_tick: u64,
     /// Last tick of the scenario.
     pub last_tick: u64,
 }
@@ -29,6 +31,7 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             cell_aspect: 2.0,
+            first_tick: 0,
             last_tick: HYGIENE_CASCADE_TICKS,
         }
     }
@@ -211,6 +214,11 @@ impl App {
         true
     }
 
+    fn scrub(&mut self, tick: u64) {
+        self.tick = tick.clamp(self.cfg.first_tick, self.cfg.last_tick);
+        self.acc_ms = 0;
+    }
+
     fn key(&mut self, k: Key, snap: &RenderSnapshot) {
         if self.help {
             if matches!(k, Key::Char('?') | Key::Esc | Key::Char('q')) {
@@ -236,6 +244,12 @@ impl App {
             Key::Tab => self.cycle_focus(snap),
             Key::Char(' ') => self.paused = !self.paused,
             Key::Char('?') => self.help = true,
+            // Scrub by checkpoint: back to the one before, on to the next.
+            Key::Char('[') => {
+                let before = self.tick.saturating_sub(1) / CHECKPOINT_EVERY;
+                self.scrub(before * CHECKPOINT_EVERY);
+            }
+            Key::Char(']') => self.scrub((self.tick / CHECKPOINT_EVERY + 1) * CHECKPOINT_EVERY),
             Key::Char(c @ '1'..='4') => {
                 let n = c as u8 - b'0';
                 self.isolated = if self.isolated == Some(n) {
@@ -574,5 +588,22 @@ mod tests {
             line,
             "tick 120/240 | hash 9f2c41e0b8a17d03 | 59 fps | PAUSED | focus #2 | sel - | layers only 3"
         );
+    }
+
+    #[test]
+    fn brackets_scrub_by_checkpoint() {
+        let snap = crate::sim::snapshot_at(1, 0);
+        let cfg = AppConfig {
+            first_tick: 80,
+            ..AppConfig::default()
+        };
+        let mut app = App::new(cfg, (80, 24), 100);
+        let press = |app: &mut App, c| {
+            app.handle(Input::Key(Key::Char(c)), 0, &snap);
+            app.tick()
+        };
+        assert_eq!(press(&mut app, ']'), 120);
+        assert_eq!(press(&mut app, '['), 80);
+        assert_eq!(press(&mut app, '['), 80, "nothing before the fork");
     }
 }

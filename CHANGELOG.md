@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The app in a terminal (2027-01-01)
+
+- **Added** `aive-cli` scrubs a run back and on by checkpoint with `[` and `]`, and branches a recording under other rules with `--fork` and `--rule`, saying where the two first differ. A branched recording now plays from its branch.
+
 ## The queen's own changes (2026-12-31)
 
 - **Added** where her creature is filled by an agent, the queen changes a swarm herself as its steps end: she rewrites, adds, reassigns and repeats steps, rests or stops the swarm, edits, wakes, sleeps and makes creatures, and sets the values the ecology's rules use. No approval of yours is asked for these. Scoring, approvals, permissions, tools, spending and your rules are refused. Each change and refusal is shown in Messages and the log. Not yet run on live models.
