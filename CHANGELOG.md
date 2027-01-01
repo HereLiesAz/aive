@@ -6,7 +6,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Mood ring (2027-01-01)
 
-- **Added** a creature's card, the queen's and the chat take a very faint tint when there is something to know at once: red for broken or stopped, blue for waiting on you, amber for going wrong. Nothing to know, no tint.
+- **Added** a creature's card, the queen's and the chat take a very faint tint. Cards: only when there is something to know at once (red for broken or stopped, blue for waiting on you, amber for going wrong). Chat: violet, deepening with the hive's Echo, which counts how few different Sources can answer as well as the creatures' own.
 
 ## Arguments in the chat (2027-01-01)
 

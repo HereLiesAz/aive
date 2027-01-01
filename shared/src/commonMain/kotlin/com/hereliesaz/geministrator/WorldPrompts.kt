@@ -286,14 +286,18 @@ internal fun WorldPrompts(
         var follow by remember { mutableStateOf(true) }
         LaunchedEffect(chat) { snapshotFlow { chat.isScrollInProgress }.collect { moving -> if (!moving) follow = chat.value >= chat.maxValue - 24 } }
         LaunchedEffect(chat.maxValue) { if (follow) chat.scrollTo(chat.maxValue) }
-        // The chat's mood ring: the whole swarm's trouble.
-        val swarmWash = moodWash(swarmMood(liveWorkflow?.run, liveWorkflow?.stalledForMinutes))
+        // The chat's mood ring: the whole hive's Echo.
+        val echoRun = liveWorkflow?.run
+        val echoes = LocalCumulativeEcho.current
+        val echoWash = remember(echoRun, echoes, liveWorkflow?.reachableSources) {
+            hiveEchoWash(echoRun, echoes, liveWorkflow?.reachableSources, EcologyValueBook.at(echoRun?.createdAtEpochMillis ?: 0L))
+        }
         Column(
             Modifier.fillMaxWidth()
                 .then(dragHeight?.let { Modifier.height(it).clipToBounds() } ?: Modifier.heightIn(min = chatMin, max = chatMax))
                 .onSizeChanged { size -> val h = with(density) { size.height.toDp() }; if (dragHeight == null) measuredChat = h; windows?.chatHeight = h }
                 // The log is a dialog's surface (translucent glass, the hairline, square) and nothing of its own; its text keeps INNER from the edge.
-                .dialogSurface(swarmWash)
+                .dialogSurface(echoWash)
                 .scrollWithArrows(chat)
                 .padding(horizontal = ChatMargins.INNER),
             verticalArrangement = Arrangement.spacedBy(ChatMargins.PANEL_GAP),

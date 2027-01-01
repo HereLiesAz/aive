@@ -7,7 +7,6 @@ import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
-import com.hereliesaz.geministrator.domain.WorkflowKeeperPause
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
@@ -33,14 +32,9 @@ class MoodTintTest {
         assertEquals(Mood.Strained, creatureMood(step(TaskRunStatus.Running, attempt = 2), null))
     }
 
-    @Test fun theChatIsTintedByTheWholeSwarm() {
-        assertNull(swarmMood(null, null))
-        assertNull(swarmMood(run(WorkflowRunStatus.Running), null))
-        assertNull(swarmMood(run(WorkflowRunStatus.Completed), 20))
-        assertEquals(Mood.Failing, swarmMood(run(WorkflowRunStatus.Failed), null))
-        assertEquals(Mood.Waiting, swarmMood(run(WorkflowRunStatus.AwaitingHuman), null))
-        assertEquals(Mood.Strained, swarmMood(run(WorkflowRunStatus.Running), 20))
-        assertNull(swarmMood(run(WorkflowRunStatus.AwaitingHuman).copy(keeperPause = WorkflowKeeperPause(1L)), null))
+    @Test fun theChatHasNoWashWithoutARunOrACount() {
+        assertEquals(Color.Transparent, hiveEchoWash(null, emptyMap(), 1))
+        assertEquals(Color.Transparent, hiveEchoWash(run(WorkflowRunStatus.Running), emptyMap(), null))
     }
 
     @Test fun noMoodIsNoWash() {

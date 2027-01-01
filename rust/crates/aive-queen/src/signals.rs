@@ -26,6 +26,7 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
         "signals" => write(&counting::signals_of(&read(json)?)),
         "stepAllowance" => write(&counting::step_allowance_notes(&read(json)?)),
         "watch" => write(&counting::watch_of(&read(json)?)),
+        "hiveEcho" => write(&counting::hive_echo(&read(json)?)),
         "candidates" => write(&suggestions::candidates(&read(json)?)),
         "shapes" => write(&suggestions::shapes_of(&read(json)?)),
         "newProposal" => write(&suggestions::new_proposal(&read(json)?)),

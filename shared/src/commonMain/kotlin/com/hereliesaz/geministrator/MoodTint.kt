@@ -1,17 +1,19 @@
 package com.hereliesaz.geministrator
 
 import androidx.compose.ui.graphics.Color
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.queen.QueenNote
 import com.hereliesaz.geministrator.queen.QueenRelay
+import com.hereliesaz.geministrator.queen.askQueenRules
+import kotlinx.serialization.Serializable
 
 /**
- * The mood ring: a very faint wash on the glass (docs/BRANDING.md). It says only what the keeper needs to know at once, so a
- * surface with nothing of that kind has no wash. A creature's card takes its own trouble, the queen's card takes hers, and the
- * chat takes the whole swarm's.
+ * The mood ring: a very faint wash on the glass (docs/BRANDING.md). A creature's card takes its own trouble and the queen's
+ * card hers, only what the keeper needs to know at once; the chat takes the whole swarm's Echo.
  */
 internal enum class Mood(private val hue: Color) {
     /** Broken or stopped. */
@@ -27,8 +29,13 @@ internal enum class Mood(private val hue: Color) {
     val wash: Color get() = hue.copy(alpha = MOOD_WASH)
 }
 
-/** How strong a wash is. */
+/** How strong a card's wash is. */
 internal const val MOOD_WASH = 0.08f
+
+/** The chat's wash at the hive's full Echo. */
+internal const val CHAT_WASH = 0.10f
+
+internal val EchoHue = Color(0xFF9B6BFF)
 
 /** The wash for [mood]; none where there is none. */
 internal fun moodWash(mood: Mood?): Color = mood?.wash ?: Color.Transparent
@@ -53,14 +60,21 @@ internal fun queenMood(notes: List<QueenNote>): Mood? = when {
 }
 
 /**
- * The chat, for the whole swarm: it failed, or was stopped by a spend cap or the Nanny; nothing goes on until the keeper acts;
- * nothing has moved for a while ([stalledForMinutes]). A swarm the keeper rested themself has nothing to tell them.
+ * The chat, for the whole swarm: violet, deepening with the hive's Echo. Half of it is the creatures' own cumulative Echo
+ * ([echo], hundredths), half is how few different Sources can answer ([reachableSources]). None without a run or a count.
+ * If the native core cannot load there is no wash; the swarm view already says why.
  */
-internal fun swarmMood(run: WorkflowRun?, stalledForMinutes: Int?): Mood? = when {
-    run == null || run.status == WorkflowRunStatus.Completed || run.status == WorkflowRunStatus.Cancelled -> null
-    run.status == WorkflowRunStatus.Failed || run.spendPause != null || run.globalPause != null -> Mood.Failing
-    run.keeperPause != null -> null
-    run.status == WorkflowRunStatus.AwaitingHuman -> Mood.Waiting
-    stalledForMinutes != null -> Mood.Strained
-    else -> null
+internal fun hiveEchoWash(run: WorkflowRun?, echo: Map<RoleDefinitionId, Int>, reachableSources: Int?, values: EcologyValues = EcologyValues()): Color {
+    val tasks = run?.definitionSnapshot?.tasks ?: return Color.Transparent
+    if (reachableSources == null) return Color.Transparent
+    val readings = tasks.mapNotNull { run.taskRuns[it.id]?.assignedRoleId ?: it.roleId }.distinct().mapNotNull(echo::get)
+    val percent = try {
+        askQueenRules<HiveEchoing, Int>("signals.hiveEcho", HiveEchoing(readings, reachableSources, values.echoSeptic))
+    } catch (_: NativeCoreUnavailable) {
+        return Color.Transparent
+    }
+    return EchoHue.copy(alpha = CHAT_WASH * percent / 100f)
 }
+
+@Serializable
+private data class HiveEchoing(val readings: List<Int>, val sources: Int, val septic: Int)

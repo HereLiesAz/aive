@@ -3036,6 +3036,7 @@ class ApplicationRuntime private constructor(
      * failure is swallowed so the cycle goes on.
      */
     private suspend fun queenSuggestLocked(live: LiveRun, definition: WorkflowDefinition, run: WorkflowRun) {
+        countSources(run)
         val ledger = queenLedger ?: return
         val now = nowEpochMillis()
         carryNannyFindings(ledger, definition, run, now)
@@ -3098,6 +3099,16 @@ class ApplicationRuntime private constructor(
 
     /** Minutes each run has stood still (see [com.hereliesaz.geministrator.queen.stalledMinutes]), by run id; read when she speaks. */
     private val queenStalled = LinkedHashMap<String, Int>()
+
+    /** How many Sources can answer each run, by run id; part of the hive's Echo. */
+    private val reachableSources = LinkedHashMap<String, Int>()
+
+    private suspend fun countSources(run: WorkflowRun) {
+        reachableSources[run.id.value] = providerRegistry.reachableSourceCount(
+            run.taskRuns.values.filter { it.status == TaskRunStatus.Running }.mapNotNull { it.assignedProviderId },
+        )
+        while (reachableSources.size > 32) reachableSources.remove(reachableSources.keys.first())
+    }
 
     /** Notes the run's progress in the ledger (when she first saw it) and keeps how long it has stood still. A failure is swallowed. */
     private suspend fun noteProgress(
@@ -3640,7 +3651,7 @@ class ApplicationRuntime private constructor(
     private fun presentationOf(project: Project, definition: WorkflowDefinition, run: WorkflowRun) =
         LiveWorkflowPresentation(
             project = project, definition = definition, run = run, roles = roles, queen = queenNotesFor(definition, run),
-            stalledForMinutes = queenStalled[run.id.value],
+            reachableSources = reachableSources[run.id.value],
         )
 
     private fun publishCurrent() {

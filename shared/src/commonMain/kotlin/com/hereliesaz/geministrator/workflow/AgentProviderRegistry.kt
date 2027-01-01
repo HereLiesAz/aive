@@ -239,6 +239,11 @@ class AgentProviderRegistry(
     fun linkedSourceIds(): List<String> =
         providersById.values.filterNot { it.explicitOnly || it is OnDeviceTextAgentProvider }.map { it.id.value }
 
+    /** How many different Sources can answer now: switched on and choosable, or [inUse] by a step, and not benched. */
+    suspend fun reachableSourceCount(inUse: Collection<AgentProviderId>): Int = healthMutex.withLock {
+        (linkedSourceIds() + inUse.map { it.value }).toSet().count { !bench.isBenched(it) }
+    }
+
     /**
      * Whether a provider [select] may choose on its own supports every capability in [required]. The
      * on-device provider does not count: it takes only small tasks, so it staffs no role by itself.
