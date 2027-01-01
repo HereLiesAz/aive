@@ -7,12 +7,10 @@ Each line starts with who can move it: **Open** (can be built now), **Partly** (
 ## 1. Releasing 1.0
 The last steps, once the rest of this page is done.
 
-### The owner's steps, in order
-The app is already in the Play Console and each release reaches the internal and alpha tracks by itself. Details: [release checklist](RELEASE-CHECKLIST.md).
+### The owner's last step
+The app is already in the Play Console and each release reaches the internal and alpha tracks by itself. The Console check (no purchases named, no `breed_` product) and the Pre-launch report are done (the owner, 2027-01-01). Details: [release checklist](RELEASE-CHECKLIST.md).
 
-1. **Owner.** Check that the Console's listing, content rating and Data safety name no purchases, and switch off any `breed_` product there: the app sells nothing.
-2. **Owner.** Read the Pre-launch report. If the Play account is a personal one made after November 2023, keep the closed-test group opted in for the required period.
-3. **Owner.** Raise `versionMajor` to 1 in `version.properties`, then promote the release to production. No workflow does either.
+- **Owner.** Raise `versionMajor` to 1 in `version.properties`, then promote the release to production. No workflow does either.
 
 ## 2. Memory
 Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
@@ -20,7 +18,7 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 - **Partly.** Bank size and recall time are measured at 1, 10 and 100 sessions of made-up chat (`cargo bench -p aive-memory --bench bank_size`; [numbers](architecture/GRAPH_OF_TAGS.md)). A bank holds about 10 bytes per byte of chat at 100 sessions and 29 at one, where about 135 KB is empty tables. Recall over ten banks is about twice as slow as over one holding the same chats, and takes twice the memory. The real 172 KB chat has not been measured again.
 - **Partly.** The memory plugin for command-line agents. Wanted, but not the current focus (the owner, 2026-12-30). Memory banks kept as git commits belong to this plugin and never to the app ([design](architecture/MEMORY_GIT_BANKS.md)). Built for Claude Code, Codex and Gemini CLI, and not yet used in a live session. Antigravity waits: its transcript's line format is documented nowhere and it has no session-end hook. Each prompt waits about 1.6 seconds for it on a 4-core cloud machine with 20 sessions banked ([numbers](architecture/MEMORY_GIT_BANKS.md)).
 - **Partly.** The [private repository](Private-Repository.md) for produced files, backups and archived hives is built and off until switched on. Left: use it with a real account.
-- **Partly.** [Sync across devices](Private-Repository.md#sync-memory-across-devices) through that repository, sealed on the device: swarm memory, on a button, off until switched on. Built, no tests run. Left: try it between two devices. Not synced: procedures and habits, and the links between swarms.
+- **Partly.** [Sync across devices](Private-Repository.md#sync-memory-across-devices) through that repository, sealed on the device: swarm memory, on a button, off until switched on. Left: try it between two devices. Not synced: procedures and habits, and the links between swarms.
 
 ## 3. World and controls
 New controls need the keeper's agreement first.
@@ -38,13 +36,22 @@ New controls need the keeper's agreement first.
 - **Owner.** ChatGPT can use the plugin through `aive-mcp --http` on a public https address of your own, with a token you set ([how](MCP.md#a-public-address-for-chatgpt)). Its sign-in was built from OpenAI's documentation and not tried against ChatGPT.
 - **Owner.** Google Play's version has neither Remote access nor the agent server until the `specialUse` foreground service is declared in the Console, with a video.
 
+- **Partly.** Agents read the app's own documentation. Left: phone command-line agents, whose runtime cannot see the app's files, and API models that have no other tools.
+
+### The terminal
+- **Partly.** Standalone install ([CLI](CLI.md)): the scripts and the npm package are written, and releases are to attach the archives; none carries them yet. Left: publish `@hereliesaz/aive` once one carries all three.
+- **Owner.** `aive-cli` still lacks parts of the app, each needing a new route behind the terminal key, which any program running under your account could read. Which to open? Approvals, lifting stops, installs and secrets stay in the app.
+  1. Swarms: start from a bare goal, continue a finished one, give a creature work, rerun or fork from a step, hold its output, retry or stop a creature, read the full conversation, "Still missing", archive.
+  2. Queen and evolution: her suggestions and notices, set aside a freeze, hatchlings and scores, adopt or undo improvements.
+  3. Memory beyond one swarm: browse everything, habits, procedures, agents' notes and claims.
+  4. Settings: Sources on, off and order, tool switches, chat bots, remote access, paired devices, export and import.
+
 ## 5. Security
 - **Partly.** Shared compute: a signed approval proves that the paired device recorded it, not that a person pressed the button. Steps that start GitHub Actions stay on the device they came from ([design](architecture/COMPUTE_RELAY_E2E.md)).
 - **Owner.** Set `AIVE_RELAY_OWNER_TOKEN` where the compute relay runs, different from the pool token: it does not start without one. Update every device and the relay together.
 - **Owner.** Put the store's real public key in the repository. Until then a device trusts the keys the store names the first time it asks.
 - **Owner.** Protect `main`: it has no branch protection. Require `unit-tests` and `build`.
 - **Owner.** Add `gradle/verification-metadata.xml`, so Gradle checks its dependencies. It is written by one Gradle run on a computer with the Android SDK: `./gradlew --write-verification-metadata sha256 :androidApp:assembleDebug :desktopApp:assemble`. A dependency that only another system or task downloads must be added from a run there, or CI refuses it.
-- **Open, in the controller.** Play publishing does not wait for this repository's CI, and the release build runs no tests of its own: every Android push to `main` reaches the internal and alpha tracks even when `unit-tests` fails. Audited 2026-12-31; its build steps otherwise pin their checkouts, check the signed bundle (16 KB alignment, nothing from the GitHub build) and clean up the signing key. `cargo-ndk` is whatever is newest that day.
 
 ## 6. Collective intelligence and learning
 - **Partly.** An agent queen changes steps, the swarm's rest and stop, creatures and the ecology's values herself, with the deny list held in code and every change recorded ([as built](architecture/REWARD_LEARNING.md#her-authority-as-built)). Left: the values not yet hers, and a rule by which a programmatic queen chooses among her options (none given).
@@ -91,6 +98,7 @@ Desktop is part of 1.0.
 Each needs one real run. Write the result in the changelog and delete the line.
 
 **On a phone**
+- GitHub sign-in: it finishes after the trip to the browser.
 - Closing the app while a swarm works, ending the process, turning the phone: the swarm waits and goes on when the app is opened.
 - A hive of ten or more creatures: is the force-close gone, and do the lighter creatures and water look right?
 - "Run on this device" for a Store model, on a phone and on a computer ([local GGUF](Local-GGUF.md)).
@@ -99,7 +107,7 @@ Each needs one real run. Write the result in the changelog and delete the line.
 - An MCP server that another app on the phone serves over HTTP; command-line agents; the switch that shares data with the maintainer.
 
 **With live accounts**
-- Claude, ChatGPT and Gemini through their web pages: sign-in, page selectors and model menus. Google AI Mode too, with a request long enough to go in [parts](Chunked-Prompts.md).
+- Claude, ChatGPT and Gemini through their web pages: sign-in (on the desktop it ends when you close its window), page selectors and model menus. Google AI Mode too, with a request long enough to go in [parts](Chunked-Prompts.md).
 - Each command-line agent's model and thinking flags, signed in, and whether each loads its role kit. The Codex log reader against a real session.
 - Peers that write typed lines, a real provider's acknowledgement timing, the spend ledger, and cancelling through the OpenAI-compatible endpoint.
 - The chat bots; the MCP live acceptance test, and one tool run each on OpenAI and xAI.
@@ -108,11 +116,14 @@ Each needs one real run. Write the result in the changelog and delete the line.
 **In other programs and on other computers**
 - Each generated plugin in Claude Code, Codex, Antigravity and Gemini CLI, and a session that joins a swarm through it ([host plugins](Host-Plugins.md)).
 - `aive desk` in a real terminal, and a join from a second computer.
+- `aive-cli` against your running app, and its terminal passphrase.
+- The standalone install scripts and the npm launcher, on Linux, macOS and Windows.
 - The desktop app in the tray with its window closed, starting swarms there, on Windows, macOS and Linux ([how](Remote-API.md#with-the-window-closed)).
 - Two devices sharing compute: pair both ways, run a step, and check that the relay's log and state hold no task text.
 - A local MCP server on Windows. The code that ends its child processes has been compiled and never run.
 
 **On a screen**
+- The installed Windows app drawing with OpenGL: the band that tore across the window stays gone.
 - The world against [the art references](Creature-Art-Spec.md), the lens blur on a GPU, the Antagonist in a running swarm, the Bisociate panel and the desktop crash log view.
 - The interface at 200% font size and with reduced motion, and the reduced-motion signal on macOS, GNOME and Windows.
 
@@ -176,6 +187,7 @@ Each line gives the question, then what happens until it is answered.
 ## Rulings kept here
 These are recorded nowhere else in current documents. The wording is the roadmap's own record of each ruling.
 
+- **Play publishing, 2026-12-30.** It does not wait for this repository's CI. The owner declined to change that.
 - **Everything before 1.0, 2026-12-30.** What this page had after 1.0, and the procedural ecosystem, come before it: "the \"after 1.0\" items are pre-1.0 items, as is the procedural ecosystem." This replaces what the next ruling put off.
 - **1.0 scope, 2026-10-12.** "**Platform:** Android first. Desktop keeps shipping preview builds and reach 1.0 in a later release." "**Local models:** 1.0 ships on the built-in rule-based orchestration and memory clerks." "**Distributed compute:** not in the Google Play 1.0 build".
 - **Memory, 2026-11-25, as the owner's correction:** "One collective memory, individual attention. Every retained bank participates in passive association regardless of role, workflow, project or conversation; physical storage records provenance and write ownership only." On 2026-12-25 the owner replaced this for recall before a prompt, which stops at heredity. Explicit searches still read every bank.
