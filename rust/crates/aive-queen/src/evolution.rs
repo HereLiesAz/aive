@@ -364,7 +364,11 @@ mod tests {
         let two = [role("a", "m", &[], &[]), role("b", "m", &[], &[])];
         assert_eq!(shares(&two, &["a", "b"]), [100]);
         let named: serde_json::Value = serde_json::from_str(
-            &call("match", &serde_json::json!({"creatures": &two, "of": ["a", "b"]}).to_string()).unwrap(),
+            &call(
+                "match",
+                &serde_json::json!({"creatures": &two, "of": ["a", "b"]}).to_string(),
+            )
+            .unwrap(),
         )
         .unwrap();
         assert!(named[0]["genes"].as_array().unwrap().len() >= 2);
