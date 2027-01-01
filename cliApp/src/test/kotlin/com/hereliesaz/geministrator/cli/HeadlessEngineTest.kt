@@ -65,6 +65,21 @@ class HeadlessEngineTest {
         assertTrue("gh-secret" !in keys.values)
     }
 
+    @Test
+    fun anEngineRemembersUnderItsOwnDirectoryAndOneThatOnlyLooksKeepsNothing(): Unit = runBlocking {
+        val looked = Files.createTempDirectory("aive-headless-looked-").toFile()
+        val ran = Files.createTempDirectory("aive-headless-remembers-").toFile()
+        try {
+            HeadlessEngine.open(looked, emptyMap(), lookOnly = true).use {}
+            assertTrue(!java.io.File(looked, "memory").exists())
+            HeadlessEngine.open(ran, emptyMap()).use {}
+            assertTrue(java.io.File(ran, "memory/banks").isDirectory)
+        } finally {
+            looked.deleteRecursively()
+            ran.deleteRecursively()
+        }
+    }
+
     @Test fun localControlServerUsesTheHeadlessStateAndRejectsBadCredentials(): Unit = runBlocking {
         val directory = Files.createTempDirectory("aive-headless-control-").toFile()
         try {

@@ -10,6 +10,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - **Added** the terminal passphrase is set from inside `aive-cli`: offered while there is none, changed with `--set-passphrase`.
 - **Added** a creature waiting for approval is approved from `aive-cli`, once everything it is about has been on screen. It goes down the input of the engine `aive-cli` started, with the passphrase's key, not over the API.
 - **Added** Sources are switched, and keys and repository tokens kept and forgotten, from `aive-cli`, in the protected store the desktop app uses. The `aive` engine now reads that store as well as the environment.
+- **Added** `aive serve` keeps memory and run scores of its own, obeys the spend caps and model choices, and adopts a trained specialist when its offer step is approved; `aive-cli` shows and changes these where it does for the app.
 
 ## Resonance (2027-01-01)
 

@@ -68,12 +68,12 @@ need your terminal passphrase. While none is set, `aive-cli` offers to set one
 as it starts, and `aive-cli --set-passphrase` changes it (with `--app`, it is set
 in the app under This device, Control API). `aive-cli` asks for it when it
 starts; Enter on nothing only looks. The key it makes from it is never given to
-connected agents and is kept nowhere. `aive serve` keeps
-no scores, caps, memory or MCP host, and says it cannot where asked; its
-schedules can be switched and run. A question the app draws as a form is answered
-in the app. So are adding an MCP server, letting one run unasked, adopting what
-training produced and pairing devices. A cap raised or cleared does not lift a
-stop already made.
+connected agents and is kept nowhere. `aive serve` keeps its own scores and
+memory; the spend caps and each Source's model are the app's too. It has no MCP
+host, and says it cannot where asked. A question the app draws as a form is
+answered in the app. So are adding an MCP server, letting one run unasked and
+pairing devices. What training produced is adopted by approving its offer step. A
+cap raised or cleared does not lift a stop already made.
 
 A draft can take minutes; the rest of the screen carries on meanwhile. It waits
 for `d` and survives `Esc`. It lists every creature with its role, what it does,

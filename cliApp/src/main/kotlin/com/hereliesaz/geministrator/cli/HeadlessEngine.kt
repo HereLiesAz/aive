@@ -9,7 +9,10 @@ import com.hereliesaz.geministrator.KeylessDefaultsState
 import com.hereliesaz.geministrator.ProviderCatalog
 import com.hereliesaz.geministrator.defaultsToApply
 import com.hereliesaz.geministrator.ProviderEnablement
+import com.hereliesaz.geministrator.QueenLevelStore
 import com.hereliesaz.geministrator.RepositoryServiceCatalog
+import com.hereliesaz.geministrator.SpendCapStore
+import com.hereliesaz.geministrator.attachRoleLessonBank
 import com.hereliesaz.geministrator.azphalt.SettingsAuthoredWorkflowStore
 import com.hereliesaz.geministrator.control.ControlDraftOutcome
 import com.hereliesaz.geministrator.control.RuntimeControlHost
@@ -17,6 +20,12 @@ import com.hereliesaz.geministrator.control.draftForControl
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.mcp.AgentSecrets
 import com.hereliesaz.geministrator.mcp.McpConsentGate
+import com.hereliesaz.geministrator.memory.MemoryEngineProvider
+import com.hereliesaz.geministrator.memory.MemoryLayerController
+import com.hereliesaz.geministrator.memory.MemoryLayerSettingsStore
+import com.hereliesaz.geministrator.memory.MemoryLineage
+import com.hereliesaz.geministrator.memory.desktopSqlMemoryBanks
+import com.hereliesaz.geministrator.memory.procedural.desktopSqlProcedureCatalog
 import com.hereliesaz.geministrator.persistence.desktopSqlWorkflowPersistence
 import com.hereliesaz.geministrator.providers.AgentProvider
 import com.hereliesaz.geministrator.providers.llm.AnthropicProvider
@@ -46,9 +55,13 @@ import com.hereliesaz.geministrator.workflow.RepositoryOperationExecutorIntegrat
 import com.hereliesaz.geministrator.workflow.RepositoryServiceTokenProvider
 import com.hereliesaz.geministrator.workflow.RoutingRepositoryOperationClient
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegration
+import com.hereliesaz.geministrator.workflow.DeadlineHistory
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegrationRegistry
+import com.hereliesaz.geministrator.workflow.improvement.SettingsImprovementStore
+import com.hereliesaz.geministrator.workflow.improvement.SettingsQueenScoreStore
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
+import com.russhwolf.settings.Settings
 import java.io.File
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
@@ -57,6 +70,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -91,6 +105,8 @@ class HeadlessEngine private constructor(
     val pool: HeadlessPoolMember? = null,
     /** The linked source a remote prompt runs on, by provider id and model; null when it is not linked here. */
     internal val textApi: (providerId: String?, model: String?) -> TextGenerationApi? = { _, _ -> null },
+    /** What the swarms remember, kept under this engine's own directory; null for an engine that only looks. */
+    private val memory: MemoryLayerController? = null,
 ) : AutoCloseable {
     /** Says on the terminal what the pool connection is doing: joined, lost, refused by the relay, or removed from the pool. */
     fun reportPool(say: (String) -> Unit) {
@@ -159,6 +175,7 @@ class HeadlessEngine private constructor(
         // Sessions are ended and any role kit or worktree a host left is taken out before the runtime goes.
         runCatching { kotlinx.coroutines.runBlocking { hostBridge.shutDown() } }
         runtime.close()
+        memory?.detach()
         pool?.close()
         scope.cancel()
         httpClient.close()
@@ -201,6 +218,7 @@ class HeadlessEngine private constructor(
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val httpClient = HttpClient(CIO)
             var pool: HeadlessPoolMember? = null
+            var memory: MemoryLayerController? = null
             try {
                 // The two-way tie-in: hosts read and file requests; only a keeper desk (`aive desk`) answers them. The runtime and the desk
                 // gate are not built yet, so both are reached through references the engine fills in below.
@@ -244,6 +262,14 @@ class HeadlessEngine private constructor(
                         trustedRepositories = persistence.projects.all().mapNotNull { it.repository },
                     )
                 }
+                // Attached before the runtime, so a resumed swarm is remembered from its first step.
+                memory = if (lookOnly) null else headlessMemory(directory, scope).also { it.attach() }
+                // The caps and the queen's level are the keeper's own, shared with the app; the scores and her suggestions are about
+                // this engine's swarms, so they are kept under this engine's own keys.
+                val settings = Settings()
+                val caps = SpendCapStore(settings)
+                val level = QueenLevelStore(settings)
+                val own = directory.canonicalPath.hashCode().toUInt().toString(16)
                 val runtime = ApplicationRuntime.create(
                     providers = providers,
                     scope = scope,
@@ -252,7 +278,23 @@ class HeadlessEngine private constructor(
                     // Its memory banks are Rust's already; the habit observers read each run through Rust too (no replay ledger here).
                     nativeHabitObservers = true,
                     resumeRuns = !lookOnly,
+                    spendCaps = { caps.caps },
+                    queenLevel = { level.level },
+                    queenLedger = SettingsImprovementStore(key = "aive.headless.improvements.$own"),
+                    queenScoreStore = SettingsQueenScoreStore(key = "aive.headless.scores.$own"),
+                    deadlineHistory = DeadlineHistory(settings),
                 )
+                memory?.let { layer ->
+                    // A trained specialist the keeper approves keeps its lessons here (docs/architecture/MEMORY.md).
+                    runtime.attachRoleLessonBank(layer)
+                    scope.launch {
+                        while (true) {
+                            val (running, waiting) = runtime.swarmActivity()
+                            layer.setSwarm(running, waiting)
+                            delay(SWARM_LOOK_MILLIS)
+                        }
+                    }
+                }
                 // The queen's model for disputes: the Source pinned on her role, else automatic; none linked means she is away.
                 // Setting it takes up the reviews and training rounds that were waiting, so an engine that only looks does not.
                 if (!lookOnly) runtime.disputeModelSource = com.hereliesaz.geministrator.queen.DisputeModelSource { roles ->
@@ -300,15 +342,23 @@ class HeadlessEngine private constructor(
                     allowRemoteApproval = { env["AIVE_ALLOW_REMOTE_APPROVAL"] == "1" },
                     bridge = bridge,
                     desk = gate,
-                    keeper = com.hereliesaz.geministrator.control.RuntimeKeeperBridge({ runtime }, schedules = scheduleStore, hives = ::headlessHives),
+                    keeper = com.hereliesaz.geministrator.control.RuntimeKeeperBridge(
+                        runtime = { runtime },
+                        memory = memory,
+                        schedules = scheduleStore,
+                        appSettings = true,
+                        hives = ::headlessHives,
+                    ),
                 )
                 hostRef.set(host)
                 pool?.session?.start()
                 return HeadlessEngine(
                     runtime, host, planner, reviewer, bridge, gate, planDesk, scheduleStore, scope, httpClient, channel, lock, chatPoster, pool,
                     textApi = { providerId, model -> memoryTextApi(providerCredentials, providerId, model) },
+                    memory = memory,
                 )
             } catch (failure: Throwable) {
+                memory?.detach()
                 pool?.close()
                 httpClient.close()
                 scope.cancel()
@@ -318,6 +368,27 @@ class HeadlessEngine private constructor(
             }
         }
     }
+}
+
+private const val SWARM_LOOK_MILLIS = 5_000L
+
+/**
+ * The app's memory layer over this engine's own directory: one Rust bank to a swarm, the lineage and bank list in one file. No
+ * model stage is hosted here, so consolidation is the programmatic clerks' (docs/architecture/HEADLESS_MEMORY_ENGINE.md).
+ */
+private fun headlessMemory(directory: File, scope: CoroutineScope): MemoryLayerController {
+    val home = File(directory, "memory")
+    File(home, "banks").let { require(it.isDirectory || it.mkdirs()) { "Cannot create the memory directory" } }
+    val index = FileSettings(File(home, "memory-index.json"), readOnly = false)
+    val lineage = MemoryLineage(index)
+    return MemoryLayerController(
+        banks = desktopSqlMemoryBanks(home, index),
+        settingsStore = MemoryLayerSettingsStore(index),
+        engineProvider = object : MemoryEngineProvider {},
+        scope = scope,
+        lineage = lineage,
+        procedureCatalog = desktopSqlProcedureCatalog(lineage, File(home, "procedures")),
+    )
 }
 
 /** What the keeper desk's policy is, read from the environment. */
