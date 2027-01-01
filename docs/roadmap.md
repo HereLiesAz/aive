@@ -27,7 +27,7 @@ New controls need the keeper's agreement first.
 - **Owner.** One event in the ecology ledger is not drawn: capillaries need a design from you ([ecology](Ecology-and-the-Swarm.md), "The ledger").
 
 ## 4. Providers, agents and integrations
-- **Owner.** Finish the Claude connector: sign in to it once it deploys with its secrets, then submit it to the directory ([steps](../connector/README.md)).
+- **Owner.** Finish the Claude connector. It is deployed with its secrets and nobody has signed in to it yet: check the Google consent screen is **In production**, sign in once, then submit it to the directory ([steps](../connector/README.md)).
 - **Owner.** Google sign-in in the app, on the owner's Google Cloud client.
 - **Owner.** Publish the Bisociation seed pack and a lexicon package to the Store, signed. The app can read both, and neither has been published.
 - **Partly.** Role kits and plugins ([local agents](Local-CLI-Agents.md)). No kit or plugin, nor a script one brings, has been loaded in a real vendor CLI, and the phone's plugin fetch has not been run on a device.
@@ -97,6 +97,7 @@ Each needs one real run. Write the result in the changelog and delete the line.
 
 **On a phone**
 - GitHub sign-in: it finishes after the trip to the browser.
+- The Hugging Face and Pollinations account sign-ins, on a phone and on a computer.
 - Closing the app while a swarm works, ending the process, turning the phone: the swarm waits and goes on when the app is opened.
 - A hive of ten or more creatures: is the force-close gone, and do the lighter creatures and water look right?
 - "Run on this device" for a Store model, on a phone and on a computer ([local GGUF](Local-GGUF.md)).
