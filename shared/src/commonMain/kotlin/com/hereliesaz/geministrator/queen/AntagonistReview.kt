@@ -12,9 +12,10 @@ import com.hereliesaz.geministrator.workflow.SessionActivityKey
 import com.hereliesaz.geministrator.workflow.SessionActivityLine
 import kotlinx.serialization.Serializable
 
-/** How many Antagonists [run] has, by the native core's rule over the roles with a step. */
+/** How many Antagonists [run] has, by the native core's rule over the roles with a step and the number the user set. */
 fun antagonistCount(run: WorkflowRun): Int = antagonistCountNatively(
     (run.taskRuns.values.mapNotNull { it.assignedRoleId } + run.takeovers.map { it.hostRoleId }).map { it.value },
+    AntagonistChoicesInUse.current,
 )
 
 private fun WorkflowRun.ended() = status == WorkflowRunStatus.Completed || status == WorkflowRunStatus.Failed ||
@@ -156,7 +157,10 @@ fun withReview(
     val record = AntagonistReviewRecord(
         reply.findings, reply.takeoverRoleId?.let(::RoleDefinitionId), settled, final, nowEpochMillis, seat,
     )
-    return run.copy(antagonistReviews = (run.antagonistReviews + record).takeLast(antagonistRecordsKeptNatively(antagonistCount(run))))
+    // Room for every Antagonist that has looked, should the user set fewer of them while the swarm is under way: a look
+    // dropped early would be taken again.
+    val looked = maxOf(antagonistCount(run), run.antagonistReviews.maxOfOrNull { it.seat + 1 } ?: 0)
+    return run.copy(antagonistReviews = (run.antagonistReviews + record).takeLast(antagonistRecordsKeptNatively(looked)))
 }
 
 @Serializable

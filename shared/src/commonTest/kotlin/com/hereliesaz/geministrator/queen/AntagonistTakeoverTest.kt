@@ -1,20 +1,28 @@
 package com.hereliesaz.geministrator.queen
 
+import com.hereliesaz.geministrator.AntagonistSettingsStore
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.TakeoverApprover
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.domain.effectiveTokenBudget
+import com.russhwolf.settings.MapSettings
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** One takeover for each Antagonist, only of work not yet begun, never carried to another run. */
+/** One takeover for each Antagonist unless the user allows more, only of work not yet begun, never carried to another run. */
 class AntagonistTakeoverTest {
     private val host = engineerRole
     private val antagonist = BuiltInRoles.Antagonist
+
+    @AfterTest
+    fun usualNumbers() {
+        AntagonistChoicesInUse.current = AntagonistChoices()
+    }
 
     @Test
     fun anAntagonistHoldsOneTakeoverOnlyAndItEndsWithTheRun() {
@@ -135,5 +143,63 @@ class AntagonistTakeoverTest {
         )
         assertEquals("Your case is still before the user.", takeoverRefusal(run, BuiltInRoles.Architect))
         assertEquals("Your case is still before the user.", takeoverSpent(run, 0))
+    }
+
+    @Test
+    fun theNumbersTheUserSetAreTheOnesHeldTo() {
+        val run = qRun(qTaskRun("a", TaskRunStatus.Ready))
+        AntagonistChoicesInUse.current = AntagonistChoices(attempts = 3)
+        assertNull(takeoverRefusal(run.copy(antagonistCases = listOf(0, 0)), host))
+        assertEquals("You have put your case three times.", takeoverRefusal(run.copy(antagonistCases = listOf(0, 0, 0)), host))
+        AntagonistChoicesInUse.current = AntagonistChoices(attempts = 1)
+        assertEquals("You have put your case once.", takeoverRefusal(run.copy(antagonistCases = listOf(0)), host))
+
+        val six = (1..6).map { qTaskRun("t$it", TaskRunStatus.Ready, role = com.hereliesaz.geministrator.domain.RoleDefinitionId("r$it")) }
+        AntagonistChoicesInUse.current = AntagonistChoices(creaturesPer = 2)
+        assertEquals(3, antagonistCount(qRun(*six.toTypedArray())))
+        AntagonistChoicesInUse.current = AntagonistChoices(creaturesPer = 50)
+        assertEquals(1, antagonistCount(qRun(*six.toTypedArray())))
+    }
+
+    @Test
+    fun aFurtherTakeoverIsOfAnotherRoleAndBringsTheAntagonistsOwnBudgetOnce() {
+        val architect = BuiltInRoles.Architect.copy(tokenBudget = 500)
+        val budgeted = host.copy(tokenBudget = 1_000)
+        val own = antagonist.effectiveTokenBudget()!!
+        val run = qRun(qTaskRun("a", TaskRunStatus.Ready), qTaskRun("b", TaskRunStatus.Ready, role = architect.id))
+        AntagonistChoicesInUse.current = AntagonistChoices(takeovers = 2)
+        val first = assertNotNull(grantTakeover(run, budgeted, TakeoverApprover.Queen, "p", 1))
+        assertEquals("You already have that role.", takeoverRefusal(first, budgeted))
+        // What it holds is not another's: the prompt does not tell it so.
+        assertEquals(emptySet(), rolesSpokenFor(first, 0).toSet())
+        assertEquals(setOf(budgeted.id), rolesSpokenFor(first, 1).toSet())
+        val second = assertNotNull(grantTakeover(first, architect, TakeoverApprover.Queen, "p", 2))
+        assertEquals(listOf<Long?>(own + 1_000L, 500L), second.takeovers.map { it.antagonistTokenCeiling })
+        assertEquals("You already have your two takeovers.", takeoverRefusal(second, budgeted))
+        // Set fewer while the swarm is under way: what was taken stays, and no more is.
+        AntagonistChoicesInUse.current = AntagonistChoices()
+        assertEquals("You already have your one takeover.", takeoverRefusal(second, budgeted))
+        assertEquals(2, second.takeovers.size)
+    }
+
+    @Test
+    fun theNumbersAreKeptAndTheUsualOnesAreNotStored() {
+        val usual = antagonistNumbersNatively(AntagonistChoices())
+        assertEquals(listOf(5, 1, 2), listOf(usual.creaturesPer.value, usual.takeovers.value, usual.attempts.value))
+        assertEquals(1 to 50, usual.creaturesPer.least to usual.creaturesPer.most)
+        assertEquals(1 to 3, usual.takeovers.least to usual.takeovers.most)
+        assertEquals(1 to 3, usual.attempts.least to usual.attempts.most)
+        assertEquals(3, antagonistNumbersNatively(AntagonistChoices(takeovers = 99)).takeovers.value)
+
+        val settings = MapSettings()
+        AntagonistSettingsStore(settings).set(AntagonistChoices(creaturesPer = 3, attempts = 1))
+        AntagonistChoicesInUse.current = AntagonistChoices()
+        // Loading publishes what is kept.
+        val again = AntagonistSettingsStore(settings)
+        assertEquals(AntagonistChoices(creaturesPer = 3, attempts = 1), again.choices)
+        assertEquals(again.choices, AntagonistChoicesInUse.current)
+        again.set(AntagonistChoices())
+        assertNull(settings.getIntOrNull(AntagonistSettingsStore.CREATURES_KEY))
+        assertEquals(AntagonistChoices(), AntagonistSettingsStore(settings).choices)
     }
 }

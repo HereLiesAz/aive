@@ -115,7 +115,7 @@ Every change, made or refused, is kept with her reason and what it wrote over, s
 
 **Not yet hers:**
 
-- The Antagonist's counts and takeover rules: refused.
+- The Antagonist's counts and takeover rules: refused. You set them (Swarm, Antagonist; [Genome](../Node-Creature-Genome.md#the-antagonist)); the owner may open them to her later.
 - Which engine does a memory stage (a choice of model), and whether creatures sort memory (it spends).
 - The two timeouts after which a step comes to you: that is when you are asked.
 - The app's own retry after its own errors, the limit on one dispute model call, and the peer mailbox's queue sizes (all mail, per sender, invitees): the app's working, not the ecology's.

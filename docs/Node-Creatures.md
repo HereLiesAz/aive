@@ -89,5 +89,5 @@ The card's Capabilities are real measures only (Integrity, Echo, Resonance, Budg
 
 ## The creatures that are not neurons
 
-- **The Antagonist** is a dark, glossy, ribbed worm with a ring of pale fangs for a maw (`rust/crates/aive-core/src/mesh/antagonist.rs`). It is a required agent that stays the Antagonist, does not breed, mutate or die, and each can take over one incapable role per swarm; a swarm has one for every five creatures (see the Genome page). Its body is not in the world until a run records its case or a takeover; a takeover that is the keeper's to grant waits as a card above the rail.
+- **The Antagonist** is a dark, glossy, ribbed worm with a ring of pale fangs for a maw (`rust/crates/aive-core/src/mesh/antagonist.rs`). It is a required agent that stays the Antagonist, does not breed, mutate or die, and each can take over one incapable role per swarm; a swarm has one for every five creatures (you can set both numbers; see the Genome page). Its body is not in the world until a run records its case or a takeover; a takeover that is the keeper's to grant waits as a card above the rail.
 - **Tardigrades** are the memory's clerks: plump, six-legged, hot pink and teal, with neon-yellow hair. They do not do the swarm's work. One is either collecting the spores a finished creature released or walking up and down the mycelium, the memory's upkeep.

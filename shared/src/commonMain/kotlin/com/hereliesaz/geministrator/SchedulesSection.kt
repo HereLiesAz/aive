@@ -409,8 +409,9 @@ private fun NewSchedule(actions: SchedulesActions, made: () -> Unit) {
     }
 }
 
+/** A number or a choice stepped down and up, under [label]. */
 @Composable
-private fun Stepper(label: String, value: String, less: () -> Unit, more: () -> Unit, tag: String? = null) {
+internal fun Stepper(label: String, value: String, less: () -> Unit, more: () -> Unit, tag: String? = null) {
     val lessTag = tag?.let { "$it-less" }
     val moreTag = tag?.let { "$it-more" }
     Row(verticalAlignment = Alignment.CenterVertically) {

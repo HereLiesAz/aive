@@ -1585,4 +1585,14 @@
     <string name="source_account_failed">The sign-in did not work. Tap the row to start again.</string>
     <string name="settings_sources_use_browser">Use my browser sign-in</string>
     <string name="settings_sources_pairing_code">Paste into the Aive extension in your browser: %1$s</string>
+    <string name="settings_section_antagonist">Antagonist</string>
+    <string name="sectionlead_antagonist">How many there are, and their takeovers and attempts</string>
+    <string name="antagonist_creatures_per">Creatures to each Antagonist</string>
+    <string name="antagonist_creatures_per_what">A swarm has one Antagonist for this many creatures, or part of that many, and always at least one. A lower number means more of them, and more calls to their model.</string>
+    <string name="antagonist_takeovers">Takeovers each</string>
+    <string name="antagonist_takeovers_what">The most roles one Antagonist may take over in a swarm.</string>
+    <string name="antagonist_attempts">Attempts each</string>
+    <string name="antagonist_attempts_what">The most times one Antagonist may put its case in a swarm. A takeover takes an attempt, so it never has more takeovers than attempts.</string>
+    <string name="antagonist_words_unchanged">What the Antagonist and the queen are told does not change with these numbers: it still says one takeover and two attempts. The numbers here are the ones held to.</string>
+    <string name="antagonist_when">A change applies to swarms already under way as well as new ones.</string>
 </resources>

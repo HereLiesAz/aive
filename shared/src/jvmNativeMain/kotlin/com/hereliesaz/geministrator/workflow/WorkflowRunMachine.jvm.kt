@@ -80,7 +80,10 @@ private fun nativeConfig(opening: RunOpening): RunConfigFacts {
         paused = opening.paused,
         spendStopped = opening.spendStopped,
         takeovers = opening.run.takeovers.map {
-            RunTakeoverFact(BuiltInRoles.Antagonist.id.value, it.hostRoleId.value, it.antagonistTokenCeiling?.toULong(), it.hostTokensSpentAtGrant.toULong())
+            RunTakeoverFact(
+                BuiltInRoles.Antagonist.id.value, it.hostRoleId.value, it.antagonistTokenCeiling?.toULong(), it.hostTokensSpentAtGrant.toULong(),
+                it.seat.coerceAtLeast(0).toUInt(),
+            )
         },
     )
 }

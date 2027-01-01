@@ -75,6 +75,7 @@ internal class SettingsActions(
     val log: Boolean = false,
     /** The licences the app carries are offered to be read (the app turns it on). */
     val licences: Boolean = false,
+    val antagonist: AntagonistActions? = null,
 ) {
     /** The last launch failed for want of a working Source: the world's notice offers the way here. */
     val problem: Boolean get() = sources?.problem == true
@@ -96,6 +97,7 @@ internal class SettingsActions(
             SettingsSection.LocalAgents.takeIf { localAgents },
             SettingsSection.Compute.takeIf { compute != null },
             SettingsSection.Schedules.takeIf { schedules != null },
+            SettingsSection.Antagonist.takeIf { antagonist != null },
             SettingsSection.Agents.takeIf { agents != null },
             SettingsSection.Specialists.takeIf { memory?.specialists != null },
             SettingsSection.Chat.takeIf { chat },
@@ -127,6 +129,7 @@ internal enum class SettingsSection(val title: StringResource, val group: Settin
     Repositories(Res.string.settings_section_repositories, SettingsGroup.Swarm, Res.string.places_repositories_lead),
     Schedules(Res.string.settings_section_schedules, SettingsGroup.Swarm, Res.string.places_schedules_lead),
     Artifacts(Res.string.settings_section_artifacts, SettingsGroup.Swarm, Res.string.places_artifacts_lead),
+    Antagonist(Res.string.settings_section_antagonist, SettingsGroup.Swarm, Res.string.sectionlead_antagonist),
     MemoryModels(Res.string.memmodel_models_title, SettingsGroup.Memory),
     MemoryEngines(Res.string.memmodel_engines_title, SettingsGroup.Memory),
     MemoryPolicy(Res.string.memsec_policy, SettingsGroup.Memory, Res.string.memsec_policy_lead),
@@ -201,6 +204,7 @@ internal fun SectionScreen(section: SettingsSection, settings: SettingsActions, 
         SettingsSection.LocalAgents -> LocalAgentsSection()
         SettingsSection.Compute -> settings.compute?.let { ComputeSection(it) }
         SettingsSection.Schedules -> settings.schedules?.let { SchedulesSection(it) }
+        SettingsSection.Antagonist -> settings.antagonist?.let { AntagonistSection(it) }
         SettingsSection.Agents -> settings.agents?.let { AgentsSection(it) }
         SettingsSection.Specialists -> settings.memory?.specialists?.let { SpecialistsPanel(it) }
         SettingsSection.Chat -> ChatBotsSection()

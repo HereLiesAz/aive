@@ -440,7 +440,7 @@ struct Attack {
 
 #[derive(Deserialize)]
 struct Others {
-    takeovers: Vec<String>,
+    takeovers: Vec<AttackOf>,
     attacks: Vec<AttackOf>,
     seat: i32,
 }
@@ -451,15 +451,17 @@ struct AttackOf {
     host: String,
 }
 
-/// The roles no Antagonist but `seat`'s may go for: taken over, or with a case being made against them.
+/// The roles another Antagonist than `seat`'s has: taken over, or with a case being made against them. What `seat`'s
+/// own holds is refused it in its own words (`aive_core::antagonist`, `Refusal::AlreadyYours`).
 fn spoken_for(others: &Others) -> Vec<&str> {
     let mut found: Vec<&str> = Vec::new();
-    let attacked = others
-        .attacks
+    let theirs = others
+        .takeovers
         .iter()
+        .chain(others.attacks.iter())
         .filter(|a| a.seat != others.seat)
         .map(|a| &a.host);
-    for host in others.takeovers.iter().chain(attacked) {
+    for host in theirs {
         if !found.contains(&host.as_str()) {
             found.push(host);
         }
@@ -484,7 +486,7 @@ struct Since {
 }
 
 /// When the case of `seat` against `host` began, to record it; `None` when nothing may be recorded, because the run has
-/// ended or that Antagonist has its takeover. The same case keeps when it began.
+/// ended or that Antagonist has all its takeovers (`taken`). The same case keeps when it began.
 fn attack(new: &NewAttack) -> Option<Since> {
     if new.ended || new.taken {
         return None;
@@ -744,6 +746,20 @@ mod tests {
         assert_eq!(parse_escalation("ESCALATE: yes"), Some(true));
         assert_eq!(parse_escalation("Thinking. ESCALATE: NO"), Some(false));
         assert_eq!(parse_escalation("It depends."), None);
+    }
+
+    #[test]
+    fn only_another_antagonists_roles_are_spoken_for() {
+        let of = |seat, host: &str| AttackOf {
+            seat,
+            host: host.to_owned(),
+        };
+        let others = Others {
+            takeovers: vec![of(0, "writer"), of(1, "tester")],
+            attacks: vec![of(0, "engineer"), of(1, "planner")],
+            seat: 0,
+        };
+        assert_eq!(spoken_for(&others), vec!["tester", "planner"]);
     }
 
     #[test]
