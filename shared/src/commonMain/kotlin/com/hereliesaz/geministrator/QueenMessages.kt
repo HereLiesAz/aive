@@ -145,6 +145,7 @@ private fun voiceResource(voice: QueenVoice): StringResource = when (voice) {
         QueenVoice.ActStepAssigned -> Res.string.queen_say_act_step_assigned
         QueenVoice.ActStepWaits -> Res.string.queen_say_act_step_waits
         QueenVoice.ActStepAdded -> Res.string.queen_say_act_step_added
+        QueenVoice.ActStepRedone -> Res.string.queen_say_act_step_redone
         QueenVoice.ActSwarmRested -> Res.string.queen_say_act_swarm_rested
         QueenVoice.ActSwarmResumed -> Res.string.queen_say_act_swarm_resumed
         QueenVoice.ActSwarmStopped -> Res.string.queen_say_act_swarm_stopped
@@ -211,7 +212,7 @@ internal fun queenTitle(note: QueenNote): String = stringResource(
         QueenVoice.BlockerMade -> Res.string.queen_title_blocker_made
         QueenVoice.TutorialProgress, QueenVoice.TutorialSlower -> Res.string.queen_title_tutorial
         QueenVoice.TrainingOffer, QueenVoice.TrainingStopped, QueenVoice.TrainingNeedsYou, QueenVoice.TrainingAdopted -> Res.string.queen_title_training
-        QueenVoice.ActStepReworded, QueenVoice.ActStepAssigned, QueenVoice.ActStepWaits, QueenVoice.ActStepAdded, QueenVoice.ActSwarmRested, QueenVoice.ActSwarmResumed, QueenVoice.ActSwarmStopped, QueenVoice.ActCreatureInstructed, QueenVoice.ActCreatureDescribed, QueenVoice.ActCreatureMoved, QueenVoice.ActCreatureSlept, QueenVoice.ActCreatureWoken, QueenVoice.ActCreatureMade, QueenVoice.ActValueSet, QueenVoice.ActRefusedScoring, QueenVoice.ActRefusedApprovals, QueenVoice.ActRefusedPermissions, QueenVoice.ActRefusedTools, QueenVoice.ActRefusedSpend, QueenVoice.ActRefusedRule, QueenVoice.ActRefusedOutside, QueenVoice.ActRefusedNotPossible, QueenVoice.ActRefusedUnknown -> Res.string.queen_title_changed
+        QueenVoice.ActStepReworded, QueenVoice.ActStepAssigned, QueenVoice.ActStepWaits, QueenVoice.ActStepAdded, QueenVoice.ActStepRedone, QueenVoice.ActSwarmRested, QueenVoice.ActSwarmResumed, QueenVoice.ActSwarmStopped, QueenVoice.ActCreatureInstructed, QueenVoice.ActCreatureDescribed, QueenVoice.ActCreatureMoved, QueenVoice.ActCreatureSlept, QueenVoice.ActCreatureWoken, QueenVoice.ActCreatureMade, QueenVoice.ActValueSet, QueenVoice.ActRefusedScoring, QueenVoice.ActRefusedApprovals, QueenVoice.ActRefusedPermissions, QueenVoice.ActRefusedTools, QueenVoice.ActRefusedSpend, QueenVoice.ActRefusedRule, QueenVoice.ActRefusedOutside, QueenVoice.ActRefusedNotPossible, QueenVoice.ActRefusedUnknown -> Res.string.queen_title_changed
         else -> when (note.relay) {
             QueenRelay.Waits -> Res.string.queen_title_waits
             QueenRelay.Watch -> Res.string.queen_title_watch

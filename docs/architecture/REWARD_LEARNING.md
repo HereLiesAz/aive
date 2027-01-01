@@ -100,7 +100,7 @@ A value read for a swarm is the one that stood when that swarm was made. Choices
 **Denied, in code.** A change with an operation or a field outside the set is refused whole.
 
 - **Scoring:** the score ledger, score values, verdicts, marks, reviews, confidence, `trophic.mark`, and what a poor verdict costs a reserve.
-- **Anything that wipes:** a creature's Echo or reserve (she reads both); every value that says how Echo is counted or what it does (`echo.*`, `kinship.*`, `inbreeding.*`, `birth.inheritShare`, `mutation.echo*`, `integrity.septic`); and sending a step round again, which sets its output aside, and the reserve still counts only the latest attempt. Echo counts every attempt. You can still send a step round.
+- **Anything that wipes:** a creature's Echo or reserve (she reads both); every value that says how Echo is counted or what it does (`echo.*`, `kinship.*`, `inbreeding.*`, `birth.inheritShare`, `mutation.echo*`, `integrity.septic`). Sending a step round again is hers: every attempt is kept and counted, so it wipes nothing.
 - **Approvals:** she cannot decide, remove or skip one, reword an approved step, or copy a creature that approves. A step she adds that changes something waits at your approval.
 - **Permissions and tools:** a step goes only to a creature that can do and use no more than its present one. A creature she makes holds what its parent holds.
 - **Spending:** budgets, allowances and caps.

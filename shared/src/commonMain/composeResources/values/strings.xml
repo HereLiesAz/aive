@@ -294,6 +294,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="queen_say_act_step_assigned">I gave the step %1$s to another creature.</string>
     <string name="queen_say_act_step_waits">I made the step %1$s wait for more.</string>
     <string name="queen_say_act_step_added">I added the step %1$s.</string>
+    <string name="queen_say_act_step_redone">I sent the step %1$s and what follows it round again.</string>
     <string name="queen_say_act_swarm_rested">I rested this swarm. The hive's own control lifts it.</string>
     <string name="queen_say_act_swarm_resumed">I ended the rest I called.</string>
     <string name="queen_say_act_swarm_stopped">I stopped this swarm.</string>

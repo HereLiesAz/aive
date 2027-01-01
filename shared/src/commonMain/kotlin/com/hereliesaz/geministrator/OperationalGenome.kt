@@ -3,7 +3,10 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.RoleExecutionSource
+import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.holding
+import com.hereliesaz.geministrator.domain.sessionsOf
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.effectiveTokenBudget
@@ -60,42 +63,48 @@ internal data class OperationalHistory(
         if (run.id in seen) return this
         val roles = run.roleSnapshot.associateBy { it.id }
         if (roles.isEmpty()) return this
-        val models = reportedSessionModels(run, reports)
         val next = profiles.toMutableMap()
-        for ((taskId, task) in run.taskRuns) {
-            val role = task.assignedRoleId?.let(roles::get)?.takeIf { it.executionSource == RoleExecutionSource.Agent }
-                ?: continue
-            var profile = next[role.id] ?: RoleProfile()
-            val terminal = task.status == TaskRunStatus.Completed || task.status == TaskRunStatus.Failed ||
-                task.status == TaskRunStatus.Escalated
-            if (terminal && task.attempt > 1) {
-                profile = profile.copy(retriedTasks = profile.retriedTasks + 1,
-                    recoveredTasks = profile.recoveredTasks + if (task.status == TaskRunStatus.Completed) 1 else 0)
-            }
-            val provider = task.assignedProviderId?.value
-            val model = models[taskId]
-            if (task.status == TaskRunStatus.Completed && provider != null && model != null) {
-                profile = profile.copy(succeededOn = profile.succeededOn + "$provider|$model")
-            }
-            // The task's own current session only; replayed work (tokens avoided) cost and took nothing.
-            val own = reports.filter { event ->
-                event.workflowRunId == run.id && event.taskDefinitionId == taskId &&
-                    event.providerId == task.assignedProviderId && event.providerRunId == task.providerRunId &&
-                    event.tokensAvoided == 0L
-            }
-            for (event in own) {
-                val input = event.inputTokens
-                val output = event.outputTokens
-                val cost = event.costUsd
-                if (input != null && output != null && cost != null && !event.costUnknown && input + output > 0) {
-                    profile = profile.copy(pricedTokens = profile.pricedTokens + input + output, costUsd = profile.costUsd + cost)
-                }
-                val latency = event.latencyMillis
-                if (output != null && output > 0 && latency != null && latency > 0) {
-                    profile = profile.copy(outputTokens = profile.outputTokens + output, timedMillis = profile.timedMillis + latency)
+        fun agentOf(task: TaskRun) =
+            task.assignedRoleId?.let(roles::get)?.takeIf { it.executionSource == RoleExecutionSource.Agent }
+        for ((taskId, current) in run.taskRuns) {
+            agentOf(current)?.let { role ->
+                val terminal = current.status == TaskRunStatus.Completed || current.status == TaskRunStatus.Failed ||
+                    current.status == TaskRunStatus.Escalated
+                if (terminal && current.attempt > 1) {
+                    val profile = next[role.id] ?: RoleProfile()
+                    next[role.id] = profile.copy(retriedTasks = profile.retriedTasks + 1,
+                        recoveredTasks = profile.recoveredTasks + if (current.status == TaskRunStatus.Completed) 1 else 0)
                 }
             }
-            next[role.id] = profile
+            // Every attempt's session counts toward what its creature was seen to do.
+            for (task in run.sessionsOf(taskId)) {
+                val role = agentOf(task) ?: continue
+                var profile = next[role.id] ?: RoleProfile()
+                val provider = task.assignedProviderId?.value
+                val model = reportedSessionModels(run.holding(task), reports)[taskId]
+                if (task.status == TaskRunStatus.Completed && provider != null && model != null) {
+                    profile = profile.copy(succeededOn = profile.succeededOn + "$provider|$model")
+                }
+                // The session's own reports only; replayed work (tokens avoided) cost and took nothing.
+                val own = reports.filter { event ->
+                    event.workflowRunId == run.id && event.taskDefinitionId == taskId &&
+                        event.providerId == task.assignedProviderId && event.providerRunId == task.providerRunId &&
+                        event.tokensAvoided == 0L
+                }
+                for (event in own) {
+                    val input = event.inputTokens
+                    val output = event.outputTokens
+                    val cost = event.costUsd
+                    if (input != null && output != null && cost != null && !event.costUnknown && input + output > 0) {
+                        profile = profile.copy(pricedTokens = profile.pricedTokens + input + output, costUsd = profile.costUsd + cost)
+                    }
+                    val latency = event.latencyMillis
+                    if (output != null && output > 0 && latency != null && latency > 0) {
+                        profile = profile.copy(outputTokens = profile.outputTokens + output, timedMillis = profile.timedMillis + latency)
+                    }
+                }
+                next[role.id] = profile
+            }
         }
         return OperationalHistory(next, seen + run.id)
     }

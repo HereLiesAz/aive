@@ -644,12 +644,11 @@ fn short(text: &str, max: usize) -> String {
 
 /// What an operation outside the set was after.
 fn denied_op(op: &str) -> Reason {
-    // Nothing of hers wipes: Echo is a measurement, a reserve is a record, and a step run again throws away what it made.
+    // Nothing of hers wipes: Echo is a measurement and a reserve is a record, so neither is set by anyone.
     if matches!(
         op,
         "creature.echo"
             | "creature.reserve"
-            | "step.redo"
             | "birth.inheritShare"
             | "mutation.echoThatAdds"
             | "mutation.echoPercent"
@@ -703,6 +702,7 @@ fn fields(op: &str) -> Option<&'static [&'static str]> {
         "step.assign" => &["step", "role"],
         "step.wait" => &["step", "after"],
         "step.add" => &["id", "name", "objective", "role", "after", "then"],
+        "step.redo" => &["step"],
         "swarm.rest" | "swarm.resume" | "swarm.stop" => &[],
         "swarm.atOnce" => &["number"],
         "creature.instructions" => &["creature", "instructions"],
@@ -949,7 +949,7 @@ fn step_change(
                         s.role_id = Some(role.clone());
                     }
                 }
-                _ => {
+                "wait" => {
                     if !not_started(&step.status) {
                         return Err(Reason::NotPossible);
                     }
@@ -969,6 +969,23 @@ fn step_change(
                                 s.depends_on.push(a.clone());
                             }
                         }
+                    }
+                }
+                _ => {
+                    // "redo": rewinding settles a gate still open and moves an escalation, and both are a person's.
+                    let set = and_after(world, &id);
+                    if world.steps.iter().any(|s| {
+                        set.contains(&s.id)
+                            && matches!(s.status.as_str(), "AwaitingApproval" | "Escalated")
+                    }) {
+                        return Err(Reason::Approvals);
+                    }
+                    if not_started(&step.status) {
+                        return Err(Reason::NotPossible);
+                    }
+                    for s in world.steps.iter_mut().filter(|s| set.contains(&s.id)) {
+                        s.status = "Created".to_owned();
+                        s.approved = false;
                     }
                 }
             }
@@ -1195,11 +1212,12 @@ fn value_change(world: &mut Situation, asked: &Asked, change: &mut Change) -> Re
 }
 
 /// Every change of a fixed shape that would be accepted as things stand, for a queen that chooses by rule: who may be
-/// given a step, which creature may rest or wake or move to which Source, and the swarm's
+/// given a step, which step may be redone, which creature may rest or wake or move to which Source, and the swarm's
 /// own controls. Changes that need words of her own are not in it.
 fn options(situation: &Situation) -> Vec<Change> {
     let mut asked: Vec<Value> = Vec::new();
     for step in &situation.steps {
+        asked.push(serde_json::json!({"op": "step.redo", "step": step.id}));
         for creature in &situation.creatures {
             if step.role_id.as_deref() != Some(creature.id.as_str()) {
                 asked.push(
@@ -1245,6 +1263,7 @@ fn prompt(situation: &Situation) -> String {
              step.assign {step, role} a step not started, to a creature that can do no more than its present one\n\
              step.wait {step, after: [..]} a step not started waits for more\n\
              step.add {id, name, objective, role, after: [..], then: [..]} then: steps not started that wait for it\n\
+             step.redo {step} a step that has started, and all after it, again\n\
              swarm.rest {} swarm.resume {} (your own rest only) swarm.stop {}\n",
         );
         out.push_str(&format!(
@@ -1271,8 +1290,8 @@ fn prompt(situation: &Situation) -> String {
     }
     out.push_str(
         "\nNot yours to change, and refused: the keeper's rules, scoring, approvals, permissions, tool ceilings and \
-         spend caps. Nor is Echo, or how it is counted, or a creature's reserve, and no step is run again. The \
-         Antagonist is not yours to change.\n",
+         spend caps. Nor is Echo, or how it is counted, or a creature's reserve. The Antagonist is not \
+         yours to change.\n",
     );
     if run.untrusted {
         out.push_str(
@@ -1510,7 +1529,6 @@ mod tests {
         for asked in [
             json!({"op": "creature.echo", "creature": "writer", "number": 0}),
             json!({"op": "creature.reserve", "creature": "writer", "number": 10_000}),
-            json!({"op": "step.redo", "step": "a"}),
             json!({"op": "value.set", "value": "echo.strangerPerPoint", "number": 1_000}),
             json!({"op": "value.set", "value": "echo.septic", "number": 10_000}),
             json!({"op": "value.set", "value": "kinship.model", "number": 0}),
@@ -1524,8 +1542,6 @@ mod tests {
         assert!(!VALUES.iter().any(|v| v.0.to_lowercase().contains("echo")
             || v.0.starts_with("kinship.")
             || v.0.starts_with("inbreeding.")));
-        assert!(!options(&s).iter().any(|c| c.op == "step.redo"));
-        assert!(!prompt(&s).contains("step.redo"));
     }
 
     #[test]
@@ -1560,6 +1576,22 @@ mod tests {
         assert_eq!(
             verdict.accepted.iter().map(|c| c.gate).collect::<Vec<_>>(),
             [true, false]
+        );
+    }
+
+    #[test]
+    fn a_step_cannot_be_redone_past_an_open_gate() {
+        let mut s = live();
+        s.steps[1].status = "AwaitingApproval".to_owned();
+        assert_eq!(
+            reason(&s, json!({"op": "step.redo", "step": "a"})),
+            Reason::Approvals
+        );
+        assert_eq!(
+            check(&live(), &[json!({"op": "step.redo", "step": "a"})])
+                .accepted
+                .len(),
+            1
         );
     }
 

@@ -9,6 +9,8 @@ import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.effectiveExecutor
+import com.hereliesaz.geministrator.domain.holding
+import com.hereliesaz.geministrator.domain.sessionsOf
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.queen.askQueenRules
 import com.hereliesaz.geministrator.workflow.ArtifactVerdict
@@ -77,6 +79,12 @@ internal fun trophicOutcome(
     }
 }
 
+/** Weakest to strongest of what several attempts at a consuming step showed about one output. */
+private val OUTCOME_STRENGTH = listOf(
+    TrophicOutcome.Unknown, TrophicOutcome.Delivered, TrophicOutcome.Ignored, TrophicOutcome.Consumed,
+    TrophicOutcome.Rejected, TrophicOutcome.Accepted,
+)
+
 /** What a role's outputs earned in one run. */
 internal data class TrophicRunEvidence(
     /** Paths a downstream worker completed with it. */
@@ -122,20 +130,24 @@ internal fun trophicEvidence(
     val definition = run.definitionSnapshot ?: return emptyMap()
     if (run.roleSnapshot.isEmpty()) return emptyMap()
     val roles = run.roleSnapshot.associateBy { it.id }
-    val deliveries = reportedArtifactDeliveries(run, reports)
+    // Every attempt counts. One output used by one step is one path, however often that step was tried, and it keeps the
+    // strongest thing any of those attempts showed: a verdict given is not taken back by a later attempt.
     val paths = mutableListOf<TrophicPath>()
     for (producer in definition.tasks) {
-        val source = run.taskRuns[producer.id] ?: continue
-        if (source.status != TaskRunStatus.Completed) continue
-        if (!(source.executor ?: producer.effectiveExecutor()).isAgent) continue
-        val role = source.assignedRoleId?.let(roles::get) ?: continue
-        if (role.executionSource != RoleExecutionSource.Agent || isAntagonist(role)) continue // the Antagonist never starves
-        val dependents = definition.tasks.filter { producer.id in it.dependsOn }
-        for (consumer in dependents) {
-            val outcome = trophicOutcome(run, producer.id, consumer, deliveries, roles)
-            paths += TrophicPath(role.id, consumer.id, outcome,
-                reviewer = outcome == TrophicOutcome.Accepted && isReviewerPath(run, consumer, roles),
-                feeder = producer.place?.let { "place:$it" } ?: "step:${producer.id.value}")
+        for (source in run.sessionsOf(producer.id)) {
+            if (source.status != TaskRunStatus.Completed) continue
+            if (!(source.executor ?: producer.effectiveExecutor()).isAgent) continue
+            val role = source.assignedRoleId?.let(roles::get) ?: continue
+            if (role.executionSource != RoleExecutionSource.Agent || isAntagonist(role)) continue // the Antagonist never starves
+            for (consumer in definition.tasks.filter { producer.id in it.dependsOn }) {
+                val (outcome, view) = run.sessionsOf(consumer.id).map { attempt ->
+                    val view = run.holding(source, attempt)
+                    trophicOutcome(view, producer.id, consumer, reportedArtifactDeliveries(view, reports), roles) to view
+                }.maxByOrNull { OUTCOME_STRENGTH.indexOf(it.first) } ?: (TrophicOutcome.Unknown to run)
+                paths += TrophicPath(role.id, consumer.id, outcome,
+                    reviewer = outcome == TrophicOutcome.Accepted && isReviewerPath(view, consumer, roles),
+                    feeder = producer.place?.let { "place:$it" } ?: "step:${producer.id.value}")
+            }
         }
     }
     val accepted = paths.filter { it.outcome == TrophicOutcome.Accepted }.groupBy { it.consumer }
