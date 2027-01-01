@@ -289,4 +289,5 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [x] The owner: "I keep being told the pairing code is no longer valid." Same-account Worker fetch answered 1042 as 404. `global_fetch_strictly_public`.
 - [ ] Test written, not run. The owner to pair again once the connector has deployed.
 - [x] The owner approved the build line for Google's desktop secret; dropped Gemini sign-in.
-- [ ] Waiting: the two Google client ids (`gradle.properties`).
+- [x] The two Google client ids: secrets of the `aive` environment, passed to the release build.
+- [ ] Read a release build log: each should show as `***`, not blank.

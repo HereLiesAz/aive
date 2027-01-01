@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Google sign-in in release builds (2027-01-01)
+
+- **Added** release builds take the Desktop and Android client ids from the `aive` environment. Not tried.
+
 ## The installers read the `aive` environment (2027-01-01)
 
 - **Fixed** Google's desktop secret, kept in the `aive` environment, did not reach the installers.
