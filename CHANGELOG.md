@@ -67,6 +67,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - **Added** `./gradlew :cliApp:standaloneCli`: one archive holding `aive`, `aive-cli` and their own Java runtime.
 - **Added** installers for it: `scripts/install-cli.sh`, `scripts/install-cli.ps1`, and the npm package `@hereliesaz/aive` (`cliApp/npm`). The package is not published yet.
 - **Added** the archive to each release, for Linux x86-64, Windows x86-64 and macOS on Apple silicon. Both programs are run from it before it is attached.
+- **Fixed** releases carried no terminal programs for Windows: the check that unpacks them failed on the runner's path.
 
 ## GitHub sign-in survives the trip to the browser (2027-01-01)
 
