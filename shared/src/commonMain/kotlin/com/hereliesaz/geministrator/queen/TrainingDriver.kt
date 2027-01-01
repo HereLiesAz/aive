@@ -102,6 +102,8 @@ suspend fun exchangeOnRuling(
     antagonist: QueenModel?,
     mayCall: () -> Boolean = { true },
     callTimeoutMillis: Long = DISPUTE_CALL_MILLIS,
+    /** Hears each side as it answers: "Nanny" or "Antagonist", and its words. */
+    said: (String, String) -> Unit = { _, _ -> },
 ): RulingExchange {
     var state: JsonElement = JsonNull
     var heard: TrainingExchangeHeard =
@@ -113,7 +115,9 @@ suspend fun exchangeOnRuling(
         when (val effect = step.effect) {
             is TrainingExchangeEffect.Ask -> {
                 val voice = requireNotNull(if (effect.by == "Nanny") nanny else antagonist)
-                heard = TrainingExchangeHeard.Reply(askWithin(voice, effect.prompt, callTimeoutMillis, mayCall))
+                val reply = askWithin(voice, effect.prompt, callTimeoutMillis, mayCall)
+                reply?.let { said(effect.by, it) }
+                heard = TrainingExchangeHeard.Reply(reply)
             }
             is TrainingExchangeEffect.Done -> return effect.end.exchange()
         }

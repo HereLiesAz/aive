@@ -33,6 +33,11 @@ internal sealed interface ChatEntry {
     data class Group(val voice: LogVoice, val lines: List<LogLine>) : ChatEntry {
         val count: Int get() = lines.size
     }
+
+    /** One argument: all its turns in this node, in order, standing where its first was said. */
+    data class Argument(val argument: LogArgument, val lines: List<LogLine>) : ChatEntry {
+        val count: Int get() = lines.size
+    }
 }
 
 internal data class ChatNode(
@@ -57,7 +62,7 @@ internal data class ChatNode(
 
     /** The ids from this node down to the node that holds [line], or null when none does. */
     fun pathTo(line: LogLine): List<String>? {
-        if (entries.any { e -> when (e) { is ChatEntry.One -> e.line === line || e.line == line; is ChatEntry.Group -> e.lines.any { it === line || it == line } } }) return listOf(id)
+        if (entries.any { e -> when (e) { is ChatEntry.One -> e.line === line || e.line == line; is ChatEntry.Group -> e.lines.any { it === line || it == line } ; is ChatEntry.Argument -> e.lines.any { it === line || it == line } } }) return listOf(id)
         return children.firstNotNullOfOrNull { c -> c.pathTo(line)?.let { listOf(id) + it } }
     }
 }
@@ -88,6 +93,8 @@ internal fun buildChatTree(lines: List<LogLine>, steps: List<ChatStep>, queenTit
         step.id to if (cyclic) null else rawParent[step.id]
     }
     fun ownerOf(line: LogLine): String {
+        // An argument stands where the log put it, whoever speaks in it: the queen's turns stay beside the rest.
+        if (line.argument != null) return (line.target as? LogTarget.Creature)?.id?.takeIf { it in ids } ?: CHAT_QUEEN_ID
         if (line.voice == LogVoice.Keeper || line.voice == LogVoice.Queen) return CHAT_QUEEN_ID
         (line.target as? LogTarget.Creature)?.id?.takeIf { it in ids }?.let { return it }
         val speaker = line.speaker ?: return CHAT_QUEEN_ID
@@ -100,25 +107,37 @@ internal fun buildChatTree(lines: List<LogLine>, steps: List<ChatStep>, queenTit
         buckets.getOrPut(ownerOf(line)) { mutableListOf() } += i to line
     }
     fun entriesOf(own: List<Pair<Int, LogLine>>): List<ChatEntry> {
+        val turns = own.mapNotNull { (_, line) -> line.argument?.let { it.id to line } }.groupBy({ it.first }, { it.second })
+        // An argument is one entry where its first turn stands; its later turns are taken out, so they break no run around them.
+        val placed = hashSetOf<String>()
+        val rows = own.map { it.second }.filter { line -> line.argument.let { it == null || placed.add(it.id) } }
         val out = mutableListOf<ChatEntry>()
         var i = 0
-        while (i < own.size) {
-            val voice = own[i].second.voice
+        while (i < rows.size) {
+            val argument = rows[i].argument
+            if (argument != null) {
+                out += ChatEntry.Argument(argument, turns.getValue(argument.id))
+                i++
+                continue
+            }
+            val voice = rows[i].voice
             var j = i
-            if (voice == LogVoice.Thought || voice == LogVoice.App) while (j + 1 < own.size && own[j + 1].second.voice == voice) j++
-            if (j - i + 1 >= CHAT_GROUP_MIN) { out += ChatEntry.Group(voice, own.subList(i, j + 1).map { it.second }); i = j + 1 }
-            else { out += ChatEntry.One(own[i].second); i++ }
+            if (voice == LogVoice.Thought || voice == LogVoice.App) while (j + 1 < rows.size && rows[j + 1].argument == null && rows[j + 1].voice == voice) j++
+            if (j - i + 1 >= CHAT_GROUP_MIN) { out += ChatEntry.Group(voice, rows.subList(i, j + 1).toList()); i = j + 1 }
+            else { out += ChatEntry.One(rows[i]); i++ }
         }
         return out
     }
-    fun summaryOf(own: List<Pair<Int, LogLine>>): String? =
-        (own.lastOrNull { it.second.voice != LogVoice.Keeper } ?: own.lastOrNull())?.second?.text?.let { if (it.length <= CHAT_SUMMARY_CHARS) it else it.take(CHAT_SUMMARY_CHARS).trimEnd() + "…" }
+    // A row's summary and the step the eye is on are what was said outside arguments: a fold's words stay in it.
+    fun summaryOf(own: List<Pair<Int, LogLine>>): String? = own.filter { it.second.argument == null }.let { said ->
+        (said.lastOrNull { it.second.voice != LogVoice.Keeper } ?: said.lastOrNull())?.second?.text
+    }?.let { if (it.length <= CHAT_SUMMARY_CHARS) it else it.take(CHAT_SUMMARY_CHARS).trimEnd() + "…" }
     fun node(id: String, title: String, status: ChatStatus, own: Long?, asking: Boolean): ChatNode {
         val bucket = buckets[id].orEmpty()
         val children = steps.filter { parent[it.id] == (if (id == CHAT_QUEEN_ID) null else id) && it.id != id }
             .map { node(it.id, it.name, it.status, it.millis, it.asking) }
         val total = (listOf(own) + children.map { it.millis }).filterNotNull().takeIf { it.isNotEmpty() }?.sum()
-        return ChatNode(id, title, status, own, total, asking, entriesOf(bucket), children, summaryOf(bucket), bucket.maxOfOrNull { it.first } ?: -1)
+        return ChatNode(id, title, status, own, total, asking, entriesOf(bucket), children, summaryOf(bucket), bucket.filter { it.second.argument == null }.maxOfOrNull { it.first } ?: -1)
     }
     return node(CHAT_QUEEN_ID, queenTitle, queenStatus, null, queenAsking)
 }

@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.workflow.ArgumentTurn
+import com.hereliesaz.geministrator.domain.HallMonitorRole
+import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.resources.confirm_clear_log
 import com.hereliesaz.geministrator.resources.log_repeat_count
 import com.hereliesaz.geministrator.resources.log_shorten
@@ -79,17 +82,23 @@ internal data class LogLine(
     val count: Int = 1,
     /** When the line was last said (epoch millis), 0 when it is not known (a saved line from before this was kept). A repeat moves it to the latest. */
     val atEpochMillis: Long = 0L,
+    /** The argument this line is a turn of, or null. The chat folds an argument's turns under one row; each is shown whole. */
+    val argument: LogArgument? = null,
     /** What kind of notice the line is ([PLATFORM_UPDATE_KIND] for the update notice) and which one, so a notice no longer current can be taken out of the log (see [WorldLog.retire]). Kept between sessions. */
     val kind: String? = null,
     val kindId: String? = null,
 )
+
+/** The argument a line is a turn of. [kind] is an [ArgumentKind] name; [names] are who or what it is over, as the keeper reads them. */
+internal data class LogArgument(val id: String, val kind: String, val names: List<String>)
 
 /** The kind of the log lines that are the platform's update notice. */
 internal const val PLATFORM_UPDATE_KIND = "platform-update"
 
 /** True when [other] says the same thing as this line, whatever its count, stamp or whole text. */
 internal fun LogLine.saysSameAs(other: LogLine): Boolean =
-    voice == other.voice && speaker == other.speaker && text == other.text && living == other.living && target == other.target
+    voice == other.voice && speaker == other.speaker && text == other.text && living == other.living && target == other.target &&
+        argument == other.argument
 
 /** How far back a line said "once" (see [foldLine]) looks for the same line. */
 internal const val LOG_ONCE_WINDOW = 60
@@ -312,6 +321,39 @@ internal class WorldLog {
         }
     }
 
+    /** The argument turns already logged, by their id in the feed. */
+    private val arguedTurns = mutableSetOf<Long>()
+
+    /**
+     * The turns of [presentation]'s arguments not yet logged, each whole. An argument stands under one creature (where its first
+     * turn put it) or under the queen. The calls that make these words bank them to memory where they are made, so the lines are
+     * marked held and the log's own banking never adds them again.
+     */
+    fun argumentsSaid(turns: List<ArgumentTurn>, presentation: LiveWorkflowPresentation?) {
+        presentation ?: return
+        val runId = presentation.run.id.value
+        val roles = (BuiltInRoles.all + HallMonitorRole.definition + presentation.roles).associateBy { it.id.value }
+        fun name(role: String) = roles[role]?.keeperName() ?: role
+        for (turn in turns) {
+            if (turn.runId != runId || !arguedTurns.add(turn.id)) continue
+            val argument = LogArgument("$runId/${turn.argument}", turn.kind.name, turn.about.map(::name))
+            val first = lines.firstOrNull { it.argument?.id == argument.id }
+            val target = if (first != null) first.target else turn.under?.let { role ->
+                presentation.definition.tasks.lastOrNull { task ->
+                    (presentation.run.taskRuns[task.id]?.assignedRoleId ?: task.roleId)?.value == role
+                }?.let { LogTarget.Creature(it.id.value) }
+            }
+            lines.add(
+                LogLine(
+                    if (turn.speaker == BuiltInRoles.Orchestrator.id.value) LogVoice.Queen else LogVoice.Agent,
+                    name(turn.speaker), turn.text, target = target, committed = true, atEpochMillis = turn.atEpochMillis,
+                    argument = argument,
+                ),
+            )
+            while (lines.size > LOG_KEEPS) lines.removeAt(0)
+        }
+    }
+
     /** The run events already said, by run and event, and the runs seen before. */
     private val eventsHeard = mutableSetOf<String>()
 
@@ -426,7 +468,7 @@ internal fun LogLineContent(line: LogLine, whole: Boolean, onToggleWhole: () -> 
         )
     }
     // What a creature said is AI-generated: where the build offers a way to report offensive output (Google Play asks for one), it is here.
-    if (reportOutput != null && (line.voice == LogVoice.Agent || line.voice == LogVoice.Thought)) {
+    if (reportOutput != null && (line.voice == LogVoice.Agent || line.voice == LogVoice.Thought || line.argument != null)) {
         val reportLabel = stringResource(Res.string.log_report_label)
         Text(
             stringResource(Res.string.log_report).uppercase(), style = hudCaps(10).copy(shadow = readable),
@@ -530,12 +572,15 @@ internal object WorldLogKeeping {
     /** The longest whole message saved with a line; past it the end is cut and marked. */
     const val KEPT_WHOLE_CHARS = 1_500
 
+    /** The longest turn of an argument saved; past it the end is cut and marked. */
+    const val KEPT_TURN_CHARS = 8_000
+
     internal var store: DurableUiStateStore = DurableUiState.store
 
     private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
     @kotlinx.serialization.Serializable
-    private class Saved(val voice: String, val speaker: String? = null, val text: String, val whole: String? = null, val living: String? = null, val committed: Boolean = false, val count: Int = 1, val at: Long = 0L, val kind: String? = null, val kindId: String? = null)
+    private class Saved(val voice: String, val speaker: String? = null, val text: String, val whole: String? = null, val living: String? = null, val committed: Boolean = false, val count: Int = 1, val at: Long = 0L, val kind: String? = null, val kindId: String? = null, val argument: String? = null, val argumentKind: String? = null, val argumentNames: List<String> = emptyList())
 
     val keeping: Boolean get() = store.getBoolean(KEEP_KEY) == true
 
@@ -550,7 +595,12 @@ internal object WorldLogKeeping {
     fun encode(lines: List<LogLine>): String = json.encodeToString(
         kotlinx.serialization.builtins.ListSerializer(Saved.serializer()),
         lines.takeLast(KEPT_LINES).map { line ->
-            Saved(line.voice.name, line.speaker, line.text, line.whole?.let { if (it.length <= KEPT_WHOLE_CHARS) it else it.take(KEPT_WHOLE_CHARS).trimEnd() + "…" }, line.living, line.committed, line.count, line.atEpochMillis, line.kind, line.kindId)
+            fun held(text: String, most: Int) = if (text.length <= most) text else text.take(most).trimEnd() + "…"
+            val text = if (line.argument == null) line.text else held(line.text, KEPT_TURN_CHARS)
+            Saved(
+                line.voice.name, line.speaker, text, line.whole?.let { held(it, KEPT_WHOLE_CHARS) }, line.living, line.committed,
+                line.count, line.atEpochMillis, line.kind, line.kindId, line.argument?.id, line.argument?.kind, line.argument?.names.orEmpty(),
+            )
         },
     )
 
@@ -559,7 +609,8 @@ internal object WorldLogKeeping {
         runCatching {
             json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Saved.serializer()), it).mapNotNull { saved ->
                 val voice = LogVoice.entries.firstOrNull { v -> v.name == saved.voice } ?: return@mapNotNull null
-                LogLine(voice, saved.speaker, saved.text, saved.whole, saved.living, committed = saved.committed, count = saved.count.coerceAtLeast(1), atEpochMillis = saved.at, kind = saved.kind, kindId = saved.kindId)
+                val argument = saved.argument?.let { id -> saved.argumentKind?.let { LogArgument(id, it, saved.argumentNames) } }
+                LogLine(voice, saved.speaker, saved.text, saved.whole, saved.living, committed = saved.committed, count = saved.count.coerceAtLeast(1), atEpochMillis = saved.at, kind = saved.kind, kindId = saved.kindId, argument = argument)
             }
         }.getOrNull()
     }.orEmpty()

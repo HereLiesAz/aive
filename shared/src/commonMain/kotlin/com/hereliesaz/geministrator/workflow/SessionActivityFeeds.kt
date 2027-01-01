@@ -39,7 +39,8 @@ fun ManagedSessionHandle.activityKey(): SessionActivityKey = SessionActivityKey(
  * [maxLineChars], each stamped with when it was recorded (the Log tab reads them all, in time order).
  * Nothing here is persisted or exported: workflow state never holds thinking (the
  * memory layer banks it on its own), and the duplex peer never receives it (docs/architecture/DUPLEX_MCP.md).
- * Ordinary messages to and from the agent never enter a feed. The gateway may record peer-message lifecycle metadata, not bodies, as Consultation lines.
+ * Ordinary messages to and from the agent never enter a feed. The gateway may record peer-message lifecycle metadata, not bodies, as Consultation lines;
+ * what creatures write each other goes to [ArgumentFeed].
  */
 @OptIn(ExperimentalTime::class)
 class SessionActivityFeeds(

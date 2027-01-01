@@ -229,13 +229,14 @@ private suspend fun ApplicationRuntime.reviewRunAsAntagonist(run: WorkflowRun, f
             seen, roles, takeoverSpent(seen, seat), final, com.hereliesaz.geministrator.workflow.SessionActivityFeeds.Shared.feeds.value,
             spokenFor,
         )
-        val reply = askWithin(voice, prompt, residualLimits.reviewTimeoutMillis, models.mayCall)?.let(::parseAntagonistReply) ?: continue
+        val opening = askWithin(voice, prompt, residualLimits.reviewTimeoutMillis, models.mayCall) ?: continue
+        val reply = parseAntagonistReply(opening) ?: continue
         antagonistWatch.leaveReview(run.id.value, LeftReview(seat, reply, final, settledTaskCount(run)))
         val roleId = reply.takeoverRoleId ?: continue
         val host = seen.roleSnapshot.firstOrNull { it.id.value == roleId } ?: continue
         // The cap on cases is read from what the run recorded, so a restart does not give it more.
         if (takeoverRefusal(seen, host, seat) != null) continue
-        seen = pleadForTakeover(seen, seat, host, reply, voice, queen, models.mayCall)
+        seen = pleadForTakeover(seen, seat, host, opening, reply, voice, queen, models.mayCall)
     }
 }
 
@@ -244,7 +245,7 @@ private suspend fun ApplicationRuntime.reviewRunAsAntagonist(run: WorkflowRun, f
  * Antagonist of the same look is refused that role.
  */
 private suspend fun ApplicationRuntime.pleadForTakeover(
-    seen: WorkflowRun, seat: Int, host: com.hereliesaz.geministrator.domain.RoleDefinition, reply: AntagonistReply,
+    seen: WorkflowRun, seat: Int, host: com.hereliesaz.geministrator.domain.RoleDefinition, opening: String, reply: AntagonistReply,
     voice: com.hereliesaz.geministrator.queen.QueenModel, queen: com.hereliesaz.geministrator.queen.QueenModel, mayCall: () -> Boolean,
 ): WorkflowRun {
     val id = seen.id.value
@@ -252,11 +253,19 @@ private suspend fun ApplicationRuntime.pleadForTakeover(
     antagonistWatch.leaveAttack(id, seat, host.id, AntagonistStage.Auditing)
     var held = seen
     var sentToKeeper = false
+    // What each side says goes to the chat as one argument, under the creature it is over.
+    val argument = "takeover:$seat:${host.id.value}:${currentEpochMillis()}"
+    fun said(speaker: com.hereliesaz.geministrator.domain.RoleDefinitionId, text: String) =
+        com.hereliesaz.geministrator.workflow.ArgumentFeed.Shared.say(
+            id, argument, com.hereliesaz.geministrator.workflow.ArgumentKind.Takeover, listOf(host.id.value), speaker.value, host.id.value, text,
+        )
     try {
         val audit = askWithin(
             voice, antagonistAuditPrompt(seen, host, reply.findings, com.hereliesaz.geministrator.workflow.SessionActivityFeeds.Shared.feeds.value),
             residualLimits.reviewTimeoutMillis, mayCall,
         )?.trim()?.takeIf { it.isNotBlank() } ?: return seen
+        said(BuiltInRoles.Antagonist.id, opening)
+        said(BuiltInRoles.Antagonist.id, audit)
         val argued = reply.copy(case = com.hereliesaz.geministrator.control.ControlRedaction.scrub(audit).take(residualLimits.caseMaxChars))
         // The audit is made: the queen hears both sides, and it is burrowed into that tissue. It does not enter the creature yet.
         antagonistWatch.leaveAttack(id, seat, host.id, AntagonistStage.Assessing)
@@ -268,11 +277,19 @@ private suspend fun ApplicationRuntime.pleadForTakeover(
             history = "",
             specialists = listOf(CollectiveVoice(ANTAGONIST_VOICE, voice), CollectiveVoice(QUEEN_VOICE, queen)),
             facilitator = CollectiveVoice("Facilitator", queen),
+            // Each side's own words; the facilitator's account of them is neither side's.
+            recordContribution = { speaker, words ->
+                when (speaker.role) {
+                    ANTAGONIST_VOICE -> said(BuiltInRoles.Antagonist.id, words)
+                    QUEEN_VOICE -> said(BuiltInRoles.Orchestrator.id, words)
+                }
+            },
             admit = { _, _ -> mayCall() },
             timeBudgetMillis = residualLimits.reviewTimeoutMillis,
         )
         // She decides whether it is hers or the keeper's; an unreadable or failed answer goes to the person, never to a grant.
         val escalate = askWithin(queen, queenEscalationPrompt(host.name, argued.case), residualLimits.reviewTimeoutMillis, mayCall)
+            ?.also { said(BuiltInRoles.Orchestrator.id, it) }
             ?.let(::parseEscalation)
         when (takeoverRoute(queenPersuaded(answer, ANTAGONIST_VOICE, QUEEN_VOICE), escalate)) {
             TakeoverRoute.Grant -> antagonistWatch.leaveTakeover(id, GrantedTakeover(seat, host.id, TakeoverApprover.Queen, argued.case))

@@ -158,4 +158,17 @@ class LogSettingOfferedTest {
         assertTrue(SettingsSection.Log in SettingsActions(log = true).sectionsIn(SettingsGroup.Settings))
     }
 
+    @Test
+    fun `a turn of an argument keeps its paragraphs and its argument`() {
+        fresh()
+        WorldLogKeeping.setKeeping(true)
+        val said = LogLine(
+            LogVoice.Agent, "Antagonist", "one\n\n" + "x".repeat(3_000), committed = true,
+            argument = LogArgument("r/takeover:0:writer:1", "Takeover", listOf("Writer")),
+        )
+        WorldLogKeeping.save(listOf(said))
+        val back = WorldLogKeeping.saved().single()
+        assertEquals(said.text, back.text)
+        assertEquals(said.argument, back.argument)
+    }
 }

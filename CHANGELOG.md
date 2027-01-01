@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Arguments in the chat (2027-01-01)
+
+- **Added** arguments between agents are in the chat, each as a fold that is shut until opened: the Antagonist against a creature, disputes, messages between creatures, and training rulings. Every turn is whole.
+
 ## What changed a mind, descent, and headless failures (2027-01-01)
 
 - **Added** a run records which earlier result an agent says changed its mind.

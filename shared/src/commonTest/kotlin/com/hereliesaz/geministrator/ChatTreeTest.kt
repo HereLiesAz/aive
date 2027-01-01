@@ -15,7 +15,7 @@ class ChatTreeTest {
     private fun tree(lines: List<LogLine>, steps: List<ChatStep>) = buildChatTree(lines, steps, "Queen", ChatStatus.Working)
 
     private fun linesOf(node: ChatNode): List<LogLine> =
-        node.entries.flatMap { e -> when (e) { is ChatEntry.One -> listOf(e.line); is ChatEntry.Group -> e.lines } } + node.children.flatMap(::linesOf)
+        node.entries.flatMap { e -> when (e) { is ChatEntry.One -> listOf(e.line); is ChatEntry.Group -> e.lines; is ChatEntry.Argument -> e.lines } } + node.children.flatMap(::linesOf)
 
     @Test fun linesGoUnderTheStepTheyAreAboutAndTheRestUnderTheQueen() {
         val lines = listOf(
@@ -60,6 +60,41 @@ class ChatTreeTest {
         assertEquals(5, entries.size)
         assertEquals(4, (entries[1] as ChatEntry.Group).count)
         assertTrue(entries[3] is ChatEntry.One && entries[4] is ChatEntry.One)
+    }
+
+    private val dispute = LogArgument("r/dispute:1", "Dispute", listOf("A", "B"))
+
+    private fun turn(speaker: String, text: String, under: String? = null, voice: LogVoice = LogVoice.Agent) =
+        LogLine(voice, speaker, text, target = under?.let { LogTarget.Creature(it) }, argument = dispute)
+
+    @Test fun anArgumentIsOneEntryWhereItBeganWithEveryTurnInOrder() {
+        val first = turn("A", "It is red.\n\nLook again.")
+        val queen = turn("Queen", "Both of you.", voice = LogVoice.Queen)
+        val last = turn("B", "It is not.")
+        val before = LogLine(LogVoice.Keeper, null, "Paint the wall")
+        val after = LogLine(LogVoice.Queen, "Queen", "Settled")
+        val root = tree(listOf(before, first, queen, after, last), listOf(step("a")))
+        assertEquals(3, root.entries.size)
+        assertEquals(listOf(first, queen, last), (root.entries[1] as ChatEntry.Argument).lines)
+        assertEquals(listOf(after), listOf((root.entries[2] as ChatEntry.One).line))
+        assertEquals(listOf(CHAT_QUEEN_ID), root.pathTo(last))
+        assertEquals("Settled", root.summary, "a row says what was said outside its folds")
+    }
+
+    @Test fun anArgumentStandsUnderItsCreatureWhoeverSpeaks() {
+        val lines = listOf(about("a", "Working"), turn("Antagonist", "Give it to me.", under = "a"), turn("Queen", "No.", under = "a", voice = LogVoice.Queen))
+        val root = tree(lines, listOf(step("a")))
+        assertTrue(root.entries.isEmpty())
+        assertEquals(2, (root.find("a")!!.entries[1] as ChatEntry.Argument).count)
+        assertEquals("Working", root.find("a")!!.summary)
+    }
+
+    @Test fun laterTurnsBreakNoFoldOfQuietLines() {
+        val lines = listOf(about("a", "I disagree", voice = LogVoice.Agent).copy(argument = dispute)) +
+            (1..2).map { about("a", "hmm $it", LogVoice.Thought) } + turn("B", "Why?", under = "a") + about("a", "hmm 3", LogVoice.Thought)
+        val entries = tree(lines, listOf(step("a"))).find("a")!!.entries
+        assertEquals(2, entries.size)
+        assertEquals(3, (entries[1] as ChatEntry.Group).count)
     }
 
     @Test fun aFoldedParentStillShowsTheTimeOfEverythingUnderIt() {

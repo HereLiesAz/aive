@@ -100,7 +100,12 @@ internal suspend fun ApplicationRuntime.raiseDispute(
                 is DisputeEffect.Ask -> text = askWithin(
                     effect.by?.let { voicesWithMemory.getValue(it) } ?: requireNotNull(queenWithMemory),
                     effect.prompt, DISPUTE_CALL_MILLIS, mayCall,
-                )
+                )?.also { words ->
+                    com.hereliesaz.geministrator.workflow.ArgumentFeed.Shared.say(
+                        runId, "dispute:$caseKey", com.hereliesaz.geministrator.workflow.ArgumentKind.Dispute, parties.map { it.id },
+                        effect.by ?: BuiltInRoles.Orchestrator.id.value, null, words,
+                    )
+                }
                 is DisputeEffect.FileDissent -> dissentLog.file(effect.party, effect.objection, material = true)
                 is DisputeEffect.ResolveDissent -> dissentLog.resolve(effect.id, byKeeper = false, acceptedByDissenter = true)
                 is DisputeEffect.RecordFacilitation -> providerRegistry.facilitationStore.record(effect.party)

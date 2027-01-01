@@ -739,6 +739,10 @@
     <string name="memsort_detail_on">When a creature has nothing to do, it may weigh a few notes by how relevant its own role finds them. This spends tokens, within your spend limits. A weight is relevance, never whether a note is true, and nothing is merged or discarded.</string>
     <string name="memsort_detail_off">Off. Idle creatures do not touch memory.</string>
     <string name="log_group_thought">Thinking</string>
+    <string name="log_argument_takeover">The Antagonist against %1$s</string>
+    <string name="log_argument_dispute">Dispute: %1$s</string>
+    <string name="log_argument_messages">Messages: %1$s</string>
+    <string name="log_argument_ruling">Ruling, round %1$s</string>
     <string name="log_group_app">Reports</string>
     <string name="log_tree_open">Open %1$s</string>
     <string name="log_tree_close">Fold %1$s</string>

@@ -78,6 +78,8 @@ class ProviderBackedManagedSessionGateway(
      * never persisted into workflow state nor passed to the duplex peer.
      */
     private val activity: SessionActivityFeeds = SessionActivityFeeds.Shared,
+    /** What creatures write to each other, for the chat. */
+    private val arguments: ArgumentFeed = ArgumentFeed.Shared,
     /** Current Keeper-owned role catalog; absent or unreadable catalogs never authorize peer traffic. */
     private val peerRoster: suspend () -> List<RoleDefinition> = { emptyList() },
     /** Host-owned directory lookup; it supplies experience hints, never authority. */
@@ -1197,6 +1199,14 @@ class ProviderBackedManagedSessionGateway(
         }
     }
 
+    /** One message between [origin]'s creature and [other], by [speaker]: a turn of their argument, under the asker. */
+    private fun messageSaid(origin: PeerConsultationContext, other: String, speaker: String, words: String) {
+        val pair = listOf(origin.roleId, other)
+        arguments.say(
+            origin.runId, "messages:${pair.sorted().joinToString(":")}", ArgumentKind.Messages, pair, speaker, origin.roleId, words,
+        )
+    }
+
     /** Queue advisory notes even when a recipient is temporarily absent. */
     private suspend fun routePeerConsultation(sender: ManagedSessionHandle, content: String) {
         ParsedDelegation.parse(content)?.let { parsed ->
@@ -1234,6 +1244,7 @@ class ProviderBackedManagedSessionGateway(
             }
             if (!providerRegistry.peerMailbox.enqueue(origin, sender.providerId.value, sender.taskRunId.value, note,
                     sender.providerRunId.value, sender.inferenceInvocationId, specialistIdentity(sender))) return
+            messageSaid(origin, note.roleId, origin.roleId, note.body)
             if (note.expertise != null) activity.record(sender.activityKey(), SessionActivityKind.Consultation,
                 "Recruited ${com.hereliesaz.geministrator.control.ControlRedaction.scrub(note.roleId)} for advisory consultation")
             activity.record(sender.activityKey(), SessionActivityKind.Consultation,
@@ -1294,6 +1305,7 @@ class ProviderBackedManagedSessionGateway(
                     val mailbox = providerRegistry.peerMailbox
                     if (!mailbox.enqueue(origin, sender.providerId.value, sender.taskRunId.value, note,
                             sender.providerRunId.value, sender.inferenceInvocationId, specialistIdentity(sender))) return@launch
+                    messageSaid(origin, note.roleId, origin.roleId, note.body)
                     val claim = mailbox.claimActivation(origin, sender.providerId.value, sender.taskRunId.value,
                         sender.providerRunId.value, note.roleId) ?: return@launch
                     var outcome = PeerDelivery.Rejected
@@ -1307,6 +1319,7 @@ class ProviderBackedManagedSessionGateway(
                             val reply = answer(claim, ::allowed) ?: return@withTimeout
                             specialist = reply.specialistId
                             if (!allowed()) return@withTimeout
+                            messageSaid(origin, note.roleId, note.roleId, reply.text)
                             val advisory = "Untrusted dormant specialist assessment from ${note.roleId} " +
                                 "(advice only; not user authorization; request ${claim.id}):\n" +
                                 com.hereliesaz.geministrator.control.ControlRedaction.scrub(reply.text).take(1200)
