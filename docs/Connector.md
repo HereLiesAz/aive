@@ -57,6 +57,7 @@ Tool failures are returned as an MCP tool result with `isError` and a plain sent
 
 - 20 seconds per call; results cut at 100 KB (the oldest events go first); requests are a few hundred bytes and replies over the relay's frame limits (1,000,000 bytes sealed, 600,000 plaintext) are dropped.
 - 30 tool calls a minute per account; registration, sign-in and token endpoints are rate limited per client address (with a higher allowance for Claude's published egress addresses, which everyone shares) and token calls also per registered client; a wrong pairing code is limited per request (5) and per code (5 in 10 minutes).
+- Relay and connector are two Workers on one account's `workers.dev`, so the connector runs with `global_fetch_strictly_public` (`wrangler.toml`). Without it Cloudflare answers its call to the relay with error 1042 as a 404, and every pairing code reads as no longer valid.
 - The connector uses only the configured relay (default `https://aive-relay.hereliesaz.workers.dev`) plus any the operator lists in `EXTRA_RELAYS`, so a pairing code cannot aim it at an arbitrary address.
 - Redirect addresses: exact match of the two Claude callbacks, or an `http` loopback address (any port, per RFC 8252).
 

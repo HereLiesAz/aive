@@ -585,9 +585,12 @@ jobs:
 
       - name: Package native installer
         shell: bash
+        env:
+          # Google issues it with the "Desktop app" client, and the installed app carries it (docs/Google-Drive.md). Unset, none is taken.
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: |
           set +e
-          ./gradlew -Papp.versionName="$AIVE_VERSION" ":desktopApp:${{ matrix.task }}"
+          ./gradlew -Papp.versionName="$AIVE_VERSION" -Paive.googleOAuthDesktopClientSecret="$GOOGLE_DESKTOP_CLIENT_SECRET" ":desktopApp:${{ matrix.task }}"
           EXIT_CODE=$?
           if [ "$EXIT_CODE" -ne 0 ]; then
             echo "=== Native packaging diagnostics ==="

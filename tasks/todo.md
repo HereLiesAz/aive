@@ -245,7 +245,7 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [x] The owner: a standalone CLI installer, npm if possible. `:cliApp:standaloneCli`, `scripts/install-cli.*`, `cliApp/npm`.
 - [x] Releases: build the archive per platform and attach it (the owner said yes). A failure to build it leaves the installers and the release alone.
 - [ ] Releases: confirm one carries the three archives.
-- [ ] npm: publish `@hereliesaz/aive` (the owner's npm account).
+- [x] npm: publish `@hereliesaz/aive` (the owner's npm account). 0.1.0, 2027-01-01.
 - [ ] Nothing built or run: the Gradle task, the installers, the npm launcher and its tests.
 
 ## The rest of the roadmap's buildable lines (2027-01-01)
@@ -284,3 +284,9 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [x] `command_permit` (ABI 84), `CommandBridge`, loopback MCP server, model Sources, Claude Code, Codex (its shell off), desktop, phone, `aive`, `aive-cli`, the card.
 - [ ] Gemini CLI, Copilot and the others.
 - [ ] Rust lints clean. Tests written, not run; Kotlin not compiled; not run on a device.
+
+## Pairing code refused (2027-01-01)
+- [x] The owner: "I keep being told the pairing code is no longer valid." Same-account Worker fetch answered 1042 as 404. `global_fetch_strictly_public`.
+- [ ] Test written, not run. The owner to pair again once the connector has deployed.
+- [x] The owner approved the build line for Google's desktop secret; dropped Gemini sign-in.
+- [ ] Waiting: the two Google client ids (`gradle.properties`).

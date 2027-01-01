@@ -3,6 +3,9 @@
 name = "aive-connector"
 main = "src/worker.js"
 compatibility_date = "2026-09-01"
+# The relay is another Worker on this account's workers.dev. Without this Cloudflare answers the call to it with
+# error 1042 as a 404, which reads as a pairing code that no longer works.
+compatibility_flags = ["global_fetch_strictly_public"]
 
 [vars]
 RELAY_URL = "https://aive-relay.hereliesaz.workers.dev"
