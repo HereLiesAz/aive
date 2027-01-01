@@ -93,7 +93,7 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] Sync across devices through it, encrypted on the device (§2). Defaults: a passphrase you type; keys do not sync.
   - Also by default: the passphrase is stored nowhere, sync runs only on **Sync now**, memory banks only. Not compiled (Kotlin) or tested.
 - [x] Controller: Play build steps audited (2026-12-31; findings in roadmap §5).
-- [ ] Controller: Play publishing waits for CI (§5). Not mine to change without the owner: the workflows repository.
+- [x] Controller: Play publishing waits for CI. Declined by the owner (2026-12-30).
 - [x] Memory plugin and bank measurement leftovers (§2), where no device or live session is needed. Prompt delay: 1.6 s median.
 
 ### Agent queen's authority and scoring (ruled 2026-12-30, docs/architecture/REWARD_LEARNING.md)
