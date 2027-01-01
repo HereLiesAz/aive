@@ -6,7 +6,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Account sign-in on desktop (2027-01-01)
 
-- **Added** on a Source's page: account sign-in on desktop, as on Android. OpenRouter now; Hugging Face and Pollinations once their public client ids are in `gradle.properties`.
+- **Added** on a Source's page: account sign-in on desktop, as on Android. OpenRouter and Hugging Face; Pollinations once its public client id is in `gradle.properties`.
 - **Fixed** two of the queen's messages that sent you to the "Keeper's room": they name Evolve.
 
 ## Desktop: sign-in with Google, and the torn window (2027-01-01)

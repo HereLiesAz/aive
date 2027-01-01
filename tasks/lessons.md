@@ -189,3 +189,8 @@ Az agreed to "replace the file with a passphrase ... the app keeps only a scramb
 
 A fault in how the graphics card presents a window does not appear in a screen capture, and one video is not a trigger: I blamed maximizing, and it
 happened windowed too. Say what was seen, change one thing (here the renderer), and have the keeper look.
+
+## "Needs a design from you" is not handed over by "fix it" (2027-01-01)
+
+- Asked to fix a list, I began designing the capillaries, a line marked as needing Az's design. Az: "Not the capillaries yet."
+- Rule: where a line asks for the owner's design or words, show the proposal and wait; build the other lines meanwhile.

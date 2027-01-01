@@ -23,7 +23,7 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 ## 3. World and controls
 New controls need the keeper's agreement first.
 
-- **Owner.** Account sign-in for Hugging Face and Pollinations needs each site's public client ID, set as `aive.huggingfaceOAuthClientId` and `aive.pollinationsOAuthClientId` in `gradle.properties`. Until then only OpenRouter offers it.
+- **Owner.** Account sign-in for Pollinations needs its public client ID, set as `aive.pollinationsOAuthClientId` in `gradle.properties`.
 - **Owner.** Some of the queen's messages still name parts of the old interface: a creature's "Mind" and "The Story" (`strings.xml`). Choose the words.
 - **Owner.** One event in the ecology ledger is not drawn: capillaries need a design from you ([ecology](Ecology-and-the-Swarm.md), "The ledger").
 
