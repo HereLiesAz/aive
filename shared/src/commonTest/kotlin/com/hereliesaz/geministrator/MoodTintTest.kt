@@ -20,7 +20,7 @@ class MoodTintTest {
 
     private fun run(status: WorkflowRunStatus) = WorkflowRun(
         id = WorkflowRunId("r"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("w"), objective = "o",
-        status = status, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+        status = status, taskRuns = emptyMap(), createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
     )
 
     @Test fun aCreatureIsTintedOnlyWhenItNeedsKnowingAtOnce() {

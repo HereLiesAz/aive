@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import kotlin.concurrent.Volatile
 import kotlinx.serialization.Serializable
 
@@ -82,6 +83,13 @@ internal data class EcologyValues(private val overrides: Map<String, Int> = empt
     val warnBlockedSteps: Int? get() = overrides[WARN_BLOCKED_STEPS_NAME]
     val choiceExplorePercent: Int? get() = overrides[CHOICE_EXPLORE_NAME]
     val choiceMinResults: Int? get() = overrides[CHOICE_MIN_RESULTS_NAME]
+    val planSteps: Int? get() = overrides[PLAN_STEPS_NAME]
+    val planGoalClauses: Int? get() = overrides[PLAN_GOAL_CLAUSES_NAME]
+    val planReviewRounds: Int? get() = overrides[PLAN_REVIEW_ROUNDS_NAME]
+    val planRevisionRounds: Int? get() = overrides[PLAN_REVISION_ROUNDS_NAME]
+    val planResearchFacts: Int? get() = overrides[PLAN_RESEARCH_FACTS_NAME]
+    val trainingRounds: Int? get() = overrides[TRAINING_ROUNDS_NAME]
+    val trainingTasks: Int? get() = overrides[TRAINING_TASKS_NAME]
 
     /** Every value as it stands, by name. Those only the Rust rules use are here only when set. */
     fun named(): Map<String, Int> = mapOf(
@@ -151,6 +159,13 @@ internal data class EcologyValues(private val overrides: Map<String, Int> = empt
         warnBlockedSteps?.let { WARN_BLOCKED_STEPS_NAME to it },
         choiceExplorePercent?.let { CHOICE_EXPLORE_NAME to it },
         choiceMinResults?.let { CHOICE_MIN_RESULTS_NAME to it },
+        planSteps?.let { PLAN_STEPS_NAME to it },
+        planGoalClauses?.let { PLAN_GOAL_CLAUSES_NAME to it },
+        planReviewRounds?.let { PLAN_REVIEW_ROUNDS_NAME to it },
+        planRevisionRounds?.let { PLAN_REVISION_ROUNDS_NAME to it },
+        planResearchFacts?.let { PLAN_RESEARCH_FACTS_NAME to it },
+        trainingRounds?.let { TRAINING_ROUNDS_NAME to it },
+        trainingTasks?.let { TRAINING_TASKS_NAME to it },
     )
 
     companion object {
@@ -219,6 +234,13 @@ internal data class EcologyValues(private val overrides: Map<String, Int> = empt
         const val WARN_BLOCKED_STEPS_NAME = "warn.blockedSteps"
         const val CHOICE_EXPLORE_NAME = "choice.explorePercent"
         const val CHOICE_MIN_RESULTS_NAME = "choice.minResults"
+        const val PLAN_STEPS_NAME = "plan.steps"
+        const val PLAN_GOAL_CLAUSES_NAME = "plan.goalClauses"
+        const val PLAN_REVIEW_ROUNDS_NAME = "plan.reviewRounds"
+        const val PLAN_REVISION_ROUNDS_NAME = "plan.revisionRounds"
+        const val PLAN_RESEARCH_FACTS_NAME = "plan.researchFacts"
+        const val TRAINING_ROUNDS_NAME = "training.rounds"
+        const val TRAINING_TASKS_NAME = "training.tasks"
     }
 }
 
@@ -299,4 +321,35 @@ internal object EcologyValueBook {
         epochs.lastOrNull { it.atEpochMillis <= epochMillis }?.let { EcologyValues(it.values) } ?: EcologyValues()
 
     fun now(): EcologyValues = epochs.lastOrNull()?.let { EcologyValues(it.values) } ?: EcologyValues()
+}
+
+/** What a creature holds that an agent queen may set. */
+@Serializable
+internal enum class CreatureHolding { Echo, Reserve }
+
+/** Her setting of [role]'s Echo or reserve to [number] when it stood at [was], in hundredths. */
+@Serializable
+internal data class CreatureSet(
+    val atEpochMillis: Long,
+    val holding: CreatureHolding,
+    val role: RoleDefinitionId,
+    val number: Int,
+    val was: Int,
+)
+
+/**
+ * Her settings of Echo and reserve. Both are replayed from the settled runs (`EchoHistory`, `TrophicHistory`), which take
+ * each in at its time. The app installs what it kept (`queen/AuthorityBook.kt`).
+ */
+internal object CreatureSetBook {
+    @Volatile
+    private var sets: List<CreatureSet> = emptyList()
+
+    fun install(kept: List<CreatureSet>) {
+        sets = kept
+    }
+
+    /** Those of [holding] made after [after], up to [upTo], oldest first. */
+    fun between(holding: CreatureHolding, after: Long, upTo: Long): List<CreatureSet> =
+        sets.filter { it.holding == holding && it.atEpochMillis > after && it.atEpochMillis <= upTo }.sortedBy { it.atEpochMillis }
 }

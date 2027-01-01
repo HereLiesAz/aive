@@ -148,16 +148,6 @@ class WorldLogKeepingTest {
         assertEquals(said, WorldLogKeeping.saved())
     }
 
-}
-
-class LogSettingOfferedTest {
-    @Test
-    fun `the log setting is a section only where the app offers it`() {
-        assertFalse(SettingsSection.Log in SettingsActions().sections)
-        assertTrue(SettingsSection.Log in SettingsActions(log = true).sections)
-        assertTrue(SettingsSection.Log in SettingsActions(log = true).sectionsIn(SettingsGroup.Settings))
-    }
-
     @Test
     fun `a turn of an argument keeps its paragraphs and its argument`() {
         fresh()
@@ -170,5 +160,14 @@ class LogSettingOfferedTest {
         val back = WorldLogKeeping.saved().single()
         assertEquals(said.text, back.text)
         assertEquals(said.argument, back.argument)
+    }
+}
+
+class LogSettingOfferedTest {
+    @Test
+    fun `the log setting is a section only where the app offers it`() {
+        assertFalse(SettingsSection.Log in SettingsActions().sections)
+        assertTrue(SettingsSection.Log in SettingsActions(log = true).sections)
+        assertTrue(SettingsSection.Log in SettingsActions(log = true).sectionsIn(SettingsGroup.Settings))
     }
 }

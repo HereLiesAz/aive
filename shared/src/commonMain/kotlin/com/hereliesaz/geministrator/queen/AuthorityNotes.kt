@@ -7,6 +7,9 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 /** How many of her latest changes in a run Messages shows; the log holds them all. */
 private const val SHOWN = 12
 
+/** The changes that set a number; each is told as "I set this to that. It was the other." */
+private val NUMBER_OPS = setOf("value.set", "swarm.atOnce", "creature.echo", "creature.reserve")
+
 /** What she changed herself in [run], and what she asked for and was refused, one note each. */
 internal fun authorityNotes(
     definition: WorkflowDefinition, run: WorkflowRun, roles: List<RoleDefinition>, acts: List<QueenAct>,
@@ -16,8 +19,9 @@ internal fun authorityNotes(
         ?: change.creature?.let { id -> (run.roleSnapshot + roles).firstOrNull { it.id.value == id }?.name ?: change.name ?: id }
         ?: change.value
         ?: change.op
-    val args = if (act.refused == null && change.op == "value.set") {
-        listOf(queenSlot(named), change.number.toString(), change.was.toString())
+    val args = if (act.refused == null && change.op in NUMBER_OPS) {
+        val set = if (change.op.startsWith("creature.")) "$named (${change.op})" else named
+        listOf(queenSlot(set), change.number.toString(), change.was.toString())
     } else {
         listOf(queenSlot(named))
     }

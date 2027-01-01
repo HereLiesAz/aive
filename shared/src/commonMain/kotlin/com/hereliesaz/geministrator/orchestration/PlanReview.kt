@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.orchestration
 
+import com.hereliesaz.geministrator.EcologyValueBook
+import com.hereliesaz.geministrator.EcologyValues
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.workflow.WorkflowRevisionGate
@@ -24,10 +26,14 @@ import kotlinx.serialization.Serializable
  */
 
 /** How many times a plan is reviewed (and so at most one fewer reworked) before the keeper decides. The number is hers. */
-val MAX_PLAN_REVIEW_ROUNDS: Int get() = planLoopLimits.maxReviewRounds
+val MAX_PLAN_REVIEW_ROUNDS: Int get() = EcologyValueBook.now().planReviewRounds ?: planLoopLimits.maxReviewRounds
+
+/** How many tries the queen gets at a revision the gate takes, under [values]. */
+internal fun planRevisionRounds(values: EcologyValues = EcologyValueBook.now()): Int =
+    values.planRevisionRounds ?: planLoopLimits.maxRevisionRounds
 
 @Serializable
-private data class PlanLoopLimits(val maxReviewRounds: Int)
+private data class PlanLoopLimits(val maxReviewRounds: Int, val maxRevisionRounds: Int)
 
 private val planLoopLimits: PlanLoopLimits by lazy { askQueenRules<List<String>, PlanLoopLimits>("plan_loop.limits", emptyList()) }
 

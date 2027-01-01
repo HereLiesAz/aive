@@ -71,8 +71,10 @@ A queen is an agent queen when a model can speak for her and her creature (the o
 |---|---|
 | Rewrite a step not started, give it to another creature, make it wait for more, add a step, send a step round again | At once, in this swarm. A step change meets the revision gate |
 | Rest the swarm, end her own rest, stop it | At once |
+| Set how many steps of this swarm run at once (1 to 24) | At once. The swarm keeps it; the saved hive does not change |
+| Set a creature's Echo or reserve (0 to 10000) | From then. The records replayed take it in at its time; a dormant creature given a reserve wakes |
 | Rewrite a creature's instructions, rename or describe it, move it to another Source, put it to sleep, wake it, make one from another | From the next swarm |
-| Set the values below | For swarms made after the change, so records already written are not reread |
+| Set the values below | For swarms made after the change, so records already written are not reread. Memory values: at once |
 
 Values she may set, each with bounds. Each starts at the number the rule was written with, so nothing changes until she sets one (names and bounds: `authority.rs`; the app's defaults: `EcologyValues.kt`).
 
@@ -89,6 +91,13 @@ Values she may set, each with bounds. Each starts at the number the rule was wri
 | What you are told | `warn.stallMinutes`, `budgetPercent`, `costPacePercent`, `costPaceStepsLeftPercent`, `failedAttempts`, `blockedSteps`; `suggest.cooldownMinutes`, `dismissedDays` |
 | Who is asked for help | `peer.weightRelevance`, `weightHistory`, `weightCapacity`, `exploreBudget`, `provenBudget`, `historyHalf`, `maxPending`, `wakes`, `wakeCooldownSeconds`, `wakeWindowMinutes` |
 | Choice by record | `choice.explorePercent`, `minResults` |
+| Planning | `plan.steps` (a number the goal states still holds under it), `goalClauses` (never under 8), `reviewRounds`, `revisionRounds` (her tries at changing a running swarm's plan), `researchFacts` |
+| Training | `training.rounds`, `tasks`: a trainer may still only set fewer, and the spend cap is not among them |
+| Memory | `memory.likenessPercent`, `packetItems`, `packetChars`, `attempts`, `attentionPercent`, `habitRuns`, `habitSharePercent`, `habitWindow`; only where memory is attached |
+
+The memory values are your memory settings themselves: what she sets shows where you set it, holds for every swarm at once, and the later of yours and hers stands.
+
+Her setting of an Echo stands until a later run moves it. A result's confidence is read from the Echo without her settings, since scoring is not hers. Her setting of a reserve moves it by the difference she made, so a verdict or a mark given later on an earlier run still costs what it costs.
 
 A value read for a swarm is the one that stood when that swarm was made. Choices made outside any swarm's record (who is asked for help, which Source is picked by record, which creature is better fed) take the value as it stands.
 
@@ -98,21 +107,19 @@ A value read for a swarm is the one that stood when that swarm was made. Choices
 - **Approvals:** she cannot decide, remove or skip one, reword an approved step, send round a swarm's steps that include a waiting approval, or copy a creature that approves. A step she adds that changes something waits at your approval.
 - **Permissions and tools:** a step goes only to a creature that can do and use no more than its present one. A creature she makes holds what its parent holds.
 - **Spending:** budgets, allowances and caps.
-- **Your rules:** the Antagonist, waking a swarm you paused, and putting the orchestrator to sleep.
+- **Your rules:** the Antagonist (its Echo and reserve too), waking a swarm you paused, and putting the orchestrator to sleep.
 - **Outside content:** in a swarm that read it, she writes no words (instructions, objectives, names), which would otherwise be kept as yours.
 
 Every change, made or refused, is kept with her reason and what it wrote over, shown in Messages for that swarm, and written to the log (Settings > Log).
 
 **A programmatic queen** can be given the changes of a fixed shape that would be accepted as things stand (`authority.options`) and have the chosen ones applied (`applyQueenOptions`). No rule for choosing among them was given, so nothing chooses yet.
 
-**Defaults, not ruled:** the turn's timing; the Antagonist out of her reach; the trophic value of an approval by a creature counted as ecology; values taking hold for later swarms; creature changes taking hold from the next swarm; a creature she makes not being hatched, so it does not starve.
+**Defaults, not ruled:** the turn's timing; the Antagonist out of her reach; the trophic value of an approval by a creature counted as ecology; values taking hold for later swarms (memory values at once, as your settings do); the bounds of each value; creature changes taking hold from the next swarm; a creature she makes not being hatched, so it does not starve.
 
 **Not yet hers:**
 
 - The Antagonist's counts and takeover rules: refused.
-- Memory consolidation's likeness threshold and the other memory values; planning and training limits.
-- A creature's Echo and reserve directly.
-- How many steps of a swarm run at once: a setting of each swarm, not a value a rule reads, so it needs a change of its own kind.
+- Which engine does a memory stage (a choice of model), and whether creatures sort memory (it spends).
 - The two timeouts after which a step comes to you: that is when you are asked.
 - The app's own retry after its own errors, the limit on one dispute model call, and the peer mailbox's queue sizes (all mail, per sender, invitees): the app's working, not the ecology's.
 

@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.orchestration
 
+import com.hereliesaz.geministrator.EcologyValueBook
+import com.hereliesaz.geministrator.EcologyValues
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.queen.askQueenRules
 import kotlinx.serialization.Serializable
@@ -57,6 +59,8 @@ data class RequirementInputs(
      * the available roles is a writing or rhetoric role. Left false, nothing is asked of those steps.
      */
     val requireBisociation: Boolean = false,
+    /** The most steps the plan may have: an agent queen's value. For steps added to a running swarm, the one that stood when it was made. */
+    val maxSteps: Int = Requirements.MAX_PLAN_STEPS,
 )
 
 /**
@@ -130,6 +134,8 @@ private data class PlanExtractAsk(
     val availableRoleIds: List<String>,
     val bisociationRoleIds: List<String>,
     val tutorialGoal: Boolean,
+    val maxSteps: Int,
+    val maxGoalClauses: Int,
 )
 
 @Serializable
@@ -156,18 +162,25 @@ private data class PlanCheckAsk(
     val bisociationRoleIds: List<String>,
     val items: List<Requirement>,
     val steps: List<PlanCheckStep>,
+    val maxSteps: Int,
 )
 
+@Serializable
+private data class PlanStepLimitAsk(val objective: String, val maxSteps: Int)
+
 object Requirements {
-    val MAX_PLAN_STEPS: Int get() = planRulesLimits.maxPlanSteps
-    val MAX_GOAL_CLAUSES: Int get() = planRulesLimits.maxGoalClauses
+    val MAX_PLAN_STEPS: Int get() = planSteps(EcologyValueBook.now())
+    val MAX_GOAL_CLAUSES: Int get() = EcologyValueBook.now().planGoalClauses ?: planRulesLimits.maxGoalClauses
     const val REVIEW_ID = "R-review"
 
     /** True when the keeper's own words ask for the work to be reviewed. Pure; the queen decides otherwise. */
     fun asksForReview(objective: String): Boolean = askQueenRules("plan.asksForReview", objective)
 
-    /** The step limit the goal states ("at most 5 steps"), else [MAX_PLAN_STEPS]. */
-    fun stepLimit(objective: String): Int = askQueenRules("plan.stepLimit", objective)
+    /** The most steps a plan may have under [values]. */
+    internal fun planSteps(values: EcologyValues): Int = values.planSteps ?: planRulesLimits.maxPlanSteps
+
+    /** The step limit the goal states ("at most 5 steps"), never above [MAX_PLAN_STEPS], which also holds when it states none. */
+    fun stepLimit(objective: String): Int = askQueenRules("plan.stepLimit", PlanStepLimitAsk(objective, MAX_PLAN_STEPS))
 
     /** Deterministic: the same inputs give the same checklist (no clock, no model). */
     fun extract(inputs: RequirementInputs): RequirementChecklist = RequirementChecklist(
@@ -181,6 +194,8 @@ object Requirements {
                 availableRoleIds = inputs.availableRoleIds.toList(),
                 bisociationRoleIds = Bisociation.ROLE_IDS.toList(),
                 tutorialGoal = com.hereliesaz.geministrator.intro.TutorialRouter.isTutorialGoal(inputs.objective),
+                maxSteps = inputs.maxSteps,
+                maxGoalClauses = MAX_GOAL_CLAUSES,
             ),
         ),
     )
@@ -211,6 +226,7 @@ object Requirements {
                         },
                     )
                 },
+                maxSteps = inputs.maxSteps,
             ),
         )
 

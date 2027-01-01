@@ -15,6 +15,8 @@ internal data class AuthorityRun(
     val keeperPaused: Boolean,
     val pausedByQueen: Boolean,
     val untrusted: Boolean,
+    /** How many of its steps may run at once. */
+    val atOnce: Int = 0,
 )
 
 @Serializable
@@ -42,6 +44,9 @@ internal data class AuthorityCreature(
     val tools: List<String>,
     val surfaces: List<String>,
     val instructions: String,
+    /** Echo and trophic reserve in hundredths; null where the creature holds none or they are not known. */
+    val echo: Int? = null,
+    val reserve: Int? = null,
 )
 
 @Serializable

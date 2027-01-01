@@ -309,7 +309,8 @@ class ApplicationRuntime private constructor(
         if (store.state().confidences.any { it.runId == run.id.value && it.ended == ended }) return null
         val ending = "${run.id.value}|$ended"
         if (withPlatformLock(confidenceUnknown) { ending in confidenceUnknown }) return null
-        val echo = echoAfter(run)
+        // Scoring is not the queen's: her settings of Echo do not reach the confidence.
+        val echo = echoAfter(run, herSettings = false)
         val steps = run.taskRuns.values.filter { it.status == TaskRunStatus.Completed && it.byAgent }
             .mapNotNull { it.assignedRoleId?.let(echo::get) }
         val confidence = com.hereliesaz.geministrator.workflow.improvement.confidenceFromEcho(steps, placesOf(run))
@@ -795,6 +796,27 @@ class ApplicationRuntime private constructor(
 
     internal suspend fun liveDefinition(runId: WorkflowRunId): com.hereliesaz.geministrator.domain.WorkflowDefinition? =
         runtimeMutex.withLock { liveRun(runId)?.current?.definition }
+
+    /**
+     * How many steps of the live run [runId] may run at once, as she sets it. The run keeps it with its own copy of the
+     * definition, so later swarms of the same hive start as the hive is saved. Null when done, else why not.
+     */
+    internal suspend fun queenSetAtOnce(runId: WorkflowRunId, number: Int): String? = holding(runId) { live ->
+        if (live == null) return@holding getString(Res.string.rt_no_workflow)
+        val snapshot = live.current
+        val run = newestRun(snapshot.state.run)
+        if (!live.unfinished || run.globalPause != null || run.spendPause != null || run.keeperPause != null) {
+            return@holding getString(Res.string.rt_paused_or_stopped)
+        }
+        val changed = snapshot.definition.copy(
+            concurrencyPolicy = snapshot.definition.concurrencyPolicy.copy(maxConcurrentTasks = number),
+        )
+        val next = run.copy(definitionSnapshot = changed)
+        persistence.runs.put(next)
+        live.commit(snapshot.copy(definition = changed, state = snapshot.state.copy(run = next)))
+        publish(live)
+        null
+    }
 
     /** Shows what she just changed. */
     internal suspend fun queenRecorded() = runtimeMutex.withLock { publishCurrent() }
@@ -2340,6 +2362,8 @@ class ApplicationRuntime private constructor(
             objectiveExternal = run.objectiveProvenance.isUntrusted(),
             roles = rolesNow,
             availableRoleIds = rolesNow.map { it.id.value }.toSet(),
+            // Steps added to a swarm are held to the limit that stood when it was made.
+            maxSteps = com.hereliesaz.geministrator.orchestration.Requirements.planSteps(EcologyValueBook.at(run.createdAtEpochMillis)),
         )
         com.hereliesaz.geministrator.orchestration.RunExtension.introducedProblem(inputs, currentSteps, extension)?.let { return@holding it }
         val packet = com.hereliesaz.geministrator.orchestration.OrchestrationPacket(
@@ -2537,6 +2561,8 @@ class ApplicationRuntime private constructor(
             objectiveExternal = run.objectiveProvenance.isUntrusted(),
             roles = rolesNow,
             availableRoleIds = rolesNow.map { it.id.value }.toSet(),
+            // Steps added to a swarm are held to the limit that stood when it was made.
+            maxSteps = com.hereliesaz.geministrator.orchestration.Requirements.planSteps(EcologyValueBook.at(run.createdAtEpochMillis)),
         )
         com.hereliesaz.geministrator.orchestration.RunExtension.introducedProblem(inputs, currentSteps, extension)?.let { throw IllegalArgumentException(it) }
         val packet = com.hereliesaz.geministrator.orchestration.OrchestrationPacket(
@@ -2587,7 +2613,9 @@ class ApplicationRuntime private constructor(
         // Her question carries the same bounded, role-scoped passive cues as every other model call she makes (docs/passive-memory-tag-audit.md).
         val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(listOf(run.id.value), captureWorkflowId = run.id.value)
         val queen = memory.configuredVoice(model, BuiltInRoles.Orchestrator.id.value, "revision:${run.id.value}", rolesInEffect())
-        return try { negotiateRunRevision(runId = run.id) { base, baseHash, feedback ->
+        // The tries she gets are those that stood when the swarm was made.
+        val tries = com.hereliesaz.geministrator.orchestration.planRevisionRounds(EcologyValueBook.at(run.createdAtEpochMillis))
+        return try { negotiateRunRevision(tries, runId = run.id) { base, baseHash, feedback ->
             val steps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(base) ?: return@negotiateRunRevision null
             if (!queenCallAllowed() || advisoryGateFor(model.uses) != com.hereliesaz.geministrator.queen.CallDecision.Allow) return@negotiateRunRevision null
             val reply = queen.answer(
@@ -2616,7 +2644,7 @@ class ApplicationRuntime private constructor(
      * applied, or why not. Only the app calls it.
      */
     suspend fun negotiateRunRevision(
-        maxRounds: Int = com.hereliesaz.geministrator.workflow.WorkflowNegotiation.DEFAULT_MAX_ROUNDS,
+        maxRounds: Int = com.hereliesaz.geministrator.orchestration.planRevisionRounds(),
         /** The live run to revise; null takes the one on show now, and keeps to it if another is put on show meanwhile. */
         runId: WorkflowRunId? = null,
         proposer: suspend (
@@ -3870,12 +3898,13 @@ class ApplicationRuntime private constructor(
      * Only runs settled by this run's creation are included, so historical inspection cannot
      * import future activity. Legacy runs without exact snapshots contribute nothing.
      */
-    internal suspend fun loadEchoHistory(before: WorkflowRun): Map<RoleDefinitionId, Int> {
-        var history = EchoHistory()
+    internal suspend fun loadEchoHistory(before: WorkflowRun, herSettings: Boolean = true): Map<RoleDefinitionId, Int> {
+        // A history already "set through" all time takes none of her settings in.
+        var history = EchoHistory(setThrough = if (herSettings) Long.MIN_VALUE else Long.MAX_VALUE)
         for (run in settledRunsBefore(before)) {
             history = history.advance(run, usageReports(run), memoryAuthorsOfRun(run))
         }
-        return history.withBirths(before.roleSnapshot).balances
+        return history.setUpTo(before.createdAtEpochMillis).withBirths(before.roleSnapshot).balances
     }
 
     /** Settled runs with exact snapshots, oldest first; only those settled by [before]'s creation (all settled runs when null). */
@@ -3903,7 +3932,27 @@ class ApplicationRuntime private constructor(
             )
             operational = operational.advance(run, reports)
         }
-        return roleReports(roles, echo.withBirths(roles.toList()).balances, trophic.balances, operationalTraits(operational.profiles))
+        return roleReports(
+            roles, echo.setUpTo(Long.MAX_VALUE).withBirths(roles.toList()).balances, trophic.setUpTo(Long.MAX_VALUE).balances,
+            operationalTraits(operational.profiles),
+        )
+    }
+
+    /**
+     * Each of [roles]' Echo and reserve as the record now stands, for the queen who may set them. One never seen stands at no
+     * Echo and the starting reserve. The Echo is null where the core that reads it is not there.
+     */
+    internal suspend fun creatureHoldings(roles: Collection<RoleDefinition>): Map<RoleDefinitionId, Pair<Int?, Int>> {
+        val echo = try {
+            var history = EchoHistory()
+            for (run in settledRunsBefore(null)) history = history.advance(run, usageReports(run), memoryAuthorsOfRun(run))
+            history.setUpTo(Long.MAX_VALUE).withBirths(roles.toList()).balances
+        } catch (_: NativeCoreUnavailable) {
+            null
+        }
+        val reserves = trophicBalances(null)
+        val start = EcologyValueBook.now().trophicStart
+        return roles.associate { it.id to (echo?.let { held -> held[it.id] ?: 0 } to (reserves[it.id] ?: start)) }
     }
 
     /** Who wrote each stored memory the run's requests carried, from the live memory layer; empty if none is attached. */
@@ -3926,7 +3975,7 @@ class ApplicationRuntime private constructor(
             history.advance(
                 run, usageReports(run), run.id.value in marks.keeperPoor, marks.pointsOf(run.id.value), run.id.value in marks.queenPoor,
             )
-        }.balances
+        }.setUpTo(before?.createdAtEpochMillis ?: Long.MAX_VALUE).balances
     }
 
     /** What crossed each dependency of [before]'s hive over its settled earlier runs (TissueLife.kt), by (producer, consumer) task ids. */
@@ -4044,8 +4093,11 @@ class ApplicationRuntime private constructor(
     }
 
     /** Each role's Echo, in hundredths, as [run] left it: what it began with, and what it heard in the run. */
-    private suspend fun echoAfter(run: WorkflowRun): Map<RoleDefinitionId, Int> =
-        EchoHistory(balances = loadEchoHistory(run)).advance(run, usageReports(run), memoryAuthorsOfRun(run)).balances
+    private suspend fun echoAfter(run: WorkflowRun, herSettings: Boolean = true): Map<RoleDefinitionId, Int> =
+        EchoHistory(
+            balances = loadEchoHistory(run, herSettings),
+            setThrough = if (herSettings) run.createdAtEpochMillis else Long.MAX_VALUE,
+        ).advance(run, usageReports(run), memoryAuthorsOfRun(run)).balances
 
     suspend fun saveRole(role: RoleDefinition) {
         roleMutex.withLock { putRole(role) }

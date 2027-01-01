@@ -22,6 +22,7 @@ import com.hereliesaz.geministrator.domain.isUntrustedContext
 import com.hereliesaz.geministrator.domain.resolveRoleCollection
 import com.hereliesaz.geministrator.events.ApprovalDecisionReceived
 import com.hereliesaz.geministrator.log.AppLog
+import com.hereliesaz.geministrator.memory.MemoryRuntimeBridge
 import com.hereliesaz.geministrator.orchestration.RunExtension
 import com.hereliesaz.geministrator.queen.AuthorityCreature
 import com.hereliesaz.geministrator.queen.AuthorityRun
@@ -160,7 +161,7 @@ private suspend fun ApplicationRuntime.previous(runId: WorkflowRunId, change: Qu
         "creature.instructions" -> role?.instructions
         "creature.describe" -> role?.let { it.name + ": " + it.description }
         "creature.source" -> role?.preferredProviderId?.value
-        "value.set" -> change.was?.toString()
+        "value.set", "swarm.atOnce", "creature.echo", "creature.reserve" -> change.was?.toString()
         else -> null
     }.orEmpty()
 }
@@ -195,6 +196,7 @@ internal suspend fun ApplicationRuntime.authoritySituation(runId: WorkflowRunId)
             requiresAuthority = task.requiredRoleAuthority?.name,
         )
     }
+    val held = creatureHoldings(roles.filter { it.executionSource == RoleExecutionSource.Agent })
     // Instructions go with the creatures that have a step here; the rest of the roster is named only.
     val working = definition.tasks.mapNotNullTo(mutableSetOf()) { it.roleId }
     return AuthoritySituation(
@@ -209,6 +211,7 @@ internal suspend fun ApplicationRuntime.authoritySituation(runId: WorkflowRunId)
             pausedByQueen = authority.restIsHers(runId.value, run.keeperPause?.pausedAtEpochMillis),
             untrusted = run.objectiveProvenance.isUntrusted() ||
                 run.taskRuns.values.any { state -> state.artifacts.any { it.isUntrustedContext() } },
+            atOnce = definition.concurrencyPolicy.maxConcurrentTasks,
         ),
         steps = steps,
         creatures = roles.map { role ->
@@ -223,13 +226,17 @@ internal suspend fun ApplicationRuntime.authoritySituation(runId: WorkflowRunId)
                 tools = role.toolCeiling,
                 surfaces = role.surfaces.map { it.alias },
                 instructions = if (role.id in working) ControlRedaction.scrub(role.instructions) else "",
+                echo = held[role.id]?.first,
+                reserve = held[role.id]?.second,
             )
         },
         sources = providerRegistry.providerIds.map { it.value }.sorted(),
-        // The dispute rounds stand at the keeper's adopted number until she sets her own.
+        // The dispute rounds stand at the keeper's adopted number until she sets her own. The memory values are the
+        // keeper's memory settings.
         values = EcologyValueBook.now().let { values ->
             values.named() + (EcologyValues.DISPUTE_ROUNDS_NAME to
-                (values.disputeRounds ?: providerRegistry.decisionRules.rules().disputeRounds))
+                (values.disputeRounds ?: providerRegistry.decisionRules.rules().disputeRounds)) +
+                MemoryRuntimeBridge.values?.named().orEmpty()
         },
     )
 }
@@ -296,6 +303,7 @@ private suspend fun ApplicationRuntime.applyChange(runId: WorkflowRunId, change:
             }
         }
         "swarm.stop" -> if (cancelActiveRun(runId)) null else "The swarm was not running."
+        "swarm.atOnce" -> queenSetAtOnce(runId, requireNotNull(change.number))
         "creature.instructions" -> editRole(change.creature) { it.copy(instructions = requireNotNull(change.instructions)) }
         "creature.describe" -> editRole(change.creature) {
             it.copy(name = change.name ?: it.name, description = change.description ?: it.description)
@@ -303,6 +311,9 @@ private suspend fun ApplicationRuntime.applyChange(runId: WorkflowRunId, change:
         "creature.source" -> editRole(change.creature) {
             it.copy(preferredProviderId = AgentProviderId(requireNotNull(change.source)))
         }
+        "creature.echo" -> setHolding(change, CreatureHolding.Echo)
+        // A dormant creature given a reserve wakes, as it does when what starved it is taken back.
+        "creature.reserve" -> setHolding(change, CreatureHolding.Reserve).also { if (it == null) wakeDormantRoles() }
         "creature.sleep" -> editRole(change.creature) { it.copy(enabled = false, dormant = false) }
         "creature.wake" -> editRole(change.creature) { it.copy(enabled = true, dormant = false) }
         "creature.make" -> {
@@ -326,11 +337,25 @@ private suspend fun ApplicationRuntime.applyChange(runId: WorkflowRunId, change:
             null
         }
         "value.set" -> {
-            authority.setValue(requireNotNull(change.value), requireNotNull(change.number), queenNow())
+            val name = requireNotNull(change.value)
+            val number = requireNotNull(change.number)
+            if (name.startsWith("memory.")) {
+                val memory = MemoryRuntimeBridge.values ?: return "Memory is not attached."
+                memory.set(name, number)
+            } else {
+                authority.setValue(name, number, queenNow())
+            }
             null
         }
         else -> "There is no such change."
     }
+}
+
+private suspend fun ApplicationRuntime.setHolding(change: QueenChange, holding: CreatureHolding): String? {
+    val id = RoleDefinitionId(requireNotNull(change.creature))
+    if (storedRoles().none { it.id == id }) return "The creature is gone."
+    authority.setCreature(CreatureSet(queenNow(), holding, id, requireNotNull(change.number), requireNotNull(change.was)))
+    return null
 }
 
 private suspend fun ApplicationRuntime.editRole(id: String?, edit: (RoleDefinition) -> RoleDefinition): String? =

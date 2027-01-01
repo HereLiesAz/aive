@@ -13,7 +13,8 @@ use serde::Serialize;
 
 use crate::{read, unknown, write};
 
-pub(crate) use requirements::Verdict;
+pub(crate) use requirements::{Verdict, MAX_GOAL_CLAUSES, MAX_PLAN_STEPS};
+pub(crate) use research::MAX_RESEARCH_FACTS;
 pub(crate) use review::MAX_VERDICT_CHARS;
 pub(crate) use shape::{first_step, override_instruction};
 
@@ -25,7 +26,8 @@ mod review;
 mod shape;
 mod staffing;
 
-/// The numbers of these rules that the app reads too.
+/// The numbers of these rules that the app reads too. The first, second and last are where the values an agent queen may
+/// set start; a call that uses one takes hers.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Limits {
@@ -67,7 +69,10 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
     match op {
         "limits" => write(&LIMITS),
         "asksForReview" => write(&requirements::asks_for_review(&read::<String>(json)?)),
-        "stepLimit" => write(&requirements::step_limit(&read::<String>(json)?)),
+        "stepLimit" => {
+            let ask: requirements::StepLimitAsk = read(json)?;
+            write(&requirements::step_limit(&ask.objective, ask.max_steps))
+        }
         "requirements" => write(&requirements::extract(&read(json)?)),
         "checkPure" => write(&requirements::check_pure(&read(json)?)),
         "approves" => write(&requirements::approves(&read::<Vec<_>>(json)?)),
@@ -99,7 +104,7 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
         "newWorkflowInstruction" => write(&instruction::new_workflow(&read(json)?)),
         "researchPrompt" => write(&research::prompt(&read(json)?)),
         "researchCandidates" => write(&research::candidates(&read(json)?)),
-        "researchKept" => write(&research::kept(&read::<Vec<_>>(json)?)),
+        "researchKept" => write(&research::kept(&read(json)?)),
         "researchReference" => write(&research::reference(&read(json)?)),
         "revisionPrompt" => write(&proposer::prompt(&read(json)?)),
         "revisionSteps" => write(&proposer::parse(&read(json)?)),

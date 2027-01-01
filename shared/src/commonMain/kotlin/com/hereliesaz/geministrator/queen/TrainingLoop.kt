@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.queen
 
+import com.hereliesaz.geministrator.EcologyValueBook
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.HallMonitorRole
 import kotlinx.serialization.Serializable
@@ -35,9 +36,21 @@ private fun TrainerLimit.wire() = TrainingTrainerWire(rounds, tasks, spendUsd?.t
 @Serializable
 private data class TrainingAsked(val base: TrainingLimitsWire, val trainer: TrainingTrainerWire?)
 
-/** The defaults, held to the keeper's hourly spend cap when there is one. */
-fun defaultTrainingLimits(keeperSpendCapUsd: Double? = null): TrainingLimits =
-    askQueenRules<String?, TrainingLimitsWire>("training.defaultLimits", keeperSpendCapUsd?.toString()).limits()
+@Serializable
+private data class TrainingDefaultsAsk(val keeperCap: String?, val rounds: Int?, val tasks: Int?)
+
+/**
+ * The defaults, held to the keeper's hourly spend cap when there is one. [rounds] and [tasks] are an agent queen's values; a
+ * training already launched passes those that stood when it was made.
+ */
+fun defaultTrainingLimits(
+    keeperSpendCapUsd: Double? = null,
+    rounds: Int? = EcologyValueBook.now().trainingRounds,
+    tasks: Int? = EcologyValueBook.now().trainingTasks,
+): TrainingLimits =
+    askQueenRules<TrainingDefaultsAsk, TrainingLimitsWire>(
+        "training.defaultLimits", TrainingDefaultsAsk(keeperSpendCapUsd?.toString(), rounds, tasks),
+    ).limits()
 
 /**
  * [base] tightened by [trainer]: each number is the smaller of the two, never the larger. A value below one (or not a number)
