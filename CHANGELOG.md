@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Pairing the Claude connector (2027-01-01)
+
+- **Fixed** the connector refused every pairing code as no longer valid: it could not reach the relay. Tests written, not run.
+- **Changed** release installers for computers are given Google's desktop secret. Google sign-in is still off until the two client ids are set.
+
 ## On npm (2027-01-01)
 
 - **Added** `npm install -g @hereliesaz/aive` installs the terminal programs (0.1.0). Not yet installed from there or run.
