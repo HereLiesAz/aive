@@ -13,7 +13,7 @@ class TutorialRouterTest {
 
     @Test
     fun aNarrowRequestIsFocused() {
-        assertEquals(TutorialScope.Focused, TutorialRouter.classify("Teach me how the Story works"))
+        assertEquals(TutorialScope.Focused, TutorialRouter.classify("Teach me how History works"))
         assertEquals(TutorialScope.Focused, TutorialRouter.classify("Show me the Nanny"))
     }
 

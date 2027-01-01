@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="timeline_rail">Story of this swarm. Drag to look at an earlier step.</string>
+    <string name="timeline_rail">History of this swarm. Drag to look at an earlier step.</string>
     <string name="timeline_viewing">viewing tick %1$d of %2$d</string>
     <string name="timeline_focus_tick">Tick %1$d</string>
     <string name="timeline_at_started">%1$s started</string>
