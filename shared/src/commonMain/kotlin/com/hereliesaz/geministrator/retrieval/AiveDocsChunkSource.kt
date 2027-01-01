@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.retrieval
 
+import com.hereliesaz.geministrator.AppDocs
 import com.hereliesaz.geministrator.domain.TaskResource
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.resources.Res
@@ -41,7 +42,8 @@ object AiveDocsResources {
  * a request without one gets nothing, so ordinary hives are untouched. Each file is split on Markdown headings into
  * chunks of at most [maxChars] characters labelled `docs/File.md > Heading`; the topics of the resource narrow them
  * to the sections that mention one. The text is the app's own, but goes through the same Context Packer as every
- * other chunk and is never marked as written by the keeper. A source that fails contributes nothing.
+ * other chunk and is never marked as written by the keeper. A source that fails contributes nothing. Other authors'
+ * guides packed beside the docs ([AppDocs.BLOOD_FOLDER]) are not the app's and give no chunks.
  */
 class AiveDocsChunkSource(
     private val loader: suspend () -> Map<String, String> = { AiveDocsResources.load() },
@@ -101,6 +103,7 @@ class AiveDocsChunkSource(
             if (maxChars < MIN_CHARS) return emptyList()
             val out = mutableListOf<TextChunk>()
             for ((path, raw) in docs.toSortedPairs()) {
+                if (path.startsWith(AppDocs.BLOOD_FOLDER)) continue
                 try {
                     var index = 0
                     for ((title, body) in sections(raw)) {

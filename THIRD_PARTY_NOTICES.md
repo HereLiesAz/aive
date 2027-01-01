@@ -187,6 +187,10 @@ The corresponding source of the bundled proot, libtalloc and libandroid-shmem is
 | Liquid AI LFM3-VL-2B as a LiteRT-LM `.litertlm` file (litert-community, offered in the Store, pinned by commit, size and SHA-256) | A creature's mind on this device that can read an image | LFM Open License v1.0, as above |
 | MiniLM sentence-embedding model (Association Linker) | Memory associations and summary embeddings | Apache License 2.0 (upstream: `sentence-transformers/all-MiniLM-L6-v2`) |
 
+## Blood language guide (fetched at build time)
+
+The app carries the agent guide of [Blood](https://github.com/anomalyco/blood) (`skills/blood/` of its `dev` branch), unchanged except that `SKILL.md` is named `GUIDE.md`. MIT licence, Copyright (c) 2026 Anomaly. The licence text is packed beside it (`blood/LICENSE.md`).
+
 ## Programs fetched at run time
 
 llama.cpp runs a GGUF model from the Store ([Local GGUF](docs/Local-GGUF.md)). A computer that has none downloads the project's official build; the
