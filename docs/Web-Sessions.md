@@ -27,10 +27,10 @@ Evolve › Sources › the account › **Sign in to Claude** (or the site's own 
 
 - Android: a window with the site's own sign-in page. The password is typed into the site, never into the app. **Done** reads the cookies the site set,
   seals them with the Android Keystore (the same key and store as an API key; `AndroidProviderCredentialStore.writeSession`), and wipes the WebView's own copy.
-- Desktop: the keeper's browser opens on the sign-in page with a throw-away profile. The app watches that browser over the DevTools protocol (this machine
-  only) until the site's session cookie appears, reads the cookies, keeps them in the operating system's protected store (macOS Keychain, the Secret
-  Service, or Windows DPAPI; `DesktopProviderCredentialStore.writeSession`, in pieces), then closes the window and deletes the profile. With no protected place on
-  this computer, sign-in says so and keeps nothing.
+- Desktop: the keeper's browser opens on the sign-in page with a throw-away profile and no debugging port, which Google's sign-in refuses. Close the window
+  once signed in (on a Mac, quit that browser). The app then opens the profile unseen, reads the cookies over the DevTools protocol (this machine only),
+  keeps them in the operating system's protected store (macOS Keychain, the Secret Service, or Windows DPAPI; `DesktopProviderCredentialStore.writeSession`,
+  in pieces) and deletes the profile. With no protected place on this computer, sign-in says so and keeps nothing.
 - The session is never written to the app's settings, the event log, a run's records or a trace. **Sign out** (or removing the Source) forgets it.
 - A session that expired is reported as `Unauthorized: your Claude session has expired…`, which the app files as a rejected key: the Source is marked, and
   its page offers **Sign in again**.

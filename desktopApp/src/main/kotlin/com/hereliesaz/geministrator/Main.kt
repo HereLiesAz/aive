@@ -91,6 +91,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 
 fun main() {
+    chooseRenderApi()
     // Before anything opens a credential store, a database or a port: a copy already open on this data shows its window, and this one ends.
     val instance = DesktopInstance()
     val start = instance.start()

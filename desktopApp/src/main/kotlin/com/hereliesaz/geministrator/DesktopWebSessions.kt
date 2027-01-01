@@ -37,9 +37,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Claude, ChatGPT and Gemini through the keeper's own signed-in account, on the desktop (docs/Web-Sessions.md). The keeper signs in on the site's own
- * page in their own Chromium-based browser (a window of its own, with a throw-away profile); Aive never sees a password. It watches that browser,
- * over the DevTools protocol on this machine only, until the site has set its session, reads the cookies, seals them in the operating system's
- * protected store ([DesktopProviderCredentialStore.writeSession]) and closes the window and deletes its profile. An ask replays the cookies against the
+ * page in their own Chromium-based browser (a window of its own, with a throw-away profile); Aive never sees a password. Once the keeper closes
+ * that window, Aive opens the profile unseen, reads the cookies over the DevTools protocol on this machine only, seals them in the operating system's
+ * protected store ([DesktopProviderCredentialStore.writeSession]) and deletes the profile. An ask replays the cookies against the
  * site's chat service, or, when that is refused, opens a hidden browser that carries them and drives the page ([withChat]), then closes it.
  *
  * NOT run against the live sites (no account here); where this computer has no protected place to keep a session, sign-in says so and keeps nothing.
@@ -61,32 +61,32 @@ internal class DesktopWebSessions(
         store.clearSession(vendor.providerId)
     }
 
+    /**
+     * A plain window with nothing able to drive it: Google, which most of these sites offer to sign in with, refuses a browser that has a
+     * debugging port open. The keeper closes the window once signed in; the same profile is then opened unseen, only to read what the site set.
+     */
     override suspend fun signIn(vendor: WebVendor): WebSignInResult = withContext(Dispatchers.IO) {
-        val running = launch(headless = false, startUrl = vendor.signInUrl)
+        val profile = Files.createTempDirectory("aive-websession-")
         try {
-            val deadline = System.currentTimeMillis() + SIGN_IN_MILLIS
-            var seenAt: Long? = null
-            while (System.currentTimeMillis() < deadline) {
-                if (!running.process.isAlive) return@withContext WebSignInResult(false, "The browser window was closed before the sign-in finished.")
-                val jar = runCatching { cookiesOf(running, vendor) }.getOrDefault("")
-                if (vendor.looksSignedIn(jar)) {
-                    // The session is set; give the page a moment to set the rest, then take it.
-                    val first = seenAt ?: System.currentTimeMillis().also { seenAt = it }
-                    if (System.currentTimeMillis() - first >= SETTLE_MILLIS) {
-                        val final = runCatching { cookiesOf(running, vendor) }.getOrDefault(jar).ifBlank { jar }
-                        if (!store.writeSession(vendor.providerId, final)) {
-                            return@withContext WebSignInResult(false, "This computer has no protected place to keep a session (the keychain, Secret Service or Windows DPAPI), so nothing was kept.")
-                        }
-                        return@withContext WebSignInResult(true)
-                    }
-                }
-                delay(POLL_MILLIS)
+            val window = start(signInCommand(browser.absolutePath, profile.toAbsolutePath().toString(), vendor.signInUrl))
+            try {
+                withTimeoutOrNull(SIGN_IN_MILLIS) { while (window.isAlive) delay(POLL_MILLIS) }
+                    ?: return@withContext WebSignInResult(false, "The sign-in window was not closed within ${SIGN_IN_MILLIS / 60_000} minutes.")
+            } finally {
+                if (window.isAlive) window.destroyForcibly()
             }
-            WebSignInResult(false, "The sign-in did not finish in ${SIGN_IN_MILLIS / 60_000} minutes.")
+            val jar = launch(profile).use { cookiesOf(it, vendor) }
+            when {
+                !vendor.looksSignedIn(jar) -> WebSignInResult(false, "The browser window was closed before the sign-in finished.")
+                !store.writeSession(vendor.providerId, jar) -> WebSignInResult(false, "This computer has no protected place to keep a session (the keychain, Secret Service or Windows DPAPI), so nothing was kept.")
+                else -> WebSignInResult(true)
+            }
         } finally {
-            running.close()
+            profile.toFile().deleteRecursively()
         }
     }
+
+    override val signInEndsWhenClosed: Boolean get() = true
 
     override val takesBrowserSession: Boolean get() = true
 
@@ -103,7 +103,7 @@ internal class DesktopWebSessions(
 
     override suspend fun <T> withChat(vendor: WebVendor, guest: Boolean, read: suspend (AiModePage) -> T): T = withContext(Dispatchers.IO) {
         val jar = if (guest) "" else store.readSession(vendor.providerId) ?: throw WebSessionExpired(vendor)
-        val running = launch(headless = true, startUrl = "about:blank")
+        val running = launch(Files.createTempDirectory("aive-websession-"))
         try {
             val page = openPage(running, "about:blank")
             try {
@@ -139,21 +139,17 @@ internal class DesktopWebSessions(
         }
     }
 
-    private suspend fun launch(headless: Boolean, startUrl: String): Running {
-        val profile = Files.createTempDirectory("aive-websession-")
-        val command = buildList {
-            add(browser.absolutePath)
-            if (headless) add("--headless=new")
-            add("--remote-debugging-port=0")
-            add("--remote-debugging-address=127.0.0.1")
-            add("--user-data-dir=${profile.toAbsolutePath()}")
-            add("--no-first-run")
-            add("--no-default-browser-check")
-            add("--disable-extensions")
-            if (headless) add("--user-agent=$userAgent")
-            add(startUrl)
-        }
-        val process = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+    private fun start(command: List<String>): Process =
+        ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+
+    /** An unseen browser of [profile], driven over its debugging port. Closing it deletes the profile. */
+    private suspend fun launch(profile: Path): Running {
+        val process = start(
+            browserCommand(
+                browser.absolutePath, profile.toAbsolutePath().toString(), "about:blank",
+                listOf("--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", "--user-agent=$userAgent"),
+            ),
+        )
         return try {
             repeat(80) {
                 ChromiumLocator.portFrom(File(profile.toFile(), "DevToolsActivePort").takeIf { it.isFile }?.readText())?.let { return Running(process, profile, it) }
@@ -215,8 +211,15 @@ internal class DesktopWebSessions(
 
     companion object {
         const val SIGN_IN_MILLIS = 6 * 60_000L
-        const val SETTLE_MILLIS = 4_000L
-        const val POLL_MILLIS = 1_500L
+        const val POLL_MILLIS = 500L
+
+        /** A browser on [profile], a data folder of its own, opening [startUrl]. */
+        fun browserCommand(browser: String, profile: String, startUrl: String, extra: List<String>): List<String> =
+            listOf(browser, "--user-data-dir=$profile", "--no-first-run", "--no-default-browser-check", "--disable-extensions") + extra + startUrl
+
+        /** The window the keeper signs in to: no debugging port, and no background process once it is closed, so that closing ends it. */
+        fun signInCommand(browser: String, profile: String, signInUrl: String): List<String> =
+            browserCommand(browser, profile, signInUrl, listOf("--disable-background-mode"))
 
         /** A browser identity for [os] with [major] (the installed browser's major version); Chrome reports the rest as zeros. */
         fun userAgentFor(os: String, major: Int?): String {
