@@ -152,6 +152,14 @@ pub struct Live {
     pub(super) listings: std::collections::BTreeMap<&'static str, Result<Value, String>>,
     /// Those read since the screen was opened.
     pub(super) listed: Vec<&'static str>,
+    /// Roles read in full, by id. Null for one the app would not give.
+    pub role_details: std::collections::BTreeMap<String, Value>,
+    /// Repositories read one at a time, by id.
+    pub(super) repo_details: std::collections::BTreeMap<String, Value>,
+    /// What the Store was last searched for.
+    pub(super) store_query: String,
+    /// The app's latest words on moving between Sources.
+    pub failovers: Vec<Value>,
     /// A draft has been asked for and not answered.
     pub(super) drafting: bool,
     /// A draft as it arrived, until `d` shows it.
@@ -524,6 +532,12 @@ impl Live {
             }
             Screen::Creatures => {
                 asks.push(Ask::get(Tag::Roles, "/roles"));
+                if let Some(id) = self.chosen() {
+                    if !self.role_details.contains_key(id) {
+                        let path = format!("/roles/{}", segment(id));
+                        asks.push(Ask::get(Tag::Role(id.into()), path));
+                    }
+                }
                 if !self.sources_read {
                     asks.push(Ask::get(Tag::Sources, "/providers"));
                 }
@@ -616,6 +630,21 @@ impl Live {
                 self.recall_failed(tag.clone(), why);
                 return Vec::new();
             }
+            (Err(why), Tag::Role(id)) => {
+                self.role_details.insert(id.clone(), Value::Null);
+                self.note = why;
+                self.dirty = true;
+                return Vec::new();
+            }
+            (Err(why), Tag::Repository(_)) => {
+                self.note = why;
+                self.dirty = true;
+                return Vec::new();
+            }
+            (Err(why), Tag::Store(query)) => {
+                self.took_store(query, Err(why));
+                return Vec::new();
+            }
             (Err(why), Tag::Listing(path)) => {
                 self.listed.push(path);
                 self.listings.insert(path, Err(why));
@@ -652,6 +681,11 @@ impl Live {
             Tag::Sources => {
                 self.sources_read = true;
                 set(
+                    &mut self.failovers,
+                    list(&value, "failoverNotes"),
+                    &mut self.dirty,
+                );
+                set(
                     &mut self.sources,
                     list(&value, "providers"),
                     &mut self.dirty,
@@ -665,6 +699,15 @@ impl Live {
             }
             Tag::Farewell => {}
             Tag::Draft => self.take_draft(&value),
+            Tag::Role(id) => {
+                self.role_details.insert(id, value);
+                self.dirty = true;
+            }
+            Tag::Repository(id) => {
+                self.repo_details.insert(id, value["repository"].clone());
+                self.dirty = true;
+            }
+            Tag::Store(query) => self.took_store(&query, Ok(value)),
             Tag::Keeper(id) => {
                 self.keeper_trouble.clear();
                 self.dirty |= self.keeper_view.get(&id) != Some(&value);
@@ -843,20 +886,25 @@ impl Live {
             self.note.clear();
             self.scroll = 0;
             self.sources_read = false;
-            self.listed.clear();
+            self.forget_read();
             return self.refresh(now_ms);
         }
         match k {
             Key::Char('q') => self.quit = true,
             Key::Char('r') => {
                 self.sources_read = false;
-                self.listed.clear();
+                self.forget_read();
                 self.reread_recall();
                 return self.refresh(now_ms);
             }
             _ if self.screen == Screen::World => self.orbit(k),
-            Key::Up | Key::Char('k') => self.step(false),
-            Key::Down | Key::Char('j') => self.step(true),
+            Key::Up | Key::Char('k') | Key::Down | Key::Char('j') => {
+                self.step(matches!(k, Key::Down | Key::Char('j')));
+                // The chosen creature's instructions are read at once.
+                if self.screen == Screen::Creatures {
+                    return self.refresh(now_ms);
+                }
+            }
             // Among the memories, Enter reads the chosen one.
             Key::Enter if self.recalled().is_some() => return self.refresh(now_ms),
             Key::Enter => return self.open(now_ms),
@@ -912,6 +960,13 @@ impl Live {
             _ => {}
         }
         Vec::new()
+    }
+
+    /// What is read once and kept is read again.
+    fn forget_read(&mut self) {
+        self.listed.clear();
+        self.role_details.clear();
+        self.repo_details.clear();
     }
 
     /// The chosen row, only while it is still listed.
@@ -979,7 +1034,8 @@ impl Live {
                         "Approvals are decided in the app, or with `aive`, not here.".into();
                 }
             }
-            Screen::World | Screen::More => return Vec::new(),
+            Screen::More => return self.more_open(&id),
+            Screen::World => return Vec::new(),
         }
         self.refresh(now_ms)
     }

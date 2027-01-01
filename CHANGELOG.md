@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## More to see from a terminal (2027-01-01)
+
+- **Added** `aive-cli` shows what a step cost, where it ran and what it wrote; a creature's instructions and why its Source is failing; local agents; a repository's state; and searches the Store. Not yet run against a real app.
+- **Fixed** `aive-cli` names the creature in a swarm's events.
+
 ## Memory sync (2027-01-01)
 
 - **Added** **Sync memory** under the private repository (Settings › Repositories › GitHub), off until switched on: type a passphrase and press **Sync now** on each device, and each adds what the others remember. It only adds; keys and settings do not go; it does not run by itself. Not yet run.

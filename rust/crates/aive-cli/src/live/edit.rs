@@ -481,6 +481,9 @@ impl Live {
                     self.drafting = true;
                     self.note = "The queen is drafting.".into();
                     self.asked = Some(form);
+                } else if matches!(form.purpose, Purpose::Find) {
+                    self.find_packages(form.fields[0].typed());
+                    self.note.clear();
                 } else if matches!(form.purpose, Purpose::Search { .. }) {
                     self.search_recall(form.fields[0].typed());
                     self.note.clear();

@@ -217,6 +217,8 @@ pub enum Purpose {
         /// Which question, so a newer one is not answered with these words.
         key: String,
     },
+    /// What to look for in the Store.
+    Find,
     /// What to look for among a swarm's memories.
     Search {
         /// The swarm.
@@ -379,6 +381,11 @@ impl Form {
                 let mut ask = Ask::act("POST", path, body, "Replied.");
                 ask.desk = true;
                 ask
+            }
+            Purpose::Find => {
+                let query = field(0)?.typed();
+                let path = super::more::store_path(query);
+                Ask::get(super::link::Tag::Store(query.to_owned()), path)
             }
             Purpose::Search { swarm } => {
                 let path = super::recall::list_path(swarm, field(0)?.typed(), 0);

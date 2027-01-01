@@ -34,6 +34,12 @@ pub enum Tag {
     Draft,
     /// A view on the More screen, by its path.
     Listing(&'static str),
+    /// `GET /roles/{id}`: a role's instructions.
+    Role(String),
+    /// `GET /repositories/{id}`: how one repository stands.
+    Repository(String),
+    /// `GET /packages`, by what was searched for.
+    Store(String),
     /// `GET /keeper/runs/{id}`: how a swarm stands, for the keeper.
     Keeper(String),
     /// A lot of a swarm's memories, by its path.

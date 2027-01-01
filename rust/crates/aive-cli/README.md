@@ -30,10 +30,10 @@ Control API** on), or with `--serve` finds `aive serve` as `aive desk` does.
 |---|---|---|
 | `1` | World | The swarm still going (or the one you opened), a creature per step, joined by what waits on what. `h j k l` orbit, `+ -` zoom, `Tab` or a click picks a creature. |
 | `2` | Hives | `s` starts one with what you type, `S` with text files or a repository too. `n` makes one, `d` has the queen draft one (nothing is saved until you send it), `e` renames it, `D` deletes it. `Enter` opens it: its creatures, with `a` add, `e` change, `D` remove. |
-| `3` | Swarms | `Enter` opens one: its steps, what they left, its events. `x` stops it, after a `y`. On the open one, `p` pauses or resumes, `g` or `b` judges it good or poor once it has ended, and `a` answers what a creature asks. `m` lists what it remembers (`Enter` reads one, `/` searches, `n` adds one, `m` reads more, `Esc` back); `t` trains a role from it. |
-| `4` | Creatures | `Enter` sets the Source a creature uses. |
+| `3` | Swarms | `Enter` opens one: its steps (attempt, Source, tokens), what they left and said, its events. `x` stops it, after a `y`. On the open one, `p` pauses or resumes, `g` or `b` judges it good or poor once it has ended, and `a` answers what a creature asks. `m` lists what it remembers (`Enter` reads one, `/` searches, `n` adds one, `m` reads more, `Esc` back); `t` trains a role from it. |
+| `4` | Creatures | Under the chosen one: what it does, its instructions, and why its Source is failing. `Enter` sets the Source it uses. |
 | `5` | Waiting | What asks for you. With `--serve`, `Enter` reads what another program asks; `y` allows it (only once all of it has been drawn, and only if all of it can be), `n` declines. |
-| `6` | More | Proposals, schedules, packages, repositories and settings, to look at. With `--serve`, desk sessions too; `D` removes one. `o` switches a schedule, `n` runs it now; `e` changes a spend cap or a Source's model; `c` checks an MCP server, `D` removes it; `o` switches compute sharing. |
+| `6` | More | Proposals, schedules, packages, repositories, local agents and settings, to look at. `/` searches the Store; `Enter` on a repository reads how it stands. With `--serve`, desk sessions too; `D` removes one. `o` switches a schedule, `n` runs it now; `e` changes a spend cap or a Source's model; `c` checks an MCP server, `D` removes it; `o` switches compute sharing. |
 
 `j k`/arrows move, `[` `]` scroll what is under a list, `Esc` closes, `r` reads
 again, `q` quits. The screen is read
