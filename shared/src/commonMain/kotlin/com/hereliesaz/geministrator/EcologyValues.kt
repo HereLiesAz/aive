@@ -17,35 +17,39 @@ internal data class EcologyValues(private val overrides: Map<String, Int> = empt
     val trophicFed: Int get() = overrides[TROPHIC_FED_NAME] ?: TROPHIC_FED
     val trophicHungry: Int get() = overrides[TROPHIC_HUNGRY_NAME] ?: TROPHIC_HUNGRY
 
-    /** The generator's amount of mutation and the Echo past which it adds no more; null leaves the Rust values. */
+    /** The generator's amount of mutation; null leaves the Rust value. */
     val mutationChance: Int? get() = overrides[MUTATION_CHANCE_NAME]
-    val echoThatAdds: Int? get() = overrides[MUTATION_ECHO_NAME]
 
-    val inbreedingKinship: Int get() = overrides[KINSHIP_NAME] ?: INBREEDING_KINSHIP
-    val inbreedingRate: Int get() = overrides[INBREEDING_RATE_NAME] ?: INBREEDING_RATE
 
-    val echoOwnOutput: Int get() = overrides[ECHO_OWN_NAME] ?: ECHO_OWN_OUTPUT
-    val echoNearClone: Int get() = overrides[ECHO_NEAR_CLONE_NAME] ?: ECHO_NEAR_CLONE
-    val echoStrangerPerPoint: Int get() = overrides[ECHO_STRANGER_NAME] ?: ECHO_STRANGER_PER_POINT
+
+    /*
+     * How Echo is counted, and what it does, is fixed: nothing sets these, since a value that raises a line or takes
+     * Echo off faster erases what was measured. An epoch kept from before is not read for them.
+     */
+    val inbreedingKinship: Int get() = INBREEDING_KINSHIP
+    val inbreedingRate: Int get() = INBREEDING_RATE
+    val echoOwnOutput: Int get() = ECHO_OWN_OUTPUT
+    val echoNearClone: Int get() = ECHO_NEAR_CLONE
+    val echoStrangerPerPoint: Int get() = ECHO_STRANGER_PER_POINT
+    val echoSelfAbsorbed: Int get() = ECHO_SELF_ABSORBED
+    val echoFevered: Int get() = ECHO_FEVERED
+    val echoSeptic: Int get() = ECHO_SEPTIC
+    val echoContagion: Int get() = ECHO_CONTAGION
+    val nearCloneKinship: Int get() = NEAR_CLONE_KINSHIP
+    val echoStrangerBelow: Int get() = ECHO_STRANGER_BELOW
+    val echoStrangerFrom: Int get() = ECHO_STRANGER_FROM
+    val criticismPerPoint: Int get() = ECHO_CRITICISM_PER_POINT
+    val criticismBelow: Int get() = ECHO_CRITICISM_BELOW
+    val inheritShare: Int get() = BIRTH_INHERIT_SHARE
+    val kinshipSource: Int get() = KINSHIP_SOURCE
+    val kinshipModel: Int get() = KINSHIP_MODEL
+    val kinshipInstructions: Int get() = KINSHIP_INSTRUCTIONS
+    val kinshipContract: Int get() = KINSHIP_CONTRACT
+    val integritySeptic: Int get() = INTEGRITY_SEPTIC
 
     /* The values below are also the app's own to use; each default is the constant the rule was written with. */
-    val echoSelfAbsorbed: Int get() = overrides[ECHO_SELF_ABSORBED_NAME] ?: ECHO_SELF_ABSORBED
-    val echoFevered: Int get() = overrides[ECHO_FEVERED_NAME] ?: ECHO_FEVERED
-    val echoSeptic: Int get() = overrides[ECHO_SEPTIC_NAME] ?: ECHO_SEPTIC
-    val echoContagion: Int get() = overrides[ECHO_CONTAGION_NAME] ?: ECHO_CONTAGION
-    val nearCloneKinship: Int get() = overrides[NEAR_CLONE_KINSHIP_NAME] ?: NEAR_CLONE_KINSHIP
-    val echoStrangerBelow: Int get() = overrides[ECHO_STRANGER_BELOW_NAME] ?: ECHO_STRANGER_BELOW
-    val echoStrangerFrom: Int get() = overrides[ECHO_STRANGER_FROM_NAME] ?: ECHO_STRANGER_FROM
-    val criticismPerPoint: Int get() = overrides[CRITICISM_PER_POINT_NAME] ?: ECHO_CRITICISM_PER_POINT
-    val criticismBelow: Int get() = overrides[CRITICISM_BELOW_NAME] ?: ECHO_CRITICISM_BELOW
-    val inheritShare: Int get() = overrides[INHERIT_SHARE_NAME] ?: BIRTH_INHERIT_SHARE
-    val kinshipSource: Int get() = overrides[KINSHIP_SOURCE_NAME] ?: KINSHIP_SOURCE
-    val kinshipModel: Int get() = overrides[KINSHIP_MODEL_NAME] ?: KINSHIP_MODEL
-    val kinshipInstructions: Int get() = overrides[KINSHIP_INSTRUCTIONS_NAME] ?: KINSHIP_INSTRUCTIONS
-    val kinshipContract: Int get() = overrides[KINSHIP_CONTRACT_NAME] ?: KINSHIP_CONTRACT
     val integrityRetry: Int get() = overrides[INTEGRITY_RETRY_NAME] ?: INTEGRITY_RETRY
     val integrityFailure: Int get() = overrides[INTEGRITY_FAILURE_NAME] ?: INTEGRITY_FAILURE
-    val integritySeptic: Int get() = overrides[INTEGRITY_SEPTIC_NAME] ?: INTEGRITY_SEPTIC
     val integritySynapse: Int get() = overrides[INTEGRITY_SYNAPSE_NAME] ?: INTEGRITY_SYNAPSE
     val hatchParents: Int get() = overrides[HATCH_PARENTS_NAME] ?: MAX_HATCH_PARENTS
     val pollenParents: Int get() = overrides[POLLEN_PARENTS_NAME] ?: MAX_POLLEN_PARENTS
@@ -71,7 +75,6 @@ internal data class EcologyValues(private val overrides: Map<String, Int> = empt
     val peerWakeWindowMinutes: Int get() = overrides[PEER_WINDOW_NAME] ?: PEER_WAKE_WINDOW_MINUTES
 
     /* Used only by the Rust rules, which hold the defaults (`dispute.rounds`: the keeper's adopted rounds): null until set. */
-    val mutationEchoPercent: Int? get() = overrides[MUTATION_ECHO_PERCENT_NAME]
     val disputeRounds: Int? get() = overrides[DISPUTE_ROUNDS_NAME]
     val disputeMinimumRounds: Int? get() = overrides[DISPUTE_MINIMUM_ROUNDS_NAME]
     val retryBaseMillis: Int? get() = overrides[RETRY_BASE_NAME]
@@ -99,28 +102,8 @@ internal data class EcologyValues(private val overrides: Map<String, Int> = empt
         TROPHIC_BARREN_NAME to trophicBarren,
         TROPHIC_FED_NAME to trophicFed,
         TROPHIC_HUNGRY_NAME to trophicHungry,
-        KINSHIP_NAME to inbreedingKinship,
-        INBREEDING_RATE_NAME to inbreedingRate,
-        ECHO_OWN_NAME to echoOwnOutput,
-        ECHO_NEAR_CLONE_NAME to echoNearClone,
-        ECHO_STRANGER_NAME to echoStrangerPerPoint,
-        ECHO_SELF_ABSORBED_NAME to echoSelfAbsorbed,
-        ECHO_FEVERED_NAME to echoFevered,
-        ECHO_SEPTIC_NAME to echoSeptic,
-        ECHO_CONTAGION_NAME to echoContagion,
-        NEAR_CLONE_KINSHIP_NAME to nearCloneKinship,
-        ECHO_STRANGER_BELOW_NAME to echoStrangerBelow,
-        ECHO_STRANGER_FROM_NAME to echoStrangerFrom,
-        CRITICISM_PER_POINT_NAME to criticismPerPoint,
-        CRITICISM_BELOW_NAME to criticismBelow,
-        INHERIT_SHARE_NAME to inheritShare,
-        KINSHIP_SOURCE_NAME to kinshipSource,
-        KINSHIP_MODEL_NAME to kinshipModel,
-        KINSHIP_INSTRUCTIONS_NAME to kinshipInstructions,
-        KINSHIP_CONTRACT_NAME to kinshipContract,
         INTEGRITY_RETRY_NAME to integrityRetry,
         INTEGRITY_FAILURE_NAME to integrityFailure,
-        INTEGRITY_SEPTIC_NAME to integritySeptic,
         INTEGRITY_SYNAPSE_NAME to integritySynapse,
         HATCH_PARENTS_NAME to hatchParents,
         POLLEN_PARENTS_NAME to pollenParents,
@@ -146,8 +129,6 @@ internal data class EcologyValues(private val overrides: Map<String, Int> = empt
         PEER_WINDOW_NAME to peerWakeWindowMinutes,
     ) + listOfNotNull(
         mutationChance?.let { MUTATION_CHANCE_NAME to it },
-        echoThatAdds?.let { MUTATION_ECHO_NAME to it },
-        mutationEchoPercent?.let { MUTATION_ECHO_PERCENT_NAME to it },
         disputeRounds?.let { DISPUTE_ROUNDS_NAME to it },
         disputeMinimumRounds?.let { DISPUTE_MINIMUM_ROUNDS_NAME to it },
         retryBaseMillis?.let { RETRY_BASE_NAME to it },
@@ -176,29 +157,8 @@ internal data class EcologyValues(private val overrides: Map<String, Int> = empt
         const val TROPHIC_FED_NAME = "trophic.fed"
         const val TROPHIC_HUNGRY_NAME = "trophic.hungry"
         const val MUTATION_CHANCE_NAME = "mutation.chance"
-        const val MUTATION_ECHO_NAME = "mutation.echoThatAdds"
-        const val KINSHIP_NAME = "inbreeding.kinship"
-        const val INBREEDING_RATE_NAME = "inbreeding.rate"
-        const val ECHO_OWN_NAME = "echo.ownOutput"
-        const val ECHO_NEAR_CLONE_NAME = "echo.nearClone"
-        const val ECHO_STRANGER_NAME = "echo.strangerPerPoint"
-        const val ECHO_SELF_ABSORBED_NAME = "echo.selfAbsorbed"
-        const val ECHO_FEVERED_NAME = "echo.fevered"
-        const val ECHO_SEPTIC_NAME = "echo.septic"
-        const val ECHO_CONTAGION_NAME = "echo.contagion"
-        const val NEAR_CLONE_KINSHIP_NAME = "kinship.nearClone"
-        const val ECHO_STRANGER_BELOW_NAME = "echo.strangerBelow"
-        const val ECHO_STRANGER_FROM_NAME = "echo.strangerFrom"
-        const val CRITICISM_PER_POINT_NAME = "echo.criticismPerPoint"
-        const val CRITICISM_BELOW_NAME = "echo.criticismBelow"
-        const val INHERIT_SHARE_NAME = "birth.inheritShare"
-        const val KINSHIP_SOURCE_NAME = "kinship.source"
-        const val KINSHIP_MODEL_NAME = "kinship.model"
-        const val KINSHIP_INSTRUCTIONS_NAME = "kinship.instructions"
-        const val KINSHIP_CONTRACT_NAME = "kinship.contract"
         const val INTEGRITY_RETRY_NAME = "integrity.retry"
         const val INTEGRITY_FAILURE_NAME = "integrity.failure"
-        const val INTEGRITY_SEPTIC_NAME = "integrity.septic"
         const val INTEGRITY_SYNAPSE_NAME = "integrity.synapse"
         const val HATCH_PARENTS_NAME = "birth.hatchParents"
         const val POLLEN_PARENTS_NAME = "birth.pollenParents"
@@ -222,7 +182,6 @@ internal data class EcologyValues(private val overrides: Map<String, Int> = empt
         const val PEER_WAKES_NAME = "peer.wakes"
         const val PEER_COOLDOWN_NAME = "peer.wakeCooldownSeconds"
         const val PEER_WINDOW_NAME = "peer.wakeWindowMinutes"
-        const val MUTATION_ECHO_PERCENT_NAME = "mutation.echoPercent"
         const val DISPUTE_ROUNDS_NAME = "dispute.rounds"
         const val DISPUTE_MINIMUM_ROUNDS_NAME = "dispute.minimumRounds"
         const val RETRY_BASE_NAME = "retry.baseMillis"
@@ -321,35 +280,4 @@ internal object EcologyValueBook {
         epochs.lastOrNull { it.atEpochMillis <= epochMillis }?.let { EcologyValues(it.values) } ?: EcologyValues()
 
     fun now(): EcologyValues = epochs.lastOrNull()?.let { EcologyValues(it.values) } ?: EcologyValues()
-}
-
-/** What a creature holds that an agent queen may set. */
-@Serializable
-internal enum class CreatureHolding { Echo, Reserve }
-
-/** Her setting of [role]'s Echo or reserve to [number] when it stood at [was], in hundredths. */
-@Serializable
-internal data class CreatureSet(
-    val atEpochMillis: Long,
-    val holding: CreatureHolding,
-    val role: RoleDefinitionId,
-    val number: Int,
-    val was: Int,
-)
-
-/**
- * Her settings of Echo and reserve. Both are replayed from the settled runs (`EchoHistory`, `TrophicHistory`), which take
- * each in at its time. The app installs what it kept (`queen/AuthorityBook.kt`).
- */
-internal object CreatureSetBook {
-    @Volatile
-    private var sets: List<CreatureSet> = emptyList()
-
-    fun install(kept: List<CreatureSet>) {
-        sets = kept
-    }
-
-    /** Those of [holding] made after [after], up to [upTo], oldest first. */
-    fun between(holding: CreatureHolding, after: Long, upTo: Long): List<CreatureSet> =
-        sets.filter { it.holding == holding && it.atEpochMillis > after && it.atEpochMillis <= upTo }.sortedBy { it.atEpochMillis }
 }

@@ -60,6 +60,7 @@ The owner: "Because the queen is sometimes programmatic, it's good to give her p
 
 - **A programmatic queen** is given programmatic options.
 - **An agent queen** may change anything about the ecology and the swarm, except the rules the owner has set and the scoring. She may change the values those rules use.
+- **Ruled 2027-01-01:** she may not wipe anything without permission, Echo least of all. Nothing asks the owner for it, so she has no change that wipes.
 - **Scores:** hers, the keeper's, perhaps a guest scorer's (an agent scored by nobody but the keeper), and programmatic ones, given automatically and at once.
 - **Read as the owner's rules** (not ruled; say otherwise if wrong): approvals, permissions, tool ceilings and spending caps. She cannot grant herself or a creature any of them.
 
@@ -69,11 +70,10 @@ A queen is an agent queen when a model can speak for her and her creature (the o
 
 | She may | How it takes hold |
 |---|---|
-| Rewrite a step not started, give it to another creature, make it wait for more, add a step, send a step round again | At once, in this swarm. A step change meets the revision gate |
+| Rewrite a step not started, give it to another creature, make it wait for more, add a step | At once, in this swarm. A step change meets the revision gate |
 | Rest the swarm, end her own rest, stop it | At once |
 | Set how many steps of this swarm run at once (1 to 24) | At once. The swarm keeps it; the saved hive does not change |
-| Set a creature's Echo or reserve (0 to 10000) | From then. The records replayed take it in at its time; a dormant creature given a reserve wakes |
-| Rewrite a creature's instructions, rename or describe it, move it to another Source, put it to sleep, wake it, make one from another | From the next swarm |
+| Rewrite a creature's instructions, rename or describe it, move it to another Source, put it to sleep, wake it, make one from another (it begins with that creature's Echo) | From the next swarm |
 | Set the values below | For swarms made after the change, so records already written are not reread. Memory values: at once |
 
 Values she may set, each with bounds. Each starts at the number the rule was written with, so nothing changes until she sets one (names and bounds: `authority.rs`; the app's defaults: `EcologyValues.kt`).
@@ -81,10 +81,8 @@ Values she may set, each with bounds. Each starts at the number the rule was wri
 | Area | Values |
 |---|---|
 | Trophic pot | `trophic.start`, `read`, `approval`, `barren`, `fed`, `hungry` |
-| Echo | `echo.ownOutput` (memory a creature wrote counts the same), `nearClone`, `strangerBelow`, `strangerFrom`, `strangerPerPoint`, `criticismBelow`, `criticismPerPoint`, `selfAbsorbed`, `fevered`, `septic`, `contagion` |
-| Kinship | `kinship.source`, `model`, `instructions`, `contract`, `nearClone` |
-| Integrity | `integrity.retry`, `failure`, `septic`, `synapse` |
-| Birth | `mutation.chance`, `echoThatAdds`, `echoPercent`; `inbreeding.kinship`, `rate`; `birth.inheritShare`, `hatchParents`, `pollenParents`, `pollenBlock` |
+| Integrity | `integrity.retry`, `failure`, `synapse` |
+| Birth | `mutation.chance`; `birth.hatchParents`, `pollenParents`, `pollenBlock` |
 | Life signals | `life.overdrivenProducers`, `lowBudgetPercent`, `feverRequests`, `feverSlowness`, `feverMinRecords`, `feverFailedTasks` |
 | Disputes | `dispute.rounds` (until she sets it, the rounds you adopted), `minimumRounds` |
 | Retry | `retry.baseMillis`, `maxMillis`: the wait after a Source's own failure |
@@ -97,17 +95,16 @@ Values she may set, each with bounds. Each starts at the number the rule was wri
 
 The memory values are your memory settings themselves: what she sets shows where you set it, holds for every swarm at once, and the later of yours and hers stands.
 
-Her setting of an Echo stands until a later run moves it. A result's confidence is read from the Echo without her settings, since scoring is not hers. Her setting of a reserve moves it by the difference she made, so a verdict or a mark given later on an earlier run still costs what it costs.
-
 A value read for a swarm is the one that stood when that swarm was made. Choices made outside any swarm's record (who is asked for help, which Source is picked by record, which creature is better fed) take the value as it stands.
 
 **Denied, in code.** A change with an operation or a field outside the set is refused whole.
 
 - **Scoring:** the score ledger, score values, verdicts, marks, reviews, confidence, `trophic.mark`, and what a poor verdict costs a reserve.
-- **Approvals:** she cannot decide, remove or skip one, reword an approved step, send round a swarm's steps that include a waiting approval, or copy a creature that approves. A step she adds that changes something waits at your approval.
+- **Anything that wipes:** a creature's Echo or reserve (she reads both); every value that says how Echo is counted or what it does (`echo.*`, `kinship.*`, `inbreeding.*`, `birth.inheritShare`, `mutation.echo*`, `integrity.septic`); and sending a step round again, which sets its output aside, and the reserve still counts only the latest attempt. Echo counts every attempt. You can still send a step round.
+- **Approvals:** she cannot decide, remove or skip one, reword an approved step, or copy a creature that approves. A step she adds that changes something waits at your approval.
 - **Permissions and tools:** a step goes only to a creature that can do and use no more than its present one. A creature she makes holds what its parent holds.
 - **Spending:** budgets, allowances and caps.
-- **Your rules:** the Antagonist (its Echo and reserve too), waking a swarm you paused, and putting the orchestrator to sleep.
+- **Your rules:** the Antagonist, waking a swarm you paused, and putting the orchestrator to sleep.
 - **Outside content:** in a swarm that read it, she writes no words (instructions, objectives, names), which would otherwise be kept as yours.
 
 Every change, made or refused, is kept with her reason and what it wrote over, shown in Messages for that swarm, and written to the log (Settings > Log).

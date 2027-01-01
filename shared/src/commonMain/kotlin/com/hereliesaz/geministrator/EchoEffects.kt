@@ -3,7 +3,10 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.RoleExecutionSource
-import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.TaskRun
+import com.hereliesaz.geministrator.domain.holding
+import com.hereliesaz.geministrator.domain.recordsOf
+import com.hereliesaz.geministrator.domain.sessionsOf
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.effectiveExecutor
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
@@ -67,36 +70,45 @@ internal fun memoryEchoSteps(
  */
 internal fun criticismEchoSteps(
     run: WorkflowRun, reports: List<ProviderUsageRecorded>, roles: Map<RoleDefinitionId, RoleDefinition>,
-    models: Map<TaskDefinitionId, String>,
 ): List<EchoStep> {
     val definition = run.definitionSnapshot ?: return emptyList()
     val tasks = definition.tasks.associateBy { it.id }
-    val deliveries = reportedArtifactDeliveries(run, reports)
     val values = EcologyValueBook.at(run.createdAtEpochMillis)
-    return definition.tasks.mapNotNull { review ->
-        val reviewRun = run.taskRuns[review.id] ?: return@mapNotNull null
-        if (!(reviewRun.executor ?: review.effectiveExecutor()).isAgent) return@mapNotNull null
-        val reviewer = reviewRun.assignedRoleId?.let(roles::get) ?: return@mapNotNull null
-        if (!isReviewerRoleName(reviewer.name)) return@mapNotNull null
-        val producerId = review.dependsOn.singleOrNull() ?: return@mapNotNull null
-        val producerRun = run.taskRuns[producerId] ?: return@mapNotNull null
-        val producerDef = tasks[producerId] ?: return@mapNotNull null
-        if (!(producerRun.executor ?: producerDef.effectiveExecutor()).isAgent) return@mapNotNull null
-        val producer = producerRun.assignedRoleId?.let(roles::get)
-            ?.takeIf { it.executionSource == RoleExecutionSource.Agent && !isAntagonist(it) } ?: return@mapNotNull null
-        reportedReviewVerdict(run, producerId, review, deliveries)?.takeIf { it.blocks } ?: return@mapNotNull null
-        val criticism = reviewRun.artifacts.filter { it.taskRunId == reviewRun.id }.map { it.id.value }.toSet()
-        val time = reports.asSequence().filter { event ->
-            event.workflowRunId == run.id && event.taskDefinitionId == producerId &&
-                event.providerId == producerRun.assignedProviderId && event.providerRunId == producerRun.providerRunId &&
-                event.tokensAvoided == 0L && event.deliveredArtifactIds.orEmpty().any { it in criticism }
-        }.minOfOrNull { it.occurredAtEpochMillis } ?: return@mapNotNull null
-        val kinship = configurationKinship(producer, producerRun.assignedProviderId?.value, reviewer,
-            reviewRun.assignedProviderId?.value, models[producerId], models[review.id], values) ?: return@mapNotNull null
-        val delta = -values.criticismPerPoint * max(0, values.criticismBelow - kinship)
-        if (delta == 0) return@mapNotNull null
-        EchoStep(time, producerId.value, review.id.value, producer.id, delta, EchoStepKind.Criticism, null)
+    // Every review of every attempt, returned to whichever session of the producer received it.
+    val steps = linkedMapOf<Pair<TaskRun, TaskRun>, EchoStep>()
+    for (review in definition.tasks) {
+        val producerId = review.dependsOn.singleOrNull() ?: continue
+        val producerDef = tasks[producerId] ?: continue
+        for (reviewRun in run.sessionsOf(review.id)) {
+            if (!(reviewRun.executor ?: review.effectiveExecutor()).isAgent) continue
+            val reviewer = reviewRun.assignedRoleId?.let(roles::get) ?: continue
+            if (!isReviewerRoleName(reviewer.name)) continue
+            val deliveries = reportedArtifactDeliveries(run.holding(reviewRun), reports)
+            val turnedBack = run.recordsOf(producerId).any { judged ->
+                reportedReviewVerdict(run.holding(judged, reviewRun), producerId, review, deliveries)?.blocks == true
+            }
+            if (!turnedBack) continue
+            val criticism = reviewRun.artifacts.filter { it.taskRunId == reviewRun.id }.map { it.id.value }.toSet()
+            for (producerRun in run.sessionsOf(producerId)) {
+                if (!(producerRun.executor ?: producerDef.effectiveExecutor()).isAgent) continue
+                val producer = producerRun.assignedRoleId?.let(roles::get)
+                    ?.takeIf { it.executionSource == RoleExecutionSource.Agent && !isAntagonist(it) } ?: continue
+                val time = reports.asSequence().filter { event ->
+                    event.workflowRunId == run.id && event.taskDefinitionId == producerId &&
+                        event.providerId == producerRun.assignedProviderId && event.providerRunId == producerRun.providerRunId &&
+                        event.tokensAvoided == 0L && event.deliveredArtifactIds.orEmpty().any { it in criticism }
+                }.minOfOrNull { it.occurredAtEpochMillis } ?: continue
+                val models = reportedSessionModels(run.holding(producerRun, reviewRun), reports)
+                val kinship = configurationKinship(producer, producerRun.assignedProviderId?.value, reviewer,
+                    reviewRun.assignedProviderId?.value, models[producerId], models[review.id], values) ?: continue
+                val delta = -values.criticismPerPoint * max(0, values.criticismBelow - kinship)
+                if (delta == 0) continue
+                steps[producerRun to reviewRun] =
+                    EchoStep(time, producerId.value, review.id.value, producer.id, delta, EchoStepKind.Criticism, null)
+            }
+        }
     }
+    return steps.values.toList()
 }
 
 /**

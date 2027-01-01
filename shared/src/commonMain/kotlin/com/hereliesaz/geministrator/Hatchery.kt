@@ -242,13 +242,13 @@ internal fun hatchShared(
 }
 
 @Serializable
-private data class MutationAsk(val echo: Int, val chance: Int?, val echoThatAdds: Int?, val echoPercent: Int?)
+private data class MutationAsk(val echo: Int, val chance: Int?)
 
 /** The chance of a mutation, in hundredths of a percent: the generator's amount, and what the child's own [echo] adds (`evolution.mutationChance`). */
 internal fun mutationChance(echo: Int, values: EcologyValues = EcologyValues()): Int =
     askQueenRules(
         "evolution.mutationChance",
-        MutationAsk(echo, values.mutationChance, values.echoThatAdds, values.mutationEchoPercent),
+        MutationAsk(echo, values.mutationChance),
     )
 
 /** Each functional locus has its own stable, independently keyed draw. */

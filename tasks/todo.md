@@ -268,5 +268,11 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [ ] Tests written, not run; not seen on screen.
 
 ## The queen's last values (2027-01-01)
-- [x] Memory, planning and training numbers, steps at once, a creature's Echo and reserve (`docs/architecture/REWARD_LEARNING.md`). Antagonist untouched.
+- [x] Memory, planning and training numbers, steps at once (`docs/architecture/REWARD_LEARNING.md`). Antagonist untouched.
+- [ ] Rust lints clean. Tests written, not run; Kotlin not compiled.
+
+## The queen wipes nothing (2027-01-01)
+- [x] The owner: she may not wipe anything without permission, least of all Echo; setting it is only a test cheat. Removed: setting Echo or reserve, every value that counts Echo, and sending a step round again. A creature she makes begins with its parent's Echo. ABI 75.
+- [x] Every attempt is kept on the swarm (`earlierAttempts`) and counts toward Echo; exports carry them.
+- [ ] The reserve and the automatic scores still read only the latest attempt; redo stays off for her until the owner says.
 - [ ] Rust lints clean. Tests written, not run; Kotlin not compiled.

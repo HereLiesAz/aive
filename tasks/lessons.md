@@ -194,3 +194,15 @@ happened windowed too. Say what was seen, change one thing (here the renderer), 
 
 - Asked to fix a list, I began designing the capillaries, a line marked as needing Az's design. Az: "Not the capillaries yet."
 - Rule: where a line asks for the owner's design or words, show the proposal and wait; build the other lines meanwhile.
+
+## Nobody sets a measurement (2027-01-01)
+
+- "She can change values used by the rules" was read to cover the values that count Echo, then Echo itself. Az: "Echo isn't some made up thing... You're providing the means to a test cheat."
+- Rule: a number the app measures (Echo, a reserve, a score, a confidence) is read, never set, and nor is anything that says how it is counted. No agent gets a change that erases without a person's yes. Before granting a power, ask what else it could be used for.
+- Test: `nothing_that_wipes_is_hers` (aive-queen), `sheCannotWipeAnything` (`AgentQueenAuthorityTest`).
+
+## Echo is a bad score, and it adds up (2027-01-01)
+
+- I wrote that a second attempt lost the Echo a creature had "earned", and asked whether to keep it. Az: Echo is a score in a game where points are bad. "If a run is reattempted, it accumulates. We wouldn't remove the memory bank from that creature, so why would we remove the echo?"
+- Rule: what a creature did stays on its record, as its memory does. A retry adds an attempt; it never replaces one. Anything rebuilt from runs must read every attempt. Never write Echo as a thing earned or owned.
+- Test: `anotherAttemptAddsToEchoAndLosesNone`, `savingARunNeverDropsAReplacedAttempt` (`CreatureNeedsTest`).

@@ -38,7 +38,6 @@ class AgentQueenAuthorityTest {
     @AfterTest
     fun restore() {
         EcologyValueBook.install(emptyList())
-        CreatureSetBook.install(emptyList())
     }
 
     private val situation = AuthoritySituation(
@@ -109,12 +108,6 @@ class AgentQueenAuthorityTest {
     }
 
     @Test
-    fun inbreedingFollowsTheValues() {
-        assertEquals(3_000, inbreedingEcho(80))
-        assertEquals(0, inbreedingEcho(80, EcologyValues(mapOf(EcologyValues.KINSHIP_NAME to 90))))
-    }
-
-    @Test
     fun theBetterFedFollowsTheStartingReserveSheSet() {
         val engineer = BuiltInRoles.ImplementationEngineer
         val qa = BuiltInRoles.QaEngineer
@@ -128,30 +121,6 @@ class AgentQueenAuthorityTest {
     fun everyValueTheAppHoldsIsOneSheMaySet() {
         val prompt = authorityPrompt(situation)
         EcologyValues().named().forEach { (name, value) -> assertTrue("$name = $value (" in prompt, name) }
-    }
-
-    @Test
-    fun herSettingsOfEchoAndReserveAreReplayedAtTheirTimeAndSurviveAStart() {
-        val writer = RoleDefinitionId("writer")
-        val settings = InMemorySettings()
-        val book = AuthorityBook(settings)
-        book.setCreature(CreatureSet(1_000, CreatureHolding.Reserve, writer, number = 7_000, was = 5_000))
-        book.setCreature(CreatureSet(2_000, CreatureHolding.Echo, writer, number = 4_000, was = 0))
-
-        CreatureSetBook.install(emptyList())
-        AuthorityBook(settings)
-        assertEquals(null, TrophicHistory().setUpTo(999).balances[writer])
-        assertEquals(7_000, TrophicHistory().setUpTo(1_000).balances[writer])
-        // A reserve moves by what she moved it: what was lost since she looked stays lost.
-        assertEquals(5_000, TrophicHistory(balances = mapOf(writer to 3_000)).setUpTo(1_000).balances[writer])
-        // Taken in once.
-        assertEquals(5_000, TrophicHistory(balances = mapOf(writer to 3_000)).setUpTo(1_000).setUpTo(3_000).balances[writer])
-        assertEquals(null, EchoHistory().setUpTo(1_999).balances[writer])
-        assertEquals(4_000, EchoHistory(balances = mapOf(writer to 900)).setUpTo(2_000).balances[writer])
-        // The history the confidence of a result is read from takes none of hers in.
-        assertEquals(null, EchoHistory(setThrough = Long.MAX_VALUE).setUpTo(Long.MAX_VALUE).balances[writer])
-        // A history that begins after a setting does not take it in again.
-        assertEquals(900, EchoHistory(balances = mapOf(writer to 900), setThrough = 2_000).setUpTo(3_000).balances[writer])
     }
 
     @Test
@@ -196,22 +165,50 @@ class AgentQueenAuthorityTest {
     }
 
     @Test
-    fun echoAndKinshipFollowTheValues() {
-        assertEquals(EchoState.Grounded, echoStateOf(2_999))
-        assertEquals(EchoState.SelfAbsorbed, echoStateOf(3_000))
-        assertEquals(EchoState.Fevered, echoStateOf(6_000))
-        assertEquals(EchoState.Insane, echoStateOf(8_500))
-        val sooner = EcologyValues(mapOf(EcologyValues.ECHO_SEPTIC_NAME to 7_000))
-        assertEquals(EchoState.Insane, echoStateOf(7_000, sooner))
+    fun noValueMovesHowEchoIsCounted() {
+        // An epoch that names them, as one kept from before would, changes none of them.
+        val tampered = EcologyValues(
+            mapOf(
+                "echo.septic" to 10_000, "echo.strangerPerPoint" to 1_000, "inbreeding.kinship" to 100,
+                "birth.inheritShare" to 0, "kinship.model" to 0,
+            ),
+        )
+        assertEquals(EcologyValues().echoSeptic, tampered.echoSeptic)
+        assertEquals(ECHO_STRANGER_PER_POINT, tampered.echoStrangerPerPoint)
+        assertEquals(3_000, inbreedingEcho(80, tampered))
+        assertEquals(BIRTH_INHERIT_SHARE, tampered.inheritShare)
+        assertEquals(KINSHIP_MODEL, tampered.kinshipModel)
+        assertTrue(EcologyValues().named().keys.none { it.startsWith("echo.") || it.startsWith("kinship.") })
+    }
 
-        val a = WorkflowRunId("source")
-        val one = RoleDefinitionId("one")
-        val two = RoleDefinitionId("two")
-        val alike = mapOf(setOf(one, two) to 60)
-        val seed = EchoBirthSeed(a, setOf(one, two), mapOf(one to 1_000, two to 3_000), alike, alike)
-        assertEquals(500, seed.inherited(listOf(one, two)))
-        val half = seed.copy(values = EcologyValues(mapOf(EcologyValues.INHERIT_SHARE_NAME to 50)))
-        assertEquals(1_000, half.inherited(listOf(one, two)))
+    @Test
+    fun sheCannotWipeAnything() {
+        val verdict = authorityReview(
+            situation,
+            """{"changes": [
+                {"op": "creature.echo", "creature": "writer", "number": 0},
+                {"op": "creature.reserve", "creature": "writer", "number": 10000},
+                {"op": "step.redo", "step": "a"},
+                {"op": "value.set", "value": "echo.septic", "number": 10000}
+            ]}""",
+        )
+        assertTrue(verdict.accepted.isEmpty())
+        assertEquals(List(4) { QueenRefusalReason.Rule }, verdict.refused.map { it.reason })
+    }
+
+    @Test
+    fun aCreatureSheMakesBeginsWithItsParentsEcho() {
+        val parent = BuiltInRoles.ImplementationEngineer
+        val child = parent.copy(id = RoleDefinitionId("made"), parents = listOf(parent.id), hatchedFromRunId = null)
+        val grandchild = parent.copy(id = RoleDefinitionId("made-again"), parents = listOf(child.id), hatchedFromRunId = null)
+        val history = EchoHistory(balances = mapOf(parent.id to 7_000))
+
+        val seeded = history.withBirths(listOf(grandchild, child))
+
+        assertEquals(7_000, seeded.balances[child.id])
+        assertEquals(7_000, seeded.balances[grandchild.id])
+        // What it has heard since is its own: the parent's balance is not copied over it again.
+        assertEquals(100, EchoHistory(balances = mapOf(parent.id to 7_000, child.id to 100)).withBirths(listOf(child)).balances[child.id])
     }
 
     @Test

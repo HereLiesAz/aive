@@ -51,6 +51,8 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowKeeperPause
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.domain.keepingAttempts
+import com.hereliesaz.geministrator.domain.holding
 import com.hereliesaz.geministrator.domain.isUntrusted
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
@@ -309,8 +311,7 @@ class ApplicationRuntime private constructor(
         if (store.state().confidences.any { it.runId == run.id.value && it.ended == ended }) return null
         val ending = "${run.id.value}|$ended"
         if (withPlatformLock(confidenceUnknown) { ending in confidenceUnknown }) return null
-        // Scoring is not the queen's: her settings of Echo do not reach the confidence.
-        val echo = echoAfter(run, herSettings = false)
+        val echo = echoAfter(run)
         val steps = run.taskRuns.values.filter { it.status == TaskRunStatus.Completed && it.byAgent }
             .mapNotNull { it.assignedRoleId?.let(echo::get) }
         val confidence = com.hereliesaz.geministrator.workflow.improvement.confidenceFromEcho(steps, placesOf(run))
@@ -1426,9 +1427,13 @@ class ApplicationRuntime private constructor(
         /** Held over a whole cycle and over every decision on this run, so neither commits over the other. */
         val lock = Mutex()
 
-        /** Written under [lock] and [runtimeMutex]. */
+        /** Written under [lock] and [runtimeMutex]. A replaced attempt stays on the run ([keepingAttempts]). */
         @Volatile
         var current: Current = first
+            set(next) {
+                val run = next.state.run.keepingAttempts(field.state.run)
+                field = if (run === next.state.run) next else next.copy(state = next.state.copy(run = run))
+            }
         var cycleJob: Job? = null
 
         /** The freeze review the queen last read; refreshed by the cycle while frozen, so publishing stays pure. */
@@ -3898,13 +3903,12 @@ class ApplicationRuntime private constructor(
      * Only runs settled by this run's creation are included, so historical inspection cannot
      * import future activity. Legacy runs without exact snapshots contribute nothing.
      */
-    internal suspend fun loadEchoHistory(before: WorkflowRun, herSettings: Boolean = true): Map<RoleDefinitionId, Int> {
-        // A history already "set through" all time takes none of her settings in.
-        var history = EchoHistory(setThrough = if (herSettings) Long.MIN_VALUE else Long.MAX_VALUE)
+    internal suspend fun loadEchoHistory(before: WorkflowRun): Map<RoleDefinitionId, Int> {
+        var history = EchoHistory()
         for (run in settledRunsBefore(before)) {
             history = history.advance(run, usageReports(run), memoryAuthorsOfRun(run))
         }
-        return history.setUpTo(before.createdAtEpochMillis).withBirths(before.roleSnapshot).balances
+        return history.withBirths(before.roleSnapshot).balances
     }
 
     /** Settled runs with exact snapshots, oldest first; only those settled by [before]'s creation (all settled runs when null). */
@@ -3932,21 +3936,18 @@ class ApplicationRuntime private constructor(
             )
             operational = operational.advance(run, reports)
         }
-        return roleReports(
-            roles, echo.setUpTo(Long.MAX_VALUE).withBirths(roles.toList()).balances, trophic.setUpTo(Long.MAX_VALUE).balances,
-            operationalTraits(operational.profiles),
-        )
+        return roleReports(roles, echo.withBirths(roles.toList()).balances, trophic.balances, operationalTraits(operational.profiles))
     }
 
     /**
-     * Each of [roles]' Echo and reserve as the record now stands, for the queen who may set them. One never seen stands at no
+     * Each of [roles]' Echo and reserve as the record now stands, for the queen to read. One never seen stands at no
      * Echo and the starting reserve. The Echo is null where the core that reads it is not there.
      */
     internal suspend fun creatureHoldings(roles: Collection<RoleDefinition>): Map<RoleDefinitionId, Pair<Int?, Int>> {
         val echo = try {
             var history = EchoHistory()
             for (run in settledRunsBefore(null)) history = history.advance(run, usageReports(run), memoryAuthorsOfRun(run))
-            history.setUpTo(Long.MAX_VALUE).withBirths(roles.toList()).balances
+            history.withBirths(roles.toList()).balances
         } catch (_: NativeCoreUnavailable) {
             null
         }
@@ -3958,7 +3959,9 @@ class ApplicationRuntime private constructor(
     /** Who wrote each stored memory the run's requests carried, from the live memory layer; empty if none is attached. */
     internal suspend fun memoryAuthorsOfRun(run: WorkflowRun): Map<String, Set<RoleDefinitionId>> =
         runCatchingCancellable {
-            val carried = reportedMemoryReads(run, usageReports(run)).values.flatMapTo(linkedSetOf()) { it }
+            val reports = usageReports(run)
+            val views = listOf(run) + run.earlierAttempts.map { run.holding(it) }
+            val carried = views.flatMapTo(linkedSetOf()) { view -> reportedMemoryReads(view, reports).values.flatten() }
             if (carried.isEmpty()) emptyMap() else com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.memoryAuthors(run.id.value, carried)
         }.getOrDefault(emptyMap())
 
@@ -3975,7 +3978,7 @@ class ApplicationRuntime private constructor(
             history.advance(
                 run, usageReports(run), run.id.value in marks.keeperPoor, marks.pointsOf(run.id.value), run.id.value in marks.queenPoor,
             )
-        }.setUpTo(before?.createdAtEpochMillis ?: Long.MAX_VALUE).balances
+        }.balances
     }
 
     /** What crossed each dependency of [before]'s hive over its settled earlier runs (TissueLife.kt), by (producer, consumer) task ids. */
@@ -4093,11 +4096,8 @@ class ApplicationRuntime private constructor(
     }
 
     /** Each role's Echo, in hundredths, as [run] left it: what it began with, and what it heard in the run. */
-    private suspend fun echoAfter(run: WorkflowRun, herSettings: Boolean = true): Map<RoleDefinitionId, Int> =
-        EchoHistory(
-            balances = loadEchoHistory(run, herSettings),
-            setThrough = if (herSettings) run.createdAtEpochMillis else Long.MAX_VALUE,
-        ).advance(run, usageReports(run), memoryAuthorsOfRun(run)).balances
+    private suspend fun echoAfter(run: WorkflowRun): Map<RoleDefinitionId, Int> =
+        EchoHistory(balances = loadEchoHistory(run)).advance(run, usageReports(run), memoryAuthorsOfRun(run)).balances
 
     suspend fun saveRole(role: RoleDefinition) {
         roleMutex.withLock { putRole(role) }

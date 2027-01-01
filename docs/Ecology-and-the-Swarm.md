@@ -133,7 +133,7 @@ Not counted: the cue cloud, habits, recalls an agent asked for mid-session, part
 
 The rates and thresholds in this document are the ones the rules start with; an agent queen may set others ([her values](architecture/REWARD_LEARNING.md#her-authority-as-built)).
 
-An agent's Echo is rebuilt from its settled runs and their journals, so reopening a run never adds to it. Each delivered producer-to-consumer path counts once:
+An agent's Echo is rebuilt from its settled runs and their journals, so reopening a run never adds to it. **Every attempt counts** (the owner, 2027-01-01): a step tried again, by a retry or a redo, adds to what the earlier attempts did and takes nothing from it. The swarm keeps each replaced attempt (`WorkflowRun.earlierAttempts`, added by every save). Each delivered path from a producer to a consumer's session counts once:
 
 | The consumer read | Echo |
 |---|---|
