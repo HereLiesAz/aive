@@ -211,3 +211,23 @@ happened windowed too. Say what was seen, change one thing (here the renderer), 
 
 - A food word made a measure of use sound like a store to be spent. Before naming a quantity, check the word against what else the app calls things (`relevance`, `uptake` and `echo` were taken or related), and give a view with the options.
 - A rename is whole: strings, prompts, identifiers, stored keys, states and docs. A half-renamed thing has two names.
+
+## A named likeness is anatomy first (2027-01-01)
+
+- Capillaries took four rounds: trees of branches, then "seaweed and trash", then limbs that led to creatures. Az: "Think the veins visible on an eyeball", then "sparse and spread out", creatures "just in the tree at various locations".
+- Rule: when Az names a real thing, draw how that thing is built (sparse, wandering, entering from outside, going on past) before styling it.
+
+## His names for choices are the labels (2027-01-01)
+
+- The Antagonist settings showed the numbers beside Standard and Aggressive, and I then asked how to word "three times". Az: "I said to present it as Standard and Aggressive."
+- Rule: where Az names the options, the UI shows those names and nothing added.
+
+## A chore is the owner's only if the owner must do it (2027-01-01)
+
+- The compute relay's token sat on Az's list. It is set by whoever runs their own relay.
+- Rule: before listing a chore, check who does it and where; give the link, or don't list it.
+
+## A merge is read for compile errors first (2027-01-01)
+
+- `main` failed on one missing resource import (`store_keys_need_update`) after a review that ran before the last commits.
+- Rule: Kotlin cannot be built here, so the read-through comes after the last commit, and every `Res.string.x` is checked against the file's imports.
