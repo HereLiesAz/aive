@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.providers.cli
 
+import com.hereliesaz.geministrator.AppDocs
 import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.RoleAuthority
@@ -138,6 +139,7 @@ object RoleKit {
             } else {
                 appendLine("- Read the project. This work is read-only: do not create, change or delete files.")
             }
+            if (AppDocs.location != null) appendLine("- Read The Aive's documentation, where the task names its folder.")
             if (canTest && mayEdit) appendLine("- Run the project's own tests if your tool's own permission settings allow it.")
             appendLine()
             appendLine("## What you may not do")

@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Agents can read the app's documentation (2027-01-01)
+
+- **Changed** every documentation page in the repository is packed into the app when it is built, not only the top of `docs/`.
+- **Added** the pages are written to a folder at start. Claude Code, Gemini CLI and other command-line agents on a computer are told where; API models get a `read_app_doc` tool beside their other tools. No permission is asked.
+
 ## Free keyless sources are on by default (2027-01-01)
 
 - **Changed** Google AI Mode and the ChatGPT and Perplexity guest chats now start linked, once, like the free gateways, and take automatic work in turn with them. Disconnect any in Sources.

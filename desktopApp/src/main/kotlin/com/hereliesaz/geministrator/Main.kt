@@ -127,6 +127,8 @@ fun main() {
     // A folder the keeper picks for a project's artifacts (docs/Artifact-Folders.md).
     ArtifactFolderHost.service = DesktopArtifactFolderService()
     val repositoryCredentialStore = DesktopRepositoryCredentialStore()
+    // The app's documentation, in a folder agents may read without asking.
+    CoroutineScope(Dispatchers.IO).launch { unpackAppDocs(java.io.File(System.getProperty("user.home"), ".aive/app-docs")) }
     // Keyless sources start on, once each: a source the keeper disconnects later stays off (docs/Keepers-Room.md).
     KeylessDefaults.pending(readDesktopProviderCredentials(providerCredentialStore).keys).let { plan ->
         plan.connect.forEach { id -> runCatching { providerCredentialStore.write(id, ProviderCatalog.ANONYMOUS_CREDENTIAL) } }

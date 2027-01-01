@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.mcp
 
+import com.hereliesaz.geministrator.AppDocs
 import kotlinx.serialization.json.JsonObject
 
 /** Error outcome text for a call to a tool a step's contract does not allow. */
@@ -44,7 +45,8 @@ class FilteredMcpToolbox(
  */
 fun McpToolbox.restrictedTo(names: List<String>?): McpToolbox? {
     if (names == null) return this
-    val allowed = names.toSet()
+    // The app's own documentation needs no permission, but it is no reason to offer a step tools it would otherwise not have.
+    val allowed = names.toSet() + AppDocs.READ_TOOL
     val filtered = if (this is SelfNarrowingToolbox) narrowedTo(allowed) else FilteredMcpToolbox(this, allowed)
-    return filtered.takeIf { it.offers.isNotEmpty() }
+    return filtered.takeIf { box -> box.offers.any { it.name != AppDocs.READ_TOOL } }
 }

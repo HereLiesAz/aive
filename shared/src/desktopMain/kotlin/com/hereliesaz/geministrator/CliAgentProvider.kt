@@ -222,7 +222,7 @@ internal class CliAgentProvider(
             val given = secrets?.forRun(holder, request) ?: GivenSecrets.None
             val prompt = CliPrompt.build(request, plan, CliRunPlace.Computer, given).take(CliAgentSpec.MAX_STDIN_PROMPT_CHARS)
             val reader = CliOutputReader(spec.outputFormat, nativeCodexActions = true)
-            val arguments = spec.arguments(mode, worktree.absolutePath, prompt)
+            val arguments = spec.arguments(mode, worktree.absolutePath, prompt) + spec.readAccess(AppDocs.location)
             CliAgentSpecs.violation(spec.fixedArguments(mode, worktree.absolutePath))?.let { return@channelFlow fail("${spec.displayName} was not started: its command line contains $it, which the app never passes.") }
             val command = try {
                 CliLocator.commandFor(program, arguments)
@@ -337,7 +337,7 @@ internal class CliAgentProvider(
             val given = secrets?.forRun(holder, request) ?: GivenSecrets.None
             val prompt = CliPrompt.build(request, null, CliRunPlace.Computer, given).take(CliAgentSpec.MAX_STDIN_PROMPT_CHARS)
             val reader = CliOutputReader(spec.outputFormat, nativeCodexActions = true)
-            val arguments = spec.arguments(CliRunMode.ReadOnly, folder.absolutePath, prompt)
+            val arguments = spec.arguments(CliRunMode.ReadOnly, folder.absolutePath, prompt) + spec.readAccess(AppDocs.location)
             CliAgentSpecs.violation(spec.fixedArguments(CliRunMode.ReadOnly, folder.absolutePath))?.let { return fail("${spec.displayName} was not started: its command line contains $it, which the app never passes.") }
             val command = try {
                 CliLocator.commandFor(program, arguments)

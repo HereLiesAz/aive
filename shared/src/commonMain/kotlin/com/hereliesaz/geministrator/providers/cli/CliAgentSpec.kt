@@ -101,6 +101,8 @@ data class CliAgentSpec(
      * that starts with it. Matched at any depth and without regard to case.
      */
     val projectConfig: List<String> = emptyList(),
+    /** The flag that lets this CLI read a folder outside where it works, or null when it has none the app knows. */
+    val readDirectoryFlag: String? = null,
     /**
      * The npm package that installs this CLI (`npm install -g`), or null when the vendor installs it another way. The keeper
      * switching the CLI on, with it missing, runs exactly that command and nothing else; see DesktopCliAgents.install.
@@ -127,6 +129,10 @@ data class CliAgentSpec(
     /** The arguments (after the program) for [mode]; [workingDirectory] is where it runs. */
     fun arguments(mode: CliRunMode, workingDirectory: String, prompt: String, choice: ModelChoice = ModelChoices.of(id)): List<String> =
         fixedArguments(mode, workingDirectory, choice) + if (promptChannel == CliPromptChannel.Argument) listOf(prompt.take(MAX_ARGUMENT_PROMPT_CHARS)) else emptyList()
+
+    /** The arguments that let this CLI read [directory] too; none for no folder or no known flag. */
+    fun readAccess(directory: String?): List<String> =
+        if (directory == null || readDirectoryFlag == null) emptyList() else listOf(readDirectoryFlag, directory)
 
     /** Whether [path] (relative to a checkout, `/`-separated) is one of this CLI's project settings ([projectConfig]). */
     fun isProjectConfig(path: String): Boolean {
@@ -189,7 +195,7 @@ object CliAgentSpecs {
             AndroidCliInstall.Source.Npm, "@anthropic-ai/claude-code", version = "2.1.112", runtimePackages = listOf("nodejs-lts"),
             note = "Pinned to 2.1.112, the last release that is JavaScript: newer ones ship a native program with no Android build. Older than the current release.",
         ),
-        id = "cli-claude", displayName = "Claude Code", binaries = listOf("claude"),
+        id = "cli-claude", displayName = "Claude Code", binaries = listOf("claude"), readDirectoryFlag = "--add-dir",
         promptChannel = CliPromptChannel.Stdin, outputFormat = CliOutputFormat.ClaudeStreamJson,
         capabilities = setOf(
             AgentCapability.RepositoryRead, AgentCapability.RepositoryWrite, AgentCapability.PlanGeneration,
@@ -245,7 +251,7 @@ object CliAgentSpecs {
         androidInstall = AndroidCliInstall(
             AndroidCliInstall.Source.Npm, "@google/gemini-cli", runtimePackages = listOf("nodejs-lts"), note = "A JavaScript bundle.",
         ),
-        id = "cli-gemini", displayName = "Gemini CLI", binaries = listOf("gemini"),
+        id = "cli-gemini", displayName = "Gemini CLI", binaries = listOf("gemini"), readDirectoryFlag = "--include-directories",
         promptChannel = CliPromptChannel.Stdin, outputFormat = CliOutputFormat.PlainText,
         capabilities = setOf(
             AgentCapability.RepositoryRead, AgentCapability.RepositoryWrite, AgentCapability.PlanGeneration,

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.providers.llm
 
+import com.hereliesaz.geministrator.AppDocs
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ArtifactKind
@@ -383,7 +384,8 @@ open class TextLlmProvider(
                         )
                     },
                 )
-                session.toolOutcomes = outcome.calls
+                // Reading the app's own documentation brings nothing in from outside, so it does not mark the answer.
+                session.toolOutcomes = outcome.calls.filterNot { it.serverId == McpHost.OWN_SERVER_ID && it.toolName == AppDocs.READ_TOOL }
                 outcome.result
             } catch (_: McpToolLoop.ToolOfferRefused) {
                 // A model or service that does not take tools still does the work without them.
