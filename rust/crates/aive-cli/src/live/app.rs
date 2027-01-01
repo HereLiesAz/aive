@@ -920,7 +920,10 @@ impl Live {
             // The swarm's own keys are not offered among its memories.
             Key::Char(_) if self.recalled().is_some() => {
                 self.recall_key(k);
-                return self.refresh(now_ms);
+                // Only `m` wants more of the list; other keys send nothing.
+                if k == Key::Char('m') {
+                    return self.refresh(now_ms);
+                }
             }
             Key::Char('s') if self.screen == Screen::Hives => {
                 let chosen = match self.inside_hive() {

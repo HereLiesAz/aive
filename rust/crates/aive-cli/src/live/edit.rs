@@ -754,7 +754,7 @@ mod tests {
         assert!(reads.iter().any(|a| a.path == "/packages"));
         give(
             &mut app,
-            Tag::Listing("/packages"),
+            Tag::Store(String::new()),
             json!({"packages": [{"id": "p", "name": "Pack"}]}),
         );
         app.answered(

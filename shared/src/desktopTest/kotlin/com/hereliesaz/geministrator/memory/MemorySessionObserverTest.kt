@@ -1,7 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
+import com.hereliesaz.geministrator.domain.AcceptanceCriterion
 import com.hereliesaz.geministrator.domain.TaskRunId
-import com.hereliesaz.geministrator.providers.AcceptanceCriterion
 import com.hereliesaz.geministrator.providers.AgentEvent
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
