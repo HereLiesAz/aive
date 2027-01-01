@@ -51,6 +51,8 @@ internal data class SpatialRenderFrame(
      * them, but are built like [movers], after them, so that a walk places them every frame and never rebuilds the world.
      */
     val riders: List<String> = emptyList(),
+    /** The Sources' veins (SpatialVeins.kt): part of the world, built once and left. */
+    val veins: List<SpatialVessel> = emptyList(),
 ) {
     /** The [riders]' bodies, in the order of [riders]. */
     fun riderBodies(): List<SpatialRenderBody> = riders.mapNotNull { id -> bodies.firstOrNull { it.id == id } }
@@ -103,12 +105,15 @@ internal fun SpatialHiveScene.renderFrame(
     focus: SpatialPoint? = null,
     /** Works out what the frame is made of; the native core in the app, replaceable so a test can stand in for a native core that will not load. */
     parts: (SpatialHiveScene, List<SpatialTissueBranch>, Pair<String, String>?, SpatialPoint?) -> SpatialFrameParts = ::spatialFrameParts,
+    /** Grows the Sources' trees; the app passes one that remembers them ([SpatialVeinGrower]). */
+    grow: (SpatialVeinPlan) -> List<SpatialVessel> = ::growVeinsNative,
 ): SpatialRenderFrame {
     require(journal.runId == runId)
     val made = parts(this, journal.branches, previewStrand, focus)
     // The movers, at the origin: the renderer places each one itself, every frame.
     val moving = movers.map { SpatialRenderBody(it.id, SpatialPoint.Origin, it.seed, it.form, it.state.name, 0f, it.radius) }
-    return SpatialRenderFrame(renderBodies(made.radii), made.spores, withSynapseStrength(made.cords, journal) + consultationCords(), moving, made.substrateSeed, quality, focus)
+    val grown = veinPlan()?.let(grow).orEmpty().dimmedFor(veins)
+    return SpatialRenderFrame(renderBodies(made.radii), made.spores, withSynapseStrength(made.cords, journal) + consultationCords(), moving, made.substrateSeed, quality, focus, veins = grown)
 }
 
 /** [cords] with each dependency's strand as thick as its use has made it. The frame lists the journal's branches, then the tethers in the scene's order. */
@@ -136,8 +141,9 @@ internal fun SpatialHiveScene.renderFrameOrNativeFailure(
     journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList(),
     quality: SpatialQuality = SpatialQuality.Balanced, previewStrand: Pair<String, String>? = null, focus: SpatialPoint? = null,
     parts: (SpatialHiveScene, List<SpatialTissueBranch>, Pair<String, String>?, SpatialPoint?) -> SpatialFrameParts = ::spatialFrameParts,
+    grow: (SpatialVeinPlan) -> List<SpatialVessel> = ::growVeinsNative,
 ): Result<SpatialRenderFrame> = try {
-    Result.success(renderFrame(journal, movers, quality, previewStrand, focus, parts))
+    Result.success(renderFrame(journal, movers, quality, previewStrand, focus, parts, grow))
 } catch (unavailable: NativeCoreUnavailable) {
     Result.failure(unavailable)
 }

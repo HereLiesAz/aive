@@ -4,6 +4,21 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The Antagonist's choices, by name (2027-01-01)
+
+- **Changed** Swarm › Antagonist shows High, Medium, Low and Standard, Aggressive, without the numbers behind them. Kotlin not compiled.
+
+## Looked at on a screen (2027-01-01)
+
+- The owner reports the on-screen checks done: Windows drawing, the world against the art references, large fonts and reduced motion.
+
+## Veins (2027-01-01)
+
+- **Added** each Source that feeds a creature now has a vein in the world: sparse, thin and red, coming in from outside, with the creatures it feeds at places along its branches and fainter vessels behind. The Source's name runs beside it.
+- **Added** short bright pulses travel a vein while its Source feeds running work. A finished Source's vein stays, dim and still. Reduced motion shows no pulses.
+- **Changed** the core's interface is version 82. Tests not run, Kotlin not compiled.
+
+
 ## The Store's keys come with the app (2027-01-01)
 
 - **Changed** the keys of azphalt.store are built in, so a first visit cannot substitute others. Keys a device kept or accepted for it before are no longer read. A new key of the store arrives in an update of the app, and the Store screen says so.
@@ -14,6 +29,13 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - **Changed** Swarm › Antagonist offers two choices in place of three numbers. How often: High (one Antagonist to every 5 creatures, the default), Medium (6) or Low (7). Attempts each: Standard (2, the default) or Aggressive (3). What you had set before reads as the default.
 - **Removed** the setting for takeovers each. It is one.
 - **Changed** what the Antagonist and the queen are told about a takeover now states your attempts: "twice", or "thrice" with Aggressive. Nothing else in it changed.
+
+## Google Drive (2027-01-01)
+
+- **Added** Settings › Repositories › Google Drive: sign in with Google, and Settings › Memory can back up to the app's hidden folder in your Drive and restore from it. Memory sync can run through it too, on its switch. The app asks for that folder only. It shows in builds that are given a Google client id; none is yet ([setup](docs/Google-Drive.md)).
+- **Changed** restoring from Drive brings in every device's backup that your passphrase opens.
+- **Not built** Gemini through your Google account: Google would bill it to a Cloud project, not to your Gemini plan.
+
 - **Changed** the core's interface is version 81. Tests not run, Kotlin not compiled.
 
 ## A guest scorer (2027-01-01)

@@ -125,8 +125,14 @@ val nativePackageVersion = "1.$nativeMiddle.$buildNumber"
 compose.desktop {
     application {
         mainClass = "com.hereliesaz.geministrator.DesktopLauncherKt"
-        // The public client ids account sign-in needs (gradle.properties); blank leaves a Source with its key only.
-        listOf("aive.huggingfaceOAuthClientId", "aive.pollinationsOAuthClientId").forEach { name ->
+        // The client ids account sign-in needs (gradle.properties); blank leaves a Source with its key only, and no Google sign-in.
+        // Google issues a secret with a "Desktop app" client; it is given to the build and never written in the repository.
+        listOf(
+            "aive.huggingfaceOAuthClientId",
+            "aive.pollinationsOAuthClientId",
+            "aive.googleOAuthDesktopClientId",
+            "aive.googleOAuthDesktopClientSecret",
+        ).forEach { name ->
             providers.gradleProperty(name).orNull?.takeIf { it.isNotBlank() }?.let { jvmArgs += "-D$name=$it" }
         }
 

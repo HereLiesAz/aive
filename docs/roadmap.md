@@ -21,13 +21,12 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 - **Partly.** [Sync across devices](Private-Repository.md#sync-memory-across-devices) through that repository, sealed on the device: swarm memory, on a button, off until switched on. Left: try it between two devices. Not synced: procedures and habits, and the links between swarms.
 
 ## 3. World and controls
-New controls need the keeper's agreement first.
-
-- **Owner.** One event in the ecology ledger is not drawn: capillaries need a design from you ([ecology](Ecology-and-the-Swarm.md), "The ledger").
+Nothing open. New controls need the keeper's agreement first.
 
 ## 4. Providers, agents and integrations
 - **Owner.** Finish the Claude connector. It is deployed with its secrets and nobody has signed in to it yet: check the Google consent screen is **In production**, sign in once, then submit it to the directory ([steps](../connector/README.md)).
-- **Ruled 2027-01-01.** Google sign-in in the app, for both: backup and sync to the keeper's Google Drive, and Gemini through their account.
+- **Owner.** [Google sign-in and Drive](Google-Drive.md) backup and sync are built; no build offers them until you make the Google Cloud clients and give the build their ids and the Desktop secret ([steps](Google-Drive.md#setting-it-up-whoever-builds-the-app)). Then: compile, and try it between a computer and a phone.
+- **Watch.** Gemini through the keeper's Google account (ruled 2027-01-01) is not built: Google bills such calls to a Cloud project, not to the keeper's Gemini plan ([why](Google-Drive.md#using-gemini-through-your-google-account)). Look again if Google opens plan sign-in to other apps.
 - **Partly.** Role kits and plugins ([local agents](Local-CLI-Agents.md)). No kit or plugin, nor a script one brings, has been loaded in a real vendor CLI, and the phone's plugin fetch has not been run on a device.
 - **Owner.** ChatGPT can use the plugin through `aive-mcp --http` on a public https address of your own, with a token you set ([how](MCP.md#a-public-address-for-chatgpt)). Its sign-in was built from OpenAI's documentation and not tried against ChatGPT.
 - **Owner.** Google Play's version has neither Remote access nor the agent server until the `specialUse` foreground service is declared in the Console, with a video.
@@ -42,7 +41,6 @@ New controls need the keeper's agreement first.
 
 ## 5. Security
 - **Partly.** Shared compute: a signed approval proves that the paired device recorded it, not that a person pressed the button. Steps that start GitHub Actions stay on the device they came from ([design](architecture/COMPUTE_RELAY_E2E.md)).
-- **Owner.** Set `AIVE_RELAY_OWNER_TOKEN` where the compute relay runs, different from the pool token: it does not start without one. Update every device and the relay together.
 - The character rig pipeline reads its Store package without checking its signature, digests or revocations ([gaps](THREAT_MODEL.md#updates-and-packages)).
 
 ## 6. Collective intelligence and learning
@@ -111,11 +109,6 @@ Each needs one real run. Write the result in the changelog and delete the line.
 - Two devices sharing compute: pair both ways, run a step, and check that the relay's log and state hold no task text.
 - A local MCP server on Windows. The code that ends its child processes has been compiled and never run.
 
-**On a screen**
-- The installed Windows app drawing with OpenGL: the band that tore across the window stays gone.
-- The world against [the art references](Creature-Art-Spec.md), the lens blur on a GPU, the Antagonist in a running swarm, the Bisociate panel and the desktop crash log view.
-- The interface at 200% font size and with reduced motion, and the reduced-motion signal on macOS, GNOME and Windows.
-
 ## 11. Owner's decisions
 Each line gives the question, then what happens until it is answered.
 
@@ -140,7 +133,6 @@ Each line gives the question, then what happens until it is answered.
 - Will someone review the [Terms of Service](TERMS_OF_SERVICE.md)? Nobody has.
 - What counts as a stalled handoff? The card appears after three round trips of notes between two specialists while neither finishes a task or settles the matter ([Memory Web](Memory-Web.md)). Three is a guess.
 - Force a Hall Monitor pause by hand? It opens by itself after the Antagonist's review, and has no button on purpose.
-- With Aggressive, should the Antagonist's takeover rules read "thrice" or "three times"? They say "twice" with Standard, and only that word changes: "thrice" until answered.
 - Should a hostile result from the prompt-injection scan hold a task, should tool results be scanned, and should there be a switch? It labels and warns.
 - Should a failed exit code raise `StalledExecution`?
 - Self-improvement ([list](architecture/SELF_IMPROVEMENT.md), section 6): evidence of quality or only counts, how large a weekly sample, which kinds of proposal can be applied, whether a role change is global, and how deep the no-change check goes.

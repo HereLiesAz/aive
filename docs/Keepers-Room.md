@@ -128,7 +128,7 @@ Memory is a network of spores and hyphae. Small tardigrade clerks tend it: they 
 
 ## Not built
 
-There is no fling when a drag ends. Memory backs up to a file only, not to Google Drive, Dropbox or a server. Schedules have no offsets.
+There is no fling when a drag ends. Memory backs up to a file, your private repository or [Google Drive](Google-Drive.md), not to Dropbox or a server. Schedules have no offsets.
 
 ## HUD concept plates
 

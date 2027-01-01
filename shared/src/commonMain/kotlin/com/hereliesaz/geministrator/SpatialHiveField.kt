@@ -60,6 +60,8 @@ import com.hereliesaz.geministrator.resources.spatial_action_stop
 import com.hereliesaz.geministrator.resources.spatial_memory_view
 import com.hereliesaz.geministrator.resources.spatial_quality_balanced
 import com.hereliesaz.geministrator.resources.spatial_quality_cinematic
+import com.hereliesaz.geministrator.resources.spatial_source_feeds
+import com.hereliesaz.geministrator.resources.spatial_source_finished
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -247,7 +249,11 @@ internal fun SpatialHiveField(
         val focusPoint = marked?.position ?: memory?.geometry?.spores?.firstOrNull { it.id == memoryId }?.position
         // A strained device builds the world Lean whatever it could bear; the keeper's own Cinematic is left alone.
         val builtQuality = if (DeviceResources.auto && DeviceResources.levers.leanWorld && quality == SpatialQuality.Balanced) SpatialQuality.Lean else quality
-        val frameOrFailure = remember(scene, journal, movers, builtQuality, previewStrand, focusPoint) { scene.renderFrameOrNativeFailure(journal, movers, builtQuality, previewStrand, focusPoint) }
+        // The Sources' trees are grown again only when what they are grown from changes, not with each clerk's step or selection.
+        val veinGrower = remember { SpatialVeinGrower() }
+        val frameOrFailure = remember(scene, journal, movers, builtQuality, previewStrand, focusPoint) {
+            scene.renderFrameOrNativeFailure(journal, movers, builtQuality, previewStrand, focusPoint, grow = veinGrower::vessels)
+        }
         val frame = frameOrFailure.getOrNull()?.takeIf { signalsOrFailure.isSuccess }
         if (frame == null) {
             val reason = (frameOrFailure.exceptionOrNull() ?: signalsOrFailure.exceptionOrNull())?.message ?: "Aive native core unavailable"
@@ -372,7 +378,19 @@ internal fun SpatialHiveField(
         val disputes = LocalDisputesInProgress.current
         val notes = remember(run, peerNotes, editingCopy) { if (editingCopy) emptyList() else noteFlights(run, peerNotes) }
         val inDispute = remember(run, scene, disputes, editingCopy) { if (editingCopy) emptySet() else bodiesInDispute(run, scene.nucleus.id, disputes) }
-        val lights = mergedLights(snapshot.lights, collectiveLights(clock, frame.bodies, notes, inDispute, reduced))
+        // Blood moves along a Source's vein only while it feeds running work.
+        val pulseRoutes = remember(scene, frame.veins) {
+            veinPulseRoutes(frame.veins, scene.veins, scene.creatures.associate { it.id to it.position })
+        }
+        val lights = mergedLights(snapshot.lights, collectiveLights(clock, frame.bodies, notes, inDispute, reduced) + veinPulseLights(clock, pulseRoutes, reduced))
+        // Where each Source's name runs: its vein, from outside the world to the first creature it feeds.
+        val veinNameRoutes = remember(scene, frame.veins) {
+            val positions = scene.creatures.associate { it.id to it.position } + (scene.nucleus.id to scene.nucleus.position)
+            scene.veins.mapNotNull { vein ->
+                val to = vein.fed.firstNotNullOfOrNull(positions::get) ?: return@mapNotNull null
+                veinRoute(frame.veins, vein.providerId, to).takeIf { it.size > 1 }?.let { vein to it }
+            }
+        }
         Column(modifier.fillMaxSize()) {
             var surfaceOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
             val renderCamera = camera.renderCamera(if (reduced) 0f else snapshot.motionPhase, if (reduced) focusGoal else focusPosition).copy(highlight = marked?.position, focalMm = focalMm, tanHalf = tanHalf, density = density)
@@ -448,6 +466,20 @@ internal fun SpatialHiveField(
                     val (memoryTitle, memorySubtitle) = hudMemoryLabel(memory?.size ?: sporeSpots.size, drawn = sporeSpots.size)
                     renderCamera.screenOf(centre, aspect)?.takeIf { it.first in .03f..0.97f && it.second in .06f..0.94f }?.let { (x, y) -> labels += HudLabel("memory", x, y, memoryTitle, memorySubtitle) }
                 }
+                // Each Source's name, beside its vein where it enters the view.
+                val named = everyone.associate { it.id to it.label.ifBlank { it.id } }
+                val veinNames = ArrayList<HudVeinName>()
+                for ((vein, route) in veinNameRoutes) {
+                    val place = veinNamePlace(route, aspect) { renderCamera.screenOf(it, aspect) } ?: continue
+                    val source = capillaryName(vein.providerId)
+                    val finished = vein.flow == VeinFlow.Finished
+                    val text = if (finished) stringResource(Res.string.spatial_source_finished, source) else source
+                    veinNames += HudVeinName(
+                        id = vein.providerId, x = place.x, y = place.y, degrees = place.degrees, text = text,
+                        description = stringResource(Res.string.spatial_source_feeds, text, capillaryFeeds(vein.fed.mapNotNull(named::get))),
+                        finished = finished, blur = lens.radiusDpAt(place.at),
+                    )
+                }
                 val waitingNow = creatureActionsFor(marked?.let { run.taskRuns[TaskDefinitionId(it.id)] })
                 // On a phone one sheet stands at a time: a creature's card gives way to an open place's panel or a note being read, instead of being drawn under them.
                 // On a phone the queen's card covers the world: the names would show through it, so they wait.
@@ -486,6 +518,7 @@ internal fun SpatialHiveField(
                         place = worldPlace?.open ?: if (camera.mode == SpatialCameraMode.Memory) HudPlace.Memory else HudPlace.Swarm,
                         places = if (editingCopy) emptyList() else worldPlace?.available?.let { open -> HudPlace.entries.filter { it in open } } ?: listOf(HudPlace.Swarm, HudPlace.Memory),
                         crumb = marked?.label?.ifBlank { null } ?: scene.nucleus.label, labels = if (queenCardOver) emptyList() else labels, card = card, drag = hudDrag,
+                        veins = if (queenCardOver) emptyList() else veinNames,
                         zoom = 1f - (kotlin.math.ln(distance / HUD_NEAR) / kotlin.math.ln(HUD_FAR / HUD_NEAR)),
                         qualityLabel = stringResource(if (quality != SpatialQuality.Cinematic) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
                         anchor = marked?.let { renderCamera.screenOf(it.position, aspect) },

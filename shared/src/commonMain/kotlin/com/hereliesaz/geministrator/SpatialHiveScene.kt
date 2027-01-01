@@ -102,6 +102,8 @@ internal data class SpatialHiveScene(
     val riders: Map<String, String?> = emptyMap(),
     /** Who consulted whom, as (asker, asked) creature ids: a strand of its own, never a dependency. */
     val consultations: List<Pair<String, String>> = emptyList(),
+    /** The Sources' capillaries, each feeding only creatures that are in the world. */
+    val veins: List<TissueCapillary> = emptyList(),
 )
 
 /**
@@ -197,8 +199,13 @@ internal fun projectSpatialHive(
     val riders = creatures.mapNotNull { creature ->
         (tissue.roaming.roam[creature.id] as? CreatureRoam.Rider)?.let { creature.id to it.from?.takeIf(visible::contains) }
     }.toMap()
+    // A creature sits in the tree of the Source that feeds it; one not in the world is in none.
+    val veins = tissue.capillaries.mapNotNull { vein ->
+        val fed = vein.fed.filter { it in visible }
+        if (fed.isEmpty()) null else vein.copy(fed = fed, working = vein.working.filter { it in visible })
+    }
     return SpatialHiveScene(run.id.value, run.workflowDefinitionId.value, nucleus, creatures + antagonists, connections, memory, attacked, riders,
-        tissue.consultations.filter { (asker, asked) -> asker in visible && asked in visible })
+        tissue.consultations.filter { (asker, asked) -> asker in visible && asked in visible }, veins)
 }
 
 /** How far from a host creature's centre the Antagonist's body lies once it has taken the creature's role. */

@@ -160,6 +160,12 @@ fun App(
     githubLogin: GitHubDeviceLogin? = null,
     /** The kept GitHub token, so Repositories can show whose it is. */
     githubToken: String? = null,
+    /** Signing in with Google, for backups and sync in the keeper's Drive; null where the platform or this build has no way to. */
+    google: GoogleSignIn? = null,
+    /** What [google] returned, as the credential store holds it; null while signed out. */
+    googleCredential: String? = null,
+    /** Keeps what signing in with Google returned, or with null deletes it. */
+    onKeepGoogleCredential: (String?) -> Unit = {},
     onReconfigureProvider: (String) -> Unit = {},
     /** Links a keyless provider at once, with no key (the feed screen's one-tap free start). */
     onConnectFreeProvider: ((String) -> Unit)? = null,
@@ -1122,6 +1128,11 @@ fun App(
             runCatching { runtime?.sendArchivedHives() }
         }
     }
+    // Google Drive is there to use while signed in (docs/Google-Drive.md); nothing goes to it until the keeper asks. Keyed by what is
+    // kept, not the sign-in object, which the platform may build anew whenever it recomposes.
+    LaunchedEffect(googleCredential) {
+        GoogleDriveKeeper.drive = googleCredential?.takeIf { it.isNotBlank() }?.let { google?.drive(it) }
+    }
     var tutorialOffered by remember { mutableStateOf(tutorialOfferSettings.getBoolean(TUTORIAL_OFFERED_KEY, false)) }
     val firstRun by produceState(false, runtime) {
         value = runtime?.let { active -> runCatching { active.loadRunHistory().none { it.second.isNotEmpty() } }.logFailure("RunHistory", "Reading the run history failed").getOrDefault(false) } ?: false
@@ -1736,8 +1747,11 @@ fun App(
                                 ?.let { capture -> projectFileService?.let { TrainingExamplesActions(capture, it::saveTrainingExamplesAs) } },
                         ),
                         repositories = onSaveRepositoryCredential?.let {
-                            RepositoryActions(availableRepositorySources, connectedRepositoryServiceIds, it, onDisconnectRepositoryService, githubLogin, githubToken)
-                        }?.takeIf { it.services.isNotEmpty() },
+                            RepositoryActions(
+                                availableRepositorySources, connectedRepositoryServiceIds, it, onDisconnectRepositoryService, githubLogin, githubToken,
+                                google = google?.let { signIn -> GoogleActions(signIn, googleCredential?.takeIf(String::isNotBlank), onKeepGoogleCredential) },
+                            )
+                        }?.takeIf { it.services.isNotEmpty() || it.google != null },
                         // A build that cannot have a pool still says why, in a line; one that has no word on it offers nothing.
                         compute = ComputeActions(
                             distributedComputeState, platformLimits.compute, onSaveDistributedCompute,

@@ -24,8 +24,8 @@ data class MemoryBackupPayload(
 data class MemoryExport(val json: String, val banks: Int, val unreadable: List<String>)
 
 /**
- * What kind of place a backup can go to. [LocalFile] and [GitHub] (the keeper's private repository) are built: the clouds need an OAuth client
- * (or a server address) the keeper has not supplied.
+ * What kind of place a backup can go to. [LocalFile], [GitHub] (the keeper's private repository) and [GoogleDrive] (the app's folder in the
+ * keeper's Drive) are built; the rest need an OAuth client or a server address the keeper has not supplied.
  */
 enum class MemoryBackupDestinationKind { LocalFile, GitHub, GoogleDrive, Dropbox, WebDav, S3 }
 
@@ -41,6 +41,9 @@ interface MemoryBackupDestination {
 
     /** The sealed text the keeper chose, or null when they cancelled or nothing could be read. */
     suspend fun load(): String?
+
+    /** Every sealed backup a restore brings in, newest first. One, except where each device keeps its own (Google Drive). */
+    suspend fun loadAll(): List<String> = listOfNotNull(load())
 }
 
 /** A file on this device or one the keeper's system can reach, saved and chosen through the platform's own pickers. */
@@ -61,8 +64,8 @@ sealed interface MemoryBackupOutcome {
     /** Saved: where, how many swarms' memory it holds, and how many could not be read and are not in it. */
     data class Saved(val where: String, val banks: Int, val unreadable: Int = 0) : MemoryBackupOutcome
 
-    /** Restored: how many swarms' memory was put back. */
-    data class Restored(val banks: Int) : MemoryBackupOutcome
+    /** Restored: how many swarms' memory was put back, and how many backups the passphrase did not open and were left out. */
+    data class Restored(val banks: Int, val unopened: Int = 0) : MemoryBackupOutcome
 
     /** Could not be opened ([MemoryBackupFailure]) or used. */
     data class Failed(val failure: MemoryBackupFailure?) : MemoryBackupOutcome
@@ -85,26 +88,35 @@ object MemoryBackup {
     }
 
     /**
-     * Reads a sealed backup from [destination], opens it under [passphrase] and adds its swarms' memory beside what is held for the
-     * same swarms. A wrong passphrase, a foreign file or a backup that does not hold together changes nothing.
+     * Reads the sealed backups of [destination], opens each under [passphrase] and adds its swarms' memory beside what is held for the
+     * same swarms. A wrong passphrase, a foreign file or a backup that does not hold together changes nothing; where there are several,
+     * those that open are brought in and the rest are counted.
      */
     suspend fun restore(
         memory: MemoryLayerController,
         destination: MemoryBackupDestination,
         passphrase: String,
     ): MemoryBackupOutcome {
-        val sealed = destination.load() ?: return MemoryBackupOutcome.Cancelled
-        val opened = try {
-            withContext(Dispatchers.Default) { MemoryBackupCrypto.open(sealed, passphrase) }
-        } catch (failure: MemoryBackupException) {
-            return MemoryBackupOutcome.Failed(failure.failure)
+        val all = destination.loadAll()
+        if (all.isEmpty()) return MemoryBackupOutcome.Cancelled
+        var banks = 0
+        var unopened = 0
+        var failure: MemoryBackupFailure? = null
+        for (sealed in all) {
+            try {
+                val opened = withContext(Dispatchers.Default) { MemoryBackupCrypto.open(sealed, passphrase) }
+                // Devices hold much the same swarms: the count is the most any one backup added to, not their sum.
+                banks = maxOf(banks, memory.restoreEverythingJson(opened.plaintext))
+            } catch (refused: MemoryBackupException) {
+                unopened++
+                failure = failure ?: refused.failure
+            } catch (refused: IllegalArgumentException) {
+                // A document that does not hold together, or is not JSON of this shape (a serialization error is one too).
+                unopened++
+                failure = failure ?: MemoryBackupFailure.NotABackup
+            }
         }
-        return try {
-            MemoryBackupOutcome.Restored(memory.restoreEverythingJson(opened.plaintext))
-        } catch (failure: IllegalArgumentException) {
-            // A document that does not hold together, or is not JSON of this shape (a serialization error is one too).
-            MemoryBackupOutcome.Failed(MemoryBackupFailure.NotABackup)
-        }
+        return if (unopened == all.size) MemoryBackupOutcome.Failed(failure) else MemoryBackupOutcome.Restored(banks, unopened)
     }
 }
 

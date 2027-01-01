@@ -215,6 +215,9 @@ class MainActivity : ComponentActivity() {
         val repositoryCredentialStore = AndroidRepositoryCredentialStore(this)
         // Register file pickers before the Activity reaches STARTED.
         val projectFileService = AndroidProjectFileService(this)
+        // Google sign-in: offered when the build names its Android client (docs/Google-Drive.md). Registers for the consent screen, as above.
+        val googleSignIn = getString(R.string.aive_google_oauth_android_client_id).takeIf { it.isNotBlank() }
+            ?.let { AndroidGoogleSignIn(this, repositoryHttpClient) }
         val localRepositoryPicker = AndroidLocalRepositoryPicker(this, localRepositories)
         // A folder the keeper picks for a project's artifacts (docs/Artifact-Folders.md).
         com.hereliesaz.geministrator.ArtifactFolderHost.service = AndroidArtifactFolderService(this)
@@ -226,6 +229,7 @@ class MainActivity : ComponentActivity() {
         }
         val initialCredentials = providerCredentialStore.readAll()
         val initialRepositoryCredentials = repositoryCredentialStore.readAll()
+        val initialGoogleCredential = googleSignIn?.let { repositoryCredentialStore.read(RepositoryServiceCatalog.GOOGLE_ID) }
         val computeConfigurationStore = SettingsDistributedComputeConfigurationStore()
         val computeCredentialStore = AndroidDistributedComputeCredentialStore(this)
         val relayOwnerStore = AndroidDistributedComputeCredentialStore.forRelayOwner(this)
@@ -282,6 +286,7 @@ class MainActivity : ComponentActivity() {
             if (startupReady) {
                 var credentials by remember { mutableStateOf(initialCredentials) }
                 var repositoryCredentials by remember { mutableStateOf(initialRepositoryCredentials) }
+                var googleCredential by remember { mutableStateOf(initialGoogleCredential) }
                 var configuringProviderId by remember { mutableStateOf<String?>(null) }
                 var configuringGeminiApiKey by remember { mutableStateOf(false) }
                 var computeConfiguration by remember { mutableStateOf(initialComputeConfiguration) }
@@ -687,6 +692,16 @@ class MainActivity : ComponentActivity() {
                         onSearchRepositories = repositoryDiscovery::search,
                         githubLogin = com.hereliesaz.geministrator.GitHubDeviceLogin(repositoryHttpClient),
                         githubToken = repositoryCredentials[RepositoryServiceCatalog.GITHUB_ID],
+                        google = googleSignIn,
+                        googleCredential = googleCredential,
+                        onKeepGoogleCredential = { kept ->
+                            if (kept == null) {
+                                repositoryCredentialStore.clear(RepositoryServiceCatalog.GOOGLE_ID)
+                            } else {
+                                repositoryCredentialStore.write(RepositoryServiceCatalog.GOOGLE_ID, kept)
+                            }
+                            googleCredential = kept
+                        },
                         onSaveRepositoryCredential = { serviceId, credential ->
                             repositoryCredentialStore.write(serviceId, credential)
                             repositoryCredentials = repositoryCredentialStore.readAll()

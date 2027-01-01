@@ -41,7 +41,7 @@ internal class AndroidRepositoryCredentialStore(context: Context) {
     }
 
     fun write(serviceId: String, credential: String) {
-        require(RepositoryServiceCatalog.entry(serviceId) != null) { "Unknown repository service $serviceId" }
+        require(RepositoryServiceCatalog.keeps(serviceId)) { "Unknown repository service $serviceId" }
         val clean = credential.trim()
         require(clean.isNotEmpty()) { "Repository credential is required" }
         seal(serviceId, clean)

@@ -61,6 +61,38 @@ class TissueProjectionTest {
         )
         assertEquals(listOf("a", "b"), scene.capillaries.map { it.providerId })
         assertEquals("b", scene.providerOf["contract"])
+        assertEquals(listOf("implement", "review"), scene.capillaries.first().fed)
+    }
+
+    @Test
+    fun aVeinCarriesBloodOnlyWhileItsSourceFeedsRunningWork() {
+        val scene = projectTissue(
+            definition,
+            run(
+                WorkflowRunStatus.Running,
+                "contract" to (TaskRunStatus.Completed to "done"),
+                "implement" to (TaskRunStatus.Running to "busy"),
+                "review" to (TaskRunStatus.Created to "idle"),
+            ),
+            positions,
+        )
+        val veins = scene.capillaries.associateBy { it.providerId }
+        assertEquals(VeinFlow.Feeding, veins.getValue("busy").flow)
+        assertEquals(listOf("implement"), veins.getValue("busy").working)
+        assertEquals(VeinFlow.Finished, veins.getValue("done").flow)
+        assertEquals(VeinFlow.Waiting, veins.getValue("idle").flow)
+    }
+
+    @Test
+    fun aFinishedRunsVeinsStayAndAreStill() {
+        val scene = projectTissue(
+            definition,
+            run(WorkflowRunStatus.Cancelled, "implement" to (TaskRunStatus.Running to "a")),
+            positions,
+        )
+        val vein = scene.capillaries.single()
+        assertEquals(VeinFlow.Finished, vein.flow)
+        assertEquals(emptyList(), vein.working)
     }
 
     @Test

@@ -18,6 +18,13 @@ import uniffi.aive_ffi.buildSubstrateDeepLayout
 import uniffi.aive_ffi.buildSubstrateLayout
 import uniffi.aive_ffi.buildTissueCordsMesh
 import uniffi.aive_ffi.buildTardigradeMesh
+import uniffi.aive_ffi.buildVeinsMesh
+import uniffi.aive_ffi.growVeins
+import uniffi.aive_ffi.PointRecord
+import uniffi.aive_ffi.VeinBodyRecord
+import uniffi.aive_ffi.VeinSourceRecord
+import uniffi.aive_ffi.VesselPart
+import uniffi.aive_ffi.VesselTone
 
 internal actual fun buildMyceliumNative(
     cords: List<SpatialRenderCord>,
@@ -211,6 +218,60 @@ internal actual fun substrateBokehNative(quality: SpatialQuality, launchSeed: In
         val at = i * 6
         SubstrateBokeh(SpatialPoint(floats[at], floats[at + 1], floats[at + 2]), floats[at + 3], floats[at + 4].toInt(), floats[at + 5])
     })
+}
+
+internal actual fun growVeinsNative(plan: SpatialVeinPlan): List<SpatialVessel> {
+    NativeCore.require()
+    val grown = growVeins(
+        plan.bodies.map { VeinBodyRecord(PointRecord(it.position.x, it.position.y, it.position.z), it.radius) },
+        plan.sources.map { source ->
+            // A Source's work is the creatures it feeds: more of them, a thicker vein.
+            VeinSourceRecord(source.seed, source.slot.toUInt(), source.fed.size.toUInt(), source.fed.map { it.toUInt() })
+        },
+        plan.seed,
+    )
+    return grown.map { vessel ->
+        SpatialVessel(
+            points = List(vessel.points.size / 3) { SpatialPoint(vessel.points[it * 3], vessel.points[it * 3 + 1], vessel.points[it * 3 + 2]) },
+            radii = vessel.radii,
+            part = when (vessel.part) {
+                VesselPart.TRUNK -> SpatialVesselPart.Trunk
+                VesselPart.LIMB -> SpatialVesselPart.Limb
+                VesselPart.TWIG -> SpatialVesselPart.Twig
+                VesselPart.DEEP -> SpatialVesselPart.Deep
+            },
+            providerId = vessel.source?.let { plan.sources[it.toInt()].providerId },
+            parent = vessel.parent?.toInt(),
+            parentAt = vessel.parentAt.toInt(),
+        )
+    }
+}
+
+internal actual fun buildVeinsNative(vessels: List<SpatialVessel>, keepEvery: Int, sink: FloatChunks) {
+    if (vessels.isEmpty()) return
+    NativeCore.require()
+    val points = ArrayList<Float>()
+    val radii = ArrayList<Float>()
+    val counts = ArrayList<UInt>(vessels.size)
+    val tones = ArrayList<VesselTone>(vessels.size)
+    for (vessel in vessels) {
+        for (p in vessel.points) { points.add(p.x); points.add(p.y); points.add(p.z) }
+        radii.addAll(vessel.radii)
+        counts.add(vessel.points.size.toUInt())
+        tones.add(
+            when {
+                vessel.providerId == null -> VesselTone.DEEP
+                vessel.finished -> VesselTone.FINISHED
+                else -> VesselTone.LIVE
+            },
+        )
+    }
+    val mesh = try {
+        buildVeinsMesh(points, radii, counts, tones, keepEvery.toUInt())
+    } catch (refused: FfiException) {
+        throw NativeCoreUnavailable("the library 'aive_ffi' refused the veins (${refused.message}); rebuild it (docs/NATIVE-LIBRARIES.md)", refused)
+    }
+    drain(mesh, sink)
 }
 
 /**

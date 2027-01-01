@@ -850,6 +850,22 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_render_frame(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_google_authorization_url(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_google_backup_file_name(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_google_backup_files(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_google_drive_scope(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_google_redirect(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_google_sync_file_name(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_google_sync_files(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_google_token_reply(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_habit_descriptions(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_habit_offer_text(
@@ -963,6 +979,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aive_ffi_checksum_func_retry_after_header_millis(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_read_run_signals(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_veins_mesh(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_grow_veins(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_cancelled_task_flags(
     ): Int
@@ -1454,6 +1474,22 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_func_build_render_frame(`bodies`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`attacked`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,`branches`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`workflowId`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_google_authorization_url(`clientId`: RustBuffer.ByValue,`redirectUri`: RustBuffer.ByValue,`challenge`: RustBuffer.ByValue,`state`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_google_backup_file_name(`device`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_google_backup_files(`files`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_google_drive_scope(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_google_redirect(`target`: RustBuffer.ByValue,`state`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_google_sync_file_name(`device`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_google_sync_files(`files`: RustBuffer.ByValue,`device`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_google_token_reply(`status`: Short,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_habit_descriptions(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`nowEpochMillis`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_habit_offer_text(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`objective`: RustBuffer.ByValue,`nowEpochMillis`: Long,uniffi_out_err: Pointer, 
@@ -1567,6 +1603,10 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_retry_after_header_millis(`header`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_read_run_signals(`facts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_build_veins_mesh(`points`: RustBuffer.ByValue,`radii`: RustBuffer.ByValue,`pointCounts`: RustBuffer.ByValue,`tones`: RustBuffer.ByValue,`keepEvery`: Int,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_func_grow_veins(`bodies`: RustBuffer.ByValue,`sources`: RustBuffer.ByValue,`seed`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_cancelled_task_flags(`run`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1849,6 +1889,30 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_build_render_frame() and 0xFFFF) != 42252) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_google_authorization_url() and 0xFFFF) != 2009) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_google_backup_file_name() and 0xFFFF) != 51970) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_google_backup_files() and 0xFFFF) != 47055) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_google_drive_scope() and 0xFFFF) != 38996) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_google_redirect() and 0xFFFF) != 44673) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_google_sync_file_name() and 0xFFFF) != 36219) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_google_sync_files() and 0xFFFF) != 60564) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_google_token_reply() and 0xFFFF) != 39667) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_habit_descriptions() and 0xFFFF) != 49840) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2018,6 +2082,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_read_run_signals() and 0xFFFF) != 3760) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_veins_mesh() and 0xFFFF) != 16015) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_grow_veins() and 0xFFFF) != 42104) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_cancelled_task_flags() and 0xFFFF) != 15759) {
@@ -11173,6 +11243,108 @@ public object FfiConverterTypeFrameTetherRecord: FfiConverterRustBuffer<FrameTet
 
 
 /**
+ * A file in the app's folder in Drive.
+ */
+data class GoogleDriveFile (
+    /**
+     * Drive's id.
+     */
+    var `id`: kotlin.String
+    , 
+    /**
+     * Its name.
+     */
+    var `name`: kotlin.String
+    , 
+    /**
+     * `modifiedTime` as Drive writes it.
+     */
+    var `modified`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGoogleDriveFile: FfiConverterRustBuffer<GoogleDriveFile> {
+    override fun read(buf: ByteBuffer): GoogleDriveFile {
+        return GoogleDriveFile(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: GoogleDriveFile) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`modified`)
+    )
+
+    override fun write(value: GoogleDriveFile, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`modified`, buf)
+    }
+}
+
+
+
+/**
+ * The sync files there, taken apart for one device.
+ */
+data class GoogleSyncFiles (
+    /**
+     * The one this device writes.
+     */
+    var `own`: GoogleDriveFile?
+    , 
+    /**
+     * The rest, read only.
+     */
+    var `others`: List<GoogleDriveFile>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGoogleSyncFiles: FfiConverterRustBuffer<GoogleSyncFiles> {
+    override fun read(buf: ByteBuffer): GoogleSyncFiles {
+        return GoogleSyncFiles(
+            FfiConverterOptionalTypeGoogleDriveFile.read(buf),
+            FfiConverterSequenceTypeGoogleDriveFile.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: GoogleSyncFiles) = (
+            FfiConverterOptionalTypeGoogleDriveFile.allocationSize(value.`own`) +
+            FfiConverterSequenceTypeGoogleDriveFile.allocationSize(value.`others`)
+    )
+
+    override fun write(value: GoogleSyncFiles, buf: ByteBuffer) {
+            FfiConverterOptionalTypeGoogleDriveFile.write(value.`own`, buf)
+            FfiConverterSequenceTypeGoogleDriveFile.write(value.`others`, buf)
+    }
+}
+
+
+
+/**
  * One problem found in a definition.
  */
 data class GraphFinding (
@@ -17905,6 +18077,195 @@ public object FfiConverterTypeUiRecordView: FfiConverterRustBuffer<UiRecordView>
 
 
 /**
+ * A creature, or the queen, as the trees see it.
+ */
+data class VeinBodyRecord (
+    /**
+     * Its place.
+     */
+    var `position`: PointRecord
+    , 
+    /**
+     * Its radius.
+     */
+    var `radius`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVeinBodyRecord: FfiConverterRustBuffer<VeinBodyRecord> {
+    override fun read(buf: ByteBuffer): VeinBodyRecord {
+        return VeinBodyRecord(
+            FfiConverterTypePointRecord.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: VeinBodyRecord) = (
+            FfiConverterTypePointRecord.allocationSize(value.`position`) +
+            FfiConverterFloat.allocationSize(value.`radius`)
+    )
+
+    override fun write(value: VeinBodyRecord, buf: ByteBuffer) {
+            FfiConverterTypePointRecord.write(value.`position`, buf)
+            FfiConverterFloat.write(value.`radius`, buf)
+    }
+}
+
+
+
+/**
+ * One Source and the creatures it feeds.
+ */
+data class VeinSourceRecord (
+    /**
+     * Seeds the tree's shape.
+     */
+    var `seed`: kotlin.Int
+    , 
+    /**
+     * Which way the trunk comes in.
+     */
+    var `slot`: kotlin.UInt
+    , 
+    /**
+     * How much work it has.
+     */
+    var `work`: kotlin.UInt
+    , 
+    /**
+     * Indices into the bodies sent.
+     */
+    var `fed`: List<kotlin.UInt>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVeinSourceRecord: FfiConverterRustBuffer<VeinSourceRecord> {
+    override fun read(buf: ByteBuffer): VeinSourceRecord {
+        return VeinSourceRecord(
+            FfiConverterInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: VeinSourceRecord) = (
+            FfiConverterInt.allocationSize(value.`seed`) +
+            FfiConverterUInt.allocationSize(value.`slot`) +
+            FfiConverterUInt.allocationSize(value.`work`) +
+            FfiConverterSequenceUInt.allocationSize(value.`fed`)
+    )
+
+    override fun write(value: VeinSourceRecord, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`seed`, buf)
+            FfiConverterUInt.write(value.`slot`, buf)
+            FfiConverterUInt.write(value.`work`, buf)
+            FfiConverterSequenceUInt.write(value.`fed`, buf)
+    }
+}
+
+
+
+/**
+ * One grown vessel.
+ */
+data class VesselRecord (
+    /**
+     * Index into the sources sent; none for a deep vessel.
+     */
+    var `source`: kotlin.UInt?
+    , 
+    /**
+     * What it is.
+     */
+    var `part`: VesselPart
+    , 
+    /**
+     * The vessel a limb grows from, by index into the returned list.
+     */
+    var `parent`: kotlin.UInt?
+    , 
+    /**
+     * The point of the parent it grows from.
+     */
+    var `parentAt`: kotlin.UInt
+    , 
+    /**
+     * x, y, z for every point, root to tip.
+     */
+    var `points`: List<kotlin.Float>
+    , 
+    /**
+     * The radius at each point.
+     */
+    var `radii`: List<kotlin.Float>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVesselRecord: FfiConverterRustBuffer<VesselRecord> {
+    override fun read(buf: ByteBuffer): VesselRecord {
+        return VesselRecord(
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterTypeVesselPart.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceFloat.read(buf),
+            FfiConverterSequenceFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: VesselRecord) = (
+            FfiConverterOptionalUInt.allocationSize(value.`source`) +
+            FfiConverterTypeVesselPart.allocationSize(value.`part`) +
+            FfiConverterOptionalUInt.allocationSize(value.`parent`) +
+            FfiConverterUInt.allocationSize(value.`parentAt`) +
+            FfiConverterSequenceFloat.allocationSize(value.`points`) +
+            FfiConverterSequenceFloat.allocationSize(value.`radii`)
+    )
+
+    override fun write(value: VesselRecord, buf: ByteBuffer) {
+            FfiConverterOptionalUInt.write(value.`source`, buf)
+            FfiConverterTypeVesselPart.write(value.`part`, buf)
+            FfiConverterOptionalUInt.write(value.`parent`, buf)
+            FfiConverterUInt.write(value.`parentAt`, buf)
+            FfiConverterSequenceFloat.write(value.`points`, buf)
+            FfiConverterSequenceFloat.write(value.`radii`, buf)
+    }
+}
+
+
+
+/**
  * One link of the Memory Web (Kotlin `WebEdge`).
  */
 data class WebEdgeRecord (
@@ -19791,6 +20152,267 @@ public object FfiConverterTypeFrameLinkKind: FfiConverterRustBuffer<FrameLinkKin
 
     override fun write(value: FrameLinkKind, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What a request on the loopback address is.
+ */
+sealed class GoogleRedirect {
+    
+    /**
+     * The code to exchange.
+     */
+    data class Code(
+        /**
+         * The code.
+         */
+        val `code`: kotlin.String) : GoogleRedirect()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Google said no.
+     */
+    data class Refused(
+        /**
+         * Its reason.
+         */
+        val `error`: kotlin.String) : GoogleRedirect()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Not an answer to this attempt.
+     */
+    object NotOurs : GoogleRedirect()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGoogleRedirect : FfiConverterRustBuffer<GoogleRedirect>{
+    override fun read(buf: ByteBuffer): GoogleRedirect {
+        return when(buf.getInt()) {
+            1 -> GoogleRedirect.Code(
+                FfiConverterString.read(buf),
+                )
+            2 -> GoogleRedirect.Refused(
+                FfiConverterString.read(buf),
+                )
+            3 -> GoogleRedirect.NotOurs
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: GoogleRedirect): ULong = when(value) {
+        is GoogleRedirect.Code -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`code`)
+            )
+        }
+        is GoogleRedirect.Refused -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`error`)
+            )
+        }
+        is GoogleRedirect.NotOurs -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: GoogleRedirect, buf: ByteBuffer) {
+        when(value) {
+            is GoogleRedirect.Code -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`code`, buf)
+                Unit
+            }
+            is GoogleRedirect.Refused -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`error`, buf)
+                Unit
+            }
+            is GoogleRedirect.NotOurs -> {
+                buf.putInt(3)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * What the token endpoint's reply comes to.
+ */
+sealed class GoogleTokenOutcome {
+    
+    /**
+     * A token to use.
+     */
+    data class Granted(
+        /**
+         * The token a request carries.
+         */
+        val `accessToken`: kotlin.String, 
+        /**
+         * The token that gets the next one, when one was sent.
+         */
+        val `refreshToken`: kotlin.String?, 
+        /**
+         * How long to go on using the access token.
+         */
+        val `freshSeconds`: kotlin.ULong) : GoogleTokenOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The Drive box was left unticked.
+     */
+    object ScopeNotGranted : GoogleTokenOutcome()
+    
+    
+    /**
+     * Sign in again.
+     */
+    object SignedOut : GoogleTokenOutcome()
+    
+    
+    /**
+     * Anything else, in Google's words.
+     */
+    data class Failed(
+        /**
+         * Why.
+         */
+        val `message`: kotlin.String) : GoogleTokenOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGoogleTokenOutcome : FfiConverterRustBuffer<GoogleTokenOutcome>{
+    override fun read(buf: ByteBuffer): GoogleTokenOutcome {
+        return when(buf.getInt()) {
+            1 -> GoogleTokenOutcome.Granted(
+                FfiConverterString.read(buf),
+                FfiConverterOptionalString.read(buf),
+                FfiConverterULong.read(buf),
+                )
+            2 -> GoogleTokenOutcome.ScopeNotGranted
+            3 -> GoogleTokenOutcome.SignedOut
+            4 -> GoogleTokenOutcome.Failed(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: GoogleTokenOutcome): ULong = when(value) {
+        is GoogleTokenOutcome.Granted -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`accessToken`)
+                + FfiConverterOptionalString.allocationSize(value.`refreshToken`)
+                + FfiConverterULong.allocationSize(value.`freshSeconds`)
+            )
+        }
+        is GoogleTokenOutcome.ScopeNotGranted -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is GoogleTokenOutcome.SignedOut -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is GoogleTokenOutcome.Failed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`message`)
+            )
+        }
+    }
+
+    override fun write(value: GoogleTokenOutcome, buf: ByteBuffer) {
+        when(value) {
+            is GoogleTokenOutcome.Granted -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`accessToken`, buf)
+                FfiConverterOptionalString.write(value.`refreshToken`, buf)
+                FfiConverterULong.write(value.`freshSeconds`, buf)
+                Unit
+            }
+            is GoogleTokenOutcome.ScopeNotGranted -> {
+                buf.putInt(2)
+                Unit
+            }
+            is GoogleTokenOutcome.SignedOut -> {
+                buf.putInt(3)
+                Unit
+            }
+            is GoogleTokenOutcome.Failed -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`message`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -24531,6 +25153,104 @@ public object FfiConverterTypeVerdictKind: FfiConverterRustBuffer<VerdictKind> {
 
 
 /**
+ * What a vessel is in its tree.
+ */
+
+enum class VesselPart {
+    
+    /**
+     * From outside the world to the first fork.
+     */
+    TRUNK,
+    /**
+     * A main branch.
+     */
+    LIMB,
+    /**
+     * A fork down to a hair.
+     */
+    TWIG,
+    /**
+     * Behind everything, of no Source.
+     */
+    DEEP;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVesselPart: FfiConverterRustBuffer<VesselPart> {
+    override fun read(buf: ByteBuffer) = try {
+        VesselPart.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: VesselPart) = 4UL
+
+    override fun write(value: VesselPart, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * How a vessel is coloured (`veins::Tone`).
+ */
+
+enum class VesselTone {
+    
+    /**
+     * Of a Source with work.
+     */
+    LIVE,
+    /**
+     * Of a Source that has finished.
+     */
+    FINISHED,
+    /**
+     * Behind everything.
+     */
+    DEEP;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVesselTone: FfiConverterRustBuffer<VesselTone> {
+    override fun read(buf: ByteBuffer) = try {
+        VesselTone.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: VesselTone) = 4UL
+
+    override fun write(value: VesselTone, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Kotlin `WorkflowRunStatus`.
  */
 
@@ -25063,6 +25783,38 @@ public object FfiConverterOptionalTypeFrameTetherRecord: FfiConverterRustBuffer<
         } else {
             buf.put(1)
             FfiConverterTypeFrameTetherRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeGoogleDriveFile: FfiConverterRustBuffer<GoogleDriveFile?> {
+    override fun read(buf: ByteBuffer): GoogleDriveFile? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeGoogleDriveFile.read(buf)
+    }
+
+    override fun allocationSize(value: GoogleDriveFile?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeGoogleDriveFile.allocationSize(value)
+        }
+    }
+
+    override fun write(value: GoogleDriveFile?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeGoogleDriveFile.write(value, buf)
         }
     }
 }
@@ -26459,6 +27211,34 @@ public object FfiConverterSequenceTypeFrameTetherRecord: FfiConverterRustBuffer<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFrameTetherRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeGoogleDriveFile: FfiConverterRustBuffer<List<GoogleDriveFile>> {
+    override fun read(buf: ByteBuffer): List<GoogleDriveFile> {
+        val len = buf.getInt()
+        return List<GoogleDriveFile>(len) {
+            FfiConverterTypeGoogleDriveFile.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<GoogleDriveFile>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeGoogleDriveFile.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<GoogleDriveFile>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeGoogleDriveFile.write(it, buf)
         }
     }
 }
@@ -28009,6 +28789,90 @@ public object FfiConverterSequenceTypeUiRecordView: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeVeinBodyRecord: FfiConverterRustBuffer<List<VeinBodyRecord>> {
+    override fun read(buf: ByteBuffer): List<VeinBodyRecord> {
+        val len = buf.getInt()
+        return List<VeinBodyRecord>(len) {
+            FfiConverterTypeVeinBodyRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<VeinBodyRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeVeinBodyRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<VeinBodyRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeVeinBodyRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeVeinSourceRecord: FfiConverterRustBuffer<List<VeinSourceRecord>> {
+    override fun read(buf: ByteBuffer): List<VeinSourceRecord> {
+        val len = buf.getInt()
+        return List<VeinSourceRecord>(len) {
+            FfiConverterTypeVeinSourceRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<VeinSourceRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeVeinSourceRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<VeinSourceRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeVeinSourceRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeVesselRecord: FfiConverterRustBuffer<List<VesselRecord>> {
+    override fun read(buf: ByteBuffer): List<VesselRecord> {
+        val len = buf.getInt()
+        return List<VesselRecord>(len) {
+            FfiConverterTypeVesselRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<VesselRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeVesselRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<VesselRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeVesselRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeWebEdgeRecord: FfiConverterRustBuffer<List<WebEdgeRecord>> {
     override fun read(buf: ByteBuffer): List<WebEdgeRecord> {
         val len = buf.getInt()
@@ -28447,6 +29311,34 @@ public object FfiConverterSequenceTypeTaskRunStatusKind: FfiConverterRustBuffer<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeTaskRunStatusKind.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeVesselTone: FfiConverterRustBuffer<List<VesselTone>> {
+    override fun read(buf: ByteBuffer): List<VesselTone> {
+        val len = buf.getInt()
+        return List<VesselTone>(len) {
+            FfiConverterTypeVesselTone.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<VesselTone>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeVesselTone.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<VesselTone>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeVesselTone.write(it, buf)
         }
     }
 }
@@ -29386,6 +30278,123 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
+         * The page that asks the user to let the app in.
+         */ fun `googleAuthorizationUrl`(`clientId`: kotlin.String, `redirectUri`: kotlin.String, `challenge`: kotlin.String, `state`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_google_authorization_url(
+    
+        
+        FfiConverterString.lower(`clientId`),
+        FfiConverterString.lower(`redirectUri`),
+        FfiConverterString.lower(`challenge`),
+        FfiConverterString.lower(`state`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The name of the backup file `device` writes.
+         */ fun `googleBackupFileName`(`device`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_google_backup_file_name(
+    
+        
+        FfiConverterString.lower(`device`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The backups among `files`, newest first.
+         */ fun `googleBackupFiles`(`files`: List<GoogleDriveFile>): List<GoogleDriveFile> {
+            return FfiConverterSequenceTypeGoogleDriveFile.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_google_backup_files(
+    
+        
+        FfiConverterSequenceTypeGoogleDriveFile.lower(`files`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The one scope the app asks Google for.
+         */ fun `googleDriveScope`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_google_drive_scope(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Reads a request's path and query against this attempt's `state`.
+         */ fun `googleRedirect`(`target`: kotlin.String, `state`: kotlin.String): GoogleRedirect {
+            return FfiConverterTypeGoogleRedirect.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_google_redirect(
+    
+        
+        FfiConverterString.lower(`target`),
+        FfiConverterString.lower(`state`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The name of the sync file `device` writes.
+         */ fun `googleSyncFileName`(`device`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_google_sync_file_name(
+    
+        
+        FfiConverterString.lower(`device`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Which of `files` are sync files, and which is `device`'s to write.
+         */ fun `googleSyncFiles`(`files`: List<GoogleDriveFile>, `device`: kotlin.String): GoogleSyncFiles {
+            return FfiConverterTypeGoogleSyncFiles.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_google_sync_files(
+    
+        
+        FfiConverterSequenceTypeGoogleDriveFile.lower(`files`),
+        FfiConverterString.lower(`device`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Reads the token endpoint's reply (`status` and JSON `body`). A body that is not JSON has no fields.
+         */ fun `googleTokenReply`(`status`: kotlin.UShort, `body`: kotlin.String): GoogleTokenOutcome {
+            return FfiConverterTypeGoogleTokenOutcome.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_google_token_reply(
+    
+        
+        FfiConverterUShort.lower(`status`),
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Each formed habit as the facts its offer states, in `habits_form`'s order: Kotlin `HabitOffers.describe`.
          */
     @Throws(FfiException::class) fun `habitDescriptions`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `nowEpochMillis`: kotlin.Long): List<kotlin.String> {
@@ -30289,6 +31298,42 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterTypeRunFactsRecord.lower(`facts`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Builds the vessels into opaque vertices, in the order given: every vessel's points flat (x, y, z), a radius for each point, how many
+         * points each has and its tone, and the builder's detail (`keep_every`, 1, 2 or 3).
+         */
+    @Throws(FfiException::class) fun `buildVeinsMesh`(`points`: List<kotlin.Float>, `radii`: List<kotlin.Float>, `pointCounts`: List<kotlin.UInt>, `tones`: List<VesselTone>, `keepEvery`: kotlin.UInt): MeshChunks {
+            return FfiConverterTypeMeshChunks.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_veins_mesh(
+    
+        
+        FfiConverterSequenceFloat.lower(`points`),
+        FfiConverterSequenceFloat.lower(`radii`),
+        FfiConverterSequenceUInt.lower(`pointCounts`),
+        FfiConverterSequenceTypeVesselTone.lower(`tones`),
+        FfiConverterUInt.lower(`keepEvery`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Grows every Source's tree through `bodies`, and the faint vessels behind them.
+         */ fun `growVeins`(`bodies`: List<VeinBodyRecord>, `sources`: List<VeinSourceRecord>, `seed`: kotlin.Int): List<VesselRecord> {
+            return FfiConverterSequenceTypeVesselRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_grow_veins(
+    
+        
+        FfiConverterSequenceTypeVeinBodyRecord.lower(`bodies`),
+        FfiConverterSequenceTypeVeinSourceRecord.lower(`sources`),
+        FfiConverterInt.lower(`seed`),_status)
 }
     )
     }

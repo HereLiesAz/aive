@@ -152,6 +152,13 @@ internal expect fun buildMyceliumNative(cords: List<SpatialRenderCord>, keepEver
 internal expect fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepEvery: Int, sink: FloatChunks)
 
 /**
+ * The Sources' veins, every vessel of [vessels] in order (`aive_core::mesh::veins` through `rust/crates/aive-ffi`), as opaque vertices handed
+ * to [sink]: a tube that follows its radii, red where its Source still has work, dim where it has finished, and darker behind everything.
+ * If the native library cannot be loaded it throws [NativeCoreUnavailable]. [keepEvery] is the builder's detail (1, 2 or 3).
+ */
+internal expect fun buildVeinsNative(vessels: List<SpatialVessel>, keepEvery: Int, sink: FloatChunks)
+
+/**
  * What the memory network's strands are, as instances of three small templates the renderer holds once ([SpatialInstances]): [tubes] and
  * [tufts] are [SPATIAL_SEGMENT_FLOATS] floats a segment of a tube (the strand's own, and the fine hairs along it), [beads] four floats a bead
  * (x, y, z, radius). Built as vertices these were about a hundred megabytes (110 to 169 at the world's budget); as instances, 5 to 9.
@@ -328,6 +335,7 @@ internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
         // The memory network's strands are all translucent and built together, as instances; the rest of the cords are opaque and built in order.
         memoryCords(cords.filter { it.kind == "Memory" })
         tissueCords(cords.filter { it.kind != "Memory" })
+        veins(veins)
         (bodies + spores).forEach { body -> detail = details[body.id] ?: baseline; organism(body) }
         substrateSeed?.let { seed ->
             val at = (bodies + spores).map { it.position }
@@ -572,6 +580,11 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
         if (cords.isEmpty()) return
         require(cords.none { it.kind == "Memory" })
         buildTissueCordsNative(cords, keepEvery, chunks)
+    }
+
+    /** The Sources' veins, all opaque, built at once by [buildVeinsNative]. */
+    fun veins(vessels: List<SpatialVessel>) {
+        if (vessels.isNotEmpty()) buildVeinsNative(vessels, keepEvery, chunks)
     }
 
     /** How many vertices have been built so far. */

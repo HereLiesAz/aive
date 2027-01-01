@@ -4,7 +4,7 @@ This document identifies the trust boundaries, threat actors, attack surfaces, a
 
 ## Assets
 
-- Provider, repository-service (GitHub/GitLab), and compute-relay credentials.
+- Provider, repository-service (GitHub/GitLab), Google sign-in and compute-relay credentials.
 - Repository contents and history on GitHub, GitLab, and local working trees.
 - Workflow definitions, run state, artifacts, and approval decisions.
 - Data in attached role surfaces (spreadsheets, SQLite databases).
@@ -19,6 +19,7 @@ This document identifies the trust boundaries, threat actors, attack surfaces, a
 | Local agent ↔ A2A server (desktop, Android GitHub build and `aive serve`, off until the keeper turns it on) | Objectives that launch workflows; run status and final artifacts | Inbound on loopback |
 | Other computer on the local network ↔ A2A server (desktop, "Open to this network", off by default) | Bearer token and objectives over HTTPS with a self-signed certificate the caller pins; run status and final artifacts back; the public Agent Card | Inbound on every IPv4 interface |
 | Device ↔ GitHub API | Workflow dispatch and inputs, run status, check runs, artifact downloads, workflow-file installs, repository operations | Both |
+| Device ↔ Google sign-in and Drive (opt-in; only in a build with a Google client id) | Sign-in, tokens, sealed memory backups and synced memory | Both; on desktop one inbound loopback request during sign-in |
 | Device ↔ GitLab API | Repository tree/file reads, workspace-agent commits, repository operations | Both |
 | GitHub runner ↔ Agent/script | Prompt or script source, repository checkout, job token (runner only) | Inside the user's repository's Actions |
 | Device ↔ Local Git (desktop) | Snapshot reads, isolated worktrees, commits, bounded Git commands | Both (local) |
@@ -316,6 +317,31 @@ GitHub and GitLab operations are in `RemoteRepositoryOperationClients.kt`; local
 - Operations do not reject protected branches up front. They rely on the host's branch protection.
 - An owner of the local repository who replaces a destination with a dangling symbolic ref at the same moment is not guarded against; they can change the Git database anyway.
 - Workspace agents write branches without a `HumanApproval` task; a plan approval stands in for it. OpenCode, GitLab, Moyai, the Local Git workspace agent and the command-line agents always hold a repository step for a person's plan approval (the Local Git agent's pre-code specification steps write no files and are left to the step's own policy). A step on any other agent is held only when it needs `RepositoryWrite` and names no approval policy of its own (`planApprovalPolicyFor`).
+
+### Google sign-in and the Drive folder
+
+What it does: [Google Drive](Google-Drive.md).
+
+**Threats**
+- Another program or a web page sends the desktop's loopback listener a code of its own, or ends the sign-in.
+- Another program catches Google's answer and trades the code itself.
+- A stolen token reads or changes the person's Drive.
+- Someone who can write to the app's folder plants a file, or removes one.
+- The build's Desktop client secret is read out of the app and used to pose as it.
+
+**Mitigations in place**
+- The listener is on `127.0.0.1`, on a port the system picks, only while a sign-in waits (five minutes at most). Only the root path with this attempt's random `state` is an answer; everything else gets 404 and changes nothing (`read_redirect`).
+- PKCE (S256): a caught code is useless without the verifier, which never leaves the app. On Android no code passes through the app; Google Play services identifies it by package name and signing certificate.
+- The only scope is `drive.appdata`, so the worst a token does is read, change or delete the app's own folder. The desktop's refresh token is in the protected store, beside the GitHub token and outside setup files; Android keeps no token of its own. Redirects are not followed, and a token goes only to Google's own addresses, the upload session Drive names included.
+- What is in the folder is sealed (PBKDF2, AES-256-GCM) before it leaves the device and is authenticated on the way back: a planted or altered file does not open, and then sync brings nothing in and writes nothing. A restore brings in only the backups that open and counts the rest.
+
+**Remaining gaps**
+- Anyone holding the token can delete the folder's files. The devices still hold their own memory; a backup that existed only in Drive is then gone.
+- The passphrase is the only protection of what is in Drive from Google and from whoever takes over the Google account; a weak one can be guessed offline.
+- The Desktop client secret is public to anyone who has the app, as Google says of installed apps. Someone could show Google's consent screen under the app's name; they get nothing of another person's unless that person signs in and agrees.
+- A process running as the user can read the protected store.
+- Disconnect does not withdraw the grant at Google (that would withdraw it on every device); a copied refresh token stays good until the person removes the app in their Google Account.
+- An old sealed file put back by whoever controls the account is not told from a new one. Merging only adds, so it can bring back what was since forgotten.
 
 ### Context provenance
 

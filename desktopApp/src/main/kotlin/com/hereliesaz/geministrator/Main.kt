@@ -183,6 +183,11 @@ fun main() {
             ),
         ),
     )
+    // Google sign-in needs the build's "Desktop app" client (gradle.properties, docs/Google-Drive.md); without one it is not offered.
+    val googleSignIn = System.getProperty("aive.googleOAuthDesktopClientId")?.takeIf { it.isNotBlank() }?.let { clientId ->
+        DesktopGoogleSignIn(httpClient, clientId, System.getProperty("aive.googleOAuthDesktopClientSecret").orEmpty())
+    }
+    val initialGoogleCredential = googleSignIn?.let { repositoryCredentialStore.read(RepositoryServiceCatalog.GOOGLE_ID) }
     // Models and updates are gigabytes: their own client, with no limit on how long a whole file may take.
     val downloadClient = desktopDownloadClient()
     // Spreadsheet and SQLite role surfaces (docs/architecture/ROLE_EXECUTION_SOURCES.md): resolved for a role's
@@ -502,6 +507,7 @@ fun main() {
                 var credentials by remember { mutableStateOf(initialProviderCredentials) }
                 var repositoryCredentials by remember { mutableStateOf(initialRepositoryCredentials) }
                 var suppressedEnvironmentRepositoryServiceIds by remember { mutableStateOf(emptySet<String>()) }
+                var googleCredential by remember { mutableStateOf(initialGoogleCredential) }
                 var configuringProviderId by remember { mutableStateOf<String?>(null) }
                 val computeConfiguration by computeSetting.collectAsState()
                 var computeToken by remember { mutableStateOf(initialComputeToken) }
@@ -902,6 +908,16 @@ fun main() {
                         onSearchRepositories = repositoryDiscovery::search,
                         githubLogin = com.hereliesaz.geministrator.GitHubDeviceLogin(httpClient),
                         githubToken = repositoryCredentials[RepositoryServiceCatalog.GITHUB_ID],
+                        google = googleSignIn,
+                        googleCredential = googleCredential,
+                        onKeepGoogleCredential = { kept ->
+                            if (kept == null) {
+                                repositoryCredentialStore.clear(RepositoryServiceCatalog.GOOGLE_ID)
+                            } else {
+                                repositoryCredentialStore.write(RepositoryServiceCatalog.GOOGLE_ID, kept)
+                            }
+                            googleCredential = kept
+                        },
                         onSaveRepositoryCredential = { serviceId, credential ->
                             repositoryCredentialStore.write(serviceId, credential)
                             suppressedEnvironmentRepositoryServiceIds -= serviceId

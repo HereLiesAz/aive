@@ -7,13 +7,14 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.domain.isTerminal
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 
 /**
  * The swarm as an ecology (docs/Ecology-and-the-Swarm.md): the workflow field drawn as neural tissue.
  *
  * Everything here is read from the run, never invented (docs/Ecology-and-the-Swarm.md, the binding
- * rule): each provider a task was assigned to is a capillary, the run itself is an egg that grows as
+ * rule): each provider a task was assigned to is a capillary (a vein), the run itself is an egg that grows as
  * tasks complete, and the tails feeding it come from the tasks being worked on right now.
  */
 internal data class TissueScene(
@@ -50,16 +51,36 @@ internal data class TissueScene(
     val asleep: Boolean = false,
 )
 
-/** A provider, drawn as a band across the field in normalised coordinates. */
+/** Whether a Source's vein carries anything now. */
+internal enum class VeinFlow {
+    /** It feeds work that is running: pulses travel it. */
+    Feeding,
+    /** It has work still to do, but none running: the vein is still. */
+    Waiting,
+    /** It has nothing more to do in this run: the vein stays, dim and still. */
+    Finished,
+}
+
+/** A Source's capillary: its vein in the world (SpatialVeins.kt) and the tasks it feeds. */
 internal data class TissueCapillary(
     val providerId: String,
-    val start: H2g2TerrariumPosition,
-    val end: H2g2TerrariumPosition,
+    /** The tasks assigned to it, in id order. */
+    val fed: List<String>,
+    val flow: VeinFlow,
+    /** Those of [fed] being worked on now. */
+    val working: List<String> = emptyList(),
 )
 
-/** The creatures [providerId]'s capillary feeds: the tasks assigned to it, in id order. */
-internal fun TissueScene.fedBy(providerId: String): List<String> =
-    providerOf.filterValues { it == providerId }.keys.sorted()
+/** The capillary of [providerId] from where its tasks stand. A finished run feeds nothing. */
+internal fun capillaryOf(providerId: String, run: WorkflowRunStatus, fed: Map<String, TaskRunStatus>): TissueCapillary {
+    val working = if (run.isFinished()) emptyList() else fed.filterValues { it in FEEDING }.keys.sorted()
+    val flow = when {
+        working.isNotEmpty() -> VeinFlow.Feeding
+        run.isFinished() || fed.values.all { it.isTerminal() } -> VeinFlow.Finished
+        else -> VeinFlow.Waiting
+    }
+    return TissueCapillary(providerId, fed.keys.sorted(), flow, working)
+}
 
 /** The name a capillary carries on the field: the provider's catalog name, else its id. */
 internal fun capillaryName(providerId: String): String =
@@ -83,9 +104,6 @@ internal fun capillaryLabelAngle(degrees: Float): Float {
         else -> a
     }
 }
-
-/** How far along its course, from the field's edge toward its creatures, a capillary's name sits. */
-internal const val CAPILLARY_LABEL_AT = 0.35f
 
 internal data class TissueEgg(
     val position: H2g2TerrariumPosition,
@@ -118,17 +136,9 @@ internal fun projectTissue(
     val providerOf = run.taskRuns.entries
         .mapNotNull { (id, taskRun) -> taskRun.assignedProviderId?.let { id.value to it.value } }
         .toMap()
-    val providers = providerOf.values.distinct().sorted()
-    // Bands sit at even heights with a slight alternating tilt, so neighbouring providers never merge.
-    val capillaries = providers.mapIndexed { index, providerId ->
-        val y = (index + 1f) / (providers.size + 1f)
-        val tilt = if (index % 2 == 0) 0.06f else -0.06f
-        TissueCapillary(
-            providerId = providerId,
-            start = H2g2TerrariumPosition(-0.05f, y - tilt),
-            end = H2g2TerrariumPosition(1.05f, y + tilt),
-        )
-    }
+    val statusById = run.taskRuns.entries.associate { (id, taskRun) -> id.value to taskRun.status }
+    val capillaries = providerOf.entries.groupBy({ it.value }, { it.key }).entries.sortedBy { it.key }
+        .map { (providerId, fed) -> capillaryOf(providerId, run.status, fed.associateWith { statusById.getValue(it) }) }
 
     val started = run.status != WorkflowRunStatus.Created ||
         run.taskRuns.values.any { it.status != TaskRunStatus.Created }
