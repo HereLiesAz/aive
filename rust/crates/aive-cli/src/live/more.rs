@@ -1,5 +1,7 @@
 //! The More screen: desk sessions, proposals, schedules, packages,
-//! repositories and settings, as the app tells them. A session may be removed.
+//! repositories, local agents and settings, as the app tells them. The Store is
+//! searched with `/`, a repository's state is read with `Enter`, and a session
+//! may be removed.
 //! With the second credential, schedules are switched and run, and the spend
 //! caps, models, MCP servers and compute sharing are the keeper's to change.
 
@@ -11,16 +13,19 @@ use serde_json::{json, Value};
 
 /// What the keeper alone reads: caps, models, MCP servers and compute.
 const DEVICE: &str = "/keeper/device";
+/// The Store's section.
+const STORE: &str = "/packages";
 /// The longest model name the app takes.
 const MODEL_MAX: usize = 200;
 
 /// What is read for the screen: path, the key its list is under, and the word
 /// for one of them.
-const SECTIONS: [(&str, &str, &str); 5] = [
+const SECTIONS: [(&str, &str, &str); 6] = [
     ("/proposals", "requests", "Proposal"),
     ("/schedules", "schedules", "Schedule"),
     ("/packages", "packages", "Package"),
     ("/repositories", "repositories", "Repository"),
+    ("/agents", "agents", "Agent"),
     ("/settings", "", "Setting"),
 ];
 
@@ -28,6 +33,15 @@ fn text(value: &Value) -> String {
     match value {
         Value::String(s) => s.clone(),
         other => other.to_string(),
+    }
+}
+
+/// The Store's list, narrowed to `query`.
+pub(super) fn store_path(query: &str) -> String {
+    if query.is_empty() {
+        STORE.into()
+    } else {
+        format!("{STORE}?query={}", segment(query))
     }
 }
 
@@ -43,7 +57,13 @@ impl Live {
         let mut asks: Vec<Ask> = SECTIONS
             .iter()
             .filter(|(path, ..)| !self.listed.contains(path))
-            .map(|(path, ..)| Ask::get(Tag::Listing(path), *path))
+            .map(|(path, ..)| match *path {
+                STORE => Ask::get(
+                    Tag::Store(self.store_query.clone()),
+                    store_path(&self.store_query),
+                ),
+                path => Ask::get(Tag::Listing(path), path),
+            })
             .collect();
         if self.keeper && !self.listed.contains(&DEVICE) {
             let mut ask = Ask::get(Tag::Listing(DEVICE), DEVICE);
@@ -51,6 +71,38 @@ impl Live {
             asks.push(ask);
         }
         asks
+    }
+
+    /// The Store's answer for `query`. One for an earlier search is dropped.
+    pub(super) fn took_store(&mut self, query: &str, result: Result<Value, String>) {
+        if query != self.store_query {
+            return;
+        }
+        if let Ok(found) = &result {
+            if !query.is_empty() && found["packages"].as_array().is_some_and(Vec::is_empty) {
+                self.note = format!("Nothing in the Store for {query}.");
+            }
+        }
+        self.listed.push(STORE);
+        self.listings.insert(STORE, result);
+        self.dirty = true;
+    }
+
+    /// Searches the Store anew.
+    pub(super) fn find_packages(&mut self, query: &str) {
+        self.store_query = query.to_owned();
+        self.listed.retain(|p| *p != STORE);
+        self.listings.remove(STORE);
+    }
+
+    /// `Enter` on the More screen: a repository's state is asked for.
+    pub(super) fn more_open(&self, id: &str) -> Vec<Ask> {
+        id.strip_prefix("/repositories:")
+            .map(|repo| {
+                let path = format!("/repositories/{}", segment(repo));
+                vec![Ask::get(Tag::Repository(repo.into()), path)]
+            })
+            .unwrap_or_default()
     }
 
     /// Every item on the screen with the row that stands for it.
@@ -88,6 +140,10 @@ impl Live {
             }
             for (i, item) in value[key].as_array().into_iter().flatten().enumerate() {
                 let id = first(item, &["id"]);
+                let item = match key {
+                    "repositories" => self.repo_details.get(id).unwrap_or(item),
+                    _ => item,
+                };
                 let id = if id.is_empty() {
                     format!("{path}:{i}")
                 } else {
@@ -96,6 +152,14 @@ impl Live {
                 let mut name = first(item, &["name", "title", "label", "id"]).to_owned();
                 if let Some(on) = item["on"].as_bool() {
                     name = format!("{name}  {}", if on { "on" } else { "off" });
+                }
+                if let Some(installed) = item["installed"].as_bool() {
+                    let state = match (installed, item["enabled"] == true) {
+                        (false, _) => "not installed",
+                        (true, true) => "on",
+                        (true, false) => "off",
+                    };
+                    name = format!("{name}  {state}");
                 }
                 let status = first(item, &["status"]);
                 if !status.is_empty() {
@@ -161,8 +225,15 @@ impl Live {
         out
     }
 
-    /// `e`, `o`, `n`, `c` and `D` on the More screen.
+    /// `/`, `e`, `o`, `n`, `c` and `D` on the More screen.
     pub(super) fn more_key(&mut self, k: Key) -> Vec<Ask> {
+        if k == Key::Char('/') {
+            let field = Field::text("Search for", &self.store_query, NAME_MAX);
+            let form = Form::new("Search the Store", Purpose::Find, vec![field]);
+            self.note.clear();
+            self.mode = super::app::Mode::Form(Box::new(form));
+            return Vec::new();
+        }
         let Some(chosen) = self.chosen_in_list() else {
             return Vec::new();
         };
@@ -364,6 +435,45 @@ mod tests {
             ("DELETE", "/keeper/mcp/m")
         );
         assert!(asks[0].desk);
+    }
+
+    #[test]
+    fn the_store_is_searched_and_an_older_answer_is_dropped() {
+        let mut app = more("/schedules", json!({ "schedules": [] }));
+        press(
+            &mut app,
+            &[
+                Key::Char('/'),
+                Key::Char('i'),
+                Key::Char('n'),
+                Key::Char('k'),
+            ],
+        );
+        let asks = press(&mut app, &[Key::Enter]);
+        assert_eq!(asks[0].path, "/packages?query=ink");
+        app.took_store("", Ok(json!({ "packages": [{ "id": "old" }] })));
+        assert!(app.more_rows().is_empty());
+        app.took_store(
+            "ink",
+            Ok(json!({ "packages": [{ "id": "p", "name": "Ink" }] })),
+        );
+        assert_eq!(app.more_rows().len(), 1);
+    }
+
+    #[test]
+    fn a_repository_is_read_on_enter_and_shown_in_full() {
+        let listed = json!({ "repositories": [{ "id": "r", "name": "o/n" }] });
+        let mut app = more("/repositories", listed);
+        let asks = press(&mut app, &[Key::Enter]);
+        assert_eq!(asks[0].path, "/repositories/r");
+        app.answered(
+            Answer {
+                tag: Tag::Repository("r".into()),
+                result: Ok(json!({ "repository": { "id": "r", "branch": "main" } })),
+            },
+            0,
+        );
+        assert!(app.more_detail().contains(&"branch: main".to_owned()));
     }
 
     #[test]

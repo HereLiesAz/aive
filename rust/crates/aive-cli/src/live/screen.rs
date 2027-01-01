@@ -71,10 +71,8 @@ pub fn wrap(text: &str, width: usize) -> Vec<String> {
         .collect()
 }
 
-/// An event's line: its kind in words, and what it names. A creature is named
-/// from `steps` rather than by its id.
-pub fn event_line(event: &Value, steps: &[Value]) -> String {
-    let kind = s(event, "type").rsplit('.').next().unwrap_or_default();
+/// `RateLimited` as "Rate limited".
+fn in_words(kind: &str) -> String {
     let mut words = String::new();
     for c in kind.chars() {
         if c.is_uppercase() && !words.is_empty() {
@@ -84,18 +82,61 @@ pub fn event_line(event: &Value, steps: &[Value]) -> String {
             words.push(c);
         }
     }
-    for key in ["taskDefinitionId", "reason", "message", "summary"] {
-        let v = s(event, key);
-        let v = steps
-            .iter()
-            .find(|t| key == "taskDefinitionId" && s(t, "creatureId") == v)
-            .map_or(v, |t| s(t, "name"));
+    words
+}
+
+/// An event's line: its kind in words, and what it names. A creature is named
+/// from `steps` rather than by its id.
+pub fn event_line(event: &Value, steps: &[Value]) -> String {
+    let mut words = in_words(s(event, "type").rsplit('.').next().unwrap_or_default());
+    // The app sends an id of its own kind as `{"value": ..}`.
+    let id = s(&event["taskDefinitionId"], "value");
+    let step = steps.iter().find(|t| s(t, "creatureId") == id);
+    let named = step.map_or(id, |t| s(t, "name"));
+    let said = ["reason", "message", "summary"].map(|key| s(event, key));
+    for v in std::iter::once(named).chain(said) {
         if !v.is_empty() {
             words.push_str("  ");
             words.push_str(v);
         }
     }
     words
+}
+
+/// A Source's name where the Sources have been read, else its id.
+fn source_name<'a>(app: &'a Live, id: &'a str) -> &'a str {
+    let found = app.sources.iter().find(|p| s(p, "id") == id);
+    found.map_or(id, |p| s(p, "name"))
+}
+
+/// What a step has cost and where it ran.
+fn step_facts(app: &Live, step: &Value) -> String {
+    let mut facts = Vec::new();
+    if let Some(n) = step["attempt"].as_u64().filter(|n| *n > 1) {
+        facts.push(format!("attempt {n}"));
+    }
+    if let Some(done) = step["progress"].as_f64() {
+        facts.push(format!("{:.0}%", done * 100.0));
+    }
+    if !s(step, "providerId").is_empty() {
+        facts.push(source_name(app, s(step, "providerId")).to_owned());
+    }
+    let left: Vec<&str> = step["failedOverFrom"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|id| source_name(app, id))
+        .collect();
+    if !left.is_empty() {
+        facts.push(format!("moved off {}", left.join(", ")));
+    }
+    if let (Some(read), Some(written)) =
+        (step["inputTokens"].as_u64(), step["outputTokens"].as_u64())
+    {
+        facts.push(format!("{read} tokens in, {written} out"));
+    }
+    facts.join("  ")
 }
 
 /// The lines under a list: what is open or chosen there.
@@ -175,6 +216,10 @@ fn detail(app: &Live, width: usize) -> Vec<(String, u32)> {
             }
             for t in swarm["steps"].as_array().into_iter().flatten() {
                 add(format!("  {:<18} {}", s(t, "status"), s(t, "name")), INK);
+                let facts = step_facts(app, t);
+                if !facts.is_empty() {
+                    add(format!("      {facts}"), FAINT);
+                }
                 for key in ["progressMessage", "blockedBy", "waitingOnQuestion"] {
                     if !s(t, key).is_empty() {
                         add(format!("      {}", s(t, key)), FAINT);
@@ -182,6 +227,9 @@ fn detail(app: &Live, width: usize) -> Vec<(String, u32)> {
                 }
                 for a in t["artifacts"].as_array().into_iter().flatten() {
                     add(format!("      + {} {}", s(a, "label"), s(a, "uri")), FAINT);
+                    if !s(a, "text").is_empty() {
+                        add(s(a, "text").into(), FAINT);
+                    }
                 }
             }
             add(String::new(), FAINT);
@@ -191,7 +239,33 @@ fn detail(app: &Live, width: usize) -> Vec<(String, u32)> {
                 add(event_line(event, steps), FAINT);
             }
         }
-        Screen::World | Screen::Creatures | Screen::Waiting => {}
+        Screen::Creatures => {
+            let Some(id) = app.chosen() else { return out };
+            let role = app.role_details.get(id).filter(|r| !r.is_null());
+            let Some(role) = role.or_else(|| app.roles.iter().find(|r| s(r, "id") == id)) else {
+                return out;
+            };
+            if role["enabled"] == false {
+                add("Switched off.".into(), INK);
+            }
+            let source = app
+                .sources
+                .iter()
+                .find(|p| s(p, "id") == s(role, "preferredProviderId"));
+            if let Some(p) = source.filter(|p| !s(p, "problem").is_empty()) {
+                let problem = in_words(s(p, "problem"));
+                add(format!("{}: {problem}", s(p, "name")), INK);
+            }
+            add(s(role, "description").into(), INK);
+            if !s(role, "instructions").is_empty() {
+                add(String::new(), FAINT);
+                add(s(role, "instructions").into(), FAINT);
+            }
+            for note in app.failovers.iter().rev() {
+                add(s(note, "text").into(), FAINT);
+            }
+        }
+        Screen::World | Screen::Waiting => {}
     }
     out
 }
@@ -322,13 +396,15 @@ fn footer(fb: &mut FrameBuffer, app: &Live) {
         (Mode::Browse, Screen::Swarms) => {
             "j k move   Enter open   x stop   [ ] scroll   q quit".into()
         }
-        (Mode::Browse, Screen::Creatures) => "j k move   Enter set its Source   q quit".into(),
+        (Mode::Browse, Screen::Creatures) => {
+            "j k move   Enter set its Source   [ ] scroll   q quit".into()
+        }
         (Mode::Browse, Screen::Waiting) => "j k move   Enter read a request   q quit".into(),
         (Mode::Browse, Screen::More) if app.keeper => {
-            "j k  e change  o on/off  n run now  c check  D remove  r reread  q quit".into()
+            "j k  e change  o on/off  n run  c check  D remove  / store  r reread  q quit".into()
         }
         (Mode::Browse, Screen::More) => {
-            "j k move   D remove a session   r reread   [ ] scroll   q quit".into()
+            "j k  Enter read  / store  D remove a session  r reread  [ ] scroll  q quit".into()
         }
     };
     let said = [&app.trouble, &app.desk_trouble, &app.note]
@@ -534,11 +610,41 @@ mod tests {
     fn an_event_reads_as_words() {
         let e = json!({
             "type": "com.example.WorkflowEvent.TaskStarted",
-            "taskDefinitionId": "a"
+            "taskDefinitionId": {"value": "a"}
         });
         assert_eq!(event_line(&e, &[]), "Task started  a");
         let steps = [json!({"creatureId": "a", "name": "Coder"})];
         assert_eq!(event_line(&e, &steps), "Task started  Coder");
+    }
+
+    #[test]
+    fn a_step_says_what_it_cost_and_a_creature_what_it_is_told() {
+        let mut app = Live::new(false, (100, 30), 2.0);
+        app.screen = Screen::Swarms;
+        app.open_swarm = Some("r".into());
+        let step = json!({
+            "name": "Coder", "status": "Running", "attempt": 2, "providerId": "x",
+            "inputTokens": 10, "outputTokens": 4,
+            "artifacts": [{"label": "Report", "text": "All of it."}]
+        });
+        app.swarm_details
+            .insert("r".into(), json!({"id": "r", "steps": [step]}));
+        let shown = text(&app);
+        assert!(
+            shown.contains("attempt 2  x  10 tokens in, 4 out"),
+            "{shown}"
+        );
+        assert!(shown.contains("All of it."), "{shown}");
+
+        app.screen = Screen::Creatures;
+        app.cursor[Screen::Creatures as usize] = Some("c".into());
+        app.roles = vec![json!({"id": "c", "name": "Coder", "description": "Writes."})];
+        app.role_details.insert(
+            "c".into(),
+            json!({"id": "c", "description": "Writes.", "instructions": "Write well."}),
+        );
+        let shown = text(&app);
+        assert!(shown.contains("Write well."), "{shown}");
     }
 
     #[test]
