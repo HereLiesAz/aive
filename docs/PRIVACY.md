@@ -221,7 +221,7 @@ Habit learning is always on. There is no switch. The app keeps in the workflow's
 
 **On Android, Remote access is in the GitHub build only.** The Google Play build does not include it (`REMOTE_ACCESS_AVAILABLE = false`): there the switch is replaced by a one-line note, no pairing or relay connection is ever created, and the foreground-service and notification permissions are not declared. The desktop app has the same switch, off by default, and keeps the pairing in the OS keychain; its link lasts while the app is open. Everything below describes the GitHub build, and holds for the desktop except where it names Android's own parts.
 
-**The headless engine** (`aive serve`) can hold the same link, only when you start it with `AIVE_REMOTE_ACCESS=on`. The relay sees the same things and the code allows the same things. The pairing is kept in the system's secret store. `aive remote off` deletes the room and forgets the pairing.
+**The headless engine** (`aive serve`) can hold the same link, only when you start it with `AIVE_REMOTE_ACCESS=on` or switch it on from `aive-cli`. The relay sees the same things and the code allows the same things. The pairing is kept in the system's secret store. `aive remote off` deletes the room and forgets the pairing.
 
 Remote access lets IDEaz (a companion app, not part of this repository and not yet released) on another device of yours run prompts on your linked AI providers and start workflows on this device. It is **off by default**: nothing runs, connects or is created until you turn on **Settings › This device › Remote access**.
 

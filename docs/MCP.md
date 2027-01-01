@@ -98,7 +98,7 @@ This was written from OpenAI's documentation (December 2026) and has not been ru
 
 ## The Aive CLI
 
-`aive serve` hosts the same control API without the desktop app, on its own port (41246) and database. Point the bridge at it with `AIVE_CONTROL_URL` and `AIVE_CONTROL_TOKEN_FILE`. Approvals there are given in the headless process's own terminal or in `aive desk` (below). See [CLI.md](CLI.md).
+`aive serve` hosts the same control API without the desktop app, on its own port (41246) and database. Point the bridge at it with `AIVE_CONTROL_URL` and `AIVE_CONTROL_TOKEN_FILE`. Approvals there are given in the headless process's own terminal, in `aive desk` (below) or in the `aive-cli` that started the engine. See [CLI.md](CLI.md).
 
 ## What is exposed
 
@@ -155,9 +155,9 @@ Pause and resume are not offered as tools: they are the keeper's.
 
 `aive-cli` does a few things no tool may: `GET /keeper/runs/{id}` (paused, your verdict, open questions), `POST /keeper/runs/{id}/pause` `{paused}`, `/verdict` `{good}`, `/creatures/{cid}/reply` `{questionKey, text}`, and `POST /keeper/runs` `{hiveId, objective, projectName?, files: [{name, text}], repository: {source, at, branch?}?}` (`ControlApi.keeperRoutes`); a `local` repository's `at` is a full path. They need the desk key (header `X-Aive-Desk`), which only the terminal passphrase makes (see "A desk for the headless engine" below) and the bridge is never given. A question drawn as a form is answered in the app.
 
-Also the keeper's: `GET /keeper/runs/{id}/memories` (`q`, `offset`), `GET .../memories/{mid}`, `POST .../memories` `{text}`; `POST /keeper/runs/{id}/train` `{roleId, domain}` (adopting the result is done in the app); `POST /keeper/schedules/{id}/on` `{on}` and `/run`; `GET /keeper/device` (spend caps, models, MCP servers, compute sharing), `POST /keeper/caps` `{runUsd?, hourlyUsd?}` (null clears; a stop already made stays), `POST /keeper/models/{source}` `{model?, thinking?}`, `POST /keeper/mcp/{id}/check`, `DELETE /keeper/mcp/{id}`, `POST /keeper/compute` `{share}`. None adds an MCP server or lets one run unasked.
+Also the keeper's: `GET /keeper/runs/{id}/memories` (`q`, `offset`), `GET .../memories/{mid}`, `POST .../memories` `{text}`; `POST /keeper/runs/{id}/train` `{roleId, domain}` (the result is adopted by approving the run's offer step); `POST /keeper/schedules/{id}/on` `{on}` and `/run`; `GET /keeper/device` (spend caps, models, MCP servers, compute sharing), `POST /keeper/caps` `{runUsd?, hourlyUsd?}` (null clears; a stop already made stays), `POST /keeper/models/{source}` `{model?, thinking?}`, `POST /keeper/mcp/{id}/check`, `DELETE /keeper/mcp/{id}`, `POST /keeper/compute` `{share}`. None adds an MCP server or lets one run unasked.
 
-`aive serve` keeps no scores, caps, memory or MCP host: it takes no verdict and answers `unavailable` for those; its schedules can be switched and run. The [threat model](THREAT_MODEL.md) says what this does not protect against.
+`aive serve` keeps its own scores and memory and reads the app's spend caps, model choices and MCP servers; it shares no compute by this route and answers `unavailable` for that. The [threat model](THREAT_MODEL.md) says what this does not protect against.
 
 ## Approvals
 
@@ -228,7 +228,7 @@ Hooks and MCP servers inside third-party plugins stay denied. There is no tool t
 
 ### A desk for the headless engine (`aive desk`)
 
-`aive serve` has no screen. It serves the whole tie-in, schedules included (it ticks its own saved schedules, kept apart from the desktop app's: `HeadlessEngine.startSchedules`, a start is as drawn and every step that asks still waits), and **`aive desk`** is its screen: a plain terminal view of what waits for you, with a single key for each answer.
+`aive serve` has no screen. It serves the whole tie-in, schedules included (it ticks its own saved schedules, kept apart from the desktop app's: `HeadlessEngine.startSchedules`, a start is as drawn and every step that asks still waits), and **`aive desk`** is its screen: a plain terminal view of what waits for you, with a single key for each answer. [`aive-cli`](../rust/crates/aive-cli/README.md) is the full screen for the same engine, and starts one where none runs.
 
 - Run `aive desk` in a terminal on the computer that runs `aive serve`, as the same user. It lists, in plain words: what hosts asked for (a schedule, a Store package, a plan), sessions asking to join as a role, role kits to put in a checkout, creatures waiting for approval, and the sessions working with you. `j`/`k` move, `a` allow (or approve), `d` decline, `r` remove a session, `l` refresh, `q` quit. Allowing, approving and removing ask first (`y` confirms, any other key cancels); declining is one key because it only says no. `aive desk --once` prints the view and leaves; it does not count as a desk being there.
 - It uses the same authenticated loopback API as `aive status`, plus **the desk key** (below). The routes are `GET /desk` and `POST /desk/attach`, `/desk/detach`, `/desk/requests/{id}/answer`, `/desk/sessions/{id}/remove`, `/desk/approvals/{run}/{creature}/approve` (`ControlApi.deskRoutes`). They are **not** in the route table the MCP bridge maps to tools (`BridgeAgainstControlApiTest` checks the two match), so a host holding only the bridge's token can read and file requests and can never answer one. A request or a token never appears in an answer (scrubbed), and no answer carries the desk key.

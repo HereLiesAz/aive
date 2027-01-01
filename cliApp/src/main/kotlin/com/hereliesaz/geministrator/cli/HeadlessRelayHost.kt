@@ -149,8 +149,9 @@ internal class HeadlessRelayHost private constructor(
             env: Map<String, String> = System.getenv(),
             store: () -> RelayPairingStore = { SystemRelayPairingStore(HeadlessEngine.defaultDirectory()) },
             say: (String) -> Unit = ::println,
+            on: Boolean = HeadlessRelaySettings.enabled(env),
         ): HeadlessRelayHost? {
-            if (!HeadlessRelaySettings.enabled(env)) return null
+            if (!on) return null
             val (pairing, replaced) = pairingFor(store(), HeadlessRelaySettings.relay(env))
             say("Remote access on, through ${pairing.relay}. Run 'aive remote code' in a terminal on this computer to see the pairing code.")
             return HeadlessRelayHost(engine.runtime, launches, engine.textApi, pairing, replaced, say)

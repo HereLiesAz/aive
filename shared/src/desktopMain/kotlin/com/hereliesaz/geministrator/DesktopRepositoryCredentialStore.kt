@@ -2,7 +2,8 @@ package com.hereliesaz.geministrator
 
 import java.util.prefs.Preferences
 
-internal class DesktopRepositoryCredentialStore(
+/** Repository service tokens in this computer's protected store: one store for the app and the terminal engine. */
+class DesktopRepositoryCredentialStore(
     // Preferences hold only Windows DPAPI ciphertext.
     private val fallback: Preferences = Preferences.userRoot().node(PREFERENCES_NODE),
     /** The platform's protected store, as parameters so a test never touches a real keychain. */

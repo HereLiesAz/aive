@@ -14,7 +14,7 @@ import com.russhwolf.settings.Settings
 import org.jetbrains.compose.resources.stringResource
 
 /** How much the queen tells the keeper, kept on this device. Read fresh each time, so a change applies at the next publish. */
-internal class QueenLevelStore(private val settings: Settings) {
+class QueenLevelStore(private val settings: Settings) {
     val level: QueenLevel get() = QueenLevel.parse(settings.getStringOrNull(LEVEL_KEY))
 
     fun set(level: QueenLevel) {

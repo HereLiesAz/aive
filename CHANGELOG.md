@@ -25,6 +25,17 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - **Added** Swarm › Antagonist: creatures to each Antagonist (1 to 50, normally 5), takeovers each (1 to 3, normally 1) and attempts each (1 to 3, normally 2). A change applies to swarms already under way. The Antagonist's instructions still say one takeover and two attempts. An agent queen cannot change these numbers.
 - **Changed** the core's interface is version 77.
 
+## A standalone `aive-cli` (2027-01-01)
+
+- **Changed** `aive-cli` now works with nothing else running: it attaches to an `aive serve` already running, else starts the engine from its own package and stops it on leaving (asking first while swarms are at work). The desktop app is reached with `--app`; `--serve` is gone. Not yet run against a real engine.
+- **Added** the terminal passphrase is set from inside `aive-cli`: offered while there is none, changed with `--set-passphrase`.
+- **Added** a creature waiting for approval is approved from `aive-cli`, once everything it is about has been on screen. It goes down the input of the engine `aive-cli` started, with the passphrase's key, not over the API.
+- **Added** Sources are switched, and keys and repository tokens kept and forgotten, from `aive-cli`, in the protected store the desktop app uses. The `aive` engine now reads that store as well as the environment.
+- **Added** `aive serve` keeps memory and run scores of its own, obeys the spend caps and model choices, and adopts a trained specialist when its offer step is approved; `aive-cli` shows and changes these where it does for the app.
+- **Added** MCP servers work in `aive serve`: the app's list, their tools offered to hosted Sources, and from `aive-cli` adding one, letting one run unasked and answering what a call asks.
+- **Added** from `aive-cli`: remote access through the relay (switched on or off, its code shown or replaced) and the compute pool (joined, left, devices paired and unpaired) of the headless engine.
+- **Added** menus in `aive-cli` (`:`): start from a goal or continue a swarm, rerun or rewind from a creature, give its output yourself, hold output, say something to it, retry or stop it, reject its plan, read everything it left, keep what is still missing, decide the queen's suggestions, archive a project, export and import project files.
+
 ## Resonance (2027-01-01)
 
 - **Changed** what a creature gains when others take up its work is now called **Resonance**, opposite Echo, and nothing about it is named after food. Its states are Resonant, Faint, Fading and Silent; a role that falls silent can be switched off (Evolve › Decisions › Silent roles).

@@ -1,6 +1,7 @@
 //! What the live view holds and does. Pure: it is fed inputs, a clock and the
 //! app's answers, and returns the requests to make.
 
+use super::console::{self, Console, View as Pane};
 use super::form::Form;
 use super::link::{segment, Answer, Ask, Tag};
 use super::recall::Recall;
@@ -13,7 +14,7 @@ use serde_json::{json, Value};
 /// How often what is on screen is read again.
 pub const REFRESH_MS: u64 = 2000;
 /// The longest objective the app takes.
-const OBJECTIVE_MAX: usize = 20_000;
+pub(super) const OBJECTIVE_MAX: usize = 20_000;
 /// Events kept for the open swarm.
 const EVENTS_KEPT: usize = 200;
 const ORBIT_STEP: f32 = 0.12;
@@ -86,6 +87,22 @@ pub enum Mode {
     },
     /// Filling in a hive or a creature.
     Form(Box<Form>),
+    /// Typing a key to keep for a Source; it is never drawn.
+    Secret {
+        /// The Source.
+        source: String,
+        /// Its name.
+        name: String,
+        /// What is typed so far.
+        text: String,
+    },
+    /// Asking before leaving stops the engine with swarms still going.
+    ConfirmQuit {
+        /// The question has been on screen.
+        shown: bool,
+    },
+    /// The engine's menus over swarms ([`super::console`]).
+    Console(Box<Console>),
     /// Asking before something is taken away.
     Confirm {
         /// What is asked.
@@ -106,11 +123,46 @@ pub struct Row {
     pub text: String,
 }
 
+/// The longest key taken for a Source.
+const SECRET_MAX: usize = 4_096;
+
+/// What one waiting approval is about, as the engine told it down the keeper's
+/// line.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Approval {
+    /// Its row on Waiting.
+    pub row: String,
+    run: String,
+    creature: String,
+    /// All of it, uncut.
+    pub lines: Vec<String>,
+    /// Goes back with the yes, so what is approved is what was shown.
+    stamp: String,
+    /// Its line on Waiting, for a tool's question.
+    title: String,
+}
+
+/// The Waiting row of a tool's question: one is held at a time.
+pub const CONSENT: &str = "consent";
+
 /// The live view's state.
 #[derive(Debug, Default)]
 pub struct Live {
-    /// `aive serve`: there is a keeper desk to hold open.
+    /// The headless engine: there is a keeper desk to hold open.
     pub desk: bool,
+    /// The engine was started here and stops when this leaves.
+    pub owned: bool,
+    /// There is a line to that engine and the passphrase was typed: approvals
+    /// can be answered here.
+    pub approver: bool,
+    /// The approval being read.
+    pub approval: Option<Approval>,
+    /// What a tool's call asks of the keeper, while it does.
+    toolq: Option<Approval>,
+    /// The number of the console's latest request.
+    pub(super) console_asked: u32,
+    /// The engine is to be started again, to take up what was changed.
+    pub restart: bool,
     /// The screen shown.
     pub screen: Screen,
     /// What the keys are doing.
@@ -232,7 +284,7 @@ fn ended(status: &str) -> bool {
 }
 
 impl Live {
-    /// A new view of the app; `desk` for `aive serve`.
+    /// A new view of the app; `desk` for the headless engine.
     pub fn new(desk: bool, size: (u16, u16), cell_aspect: f32) -> Self {
         Self {
             desk,
@@ -361,6 +413,180 @@ impl Live {
             .find(|r| s(r, "id") == want)
     }
 
+    /// Swarms at work or waiting, as `GET /status` counts them.
+    pub fn going(&self) -> u64 {
+        self.status
+            .get("liveRuns")
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+    }
+
+    /// The run and creature a Waiting row asks approval for.
+    fn waiting_creature(&self, row: &str) -> Option<(String, String)> {
+        let named = |entry: &Value| {
+            let (run, creature) = (s(entry, "runId"), s(entry, "creatureId"));
+            (!run.is_empty() && !creature.is_empty()).then(|| (run.to_owned(), creature.to_owned()))
+        };
+        if let Some(gate) = row.strip_prefix("gate:") {
+            let gates = list(&self.approvals, "gates");
+            return gates
+                .iter()
+                .find(|g| s(g, "gateId") == gate)
+                .and_then(named);
+        }
+        list(&self.approvals, "creaturesWaiting")
+            .iter()
+            .find(|w| format!("plan:{}/{}", s(w, "runId"), s(w, "creatureId")) == row)
+            .and_then(named)
+    }
+
+    /// The swarm the console starts on: the chosen or open one.
+    pub(super) fn chosen_swarm(&self) -> Option<String> {
+        match self.screen {
+            Screen::Swarms => self.chosen_in_list().or_else(|| self.open_swarm.clone()),
+            Screen::World => self.world_swarm().map(str::to_owned),
+            _ => None,
+        }
+    }
+
+    /// What the engine says a tool's call is asking now.
+    fn took_consent(&mut self, value: &Value) {
+        if let Some(notice) = value["notice"].as_str() {
+            self.note = notice.into();
+            self.dirty = true;
+        }
+        let waiting = &value["waiting"];
+        let next = waiting.is_object().then(|| Approval {
+            row: CONSENT.into(),
+            title: s(waiting, "title").into(),
+            lines: list(waiting, "lines")
+                .iter()
+                .filter_map(|l| l.as_str().map(str::to_owned))
+                .collect(),
+            stamp: s(waiting, "stamp").into(),
+            ..Approval::default()
+        });
+        if next == self.toolq {
+            return;
+        }
+        self.toolq = next;
+        self.dirty = true;
+        if let Mode::Request { id, scroll, read } = &mut self.mode {
+            if id == CONSENT {
+                // Another question is read from its top.
+                (*scroll, *read) = (0, 0);
+                self.approval = self.toolq.clone();
+                if self.approval.is_none() {
+                    self.mode = Mode::Browse;
+                    self.note = "It is no longer asked.".into();
+                }
+            }
+        }
+    }
+
+    fn answer_consent(&mut self, answer: &str) -> Vec<Ask> {
+        let Some(approval) = self.approval.take() else {
+            return Vec::new();
+        };
+        self.toolq = None;
+        self.note.clear();
+        let message = json!({ "consent": { "answer": answer }, "stamp": approval.stamp });
+        vec![Ask::line(Tag::Done("Answered.".into()), message)]
+    }
+
+    /// Opens a waiting approval, or says where it is answered.
+    fn open_approval(&mut self, row: String) -> Vec<Ask> {
+        let Some((run, creature)) = self.waiting_creature(&row) else {
+            self.note = "This one is decided in the app, not here.".into();
+            return Vec::new();
+        };
+        if !self.approver {
+            self.note = if self.owned {
+                "Answering needs your terminal passphrase: start aive-cli again and type it."
+            } else {
+                "Not answered from here: use `aive desk` or the terminal of the engine that runs it."
+            }
+            .into();
+            return Vec::new();
+        }
+        let message = json!({ "show": { "run": run, "creature": creature } });
+        self.approval = Some(Approval {
+            row: row.clone(),
+            run,
+            creature,
+            ..Approval::default()
+        });
+        self.mode = Mode::Request {
+            id: row.clone(),
+            scroll: 0,
+            read: 0,
+        };
+        self.note.clear();
+        vec![Ask::line(Tag::Waiting(row), message)]
+    }
+
+    fn took_approval(&mut self, row: &str, value: &Value) {
+        let Some(approval) = self.approval.as_mut().filter(|a| a.row == row) else {
+            return;
+        };
+        approval.lines = list(value, "lines")
+            .iter()
+            .filter_map(|l| l.as_str().map(str::to_owned))
+            .collect();
+        approval.stamp = s(value, "stamp").to_owned();
+        // What was drawn while it was being asked for is not it.
+        if let Mode::Request { id, scroll, read } = &mut self.mode {
+            if id == row {
+                (*scroll, *read) = (0, 0);
+            }
+        }
+        self.dirty = true;
+    }
+
+    /// Providers are read when the engine starts: it is started again at once
+    /// when that stops nothing.
+    fn source_changed(&mut self) {
+        self.forget_read();
+        if self.going() == 0 {
+            self.restart = true;
+            self.note = "Saved. Starting the engine again...".into();
+        } else {
+            self.note = "Saved. It takes effect when aive-cli starts again.".into();
+        }
+    }
+
+    fn type_secret(&mut self, k: Key, source: String, name: String, mut text: String) -> Vec<Ask> {
+        match k {
+            Key::Esc => return Vec::new(),
+            Key::Enter if !text.trim().is_empty() => {
+                let message = json!({ "source": { "id": source, "secret": text.trim() } });
+                return vec![Ask::line(Tag::Source, message)];
+            }
+            Key::Backspace => {
+                text.pop();
+            }
+            Key::Char(c) if text.len() < SECRET_MAX => text.push(c),
+            _ => {}
+        }
+        self.mode = Mode::Secret { source, name, text };
+        Vec::new()
+    }
+
+    /// The engine has been started again: what was read from the last one is
+    /// read anew.
+    pub fn restarted(&mut self) {
+        self.restart = false;
+        self.sources_read = false;
+        self.approval = None;
+        self.toolq = None;
+        if matches!(self.mode, Mode::Console(_)) {
+            self.mode = Mode::Browse;
+        }
+        self.forget_read();
+        self.note = "The engine has started again.".into();
+        self.dirty = true;
+    }
+
     /// The rows of the screen shown.
     pub fn rows(&self) -> Vec<Row> {
         let row = |id: &str, text: String| Row {
@@ -437,13 +663,18 @@ impl Live {
     /// What waits: the desk's requests, then approvals (which are decided
     /// elsewhere), then held swarms.
     pub fn waiting(&self) -> Vec<Row> {
-        let mut rows: Vec<Row> = list(&self.desk_view, "requests")
+        let mut rows: Vec<Row> = self
+            .toolq
             .iter()
-            .map(|r| Row {
-                id: format!("desk:{}", s(r, "id")),
-                text: format!("Asks: {}  ({})", s(r, "title"), s(r, "origin")),
+            .map(|q| Row {
+                id: CONSENT.into(),
+                text: format!("Tool asks: {}", q.title),
             })
             .collect();
+        rows.extend(list(&self.desk_view, "requests").iter().map(|r| Row {
+            id: format!("desk:{}", s(r, "id")),
+            text: format!("Asks: {}  ({})", s(r, "title"), s(r, "origin")),
+        }));
         rows.extend(list(&self.approvals, "gates").iter().map(|g| Row {
             id: format!("gate:{}", s(g, "gateId")),
             text: format!("Approval: {}", s(g, "reason")),
@@ -472,6 +703,10 @@ impl Live {
     /// The reads the screen shown needs, and the desk's heartbeat.
     fn reads(&self) -> Vec<Ask> {
         let mut asks = vec![Ask::get(Tag::Status, "/status")];
+        // Asked on every screen: a tool's call waits on the answer.
+        if self.approver {
+            asks.push(Ask::line(Tag::Consent, json!({ "consent": {} })));
+        }
         if self.desk {
             asks.push(Ask {
                 tag: Tag::Desk,
@@ -601,6 +836,14 @@ impl Live {
             .iter()
             .position(|(tag, _)| *tag == answer.tag)
             .and_then(|at| self.sent.remove(at));
+        if let Tag::Console(number) = answer.tag {
+            self.took_console(number, answer.result);
+            // What was done is read again.
+            return match self.mode {
+                Mode::Browse => self.refresh(now_ms),
+                _ => Vec::new(),
+            };
+        }
         let value = match (answer.result, &answer.tag) {
             (Ok(v), _) => v,
             (Err(why), Tag::Done(_)) => {
@@ -628,6 +871,25 @@ impl Live {
             }
             (Err(why), tag @ (Tag::Recall(_) | Tag::Note(_))) => {
                 self.recall_failed(tag.clone(), why);
+                return Vec::new();
+            }
+            (Err(why), Tag::Waiting(row)) => {
+                if matches!(&self.mode, Mode::Request { id, .. } if id == row) {
+                    self.mode = Mode::Browse;
+                }
+                self.note = why;
+                self.dirty = true;
+                return Vec::new();
+            }
+            // An engine with nothing to ask is not an engine that is away.
+            (Err(_), Tag::Consent) => return Vec::new(),
+            (Err(why), Tag::Source) => {
+                if let Some((_, form)) = form {
+                    self.returned.push_back((why.clone(), form));
+                    self.bring_back();
+                }
+                self.note = why;
+                self.dirty = true;
                 return Vec::new();
             }
             (Err(why), Tag::Role(id)) => {
@@ -692,11 +954,16 @@ impl Live {
                 );
             }
             Tag::Approvals => set(&mut self.approvals, value, &mut self.dirty),
+            Tag::Waiting(row) => self.took_approval(&row, &value),
+            Tag::Source => self.source_changed(),
+            Tag::Consent => self.took_consent(&value),
             Tag::Desk => {
                 self.dirty |= !self.desk_trouble.is_empty();
                 self.desk_trouble.clear();
                 set(&mut self.desk_view, value, &mut self.dirty);
             }
+            // Taken above, with its failure.
+            Tag::Console(_) => {}
             Tag::Farewell => {}
             Tag::Draft => self.take_draft(&value),
             Tag::Role(id) => {
@@ -764,7 +1031,7 @@ impl Live {
                 self.changed(&done, &value);
                 // What was changed is read again.
                 self.listed
-                    .retain(|p| !matches!(*p, "/schedules" | "/keeper/device"));
+                    .retain(|p| !matches!(*p, "/schedules" | "/keeper/device" | "/devices"));
                 if done == "Kept." {
                     self.reread_recall();
                 }
@@ -794,7 +1061,14 @@ impl Live {
                 // Lines wrap anew at another width: read again from the top.
                 match &mut self.mode {
                     Mode::Request { scroll, read, .. } => (*scroll, *read) = (0, 0),
-                    Mode::Confirm { shown, .. } | Mode::ConfirmStop { shown, .. } => *shown = false,
+                    Mode::Confirm { shown, .. }
+                    | Mode::ConfirmStop { shown, .. }
+                    | Mode::ConfirmQuit { shown } => *shown = false,
+                    Mode::Console(console) => match console.views.last_mut() {
+                        Some(Pane::Read { scroll, read, .. }) => (*scroll, *read) = (0, 0),
+                        Some(Pane::Sure { shown, .. }) => *shown = false,
+                        _ => {}
+                    },
                     _ => {}
                 }
                 self.dirty = true;
@@ -814,9 +1088,11 @@ impl Live {
                     Mode::Browse => self.browse(k, now_ms),
                     Mode::Objective { hive, text } => self.typing(k, hive, text),
                     Mode::Request { id, scroll, read } => self.read_request(k, id, scroll, read),
+                    Mode::Secret { source, name, text } => self.type_secret(k, source, name, text),
                     // A yes to a question not yet drawn is not a yes.
                     mode @ (Mode::Confirm { shown: false, .. }
-                    | Mode::ConfirmStop { shown: false, .. })
+                    | Mode::ConfirmStop { shown: false, .. }
+                    | Mode::ConfirmQuit { shown: false })
                         if k == Key::Char('y') =>
                     {
                         self.mode = mode;
@@ -825,8 +1101,13 @@ impl Live {
                     Mode::ConfirmStop { swarm, .. } => self.confirm(k, &swarm),
                     Mode::PickSource { role, at } => self.pick(k, role, at),
                     Mode::Form(form) => self.fill(k, form),
+                    Mode::Console(console) => self.console_key(k, console),
                     Mode::Confirm { ask, .. } if k == Key::Char('y') => vec![*ask],
                     Mode::Confirm { .. } => Vec::new(),
+                    Mode::ConfirmQuit { .. } => {
+                        self.quit = k == Key::Char('y');
+                        Vec::new()
+                    }
                 };
                 self.bring_back();
                 asks
@@ -890,6 +1171,10 @@ impl Live {
             return self.refresh(now_ms);
         }
         match k {
+            // Leaving stops an engine started here, and with it what is going.
+            Key::Char('q') if self.owned && self.going() > 0 => {
+                self.mode = Mode::ConfirmQuit { shown: false };
+            }
             Key::Char('q') => self.quit = true,
             Key::Char('r') => {
                 self.sources_read = false;
@@ -897,6 +1182,7 @@ impl Live {
                 self.reread_recall();
                 return self.refresh(now_ms);
             }
+            Key::Char(':') => return self.open_console(),
             _ if self.screen == Screen::World => self.orbit(k),
             Key::Up | Key::Char('k') | Key::Down | Key::Char('j') => {
                 self.step(matches!(k, Key::Down | Key::Char('j')));
@@ -966,7 +1252,7 @@ impl Live {
     }
 
     /// What is read once and kept is read again.
-    fn forget_read(&mut self) {
+    pub(super) fn forget_read(&mut self) {
         self.listed.clear();
         self.role_details.clear();
         self.repo_details.clear();
@@ -1026,15 +1312,25 @@ impl Live {
                 self.mode = Mode::PickSource { role: id, at };
             }
             Screen::Waiting => {
-                if self.request(&id).is_some() {
+                if id == CONSENT {
+                    self.approval.clone_from(&self.toolq);
+                    self.note.clear();
+                    self.mode = Mode::Request {
+                        id,
+                        scroll: 0,
+                        read: 0,
+                    };
+                } else if self.request(&id).is_some() {
                     self.mode = Mode::Request {
                         id,
                         scroll: 0,
                         read: 0,
                     };
                 } else if !id.starts_with("held:") {
-                    self.note =
-                        "Approvals are decided in the app, or with `aive`, not here.".into();
+                    let asks = self.open_approval(id);
+                    if !asks.is_empty() {
+                        return asks;
+                    }
                 }
             }
             Screen::More => return self.more_open(&id),
@@ -1046,23 +1342,62 @@ impl Live {
     /// Called once a frame is on the terminal: what it showed has been read.
     pub fn drawn(&mut self) {
         let window = screen::window(self);
+        let width = usize::from(self.size.0);
         match &mut self.mode {
             Mode::Request { scroll, read, .. } if *scroll <= *read => {
                 *read = (*read).max(*scroll + window);
             }
-            Mode::Confirm { shown, .. } | Mode::ConfirmStop { shown, .. } => *shown = window > 0,
+            Mode::Confirm { shown, .. }
+            | Mode::ConfirmStop { shown, .. }
+            | Mode::ConfirmQuit { shown } => *shown = window > 0,
+            Mode::Console(console) => match console.views.last_mut() {
+                Some(Pane::Read {
+                    lines,
+                    scroll,
+                    read,
+                    ..
+                }) if *scroll <= *read => {
+                    let all = console::wrapped(lines, width).len();
+                    *read = (*read).max((*scroll + window).min(all));
+                }
+                Some(Pane::Sure { shown, .. }) => *shown = window > 0,
+                _ => {}
+            },
             _ => {}
         }
     }
 
     fn read_request(&mut self, k: Key, id: String, mut scroll: usize, read: usize) -> Vec<Ask> {
         let lines = screen::request_lines(self, &id).len();
-        let end = lines.saturating_sub(screen::window(self));
+        let page = screen::window(self);
+        let end = lines.saturating_sub(page);
+        let approval = self
+            .approval
+            .as_ref()
+            .is_some_and(|a| a.row == id && !a.lines.is_empty());
         match k {
             Key::Esc | Key::Char('q') => return Vec::new(),
             Key::Up | Key::Char('k') => scroll = scroll.saturating_sub(1),
             Key::Down | Key::Char('j') => scroll = (scroll + 1).min(end),
+            Key::Char(' ') => scroll = (scroll + page).min(end),
             Key::Char('n') if self.request(&id).is_some() => return self.answer(&id, false),
+            Key::Char('n') if approval && id == CONSENT => return self.answer_consent("deny"),
+            Key::Char(yes @ ('y' | 'a')) if approval && id == CONSENT => {
+                // Keys typed ahead of the screen have shown nothing.
+                if read < lines {
+                    self.note = "Read it to the end first.".into();
+                } else {
+                    return self.answer_consent(if yes == 'a' { "always" } else { "run" });
+                }
+            }
+            Key::Char('y') if approval => {
+                // Keys typed ahead of the screen have shown nothing.
+                if read < lines {
+                    self.note = "Read it to the end first.".into();
+                } else {
+                    return self.approve();
+                }
+            }
             Key::Char('y') if self.request(&id).is_some() => {
                 // Keys typed ahead of the screen have shown nothing.
                 if read < lines {
@@ -1079,6 +1414,18 @@ impl Live {
         }
         self.mode = Mode::Request { id, scroll, read };
         Vec::new()
+    }
+
+    fn approve(&mut self) -> Vec<Ask> {
+        let Some(approval) = self.approval.take() else {
+            return Vec::new();
+        };
+        self.note.clear();
+        let message = json!({
+            "approve": { "run": approval.run, "creature": approval.creature },
+            "stamp": approval.stamp,
+        });
+        vec![Ask::line(Tag::Done("Approved.".into()), message)]
     }
 
     fn answer(&mut self, id: &str, yes: bool) -> Vec<Ask> {
@@ -1184,6 +1531,87 @@ mod tests {
 
     fn paths(asks: &[Ask]) -> Vec<&str> {
         asks.iter().map(|a| a.path.as_str()).collect()
+    }
+
+    #[test]
+    fn a_waiting_creature_is_approved_only_after_all_of_it_is_drawn() {
+        let mut app = live();
+        (app.owned, app.approver) = (true, true);
+        let waiting = json!({"creaturesWaiting": [{"runId": "r", "creatureId": "c"}]});
+        give(&mut app, Tag::Approvals, waiting);
+        press(&mut app, &[Key::Char('5'), Key::Down]);
+        let asks = press(&mut app, &[Key::Enter]);
+        assert_eq!(asks[0].method, crate::live::link::LINE);
+        // Nothing is approved while it is being asked for, drawn or not.
+        app.drawn();
+        assert!(press(&mut app, &[Key::Char('y')]).is_empty());
+        let lines: Vec<String> = (0..60).map(|n| format!("line {n}")).collect();
+        give(
+            &mut app,
+            asks[0].tag.clone(),
+            json!({"lines": lines, "stamp": "s"}),
+        );
+        app.drawn();
+        assert!(press(&mut app, &[Key::Char('y')]).is_empty());
+        assert_eq!(app.note, "Read it to the end first.");
+        for _ in 0..3 {
+            press(&mut app, &[Key::Char(' ')]);
+            app.drawn();
+        }
+        let asks = press(&mut app, &[Key::Char('y')]);
+        let body: Value = serde_json::from_str(asks[0].body.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            body,
+            json!({"approve": {"run": "r", "creature": "c"}, "stamp": "s"})
+        );
+        assert_eq!(app.mode, Mode::Browse);
+    }
+
+    #[test]
+    fn a_tools_question_is_answered_only_after_it_is_drawn() {
+        let mut app = live();
+        app.approver = true;
+        let asked =
+            json!({ "waiting": { "title": "Files: write", "lines": ["a", "b"], "stamp": "s" } });
+        give(&mut app, Tag::Consent, asked.clone());
+        press(&mut app, &[Key::Char('5'), Key::Down, Key::Enter]);
+        assert!(press(&mut app, &[Key::Char('y')]).is_empty());
+        app.drawn();
+        let asks = press(&mut app, &[Key::Char('y')]);
+        let sent: Value = serde_json::from_str(asks[0].body.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            sent,
+            json!({ "consent": { "answer": "run" }, "stamp": "s" })
+        );
+
+        // One that goes away while it is read is closed, not answered.
+        give(&mut app, Tag::Consent, asked);
+        press(&mut app, &[Key::Enter]);
+        give(&mut app, Tag::Consent, json!({ "waiting": null }));
+        assert_eq!(app.mode, Mode::Browse);
+    }
+
+    #[test]
+    fn leaving_asks_first_only_when_an_engine_started_here_has_work() {
+        let mut app = live();
+        app.owned = true;
+        give(&mut app, Tag::Status, json!({"liveRuns": 1}));
+        press(&mut app, &[Key::Char('q')]);
+        // A yes typed ahead of the question is not one.
+        press(&mut app, &[Key::Char('y')]);
+        assert!(!app.quit);
+        app.drawn();
+        press(&mut app, &[Key::Char('n')]);
+        assert!(!app.quit && app.mode == Mode::Browse);
+        press(&mut app, &[Key::Char('q')]);
+        app.drawn();
+        press(&mut app, &[Key::Char('y')]);
+        assert!(app.quit);
+
+        let mut attached = live();
+        give(&mut attached, Tag::Status, json!({"liveRuns": 1}));
+        press(&mut attached, &[Key::Char('q')]);
+        assert!(attached.quit);
     }
 
     #[test]
@@ -1296,7 +1724,7 @@ mod tests {
     }
 
     #[test]
-    fn an_approval_is_not_answered_here() {
+    fn an_approval_is_not_answered_without_the_keepers_line() {
         let mut app = live();
         give(
             &mut app,
@@ -1306,6 +1734,15 @@ mod tests {
         press(&mut app, &[Key::Char('5')]);
         assert!(press(&mut app, &[Key::Down, Key::Enter]).is_empty());
         assert!(app.note.contains("decided in the app"));
+
+        // Attached to an engine, or with no passphrase typed, there is no line.
+        let mut app = live();
+        let waiting = json!({"creaturesWaiting": [{"runId": "r", "creatureId": "c"}]});
+        give(&mut app, Tag::Approvals, waiting);
+        press(&mut app, &[Key::Char('5')]);
+        assert!(press(&mut app, &[Key::Down, Key::Enter]).is_empty());
+        assert!(app.note.contains("aive desk"), "{}", app.note);
+        assert_eq!(app.mode, Mode::Browse);
     }
 
     #[test]
