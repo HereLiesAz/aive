@@ -4,6 +4,13 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The Antagonist's choices (2027-01-01)
+
+- **Changed** Swarm › Antagonist offers two choices in place of three numbers. How often: High (one Antagonist to every 5 creatures, the default), Medium (6) or Low (7). Attempts each: Standard (2, the default) or Aggressive (3). What you had set before reads as the default.
+- **Removed** the setting for takeovers each. It is one.
+- **Changed** what the Antagonist and the queen are told about a takeover now states your attempts: "twice", or "thrice" with Aggressive. Nothing else in it changed.
+- **Changed** the core's interface is version 81. Tests not run, Kotlin not compiled.
+
 ## A guest scorer (2027-01-01)
 
 - **Added** Swarm › Guest scorer, off until you turn it on: an agent also scores each ended swarm, good or poor with every creature in order. That is another request to a model, held to your hourly spend cap.

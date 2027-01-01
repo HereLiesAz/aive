@@ -1459,12 +1459,12 @@ mod tests {
     }
 
     #[test]
-    fn the_antagonists_numbers_are_the_users_and_never_hers() {
+    fn the_antagonists_choices_are_the_users_and_never_hers() {
         let s = live();
         for name in [
-            "antagonist.creaturesPer",
+            "antagonist.frequency",
+            "antagonist.attempts",
             "antagonist.takeovers",
-            "antagonist.cases",
         ] {
             assert!(VALUES.iter().all(|v| v.0 != name), "{name}");
             let asked = json!({"op": "value.set", "value": name, "number": 2});

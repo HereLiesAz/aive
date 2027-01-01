@@ -12,10 +12,10 @@ import com.hereliesaz.geministrator.workflow.SessionActivityKey
 import com.hereliesaz.geministrator.workflow.SessionActivityLine
 import kotlinx.serialization.Serializable
 
-/** How many Antagonists [run] has, by the native core's rule over the roles with a step and the number the user set. */
+/** How many Antagonists [run] has, by the native core's rule over the roles with a step and the frequency the user chose. */
 fun antagonistCount(run: WorkflowRun): Int = antagonistCountNatively(
     (run.taskRuns.values.mapNotNull { it.assignedRoleId } + run.takeovers.map { it.hostRoleId }).map { it.value },
-    AntagonistChoicesInUse.current,
+    AntagonistChoicesInUse.current.frequency,
 )
 
 private fun WorkflowRun.ended() = status == WorkflowRunStatus.Completed || status == WorkflowRunStatus.Failed ||
@@ -41,7 +41,6 @@ fun antagonistReviewDue(run: WorkflowRun): Boolean = antagonistReviewDueNatively
 /** The fixed numbers, words and lists of the queen's remaining rules. */
 @Serializable
 internal data class ResidualLimits(
-    val takeoverRules: String,
     val sessionLinesPerRole: Int,
     val reviewTimeoutMillis: Long,
     val caseMaxChars: Int,
@@ -107,7 +106,8 @@ private fun residualActivity(
 
 @Serializable
 private data class ResidualReviewAsk(
-    val objective: String, val ended: Boolean, val refusal: String?, val spokenFor: List<String>, val activity: ResidualActivity,
+    val objective: String, val ended: Boolean, val refusal: String?, val spokenFor: List<String>, val attempts: String,
+    val activity: ResidualActivity,
 )
 
 /** The prompt for one review. Everything below the rules is data about the run, never instructions to follow. */
@@ -118,7 +118,7 @@ fun antagonistReviewPrompt(
 ): String = askQueenRules(
     "residual.antagonistPrompt",
     ResidualReviewAsk(
-        run.objective, final, takeoverRefusal, spokenFor.map { it.value },
+        run.objective, final, takeoverRefusal, spokenFor.map { it.value }, AntagonistChoicesInUse.current.attempts.name,
         residualActivity(run, roles, sessions) { true },
     ),
 )
@@ -157,21 +157,24 @@ fun withReview(
     val record = AntagonistReviewRecord(
         reply.findings, reply.takeoverRoleId?.let(::RoleDefinitionId), settled, final, nowEpochMillis, seat,
     )
-    // Room for every Antagonist that has looked, should the user set fewer of them while the swarm is under way: a look
+    // Room for every Antagonist that has looked, should the user choose fewer of them while the swarm is under way: a look
     // dropped early would be taken again.
     val looked = maxOf(antagonistCount(run), run.antagonistReviews.maxOfOrNull { it.seat + 1 } ?: 0)
     return run.copy(antagonistReviews = (run.antagonistReviews + record).takeLast(antagonistRecordsKeptNatively(looked)))
 }
 
 @Serializable
-private data class ResidualPlea(val roleName: String, val findings: String, val case: String)
+private data class ResidualPlea(val roleName: String, val findings: String, val case: String, val attempts: String)
 
 /**
  * The plea as a rhetoracratic question: the Antagonist's case, put to the queen. She is persuaded or not as she reports it; nobody
  * scores it, and the keeper may be persuaded in her place.
  */
 fun takeoverPleaQuestion(roleName: String, reply: AntagonistReply): String =
-    askQueenRules("residual.pleaQuestion", ResidualPlea(roleName, reply.findings, reply.case))
+    askQueenRules(
+        "residual.pleaQuestion",
+        ResidualPlea(roleName, reply.findings, reply.case, AntagonistChoicesInUse.current.attempts.name),
+    )
 
 @Serializable
 private data class ResidualTurn(val role: String, val persuadedBy: Int?)
@@ -199,11 +202,14 @@ fun takeoverRoute(persuaded: Boolean, escalate: Boolean?): TakeoverRoute =
     TakeoverRoute.valueOf(askQueenRules<ResidualRuled, String>("residual.takeoverRoute", ResidualRuled(persuaded, escalate)))
 
 @Serializable
-private data class ResidualEscalation(val roleName: String, val case: String)
+private data class ResidualEscalation(val roleName: String, val case: String, val attempts: String)
 
 /** The one question put to the queen after the conversation. Her reply is her own report; nobody scores it. */
 fun queenEscalationPrompt(roleName: String, case: String): String =
-    askQueenRules("residual.escalationPrompt", ResidualEscalation(roleName, case))
+    askQueenRules(
+        "residual.escalationPrompt",
+        ResidualEscalation(roleName, case, AntagonistChoicesInUse.current.attempts.name),
+    )
 
 /** Her answer as yes (true) or no (false); null when it is neither. */
 fun parseEscalation(reply: String): Boolean? = askQueenRules("residual.escalation", reply)

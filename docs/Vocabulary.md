@@ -13,7 +13,7 @@ protocol fields do not follow it.
 | **Approve** / **Do not start** | `plan_decision_start`, `plan_decision_decline` | The plan card. |
 | **Rest** / **Wake** | your pause of a swarm (`keeperPause`, `hive_pause_run`, `hive_resume_run`) | **Rest** beside Stop; the button then reads **Rested · Wake**. The Nanny's freeze (it ends once you have answered her report and the queen has read it) and a spend stop are different things and keep their words. |
 | **Alert** | what waits on the keeper (`creatureNeedsYou`, `WorldMailbox.waiting`) | The mailbox's filter, a creature's card and a swarm that awaits you. |
-| **Antagonist** | `AntagonistWatch`, `AntagonistTakeover`, `RoleTakeover` | The required agent beside the queen that challenges unasked and may plead to take over a role; its takeover ask is a card. |
+| **Antagonist** | `AntagonistWatch`, `AntagonistTakeover`, `RoleTakeover` | The required agent beside the queen that challenges unasked and may plead to take over one role; its takeover ask is a card. |
 | **Tardigrade** | memory clerk (`MemoryFlights.kt`, the local memory-clerk models) | The water bears that walk the memory network and collect a finished creature's spores. |
 | **Queen** | the built-in orchestrator role (id and stored name `orchestrator` / "Orchestrator", `domain/Roles.kt`) | Her creature in the world, its card and the log's captions. One mapping (`roleDisplayName`, `keeperName()` in `domain/RoleDisplayName.kt`) turns the stored name into Queen at display; saved data and logic keep the stored id. |
 | **Integrity**, **Echo**, **Resonance**, **Budget left** | `CreatureNeeds` (`needs.integrity` and the rest) | The four measures on a creature's card. Never HP, never Mood. |

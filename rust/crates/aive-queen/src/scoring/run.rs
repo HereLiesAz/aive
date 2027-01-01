@@ -1,6 +1,6 @@
 //! What a run has earned, from its journal.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
@@ -756,16 +756,7 @@ impl<'a> Reading<'a> {
             return;
         }
         let held = status == "Completed";
-        // How many each Antagonist held before this one: the takeovers are only ever added to, so a key never moves.
-        let mut before: BTreeMap<i64, u32> = BTreeMap::new();
-        for takeover in &run.takeovers {
-            let nth = *before
-                .entry(takeover.seat)
-                .and_modify(|n| *n += 1)
-                .or_insert(0);
-            if takeover.approved_by != "Queen" {
-                continue;
-            }
+        for takeover in run.takeovers.iter().filter(|t| t.approved_by == "Queen") {
             let host = takeover.host_role_id.as_str();
             let value = if held {
                 ScoreValue::PleaHeld
@@ -785,14 +776,11 @@ impl<'a> Reading<'a> {
                     word(host)
                 ),
             );
-            let mut key = if takeover.seat == 0 {
+            let key = if takeover.seat == 0 {
                 format!("plea:{run_id}")
             } else {
                 format!("plea:{run_id}:seat{}", takeover.seat)
             };
-            if nth > 0 {
-                key.push_str(&format!(":{}", nth + 1));
-            }
             self.settle(mine, line, key);
         }
     }
@@ -1279,36 +1267,6 @@ mod tests {
         for _ in 0..2 {
             let ended = Run {
                 takeovers: vec![takeover("writer", 0), takeover("tester", 1)],
-                ..a_run("Completed", "run-1")
-            };
-            read_run(&mut state, scored(), ended, Vec::new());
-        }
-        let pleas: Vec<&Entry> = state
-            .scores
-            .iter()
-            .filter(|l| l.area == Area::AntagonistPlea)
-            .collect();
-        assert_eq!(
-            pleas
-                .iter()
-                .map(|l| l.choice_ref.as_str())
-                .collect::<Vec<_>>(),
-            vec!["writer", "tester"]
-        );
-        assert!(pleas.iter().all(|l| l.signal != Signal::Correction));
-    }
-
-    #[test]
-    fn a_second_takeover_by_one_antagonist_is_its_own_score() {
-        let takeover = |role: &str| Takeover {
-            host_role_id: role.into(),
-            approved_by: "Queen".into(),
-            seat: 0,
-        };
-        let mut state = planned();
-        for _ in 0..2 {
-            let ended = Run {
-                takeovers: vec![takeover("writer"), takeover("tester")],
                 ..a_run("Completed", "run-1")
             };
             read_run(&mut state, scored(), ended, Vec::new());

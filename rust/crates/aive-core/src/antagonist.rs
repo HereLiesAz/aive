@@ -3,79 +3,56 @@
 
 use std::collections::BTreeSet;
 
+use serde::Deserialize;
+
 /// The looks at a swarm while it is live.
 pub const MAX_LIVE_LOOKS: usize = 3;
 /// The looks in all: the live ones, and the one when it ends.
 pub const MAX_LOOKS: usize = MAX_LIVE_LOOKS + 1;
 
-/// One of the numbers the user may set: what it is unless they do, and what it may be set to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Number {
-    /// What it is when the user has set nothing.
-    pub usual: u32,
-    /// The least it may be set to.
-    pub least: u32,
-    /// The most it may be set to.
-    pub most: u32,
+/// How often a swarm has an Antagonist: one to so many creatures, or part of that many. One of the two choices that are
+/// the user's and nobody else's: an agent queen is refused them (the owner, 2027-01-01).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Frequency {
+    /// One to every 5 creatures.
+    #[default]
+    High,
+    /// One to every 6 creatures.
+    Medium,
+    /// One to every 7 creatures.
+    Low,
 }
 
-impl Number {
-    /// `chosen` held within the bounds, or the usual number.
-    pub fn of(self, chosen: Option<u32>) -> u32 {
-        chosen.map_or(self.usual, |n| n.clamp(self.least, self.most))
-    }
-}
-
-/// A swarm has one Antagonist for this many creatures, or part of it (the owner, 2026-12-30).
-pub const CREATURES_PER_ANTAGONIST: Number = Number {
-    usual: 5,
-    least: 1,
-    most: 50,
-};
-/// How many roles each Antagonist may take over in a swarm. A takeover takes a case, and there is a look for each case
-/// only while the swarm is live, so no more than [`MAX_LIVE_LOOKS`] could happen.
-pub const TAKEOVERS_EACH: Number = Number {
-    usual: 1,
-    least: 1,
-    most: MAX_LIVE_LOOKS as u32,
-};
-/// How many times each Antagonist may put its case for a takeover. What is said back and forth within one hearing is
-/// part of it. One case a look, and a takeover is asked for only while the swarm is live ([`MAX_LIVE_LOOKS`]).
-pub const CASES_EACH: Number = Number {
-    usual: 2,
-    least: 1,
-    most: MAX_LIVE_LOOKS as u32,
-};
-
-/// The Antagonists' numbers in force. They are the user's to set and nobody else's: an agent queen is refused them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Numbers {
-    /// [`CREATURES_PER_ANTAGONIST`].
-    pub creatures_per: u32,
-    /// [`TAKEOVERS_EACH`].
-    pub takeovers: u32,
-    /// [`CASES_EACH`].
-    pub cases: u32,
-}
-
-impl Numbers {
-    /// What the user chose, each held within its bounds; the usual number where they chose nothing.
-    pub fn chosen(
-        creatures_per: Option<u32>,
-        takeovers: Option<u32>,
-        cases: Option<u32>,
-    ) -> Numbers {
-        Numbers {
-            creatures_per: CREATURES_PER_ANTAGONIST.of(creatures_per),
-            takeovers: TAKEOVERS_EACH.of(takeovers),
-            cases: CASES_EACH.of(cases),
+impl Frequency {
+    /// The creatures each Antagonist is had for.
+    pub const fn creatures_per(self) -> u32 {
+        match self {
+            Frequency::High => 5,
+            Frequency::Medium => 6,
+            Frequency::Low => 7,
         }
     }
 }
 
-impl Default for Numbers {
-    fn default() -> Numbers {
-        Numbers::chosen(None, None, None)
+/// How many times each Antagonist may put its case for a takeover. What is said back and forth within one hearing is
+/// part of it. One case a look, and a takeover is asked for only while the swarm is live ([`MAX_LIVE_LOOKS`]). The other
+/// of the user's two choices. How many takeovers it may have is no choice: one (see [`Seat::taken`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum Attempts {
+    /// Two.
+    #[default]
+    Standard,
+    /// Three.
+    Aggressive,
+}
+
+impl Attempts {
+    /// The cases each Antagonist may put.
+    pub const fn cases(self) -> u32 {
+        match self {
+            Attempts::Standard => 2,
+            Attempts::Aggressive => 3,
+        }
     }
 }
 
@@ -86,14 +63,14 @@ pub const ANTAGONIST_ROLE: &str = "antagonist";
 
 /// How many Antagonists a swarm with these roles at work has: the creatures are its distinct roles, never the queen or an
 /// Antagonist. At least one.
-pub fn count<'a>(roles: impl IntoIterator<Item = &'a str>, numbers: Numbers) -> usize {
+pub fn count<'a>(roles: impl IntoIterator<Item = &'a str>, frequency: Frequency) -> usize {
     let creatures: BTreeSet<&str> = roles
         .into_iter()
         .filter(|role| *role != QUEEN_ROLE && *role != ANTAGONIST_ROLE)
         .collect();
     creatures
         .len()
-        .div_ceil(numbers.creatures_per.max(1) as usize)
+        .div_ceil(frequency.creatures_per() as usize)
         .max(1)
 }
 
@@ -138,8 +115,8 @@ pub fn review_due(ended: bool, settled: u32, reviews: &[Reviewed]) -> bool {
 pub struct Seat {
     /// The swarm has ended.
     pub ended: bool,
-    /// The takeovers it holds.
-    pub taken: u32,
+    /// It holds its takeover. It may hold no other.
+    pub taken: bool,
     /// A case of its own is still being decided.
     pub case_open: bool,
     /// The cases it has put.
@@ -157,8 +134,6 @@ pub struct Host {
     pub agent: bool,
     /// It is switched on.
     pub enabled: bool,
-    /// This Antagonist has taken it already.
-    pub mine: bool,
     /// Another Antagonist has taken it, or is putting a case against it.
     pub spoken_for: bool,
     /// Some of its work has not started.
@@ -170,12 +145,12 @@ pub struct Host {
 pub enum Refusal {
     /// The swarm has ended.
     Ended,
-    /// This Antagonist holds all its takeovers, this many.
-    Taken(u32),
+    /// This Antagonist holds its takeover.
+    Taken,
     /// A case of this Antagonist's is still being decided.
     CaseOpen,
-    /// This Antagonist has put all its cases, this many.
-    CasesPut(u32),
+    /// This Antagonist has put all its cases.
+    CasesPut(Attempts),
     /// The swarm has no such role.
     NoSuchRole,
     /// The role is the Antagonist's own.
@@ -186,8 +161,6 @@ pub enum Refusal {
     NotAnAgent,
     /// The role is switched off.
     SwitchedOff,
-    /// This Antagonist has the role already.
-    AlreadyYours,
     /// Another Antagonist has the role.
     SpokenFor,
     /// None of the role's work is left to start.
@@ -199,19 +172,15 @@ impl Refusal {
     pub fn reason(self) -> &'static str {
         match self {
             Refusal::Ended => "This run has ended.",
-            Refusal::Taken(1) => "You already have your one takeover.",
-            Refusal::Taken(2) => "You already have your two takeovers.",
-            Refusal::Taken(_) => "You already have your three takeovers.",
+            Refusal::Taken => "You already have your one takeover.",
             Refusal::CaseOpen => "Your case is still before the user.",
-            Refusal::CasesPut(1) => "You have put your case once.",
-            Refusal::CasesPut(2) => "You have put your case twice.",
-            Refusal::CasesPut(_) => "You have put your case three times.",
+            Refusal::CasesPut(Attempts::Standard) => "You have put your case twice.",
+            Refusal::CasesPut(Attempts::Aggressive) => "You have put your case three times.",
             Refusal::NoSuchRole => "That role is not in this run.",
             Refusal::Itself => "The Antagonist cannot take over itself.",
             Refusal::Nanny => "The Nanny's governance work cannot be taken over.",
             Refusal::NotAnAgent => "Only an agent role can be taken over.",
             Refusal::SwitchedOff => "That role is switched off.",
-            Refusal::AlreadyYours => "You already have that role.",
             Refusal::SpokenFor => "Another Antagonist has that role.",
             Refusal::NothingLeft => "That role has no work left that has not started.",
         }
@@ -219,37 +188,32 @@ impl Refusal {
 }
 
 /// Why this Antagonist has no takeover left to ask for, whatever the role.
-pub fn spent(seat: Seat, numbers: Numbers) -> Option<Refusal> {
+pub fn spent(seat: Seat, attempts: Attempts) -> Option<Refusal> {
     if seat.ended {
         Some(Refusal::Ended)
-    } else if holds_all(seat.taken, numbers) {
-        Some(Refusal::Taken(numbers.takeovers))
+    } else if seat.taken {
+        Some(Refusal::Taken)
     } else if seat.case_open {
         Some(Refusal::CaseOpen)
-    } else if seat.cases >= numbers.cases {
-        Some(Refusal::CasesPut(numbers.cases))
+    } else if seat.cases >= attempts.cases() {
+        Some(Refusal::CasesPut(attempts))
     } else {
         None
     }
 }
 
-/// Whether an Antagonist holding `taken` takeovers may have no more.
-pub fn holds_all(taken: u32, numbers: Numbers) -> bool {
-    taken >= numbers.takeovers
-}
-
 /// Why this Antagonist cannot put a case against `host` now.
-pub fn case_refusal(seat: Seat, host: Option<Host>, numbers: Numbers) -> Option<Refusal> {
-    spent(seat, numbers).or_else(|| grant_refusal(seat, host, numbers))
+pub fn case_refusal(seat: Seat, host: Option<Host>, attempts: Attempts) -> Option<Refusal> {
+    spent(seat, attempts).or_else(|| grant_refusal(seat, host))
 }
 
 /// Why `host` cannot be granted to this Antagonist. Its cases are not asked about: the one that won is among them.
-pub fn grant_refusal(seat: Seat, host: Option<Host>, numbers: Numbers) -> Option<Refusal> {
+pub fn grant_refusal(seat: Seat, host: Option<Host>) -> Option<Refusal> {
     if seat.ended {
         return Some(Refusal::Ended);
     }
-    if holds_all(seat.taken, numbers) {
-        return Some(Refusal::Taken(numbers.takeovers));
+    if seat.taken {
+        return Some(Refusal::Taken);
     }
     let Some(host) = host else {
         return Some(Refusal::NoSuchRole);
@@ -262,8 +226,6 @@ pub fn grant_refusal(seat: Seat, host: Option<Host>, numbers: Numbers) -> Option
         Some(Refusal::NotAnAgent)
     } else if !host.enabled {
         Some(Refusal::SwitchedOff)
-    } else if host.mine {
-        Some(Refusal::AlreadyYours)
     } else if host.spoken_for {
         Some(Refusal::SpokenFor)
     } else if !host.unstarted_work {
@@ -274,24 +236,14 @@ pub fn grant_refusal(seat: Seat, host: Option<Host>, numbers: Numbers) -> Option
 }
 
 /// What one takeover brings: the Antagonist's own token budget and what is left of the role's, never a fresh allowance for
-/// the role. None when either has no budget. An Antagonist brings its own budget once: a further takeover of its own
-/// (`again`) brings only what is left of the role's.
-pub fn ceiling(
-    host_budget: Option<u64>,
-    host_spent: u64,
-    own_budget: Option<u64>,
-    again: bool,
-) -> Option<u64> {
-    let own = own_budget?;
-    let own = if again { 0 } else { own };
-    Some(own.saturating_add(host_budget?.saturating_sub(host_spent)))
+/// the role. None when either has no budget.
+pub fn ceiling(host_budget: Option<u64>, host_spent: u64, own_budget: Option<u64>) -> Option<u64> {
+    Some(own_budget?.saturating_add(host_budget?.saturating_sub(host_spent)))
 }
 
 /// One takeover, as far as the Antagonists' tokens are concerned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Brought {
-    /// Which Antagonist holds it.
-    pub seat: u32,
     /// Its [`ceiling`].
     pub ceiling: Option<u64>,
     /// What the role's own work has spent by now.
@@ -300,23 +252,16 @@ pub struct Brought {
     pub host_spent_at_grant: u64,
 }
 
-/// The one total the Antagonists spend from: what each takeover brought (its ceiling, else their own budget for the
-/// first of each Antagonist's), less what those roles' own work has spent since. Their own budget when no takeover has a
-/// ceiling.
+/// The one total the Antagonists spend from: what each takeover brought (its ceiling, else their own budget), less what those
+/// roles' own work has spent since. Their own budget when no takeover has a ceiling.
 pub fn token_budget(own: Option<u64>, takeovers: &[Brought]) -> Option<u64> {
     if takeovers.iter().all(|t| t.ceiling.is_none()) {
         return own;
     }
     let mut total = 0u64;
     let mut since = 0u64;
-    let mut seats = BTreeSet::new();
     for t in takeovers {
-        let again = !seats.insert(t.seat);
-        total = total.saturating_add(match t.ceiling {
-            Some(ceiling) => ceiling,
-            None if again => 0,
-            None => own?,
-        });
+        total = total.saturating_add(t.ceiling.or(own)?);
         // A takeover with no ceiling brought none of its role's budget, so that role's own spending takes nothing back.
         if t.ceiling.is_some() {
             since = since.saturating_add(t.host_spent.saturating_sub(t.host_spent_at_grant));
@@ -335,59 +280,49 @@ mod tests {
             nanny: false,
             agent: true,
             enabled: true,
-            mine: false,
             spoken_for: false,
             unstarted_work: true,
         }
     }
 
     #[test]
-    fn one_antagonist_for_every_five_creatures_rounded_up() {
-        let usual = Numbers::default();
-        assert_eq!(count([], usual), 1);
-        assert_eq!(count(["a", "b", "c", "d", "e"], usual), 1);
-        assert_eq!(count(["a", "b", "c", "d", "e", "f"], usual), 2);
-        let ten = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
-        assert_eq!(count(ten, usual), 2);
+    fn one_antagonist_for_every_five_six_or_seven_creatures_rounded_up() {
+        let high = Frequency::High;
+        assert_eq!(count([], high), 1);
+        assert_eq!(count(["a", "b", "c", "d", "e"], high), 1);
+        assert_eq!(count(["a", "b", "c", "d", "e", "f"], high), 2);
         // A role counts once, and neither the queen nor an Antagonist is a creature.
         assert_eq!(
             count(
                 ["a", "a", "b", "c", "d", "e", QUEEN_ROLE, ANTAGONIST_ROLE],
-                usual
+                high
             ),
             1
         );
-        assert_eq!(count(ten, Numbers::chosen(Some(3), None, None)), 4);
-        assert_eq!(count(ten, Numbers::chosen(Some(1), None, None)), 10);
-        assert_eq!(count([], Numbers::chosen(Some(1), None, None)), 1);
+        let names: Vec<String> = (0..15).map(|i| format!("r{i}")).collect();
+        let of = |n: usize, frequency| count(names[..n].iter().map(String::as_str), frequency);
+        assert_eq!(of(6, Frequency::Medium), 1);
+        assert_eq!(of(7, Frequency::Medium), 2);
+        assert_eq!(of(7, Frequency::Low), 1);
+        assert_eq!(of(8, Frequency::Low), 2);
+        assert_eq!(of(15, Frequency::High), 3);
+        assert_eq!(of(15, Frequency::Low), 3);
     }
 
     #[test]
-    fn the_numbers_are_the_usual_ones_until_set_and_stay_in_their_bounds() {
+    fn the_choices_are_the_owners_and_start_high_and_standard() {
+        assert_eq!(Frequency::default(), Frequency::High);
         assert_eq!(
-            Numbers::default(),
-            Numbers {
-                creatures_per: 5,
-                takeovers: 1,
-                cases: 2
-            }
+            [Frequency::High, Frequency::Medium, Frequency::Low].map(Frequency::creatures_per),
+            [5, 6, 7]
         );
+        assert_eq!(Attempts::default(), Attempts::Standard);
         assert_eq!(
-            Numbers::chosen(Some(0), Some(0), Some(0)),
-            Numbers {
-                creatures_per: 1,
-                takeovers: 1,
-                cases: 1
-            }
+            [Attempts::Standard, Attempts::Aggressive].map(Attempts::cases),
+            [2, 3]
         );
-        assert_eq!(
-            Numbers::chosen(Some(999), Some(9), Some(9)),
-            Numbers {
-                creatures_per: 50,
-                takeovers: 3,
-                cases: 3
-            }
-        );
+        // One case a look: no choice may ask for more cases than there are looks at a live swarm.
+        assert!(Attempts::Aggressive.cases() as usize <= MAX_LIVE_LOOKS);
     }
 
     #[test]
@@ -404,10 +339,10 @@ mod tests {
 
     #[test]
     fn each_may_put_two_cases_and_holds_one_takeover() {
-        let usual = Numbers::default();
+        let usual = Attempts::Standard;
         let seat = Seat {
             ended: false,
-            taken: 0,
+            taken: false,
             case_open: false,
             cases: 1,
         };
@@ -415,18 +350,21 @@ mod tests {
         let spent_cases = Seat { cases: 2, ..seat };
         assert_eq!(
             case_refusal(spent_cases, Some(open_host()), usual),
-            Some(Refusal::CasesPut(2))
+            Some(Refusal::CasesPut(usual))
         );
         // The second case can still win.
-        assert_eq!(grant_refusal(spent_cases, Some(open_host()), usual), None);
-        let taken = Seat { taken: 1, ..seat };
-        assert_eq!(spent(taken, usual), Some(Refusal::Taken(1)));
+        assert_eq!(grant_refusal(spent_cases, Some(open_host())), None);
+        let taken = Seat {
+            taken: true,
+            ..seat
+        };
+        assert_eq!(spent(taken, usual), Some(Refusal::Taken));
         assert_eq!(
-            Refusal::Taken(1).reason(),
+            Refusal::Taken.reason(),
             "You already have your one takeover."
         );
         assert_eq!(
-            Refusal::CasesPut(2).reason(),
+            Refusal::CasesPut(usual).reason(),
             "You have put your case twice."
         );
         let other = Host {
@@ -440,43 +378,40 @@ mod tests {
     }
 
     #[test]
-    fn the_numbers_the_user_set_are_the_ones_held_to() {
-        let more = Numbers::chosen(None, Some(2), Some(3));
+    fn aggressive_gives_a_third_case_and_no_second_takeover() {
+        let aggressive = Attempts::Aggressive;
         let seat = Seat {
             ended: false,
-            taken: 1,
+            taken: false,
             case_open: false,
             cases: 2,
         };
-        assert_eq!(case_refusal(seat, Some(open_host()), more), None);
-        let mine = Host {
-            mine: true,
-            ..open_host()
-        };
+        assert_eq!(case_refusal(seat, Some(open_host()), aggressive), None);
+        let three = Seat { cases: 3, ..seat };
         assert_eq!(
-            case_refusal(seat, Some(mine), more),
-            Some(Refusal::AlreadyYours)
+            spent(three, aggressive),
+            Some(Refusal::CasesPut(aggressive))
         );
-        let full = Seat { taken: 2, ..seat };
         assert_eq!(
-            grant_refusal(full, Some(open_host()), more),
-            Some(Refusal::Taken(2))
+            Refusal::CasesPut(aggressive).reason(),
+            "You have put your case three times."
         );
-        let one_case = Numbers::chosen(None, None, Some(1));
-        let put = Seat {
-            taken: 0,
-            cases: 1,
+        let taken = Seat {
+            taken: true,
             ..seat
         };
-        assert_eq!(spent(put, one_case), Some(Refusal::CasesPut(1)));
+        assert_eq!(spent(taken, aggressive), Some(Refusal::Taken));
+        assert_eq!(
+            grant_refusal(taken, Some(open_host())),
+            Some(Refusal::Taken)
+        );
     }
 
     #[test]
     fn takeovers_spend_one_total() {
-        assert_eq!(ceiling(Some(100), 40, Some(10), false), Some(70));
-        assert_eq!(ceiling(None, 40, Some(10), false), None);
+        assert_eq!(ceiling(Some(100), 40, Some(10)), Some(70));
+        assert_eq!(ceiling(None, 40, Some(10)), None);
         let brought = |ceiling, host_spent| Brought {
-            seat: 0,
             ceiling,
             host_spent,
             host_spent_at_grant: 100,
@@ -484,53 +419,14 @@ mod tests {
         assert_eq!(token_budget(Some(10), &[]), Some(10));
         assert_eq!(token_budget(Some(10), &[brought(Some(50), 120)]), Some(30));
         assert_eq!(
-            token_budget(
-                Some(10),
-                &[
-                    brought(Some(50), 100),
-                    Brought {
-                        seat: 1,
-                        ..brought(Some(30), 105)
-                    }
-                ]
-            ),
+            token_budget(Some(10), &[brought(Some(50), 100), brought(Some(30), 105)]),
             Some(75)
         );
     }
 
     #[test]
-    fn an_antagonists_own_budget_is_brought_once_however_many_it_takes() {
-        assert_eq!(ceiling(Some(100), 40, Some(10), true), Some(60));
-        assert_eq!(ceiling(Some(100), 40, None, true), None);
-        let brought = |ceiling| Brought {
-            seat: 0,
-            ceiling,
-            host_spent: 0,
-            host_spent_at_grant: 0,
-        };
-        // A further takeover with no ceiling brings nothing; another Antagonist's first brings its own budget.
-        assert_eq!(
-            token_budget(Some(100), &[brought(Some(500)), brought(None)]),
-            Some(500)
-        );
-        assert_eq!(
-            token_budget(
-                Some(100),
-                &[
-                    brought(Some(500)),
-                    Brought {
-                        seat: 1,
-                        ..brought(None)
-                    }
-                ]
-            ),
-            Some(600)
-        );
-    }
-
-    #[test]
     fn a_case_still_being_decided_is_the_only_one() {
-        let usual = Numbers::default();
+        let usual = Attempts::Standard;
         let open = Seat {
             case_open: true,
             cases: 1,
@@ -542,22 +438,18 @@ mod tests {
         );
         assert_eq!(spent(open, usual), Some(Refusal::CaseOpen));
         // It is that case which may be granted.
-        assert_eq!(grant_refusal(open, Some(open_host()), usual), None);
+        assert_eq!(grant_refusal(open, Some(open_host())), None);
     }
 
     #[test]
     fn a_takeover_without_a_ceiling_loses_nothing_to_its_roles_own_spending() {
-        let brought = |seat, ceiling, host_spent| Brought {
-            seat,
+        let brought = |ceiling, host_spent| Brought {
             ceiling,
             host_spent,
             host_spent_at_grant: 0,
         };
         assert_eq!(
-            token_budget(
-                Some(100),
-                &[brought(0, Some(500), 50), brought(1, None, 70)]
-            ),
+            token_budget(Some(100), &[brought(Some(500), 50), brought(None, 70)]),
             Some(550)
         );
     }

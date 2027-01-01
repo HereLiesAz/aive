@@ -1615,13 +1615,15 @@
     <string name="guest_scorer_switch">Score ended swarms with a guest scorer</string>
     <string name="guest_scorer_what">Off unless you turn it on. When a swarm ends, an agent is asked to score it too. That is another request to a model, held to your hourly spend cap. Its scores are shown beside the others and added to none of them. You can judge its scoring in Past hives; that is the only score it gets. A swarm it could not score is not asked about again.</string>
     <string name="settings_section_antagonist">Antagonist</string>
-    <string name="sectionlead_antagonist">How many there are, and their takeovers and attempts</string>
-    <string name="antagonist_creatures_per">Creatures to each Antagonist</string>
-    <string name="antagonist_creatures_per_what">A swarm has one Antagonist for this many creatures, or part of that many, and always at least one. A lower number means more of them, and more calls to their model.</string>
-    <string name="antagonist_takeovers">Takeovers each</string>
-    <string name="antagonist_takeovers_what">The most roles one Antagonist may take over in a swarm.</string>
+    <string name="sectionlead_antagonist">How often there is one, and how many attempts each has</string>
+    <string name="antagonist_frequency">How often</string>
+    <string name="antagonist_frequency_high">High: one to every %1$s creatures</string>
+    <string name="antagonist_frequency_medium">Medium: one to every %1$s creatures</string>
+    <string name="antagonist_frequency_low">Low: one to every %1$s creatures</string>
+    <string name="antagonist_frequency_what">A swarm has one Antagonist for that many creatures, or part of that many, and always at least one. More of them means more calls to their model.</string>
     <string name="antagonist_attempts">Attempts each</string>
-    <string name="antagonist_attempts_what">The most times one Antagonist may put its case in a swarm. A takeover takes an attempt, so it never has more takeovers than attempts.</string>
-    <string name="antagonist_words_unchanged">What the Antagonist and the queen are told does not change with these numbers: it still says one takeover and two attempts. The numbers here are the ones held to.</string>
+    <string name="antagonist_attempts_standard">Standard: %1$s attempts</string>
+    <string name="antagonist_attempts_aggressive">Aggressive: %1$s attempts</string>
+    <string name="antagonist_attempts_what">The most times one Antagonist may put its case in a swarm. Each may take over one role, and no more.</string>
     <string name="antagonist_when">A change applies to swarms already under way as well as new ones.</string>
 </resources>

@@ -295,7 +295,7 @@
     {
      "id": "work.antagonist",
      "symbol": "AntagonistSection",
-     "what": "Antagonist: creatures to each one, and the takeovers and attempts each has"
+     "what": "Antagonist: how often there is one, and the attempts each has"
     },
     {
      "id": "work.guest-scorer",

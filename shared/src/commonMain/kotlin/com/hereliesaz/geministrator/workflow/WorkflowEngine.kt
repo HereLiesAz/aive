@@ -126,7 +126,7 @@ class WorkflowEngine(
             own,
             run.takeovers.map {
                 com.hereliesaz.geministrator.queen.BroughtTokens(
-                    it.seat, it.antagonistTokenCeiling, run.roleTokensSpent(it.hostRoleId), it.hostTokensSpentAtGrant,
+                    it.antagonistTokenCeiling, run.roleTokensSpent(it.hostRoleId), it.hostTokensSpentAtGrant,
                 )
             },
         )

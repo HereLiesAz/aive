@@ -29,7 +29,7 @@ A second agent that gives none of these is one agent's work at a higher price. E
 
 - The Echo rule ([The ecology is the swarm](Ecology-and-the-Swarm.md)) counts a model reviewing its own output, or agents of one model and one prompt checking each other, as one voice heard more than once. Only something different lowers it: another model, provider or prompt lineage.
 - A step that must hand back a review or a verification is given a provider other than the ones that made the work it checks, when another is eligible (`workflow/CheckerIndependence.kt`). It is a preference: with only one eligible, the check still runs.
-- Each Antagonist holds one takeover at most, and a case that persuades no one does not use it (`rust/crates/aive-core/src/antagonist.rs`). It may challenge as much as it likes, and put its case twice a swarm.
+- Each Antagonist holds one takeover at most, and a case that persuades no one does not use it (`rust/crates/aive-core/src/antagonist.rs`). It may challenge as much as it likes, and put its case twice a swarm, or three times if you choose Aggressive.
 
 ## What a reviewer or gate must do
 
