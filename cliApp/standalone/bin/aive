@@ -1,0 +1,4 @@
+#!/bin/sh
+# The bundled Java runs the bundled jars: nothing on PATH is used.
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+exec "$root/runtime/bin/java" -cp "$root/lib/*" com.hereliesaz.geministrator.cli.MainKt "$@"

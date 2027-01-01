@@ -1,3 +1,5 @@
+import java.lang.module.ModuleFinder
+
 plugins {
     alias(libs.plugins.kotlinJvm)
     application
@@ -41,4 +43,65 @@ val lowerDuplicates: Provider<Set<String>> = provider {
 }
 tasks.matching { it.name in setOf("installDist", "distZip", "distTar") }.configureEach {
     (this as org.gradle.api.tasks.AbstractCopyTask).exclude { it.file.absolutePath in lowerDuplicates.get() }
+}
+
+// The terminal programs with their own Java runtime, one archive per platform, so nothing has to be installed first: `aive` (the
+// engine) and `aive-cli` (the Rust screen for it). scripts/install-cli.sh, scripts/install-cli.ps1 and cliApp/npm unpack it.
+val hostWindows = System.getProperty("os.name").startsWith("Windows")
+val hostPlatform = run {
+    val os = if (hostWindows) "windows" else if (System.getProperty("os.name").startsWith("Mac")) "macos" else "linux"
+    val arch = if (System.getProperty("os.arch") in setOf("aarch64", "arm64")) "aarch64" else "x86_64"
+    "$os-$arch"
+}
+val runtimeJdk = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }
+val standaloneRuntime = layout.buildDirectory.dir("standalone/runtime")
+
+val jlinkRuntime by tasks.registering(Exec::class) {
+    val jdk = runtimeJdk.map { it.metadata.installationPath.asFile }
+    val out = standaloneRuntime
+    inputs.property("jdk", runtimeJdk.map { it.metadata.javaRuntimeVersion })
+    outputs.dir(out)
+    doFirst {
+        val home = jdk.get()
+        out.get().asFile.deleteRecursively()
+        // As the desktop installers do: every module but the developer tools, since a list of what to keep misses some.
+        val developerTools = setOf(
+            "jdk.compiler", "jdk.editpad", "jdk.hotspot.agent", "jdk.javadoc", "jdk.jconsole", "jdk.jdeps",
+            "jdk.jdi", "jdk.jlink", "jdk.jpackage", "jdk.jshell", "jdk.jstatd",
+        )
+        val modules = ModuleFinder.of(home.resolve("jmods").toPath()).findAll().map { it.descriptor().name() }
+            .filter { it !in developerTools }.sorted()
+        commandLine(
+            home.resolve(if (hostWindows) "bin/jlink.exe" else "bin/jlink").path,
+            "--add-modules", modules.joinToString(","),
+            "--strip-debug", "--no-header-files", "--no-man-pages",
+            "--output", out.get().asFile.path,
+        )
+    }
+}
+
+val rustTarget = rootProject.layout.projectDirectory.dir("rust/target")
+val buildAiveCli by tasks.registering(Exec::class) {
+    workingDir = rootProject.layout.projectDirectory.dir("rust").asFile
+    environment("CARGO_TARGET_DIR", rustTarget.asFile.path)
+    commandLine("cargo", "build", "--release", "--locked", "-p", "aive-cli")
+}
+
+val standaloneCli by tasks.registering(Tar::class) {
+    group = "distribution"
+    description = "aive and aive-cli with their own Java runtime, for this platform."
+    dependsOn("installDist", jlinkRuntime, buildAiveCli)
+    compression = Compression.GZIP
+    archiveFileName.set("aive-cli-${providers.gradleProperty("app.versionName").get()}-$hostPlatform.tar.gz")
+    destinationDirectory.set(layout.buildDirectory.dir("standalone"))
+    // The runtime's programs and the launcher must stay executable.
+    useFileSystemPermissions()
+    into("aive-cli") {
+        from(layout.buildDirectory.dir("install/aive")) { exclude("bin/**") }
+        from(standaloneRuntime) { into("runtime") }
+        into("bin") {
+            from(layout.projectDirectory.dir("standalone/bin"))
+            from(rustTarget.file("release/aive-cli" + if (hostWindows) ".exe" else ""))
+        }
+    }
 }
