@@ -1,7 +1,10 @@
 package com.hereliesaz.geministrator.commands
 
 import com.hereliesaz.geministrator.domain.TaskRunId
+import com.hereliesaz.geministrator.providers.AgentOrchestrationContext
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -63,6 +66,28 @@ class CommandBridgeTest {
         grants.forgetHive("hive-1")
         bridge.run(builder, "ls")
         assertEquals(4, asked.size)
+    }
+
+    @Test
+    fun theQuestionNamesTheHive() = runBlocking {
+        bridge.run(builder.copy(hiveName = "Ledger"), "ls")
+
+        assertEquals("Ledger", asked.single().hiveName)
+        val context = AgentOrchestrationContext(projectName = "Ledger")
+        assertEquals("Ledger", AgentTaskRequest(TaskRunId("t"), "do", "", emptyList(), orchestrationContext = context).commandCaller()?.hiveName)
+    }
+
+    @Test
+    fun anAnswerToAGoneQuestionNeverLandsOnALikeOne() = runBlocking {
+        val gate = PromptingCommandGate()
+        val gone = CommandRequest("Builder", "ls", "/w", mayAllowRole = true)
+        val waiting = CommandRequest("Builder", "ls", "/w", mayAllowRole = true)
+        val decided = async { gate.decide(waiting) }
+        gate.pending.first { it != null }
+
+        assertFalse(gate.answer(gone, CommandDecision.Once))
+        assertTrue(gate.answer(waiting, CommandDecision.Deny))
+        assertEquals(CommandDecision.Deny, decided.await())
     }
 
     @Test

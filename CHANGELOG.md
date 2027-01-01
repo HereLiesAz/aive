@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The command question (2027-01-01)
+
+- **Fixed** it did not say which hive "all from this role, this hive" meant. It names the hive now.
+- **Fixed** an answer to a question that had timed out could land on a like one asked after it. Tests written, not run.
+
 ## Pairing the Claude connector (2027-01-01)
 
 - **Fixed** the connector refused every pairing code as no longer valid: it could not reach the relay. Tests written, not run.

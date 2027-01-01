@@ -1324,6 +1324,7 @@ class WorkflowRuntimeCoordinator(
                     taskDefinitionId = taskDefinitionId,
                     roleId = taskRun.assignedRoleId,
                     parentWorkflowRunIds = run.parentWorkflowRunIds,
+                    projectName = project.name,
                 ),
             ),
         )

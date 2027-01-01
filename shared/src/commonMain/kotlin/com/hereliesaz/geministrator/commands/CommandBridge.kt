@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.commands
 
 import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
+import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,8 +17,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * shells stay off. What one answer covers, and what a person is shown, are the native core's rules (`aive_core::command_permit`).
  */
 
-/** Who is asking. [hiveKey] is the hive (the project), or the swarm or step where there is none. */
-data class CommandCaller(val hiveKey: String, val roleId: String, val roleName: String)
+/** Who is asking. [hiveKey] is the hive (the project), or the swarm or step where there is none; [hiveName] is empty then. */
+data class CommandCaller(val hiveKey: String, val roleId: String, val roleName: String, val hiveName: String = "")
 
 /**
  * The caller of this request, or null when it may run nothing: nothing runs before a person has approved a plan, and a
@@ -32,17 +33,26 @@ fun AgentTaskRequest.commandCaller(): CommandCaller? {
         hiveKey = context.projectId?.value ?: context.workflowRunId?.value ?: taskRunId.value,
         roleId = roleId,
         roleName = context.roleName ?: roleId.ifEmpty { "An agent" },
+        hiveName = context.projectName.orEmpty(),
     )
 }
 
-/** One command waiting for a person. [command] is what will run, with anything that could hide part of it written out. */
-data class CommandRequest(
+/**
+ * One command waiting for a person. [command] is what will run, with anything that could hide part of it written out.
+ * Not a data class: each question is only itself, so an answer to one that has gone never lands on a like one after it.
+ */
+class CommandRequest(
     val roleName: String,
     val command: String,
     val folder: String,
     /** Whether "all of this role's commands in this hive" may be answered. Never for an Antagonist. */
     val mayAllowRole: Boolean,
-)
+    /** The hive "this hive" means, empty where the run belongs to none. */
+    val hiveName: String = "",
+) {
+    /** Tells this question from a like one, where only its text goes to whoever answers. */
+    val serial: Long = Random.nextLong()
+}
 
 enum class CommandDecision {
     Once,
@@ -89,7 +99,7 @@ class PromptingCommandGate(private val timeoutMillis: Long = ASK_TIMEOUT_MILLIS)
     /** As [answer], only while [request] is still the one waiting; false when it is not. */
     fun answer(request: CommandRequest, decision: CommandDecision): Boolean {
         val (asked, reply) = current ?: return false
-        return asked == request && reply.complete(decision)
+        return asked === request && reply.complete(decision)
     }
 }
 
@@ -162,7 +172,7 @@ class CommandBridge(
 
     private suspend fun ask(caller: CommandCaller, command: String, folder: String): Boolean {
         val mayAllowRole = commandRoleMayBeAllowedNatively(caller.roleId)
-        val decision = gate.decide(CommandRequest(caller.roleName, commandShownNatively(command), folder, mayAllowRole))
+        val decision = gate.decide(CommandRequest(caller.roleName, commandShownNatively(command), folder, mayAllowRole, caller.hiveName))
         if (decision == CommandDecision.RoleForHive && mayAllowRole) grants.add(caller)
         return decision != CommandDecision.Deny
     }

@@ -63,6 +63,7 @@ internal class TerminalCommandGate(private val console: KeeperConsole, private v
 
     override suspend fun decide(request: CommandRequest): CommandDecision = one.withLock {
         withContext(Dispatchers.IO) {
+            if (request.hiveName.isNotEmpty()) output.append("Hive: ${plain(request.hiveName)}\n")
             output.append("${plain(request.roleName)} asks to run a command in ${plain(request.folder)}:\n")
             // Line by line, indented; what could hide part of it was already written out by the core.
             request.command.split('\n').forEach { output.append("  ").append(plain(it)).append('\n') }
