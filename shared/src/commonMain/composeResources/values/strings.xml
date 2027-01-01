@@ -111,11 +111,11 @@ What the server returns is treated as outside content, not instructions.</string
     <!-- The queen's mid-run suggestions (queen/QueenSuggestions.kt). One block; the keeper decides each in Messages. -->
     <string name="queen_title_suggestion">A suggestion from the queen</string>
     <string name="queen_say_suggest_redo_step">Step %3$s has failed %4$s times, and it builds on step %1$s (%2$s). I can count the failures but I cannot tell which step is at fault. I can redo step %1$s and everything after it; finished work before it stays.</string>
-    <string name="queen_say_suggest_swap_source">Step %1$s (%2$s) moved to another Source after the first one failed. Later steps may use the first one too. You change a creature's Source on its Mind, and the change applies from the next swarm.</string>
-    <string name="queen_say_suggest_raise_budget">The %1$s has used %2$s percent of its token budget and still has steps to do. Raising its budget on its Mind avoids a stop.</string>
+    <string name="queen_say_suggest_swap_source">Step %1$s (%2$s) moved to another Source after the first one failed. Later steps may use the first one too. You change a creature's Source under its Role, and the change applies from the next swarm.</string>
+    <string name="queen_say_suggest_raise_budget">The %1$s has used %2$s percent of its token budget and still has steps to do. Raising its budget under its Role avoids a stop.</string>
     <string name="queen_say_suggest_raise_allowance">This swarm has counted %1$s percent of its %2$s allowance, and many steps are still to do. You can change the allowance in Evolve, under Sources.</string>
     <string name="queen_say_suggest_rest_nanny">The nanny's report is with a second creature for checking. I can rest the swarm until that is settled: what is running finishes, nothing new starts, and you can wake it.</string>
-    <string name="queen_say_suggest_nanny_finding">The Nanny found something about step %1$s (%2$s): another Source may serve it better. She works for the next swarm, and I am passing it on so you can decide. You change a creature's Source on its Mind, and the change applies from the next swarm.</string>
+    <string name="queen_say_suggest_nanny_finding">The Nanny found something about step %1$s (%2$s): another Source may serve it better. She works for the next swarm, and I am passing it on so you can decide. You change a creature's Source under its Role, and the change applies from the next swarm.</string>
     <string name="queen_say_watch_stalled">Nothing has moved for %1$s minutes, no creature is working, and nothing waits on you. I am still watching. History shows where it stopped, and you can rest the swarm.</string>
     <string name="queen_say_watch_repeated_block">%1$s steps are blocked for the same reason (%2$s). Fixing it once may free them all; start with step %3$s.</string>
     <string name="queen_say_suggest_add_check">Step %1$s (%2$s) has failed several times after earlier work finished. A check between them would catch it sooner. This swarm keeps running as it is; I can keep the idea for next time.</string>
@@ -241,7 +241,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="queen_say_waits_one">One thing waits for you: %1$s. The rest keeps going.</string>
     <string name="queen_say_waits_many">%1$s things wait for you, starting with: %2$s. The rest keeps going.</string>
     <string name="queen_say_wait_escalation">Step %1$s (%2$s) did not work after %3$s tries. Retry runs it again and may rebuild the steps that come after it; steps that are finished stay as they are.</string>
-    <string name="queen_say_wait_budget">The %1$s has used all of its token budget (%2$s tokens), so I parked its work. Raise the budget on its Mind and it carries on.</string>
+    <string name="queen_say_wait_budget">The %1$s has used all of its token budget (%2$s tokens), so I parked its work. Raise the budget under its Role and it carries on.</string>
     <string name="queen_say_watch_repeated_failure">I noticed step %1$s (%2$s) has failed %3$s times. I am watching it; you do not need to do anything yet.</string>
     <string name="queen_say_watch_budget">I noticed the %1$s has used %2$s percent of its token budget. If it runs out, its work waits until you raise it.</string>
     <string name="queen_say_watch_failed_over">I noticed step %1$s (%2$s) moved to another Source after the first one failed. It carries on there.</string>

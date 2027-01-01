@@ -35,7 +35,7 @@ class McpTransportBoundsTest {
 
     private fun transport(body: String, type: String, maxBytes: Int) = McpStreamableHttpTransport(
         trackedClient(MockEngine { respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, type)) }),
-        "https://mcp.example/mcp", maxResponseBytes = maxBytes,
+        "https://mcp.example/mcp", maxResponseBytes = maxBytes, carrier = McpHttpCarrier.Ktor,
     )
 
     @Test

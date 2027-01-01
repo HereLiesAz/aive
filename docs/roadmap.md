@@ -23,13 +23,11 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 ## 3. World and controls
 New controls need the keeper's agreement first.
 
-- **Owner.** Some of the queen's messages still name parts of the old interface: a creature's "Mind" (`strings.xml`). Choose the words.
 - **Owner.** One event in the ecology ledger is not drawn: capillaries need a design from you ([ecology](Ecology-and-the-Swarm.md), "The ledger").
 
 ## 4. Providers, agents and integrations
 - **Owner.** Finish the Claude connector. It is deployed with its secrets and nobody has signed in to it yet: check the Google consent screen is **In production**, sign in once, then submit it to the directory ([steps](../connector/README.md)).
 - **Owner.** Google sign-in in the app, on the owner's Google Cloud client.
-- **Owner.** Publish the Bisociation seed pack and a lexicon package to the Store, signed. The app can read both, and neither has been published.
 - **Partly.** Role kits and plugins ([local agents](Local-CLI-Agents.md)). No kit or plugin, nor a script one brings, has been loaded in a real vendor CLI, and the phone's plugin fetch has not been run on a device.
 - **Owner.** ChatGPT can use the plugin through `aive-mcp --http` on a public https address of your own, with a token you set ([how](MCP.md#a-public-address-for-chatgpt)). Its sign-in was built from OpenAI's documentation and not tried against ChatGPT.
 - **Owner.** Google Play's version has neither Remote access nor the agent server until the `specialUse` foreground service is declared in the Console, with a video.
@@ -48,7 +46,6 @@ New controls need the keeper's agreement first.
 - **Partly.** Shared compute: a signed approval proves that the paired device recorded it, not that a person pressed the button. Steps that start GitHub Actions stay on the device they came from ([design](architecture/COMPUTE_RELAY_E2E.md)).
 - **Owner.** Set `AIVE_RELAY_OWNER_TOKEN` where the compute relay runs, different from the pool token: it does not start without one. Update every device and the relay together.
 - **Owner.** Put the store's real public key in the repository. Until then a device trusts the keys the store names the first time it asks.
-- **Owner.** Protect `main`: it has no branch protection. Require `unit-tests` and `build`.
 - **Owner.** Add `gradle/verification-metadata.xml`, so Gradle checks its dependencies. It is written by one Gradle run on a computer with the Android SDK: `./gradlew --write-verification-metadata sha256 :androidApp:assembleDebug :desktopApp:assemble`. A dependency that only another system or task downloads must be added from a run there, or CI refuses it.
 
 ## 6. Collective intelligence and learning
@@ -75,21 +72,18 @@ The design, and what it would replace, is [Procedural-Ecosystem.md](Procedural-E
 
 ## 7. Models and training
 
-- **Owner.** Publish the twelve language model packages in `docs/azphalt-packages` (for llama.cpp: Qwen3 0.6B, 1.7B, 4B and 8B, gpt-oss-20b and two of LFM3 1.7B; for LiteRT-LM: Qwen3 0.6B, 1.7B and 4B, LFM3 1.7B and LFM3-VL 2B). `npm install && npm run build` at the root makes unsigned `build/azp/<slug>-1.0.0.azp` files; `azp-sign-release` in the workflows repository signs them once they are in a release. Until then the Store's list is empty.
 - **Watch.** The memory the LiteRT-LM packages ask for (Qwen3 0.6B and 4B) is an estimate. The first run on a phone (section 10) gives the real number.
 - **Owner.** Release a small specialist model. The release step is built (`package_model.py`), but no model from `tools/refinement_training` has been trained.
 - **Owner.** Keep BITCOS, or delete it? Its converter, decoder and dot product are built and ship in the app. Its fast kernels, tokenizer and model runner are not, and no model uses it ([BITCOS](architecture/BITCOS.md)). llama.cpp already has ternary formats of its own, and the app now runs GGUF models with it. *Proposed:* delete BITCOS, and publish a ternary GGUF model in the Store if one proves good.
 - **Watch.** The BitNet comparison waits for BitNet models trained for the same tasks. None exist.
 
 ## 8. Rust
-- **Owner.** Send MCP over HTTP through Rust (`MCP_HTTP_CARRIER` in `NativeMcpHttp.kt`)? It is built and off. It would carry MCP tokens through a cryptography library nobody has audited, trust only the root certificates it ships with, ignore a system proxy, and need a processor with AES instructions ([runtime design](RUST-RUNTIME-DESIGN.md)). One-shot model calls stay in Kotlin.
 - **Watch.** UTF-16 rules that exist only to match live Kotlin go when that Kotlin goes; none can go yet ([list](RUST-DE-JAVA.md)).
 - **Watch.** The speed of the Rust run loop on a phone is not measured. It needs a phone (section 10).
 
 ## 9. Platforms
 Desktop is part of 1.0.
 
-- **Owner.** An Apple Developer ID to sign and notarize the .dmg, and a certificate to sign the .msi. The signing steps in CI follow.
 - **Watch.** The installers now leave the JDK's developer tools out instead of bundling every module. Watch that an installed app starts: CI makes the installers and does not open them.
 
 ## 10. Built but never tried for real

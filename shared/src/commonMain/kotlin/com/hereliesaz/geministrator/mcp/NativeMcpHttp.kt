@@ -10,13 +10,16 @@ enum class McpHttpCarrier {
 }
 
 /**
- * The carrier every [McpStreamableHttpTransport] uses unless it is given another: the one switch.
+ * The carrier every [McpStreamableHttpTransport] uses unless it is given another: the one switch. Rust's, by the owner's
+ * decision of 2027-01-01, except on a processor its TLS cannot use ([nativeTlsUsable]), where Kotlin's carries on.
  *
- * It stays [McpHttpCarrier.Ktor] until the owner decides otherwise, as `HOSTED_STREAM_TRANSPORT` does and for the same reason:
- * [McpHttpCarrier.Native] would send people's MCP tokens through a cryptography library that has had no independent audit.
- * docs/RUST-RUNTIME-DESIGN.md, section 3b, lists what else changes.
+ * Rust's client trusts only the certificates it ships with, reads no system proxy, and its cryptography library has had no
+ * independent audit. docs/RUST-RUNTIME-DESIGN.md, section 3b.
  */
-val MCP_HTTP_CARRIER: McpHttpCarrier = McpHttpCarrier.Ktor
+val MCP_HTTP_CARRIER: McpHttpCarrier get() = if (nativeTlsUsable()) McpHttpCarrier.Native else McpHttpCarrier.Ktor
+
+/** False where Rust cannot make a secure connection: an old processor, or no library. */
+internal expect fun nativeTlsUsable(): Boolean
 
 /** A server's reply: its status, the session it opened, and the body or the response found in its event stream. */
 internal class NativeMcpReply(val status: Int, val sessionId: String?, val message: String?)

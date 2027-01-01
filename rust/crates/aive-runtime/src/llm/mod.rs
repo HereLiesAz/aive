@@ -20,8 +20,8 @@ pub use chat::{
     ChatAccumulator, ChatFailure, ChatResult, FailureNature, LlmChunk, ThinkTagSplitter, Usage,
 };
 pub use client::{
-    build_client, build_client_with_roots, stream_chat, stream_with, ChatRequest, ClientError,
-    HttpClient, LlmError, StreamLimits,
+    build_client, build_client_with_roots, cpu_supported, stream_chat, stream_with, ChatRequest,
+    ClientError, HttpClient, LlmError, StreamLimits,
 };
 pub use decode::StreamDecoder;
 pub use errors::{

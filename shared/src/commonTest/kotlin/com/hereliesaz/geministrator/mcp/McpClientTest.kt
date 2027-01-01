@@ -81,7 +81,7 @@ class McpClientTest {
                 }
             }
             val base = HttpClient(engine)
-            val client = McpClient(McpStreamableHttpTransport(base, "https://weather.example/mcp", bearerToken = "tok"))
+            val client = McpClient(McpStreamableHttpTransport(base, "https://weather.example/mcp", bearerToken = "tok", carrier = McpHttpCarrier.Ktor))
 
             assertEquals(McpEra.Modern(McpProtocol.MODERN_VERSION), client.connect())
             assertEquals("Weather", client.serverInfo?.name)
@@ -142,7 +142,7 @@ class McpClientTest {
                 }
             }
             val base = HttpClient(engine)
-            val client = McpClient(McpStreamableHttpTransport(base, "https://old.example/mcp"))
+            val client = McpClient(McpStreamableHttpTransport(base, "https://old.example/mcp", carrier = McpHttpCarrier.Ktor))
 
             assertEquals(McpEra.Legacy("2025-06-18", "s-1"), client.connect())
             assertEquals(listOf("echo"), client.listTools().map(McpTool::name))
@@ -170,7 +170,7 @@ class McpClientTest {
                 )
             }
             val base = HttpClient(engine)
-            val client = McpClient(McpStreamableHttpTransport(base, "https://future.example/mcp"))
+            val client = McpClient(McpStreamableHttpTransport(base, "https://future.example/mcp", carrier = McpHttpCarrier.Ktor))
             val failure = assertFailsWith<McpProtocolException> { client.connect() }
             assertTrue(failure.message.orEmpty().contains("2030-01-01"))
             assertEquals(listOf<String?>("server/discover"), methods, "no initialize fallback after a modern error")
@@ -190,7 +190,7 @@ class McpClientTest {
                 }
             }
             val base = HttpClient(engine)
-            val client = McpClient(McpStreamableHttpTransport(base, "https://ask.example/mcp"))
+            val client = McpClient(McpStreamableHttpTransport(base, "https://ask.example/mcp", carrier = McpHttpCarrier.Ktor))
             val failure = assertFailsWith<McpInputRequiredException> { client.callTool("login", JsonObject(emptyMap())) }
             assertIs<JsonObject>(failure.result["inputRequests"])
             base.close()

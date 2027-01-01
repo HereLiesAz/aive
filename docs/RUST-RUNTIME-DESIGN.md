@@ -1,6 +1,6 @@
 # `aive-runtime`: processes, MCP servers and model streams
 
-`rust/crates/aive-runtime` has a process supervisor, a line stream for running programs, an effect loop, an MCP client (stdio and HTTP), the app's MCP server over stdio and a hosted-model stream client. Kotlin reaches four of them through `aive-ffi` (section 3b): the MCP client over stdio and the line stream (command-line agents) are live on the desktop; MCP over HTTP and the model streams are wired to the end and switched off.
+`rust/crates/aive-runtime` has a process supervisor, a line stream for running programs, an effect loop, an MCP client (stdio and HTTP), the app's MCP server over stdio and a hosted-model stream client. Kotlin reaches four of them through `aive-ffi` (section 3b): the MCP client over stdio and the line stream (command-line agents) are live on the desktop; MCP over HTTP is live; the model streams are wired to the end and switched off.
 
 ## 1a. The rules of a hosted-model stream
 
@@ -165,7 +165,7 @@ The boundary is `rust/crates/aive-ffi/src/async_runtime.rs`. What crosses:
 
 ### What the owner decides
 
-**Open: MCP over HTTP.** `MCP_HTTP_CARRIER` in `shared/.../mcp/NativeMcpHttp.kt` is the one switch, and is `Ktor`. Setting it to `Native` moves every MCP server that has an address, on Android and the desktop. The points on cryptography, certificates, proxies, cleartext and old processors below apply to it word for word; an `http://` server on this device uses no TLS but still needs the processor check to pass.
+**Decided 2027-01-01, for MCP over HTTP:** Rust carries it. `MCP_HTTP_CARRIER` in `shared/.../mcp/NativeMcpHttp.kt` is the one switch. The points on cryptography, certificates, proxies and cleartext below apply to it word for word. On an old processor it falls back to Ktor; an `http://` server on this device uses no TLS but follows the same choice.
 
 **Decided 2026-12-30, for hosted models:** Ktor stays for now ("It can stay for now").
 
