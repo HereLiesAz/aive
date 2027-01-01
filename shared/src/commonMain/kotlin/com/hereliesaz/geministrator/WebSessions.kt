@@ -141,6 +141,9 @@ interface WebSessionAccounts {
      */
     suspend fun signIn(vendor: WebVendor): WebSignInResult
 
+    /** [signIn] learns nothing until the keeper closes its window, so the row says to close it. */
+    val signInEndsWhenClosed: Boolean get() = false
+
     /** This platform can take a session from the keeper's own browser, through Aive's extension (browser-extension/). */
     val takesBrowserSession: Boolean get() = false
 

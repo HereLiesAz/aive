@@ -11,6 +11,7 @@ import com.hereliesaz.geministrator.resources.option_session_expired
 import com.hereliesaz.geministrator.resources.option_sign_in
 import com.hereliesaz.geministrator.resources.option_signed_in
 import com.hereliesaz.geministrator.resources.option_signed_in_off
+import com.hereliesaz.geministrator.resources.option_sign_in_then_close
 import com.hereliesaz.geministrator.resources.option_signing_in
 import com.hereliesaz.geministrator.resources.confirm_sign_out_source
 import com.hereliesaz.geministrator.resources.sources_tab_available
@@ -649,6 +650,8 @@ private fun WebAccountRow(
     val expired = linked && failure == ErrorKind.KeyRejected
     val enabled = ProviderEnablement.isEnabled(entry.id)
     val words = when {
+        // A pairing code means the sign-in is coming from the keeper's own browser: there is no window to close.
+        working && code == null && platform.signInEndsWhenClosed -> stringResource(Res.string.option_sign_in_then_close)
         working -> stringResource(Res.string.option_signing_in)
         expired -> stringResource(Res.string.option_session_expired)
         failure != null -> stringResource(failureLabelFor(entry, failure))

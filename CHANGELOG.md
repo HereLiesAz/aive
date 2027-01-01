@@ -4,6 +4,15 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Desktop: sign-in with Google, and the torn window (2027-01-01)
+
+- **Fixed** a site sign-in refused with "This browser or app may not be secure": the window is now a plain one. Close it once you are signed in.
+- **Fixed** a band tearing across the window on Windows: the app now draws with OpenGL there. `SKIKO_RENDER_API` still chooses another.
+
+## A habit journal from before 20 December opens again (2027-01-01)
+
+- **Fixed** "no such column: operation" on the swarm's card: such a journal now gains the column before the schema indexes it.
+
 ## Standalone terminal install (2027-01-01)
 
 - **Added** `./gradlew :cliApp:standaloneCli`: one archive holding `aive`, `aive-cli` and their own Java runtime.

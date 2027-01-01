@@ -642,12 +642,26 @@ pub struct SqlProcedureStore {
 impl SqlProcedureStore {
     pub fn open(workflow_id: &str, conn: Connection) -> Result<Self, StoreError> {
         bank_key(workflow_id)?;
+        Self::add_trace_operation(&conn).map_err(|e| StoreError::Corrupt(corrupt(e)))?;
         conn.execute_batch(SCHEMA)
             .map_err(|e| StoreError::Corrupt(corrupt(e)))?;
         Ok(Self {
             workflow_id: workflow_id.into(),
             conn,
         })
+    }
+
+    /// A journal made before traces were keyed by operation has no `operation` column, which [`SCHEMA`]'s index needs.
+    fn add_trace_operation(conn: &Connection) -> Result<(), rusqlite::Error> {
+        let missing: bool = conn.query_row(
+            "SELECT COUNT(*) > 0 AND SUM(name = 'operation') = 0 FROM pragma_table_info('procedure_trace')",
+            [],
+            |r| r.get(0),
+        )?;
+        if missing {
+            conn.execute_batch("ALTER TABLE procedure_trace ADD COLUMN operation TEXT")?;
+        }
+        Ok(())
     }
 
     pub fn open_in_memory(workflow_id: &str) -> Result<Self, StoreError> {

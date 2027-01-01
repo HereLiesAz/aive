@@ -17,6 +17,14 @@ class DesktopWebSessionsTest {
     }
 
     @Test
+    fun `the sign-in window has nothing that could drive it, which is what Google refuses`() {
+        val command = DesktopWebSessions.signInCommand("chrome", "/tmp/profile", "https://claude.ai/login")
+        assertFalse(command.any { it.startsWith("--remote-debugging") || it.startsWith("--headless") || it.startsWith("--enable-automation") })
+        assertTrue("--user-data-dir=/tmp/profile" in command)
+        assertEquals("https://claude.ai/login", command.last())
+    }
+
+    @Test
     fun `a cookie is read for a host it would be sent to, and only that`() {
         val hosts = listOf("gemini.google.com", "accounts.google.com")
         assertTrue(DesktopWebSessions.cookieAppliesTo(".google.com", hosts))
