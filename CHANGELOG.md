@@ -4,6 +4,12 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## A guest scorer (2027-01-01)
+
+- **Added** Swarm › Guest scorer, off until you turn it on: an agent also scores each ended swarm, good or poor with every creature in order. That is another request to a model, held to your hourly spend cap.
+- **Added** its scores are shown beside the others (a creature's **Guest score**, and each swarm in Past hives) and added to none of them. The queen reads them in her planning, apart from her own. The only score it gets is the one you may give its scoring in Past hives.
+- **Changed** the core's interface is version 79. Tests not run, Kotlin not compiled.
+
 ## MCP through Rust (2027-01-01)
 
 - **Changed** MCP servers reached by address are now carried by Rust. It trusts only the certificates it ships with and reads no system proxy. On a processor it cannot use, Kotlin's client carries on. Core ABI 78. Tests not run, Kotlin not compiled.

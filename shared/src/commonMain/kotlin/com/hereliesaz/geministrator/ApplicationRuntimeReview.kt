@@ -7,6 +7,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.events.TaskEscalated
 import com.hereliesaz.geministrator.events.TaskFailed
 import com.hereliesaz.geministrator.queen.askWithin
+import com.hereliesaz.geministrator.queen.cappedModel
 import com.hereliesaz.geministrator.queen.trainingRunInfo
 import com.hereliesaz.geministrator.workflow.HabitApproval
 import com.hereliesaz.geministrator.workflow.definitionFor
@@ -16,6 +17,7 @@ import com.hereliesaz.geministrator.workflow.improvement.SwarmReview
 import com.hereliesaz.geministrator.workflow.improvement.swarmsInDoubt
 import com.hereliesaz.geministrator.workflow.improvement.dueReview
 import com.hereliesaz.geministrator.workflow.improvement.fileRecords
+import com.hereliesaz.geministrator.workflow.improvement.guestScoringAsks
 import com.hereliesaz.geministrator.workflow.improvement.isCheck
 import com.hereliesaz.geministrator.workflow.improvement.nestedSwarms
 import com.hereliesaz.geministrator.workflow.improvement.owingReview
@@ -33,7 +35,48 @@ import kotlinx.coroutines.ensureActive
 internal suspend fun ApplicationRuntime.reviewEndedSwarms(run: WorkflowRun) {
     val stored = loadRunHistory().flatMap { it.second }
     val nested = nestedSwarms(run, stored, com.hereliesaz.geministrator.workflow.WorkflowRunNestedWorkflowClient.CHILD_RUN_PREFIX)
-    for (ended in owingReview(listOf(run) + nested)) reviewEndedSwarm(ended)
+    for (ended in owingReview(listOf(run) + nested)) {
+        reviewEndedSwarm(ended)
+        guestScoreEndedSwarm(ended)
+    }
+}
+
+/**
+ * The guest scorer's turn at one ended swarm, where the person has turned it on (workflow/improvement/SwarmReview.kt). It is
+ * nobody's debt: one that cannot be asked (no Source, a spend cap, no full order, the app closing) leaves nothing and costs
+ * nobody anything, and is not asked again.
+ */
+private suspend fun ApplicationRuntime.guestScoreEndedSwarm(run: WorkflowRun) {
+    if (!guestScorerOn()) return
+    val store = queenScoreStore ?: return
+    val given = try {
+        val asked = dueReview(run, store.state().guestReviews) ?: return
+        askGuestScorer(run, asked)
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        null
+    }
+    coroutineContext.ensureActive()
+    if (given == null) return
+    store.append { QueenScoreBatch(guestReview = given) }
+    swarmMarksChanged()
+}
+
+/**
+ * The guest's scoring of [run], or null when it gives none. It is asked through the person's linked Sources with no pin, no
+ * role and no instructions but the question, and its spend is held to the hourly cap.
+ */
+private suspend fun ApplicationRuntime.askGuestScorer(run: WorkflowRun, asked: SwarmReview): SwarmReview? {
+    val base = collectiveModelFor?.invoke(null) ?: return null
+    val model = cappedModel(base) { queenCallAllowed() }
+    val asks = guestScoringAsks(run, rolesInEffect() + run.roleSnapshot, asked.creatures)
+    for (prompt in asks.prompts) {
+        val reply = askWithin(model, prompt, asks.timeoutMillis) { true } ?: return null
+        val (poor, order) = parseSwarmReview(reply, asked.creatures) ?: continue
+        return asked.copy(order = order, poor = poor)
+    }
+    return null
 }
 
 /**

@@ -381,11 +381,48 @@ class ApplicationRuntime private constructor(
             val state = store.state()
             val confidence = state.confidenceOf(runId.value)
             if (confidence == null && run.status == WorkflowRunStatus.Completed) backfillConfidence(store, run)
-            RunStanding(state.verdictOn(runId.value), confidence)
+            RunStanding(state.verdictOn(runId.value), confidence, guestStanding(state, run))
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /** What the guest scorer made of [run], its creatures named, or null where it scored none. */
+    private fun guestStanding(
+        state: com.hereliesaz.geministrator.workflow.improvement.QueenScoreState, run: WorkflowRun,
+    ): GuestStanding? {
+        if (state.guestReviews.isEmpty()) return null
+        val scoring = state.swarmMarks().guest[run.id.value] ?: return null
+        val lines = scoring.marks.map { (roleId, mark) ->
+            val role = run.roleSnapshot.firstOrNull { it.id == roleId } ?: BuiltInRoles.all.firstOrNull { it.id == roleId }
+            GuestLine(role?.name ?: roleId.value, mark.points, mark.why.orEmpty())
+        }
+        return GuestStanding(scoring.poor, scoring.approved, lines)
+    }
+
+    /**
+     * The keeper's verdict on the guest scorer's scoring of [runId], given or changed; true when it was written. The only
+     * score a guest scorer has, so call it from the keeper's own control only.
+     */
+    internal suspend fun giveGuestVerdict(runId: WorkflowRunId, approved: Boolean): Boolean {
+        val store = queenScoreStore ?: return false
+        return try {
+            var written = false
+            store.append { state ->
+                val verdict = com.hereliesaz.geministrator.workflow.improvement.guestVerdictFor(
+                    state, runId.value, approved, nowEpochMillis(),
+                )
+                written = verdict != null
+                com.hereliesaz.geministrator.workflow.improvement.QueenScoreBatch(guestVerdict = verdict)
+            }
+            if (written) swarmMarksChanged()
+            written
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -882,6 +919,12 @@ class ApplicationRuntime private constructor(
      * the keeper in Messages (see [queenDisputeLocked]).
      */
     internal var disputeModels: DisputeModels? = null
+
+    /**
+     * Whether the person has turned the guest scorer on ([GuestScorerStore]); off until a host says otherwise. Read at each
+     * ended swarm. Set it before [disputeModelSource], which sends waiting swarms to be reviewed at once.
+     */
+    var guestScorerOn: () -> Boolean = { false }
 
     /**
      * Builds her models for a dispute from the roles as they are now (see [com.hereliesaz.geministrator.queen.DisputeModelSource]); the app

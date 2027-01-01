@@ -101,7 +101,7 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] An agent queen changes the ecology and the swarm herself (steps, rest and stop, creatures, the ecology's values; not yet: antagonist counts, consolidation threshold, Echo effect constants, dish mutation). Not run.
 - [x] Deny list for her: the owner's rules (not their values), all scoring, approvals, permissions, tool ceilings, spend caps (last four: default, not ruled). In code (`aive-queen/src/authority.rs`).
 - [x] Automatic scores given at once: the per-step scores, shown per creature on its card.
-- [ ] Guest scorer (perhaps): an agent scored only by the keeper.
+- [x] Guest scorer: an agent scored only by the keeper; off until turned on (owner: "Yes, build it", 2027-01-01). Tests not run, Kotlin not compiled.
 - [x] The Antagonist is not a creature: out of the queen's ranking.
 
 

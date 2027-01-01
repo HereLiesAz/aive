@@ -26,6 +26,10 @@ data class QueenScoreState(
     val confidences: List<ResultConfidence> = emptyList(),
     /** Who each creature born in the app descends from (Descent.kt), oldest first. */
     val descent: List<Descent> = emptyList(),
+    /** A guest scorer's scorings of ended swarms, oldest first (SwarmReview.kt); added to nothing. */
+    val guestReviews: List<SwarmReview> = emptyList(),
+    /** The keeper's verdicts on those scorings, oldest first. */
+    val guestVerdicts: List<GuestVerdict> = emptyList(),
 )
 
 /** What one look at a run adds: the queen's lines (their ids are given by the store) and the app's choice records. */
@@ -41,6 +45,10 @@ data class QueenScoreBatch(
     val confidence: ResultConfidence? = null,
     /** Births; a child already kept is left out. */
     val births: List<Descent> = emptyList(),
+    /** A guest scorer's completed scoring of a swarm. */
+    val guestReview: SwarmReview? = null,
+    /** The keeper's verdict on a guest scorer's scoring. */
+    val guestVerdict: GuestVerdict? = null,
 )
 
 /** A line already stored under a key. */
@@ -94,6 +102,8 @@ private fun QueenScoreState.plus(batch: QueenScoreBatch): QueenScoreState {
         confidences = confidences + listOfNotNull(batch.confidence)
             .filter { new -> confidences.none { it.runId == new.runId && it.ended == new.ended } },
         descent = descent + batch.births.filter { new -> descent.none { it.child == new.child } }.distinctBy { it.child },
+        guestReviews = guestReviews + listOfNotNull(batch.guestReview),
+        guestVerdicts = guestVerdicts + listOfNotNull(batch.guestVerdict),
     )
 }
 

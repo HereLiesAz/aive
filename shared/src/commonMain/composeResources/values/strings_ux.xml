@@ -1585,6 +1585,10 @@
     <string name="source_account_failed">The sign-in did not work. Tap the row to start again.</string>
     <string name="settings_sources_use_browser">Use my browser sign-in</string>
     <string name="settings_sources_pairing_code">Paste into the Aive extension in your browser: %1$s</string>
+    <string name="settings_section_guest_scorer">Guest scorer</string>
+    <string name="sectionlead_guest_scorer">An agent that also scores each ended swarm</string>
+    <string name="guest_scorer_switch">Score ended swarms with a guest scorer</string>
+    <string name="guest_scorer_what">Off unless you turn it on. When a swarm ends, an agent is asked to score it too. That is another request to a model, held to your hourly spend cap. Its scores are shown beside the others and added to none of them. You can judge its scoring in Past hives; that is the only score it gets. A swarm it could not score is not asked about again.</string>
     <string name="settings_section_antagonist">Antagonist</string>
     <string name="sectionlead_antagonist">How many there are, and their takeovers and attempts</string>
     <string name="antagonist_creatures_per">Creatures to each Antagonist</string>

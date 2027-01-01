@@ -10,6 +10,7 @@ import com.hereliesaz.geministrator.resources.card_output_held
 import com.hereliesaz.geministrator.resources.card_output_hold_note
 import com.hereliesaz.geministrator.resources.card_queen_last
 import com.hereliesaz.geministrator.resources.card_automatic_score
+import com.hereliesaz.geministrator.resources.card_guest_score
 import com.hereliesaz.geministrator.resources.card_queen_marks
 import com.hereliesaz.geministrator.resources.card_queen_unreviewed
 import com.hereliesaz.geministrator.resources.card_release_output
@@ -175,7 +176,7 @@ internal class RoleEditActions(
 
 internal val LocalRoleEditor = androidx.compose.runtime.staticCompositionLocalOf<RoleEditActions?> { null }
 
-private fun signedMark(points: Int): String = if (points > 0) "+$points" else points.toString()
+internal fun signedMark(points: Int): String = if (points > 0) "+$points" else points.toString()
 
 internal fun creatureCardFacts(
     run: WorkflowRun, taskId: String, roles: Collection<RoleDefinition>, reports: List<ProviderUsageRecorded>,
@@ -198,9 +199,11 @@ internal fun creatureCardFacts(
         needs?.budget?.let { CardMeasure(Res.string.card_measure_budget, it.coerceIn(0, 100), "") },
     )
     val marks = roleId?.let { r -> swarmMarks.marks.values.mapNotNull { it[r] } }.orEmpty()
+    val guestMarks = roleId?.let { r -> swarmMarks.guest.values.mapNotNull { it.marks[r] } }.orEmpty()
     val roleLines = listOfNotNull(
         marks.takeIf { it.isNotEmpty() }?.let { all -> CardFact(Res.string.card_queen_marks, signedMark(all.sumOf { it.points })) },
         roleId?.let { swarmMarks.automatic[it] }?.let { CardFact(Res.string.card_automatic_score, signedMark(it)) },
+        guestMarks.takeIf { it.isNotEmpty() }?.let { all -> CardFact(Res.string.card_guest_score, signedMark(all.sumOf { it.points })) },
         marks.lastOrNull()?.let { last ->
             last.why?.let { CardFact(Res.string.card_queen_last, signedMark(last.points) + " · " + it) }
                 ?: CardFact(Res.string.card_queen_unreviewed, signedMark(last.points))
