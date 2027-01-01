@@ -32,8 +32,8 @@ class DesktopControlApi(
     val port: Int = configuredPort(),
     preferencesNode: () -> Preferences = { Preferences.userRoot().node(PREFERENCES_NODE) },
     /**
-     * Serve the keeper desk routes (`aive desk`) too, with a second credential kept in [DESK_TOKEN_FILE] beside the token. Only the headless
-     * engine switches it on; the desktop app has its own screen and answers nothing over HTTP.
+     * Make the second credential, kept in [DESK_TOKEN_FILE] beside the token, that the desk and keeper routes demand. The headless engine
+     * wires a desk behind it; the desktop app wires only the keeper's actions, and its own screen still answers every request and approval.
      */
     private val deskEnabled: Boolean = false,
 ) {
@@ -234,4 +234,5 @@ internal abstract class ControlHostDelegate : ControlHost {
     override suspend fun listAgents() = target().listAgents()
     override val hostBridge: com.hereliesaz.geministrator.control.HostBridge get() = target().hostBridge
     override val deskBridge: com.hereliesaz.geministrator.control.DeskBridge get() = target().deskBridge
+    override val keeperBridge: com.hereliesaz.geministrator.control.KeeperBridge get() = target().keeperBridge
 }

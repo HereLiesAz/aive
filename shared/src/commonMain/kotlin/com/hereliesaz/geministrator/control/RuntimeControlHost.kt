@@ -82,11 +82,15 @@ class RuntimeControlHost(
     private val bridge: HostBridge = HostBridge.None,
     /** The keeper desk of a headless engine; none for the desktop app, whose own screen answers. */
     private val desk: DeskBridge = DeskBridge.None,
+    /** The keeper's own actions from a terminal; nothing is wired unless the app gives them. */
+    private val keeper: KeeperBridge = KeeperBridge.None,
 ) : ControlHost {
 
     override val hostBridge: HostBridge get() = bridge
 
     override val deskBridge: DeskBridge get() = desk
+
+    override val keeperBridge: KeeperBridge get() = keeper
 
     override val remoteApprovalOn: Boolean get() = allowRemoteApproval()
 

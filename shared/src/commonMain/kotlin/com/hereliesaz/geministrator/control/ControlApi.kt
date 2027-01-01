@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
@@ -99,6 +100,15 @@ class ControlApi(
             ControlRoute(ControlMethod.POST, "/desk/requests/{id}/answer", "desk_answer", mutating = true),
             ControlRoute(ControlMethod.POST, "/desk/sessions/{id}/remove", "desk_remove_session", mutating = true),
             ControlRoute(ControlMethod.POST, "/desk/approvals/{id}/{cid}/approve", "desk_approve", mutating = true),
+        )
+
+        /** The keeper's own actions ([KeeperBridge]): behind the desk credential, and like the desk routes, no MCP tool maps to them. */
+        val keeperRoutes: List<ControlRoute> = listOf(
+            ControlRoute(ControlMethod.GET, "/keeper/runs/{id}", "keeper_run"),
+            ControlRoute(ControlMethod.POST, "/keeper/runs", "keeper_start", mutating = true),
+            ControlRoute(ControlMethod.POST, "/keeper/runs/{id}/pause", "keeper_pause", mutating = true),
+            ControlRoute(ControlMethod.POST, "/keeper/runs/{id}/verdict", "keeper_judge", mutating = true),
+            ControlRoute(ControlMethod.POST, "/keeper/runs/{id}/creatures/{cid}/reply", "keeper_reply", mutating = true),
         )
 
         private val json = Json { ignoreUnknownKeys = true }
@@ -222,13 +232,16 @@ class ControlApi(
         val query = parseQuery(rawPath.substringAfter('?', ""))
         if (path != PREFIX && !path.startsWith("$PREFIX/")) controlError(ControlErrorCode.NotFound, "Unknown path")
         val segments = path.removePrefix(PREFIX).trim('/').split('/').filter { it.isNotEmpty() }.map(::decode)
-        val matched = (routes + deskRoutes).filter { match(it.pattern, segments) != null }
+        val matched = (routes + deskRoutes + keeperRoutes).filter { match(it.pattern, segments) != null }
         if (matched.isEmpty()) controlError(ControlErrorCode.NotFound, "Unknown path")
         val route = matched.firstOrNull { it.method.name == method }
             ?: controlError(ControlErrorCode.MethodNotAllowed, "Method not allowed here")
         val p = match(route.pattern, segments)!!
         if (route.name.startsWith("desk_")) checkDesk(headers)
+        if (route.name.startsWith("keeper_")) checkDesk(headers)
         fun obj(): JsonObject = parseObject(body)
+        fun JsonObject.flag(name: String): Boolean =
+            (this[name] as? JsonPrimitive)?.booleanOrNull ?: invalid("$name is required (true or false)")
         fun limit(default: Int) = (query["limit"]?.toIntOrNull() ?: default).coerceIn(1, MAX_LIMIT)
         return when (route.name) {
             "status" -> host.status()
@@ -271,6 +284,19 @@ class ControlApi(
             }
             "desk_remove_session" -> host.deskBridge.removeSession(p.getValue("id"))
             "desk_approve" -> host.deskBridge.approve(p.getValue("id"), p.getValue("cid"))
+            "keeper_run" -> host.keeperBridge.run(p.getValue("id"))
+            "keeper_start" -> host.keeperBridge.start(obj())
+            "keeper_pause" -> host.keeperBridge.pause(p.getValue("id"), obj().flag("paused"))
+            "keeper_judge" -> host.keeperBridge.judge(p.getValue("id"), obj().flag("good"))
+            "keeper_reply" -> {
+                val o = obj()
+                host.keeperBridge.reply(
+                    p.getValue("id"),
+                    p.getValue("cid"),
+                    o.string("questionKey") ?: invalid("questionKey is required"),
+                    o.string("text") ?: invalid("text is required"),
+                )
+            }
             "list_providers" -> host.listProviders()
             "get_settings" -> host.settings()
             "list_sources" -> host.listSources()

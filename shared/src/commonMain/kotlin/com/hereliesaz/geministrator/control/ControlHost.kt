@@ -51,6 +51,9 @@ interface ControlHost {
     /** The keeper desk (`aive desk`): what a person at a terminal answers. Reached only by the desk routes, which need their own credential. Off unless wired. */
     val deskBridge: DeskBridge get() = DeskBridge.None
 
+    /** What only the keeper may do from a terminal. Reached only by the keeper routes, which need the desk's credential. Off unless wired. */
+    val keeperBridge: KeeperBridge get() = KeeperBridge.None
+
     // Author hives.
     suspend fun createHive(spec: JsonObject): JsonObject
     suspend fun updateHive(id: String, patch: JsonObject): JsonObject

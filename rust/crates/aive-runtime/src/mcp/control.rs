@@ -42,7 +42,7 @@ enum Token {
 pub struct ControlClient {
     base: String,
     token: Token,
-    /// `aive serve`'s desk credential; the desktop app has none.
+    /// The second credential, for the keeper's own terminal only.
     desk: Option<PathBuf>,
     http: HttpClient,
 }
@@ -60,6 +60,22 @@ impl ControlClient {
     /// then the `control.json` the app writes under `home`, then the usual address and file.
     /// Refuses an address that is not on this computer.
     pub fn find(env: impl Fn(&str) -> Option<String>, home: &Path) -> Result<Self, String> {
+        Self::find_app(env, home, false)
+    }
+
+    /// [`Self::find`] for the keeper's own terminal: it also knows where the
+    /// app keeps the second credential (`AIVE_CONTROL_DESK_TOKEN_FILE`, then
+    /// `control.json`), which the keeper routes demand. The MCP server uses
+    /// [`Self::find`] and never has it.
+    pub fn find_keeper(env: impl Fn(&str) -> Option<String>, home: &Path) -> Result<Self, String> {
+        Self::find_app(env, home, true)
+    }
+
+    fn find_app(
+        env: impl Fn(&str) -> Option<String>,
+        home: &Path,
+        keeper: bool,
+    ) -> Result<Self, String> {
         let env = |name: &str| env(name).filter(|value| !value.trim().is_empty());
         if env("AIVE_REMOTE_HOST").is_some() {
             return Err("AIVE_REMOTE_HOST is set, and this program reaches only The Aive on this computer. Use the aive-mcp bridge to join from another one.".into());
@@ -81,7 +97,12 @@ impl ControlClient {
                     .map_or_else(|| folder.join("control-token"), PathBuf::from),
             ),
         };
-        Self::at(&base, token, None)
+        let desk = keeper.then(|| {
+            env("AIVE_CONTROL_DESK_TOKEN_FILE")
+                .or_else(|| written("deskTokenFile"))
+                .map_or_else(|| folder.join("desk-token"), PathBuf::from)
+        });
+        Self::at(&base, token, desk)
     }
 
     /// Finds `aive serve` instead of the desktop app, as `aive desk` does:
@@ -194,7 +215,7 @@ impl ControlClient {
     fn desk_credential(&self) -> Result<HeaderValue, ControlUnreachable> {
         let none = || {
             ControlUnreachable(
-                "No desk credential found. Start 'aive serve' (it makes one) and run this as the same user.".into(),
+                "No desk credential found. Start the app with its Control API on, or 'aive serve', and run this as the same user.".into(),
             )
         };
         let file = self.desk.as_deref().ok_or_else(none)?;
@@ -276,6 +297,9 @@ mod tests {
         assert_eq!(found.base, "http://127.0.0.1:5005");
         assert!(found.has_desk());
         assert!(!ControlClient::find(|_| None, &home).unwrap().has_desk());
+        assert!(ControlClient::find_keeper(|_| None, &home)
+            .unwrap()
+            .has_desk());
         let far = |name: &str| {
             (name == "AIVE_HEADLESS_CONTROL_URL").then(|| "http://10.0.0.1:1".to_owned())
         };

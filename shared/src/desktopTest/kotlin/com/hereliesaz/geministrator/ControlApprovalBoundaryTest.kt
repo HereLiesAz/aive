@@ -89,6 +89,10 @@ class ControlApprovalBoundaryTest {
         assertTrue(desk.isNotEmpty() && desk.all { Regex("\"desk_[a-z_]+\" ->").containsMatchIn(it) || it.trim().startsWith("host.deskBridge.") }, "deskBridge is only called from desk_ branches: $desk")
         val tools = File("../mcpBridge/src/main/kotlin/com/hereliesaz/geministrator/mcpbridge/Tools.kt").readText()
         assertTrue("/desk" !in tools, "the bridge has no tool for a desk route")
+        assertTrue("if (route.name.startsWith(\"keeper_\")) checkDesk(headers)" in api, "every keeper route checks the same credential")
+        val keeper = api.lines().filter { it.contains("keeperBridge.") }
+        assertTrue(keeper.isNotEmpty() && keeper.all { "\"keeper_" in it || it.trim().startsWith("host.keeperBridge.") }, "keeperBridge is only called from keeper_ branches: $keeper")
+        assertTrue("/keeper" !in tools, "the bridge has no tool for a keeper route")
         val verbs = Regex("approve|reject|resolve|decide|release|lift|grant|allow|answer|activate|revoke|remove|decline|turnAway", RegexOption.IGNORE_CASE)
         // approveCreature, listApprovals and removeCreature are the named exceptions: the first two are the approvals surface itself, and removeCreature edits a hive's authoring (like deleteHive), it decides nothing.
         val hostMembers = com.hereliesaz.geministrator.control.ControlHost::class.java.methods.map { it.name.removePrefix("access$").substringBefore('$') }.toSet()

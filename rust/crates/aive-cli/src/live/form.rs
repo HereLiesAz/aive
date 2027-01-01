@@ -201,6 +201,22 @@ pub enum Purpose {
         /// The hive.
         hive: String,
     },
+    /// Objective, files, repository, where it is kept, branch.
+    StartWith {
+        /// The hive.
+        hive: String,
+        /// Its name, which the swarm is filed under.
+        name: String,
+    },
+    /// The words to a creature's question.
+    Reply {
+        /// The swarm.
+        swarm: String,
+        /// The creature that asked.
+        creature: String,
+        /// Which question, so a newer one is not answered with these words.
+        key: String,
+    },
     /// The same fields; only what changed from `was` is sent.
     EditCreature {
         /// The hive.
@@ -310,6 +326,32 @@ impl Form {
                     body["description"] = field(1)?.typed().into();
                 }
                 Ask::act("POST", "/hives".into(), body, "Made.")
+            }
+            Purpose::StartWith { hive, name } => {
+                let typed = |i: usize| field(i).map(Field::typed);
+                super::keeper::start_ask(
+                    hive,
+                    name,
+                    [typed(0)?, typed(1)?, typed(2)?, field(3)?.one(), typed(4)?],
+                )?
+            }
+            Purpose::Reply {
+                swarm,
+                creature,
+                key,
+            } => {
+                let text = Some(field(1)?.typed())
+                    .filter(|t| !t.is_empty())
+                    .ok_or("Say something.")?;
+                let path = format!(
+                    "/keeper/runs/{}/creatures/{}/reply",
+                    segment(swarm),
+                    segment(creature)
+                );
+                let body = json!({ "questionKey": key, "text": text });
+                let mut ask = Ask::act("POST", path, body, "Replied.");
+                ask.desk = true;
+                ask
             }
             Purpose::Draft => {
                 let prompt = Some(field(0)?.typed())

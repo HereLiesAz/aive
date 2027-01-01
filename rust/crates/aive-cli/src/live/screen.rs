@@ -165,6 +165,9 @@ fn detail(app: &Live, width: usize) -> Vec<(String, u32)> {
                 ),
                 INK,
             );
+            for line in app.keeper_lines() {
+                add(line, INK);
+            }
             for t in swarm["steps"].as_array().into_iter().flatten() {
                 add(format!("  {:<18} {}", s(t, "status"), s(t, "name")), INK);
                 for key in ["progressMessage", "blockedBy", "waitingOnQuestion"] {
@@ -293,11 +296,20 @@ fn footer(fb: &mut FrameBuffer, app: &Live) {
         }
         (Mode::Confirm { .. }, _) => "y yes   any other key leaves it".into(),
         (Mode::Browse, Screen::World) => "h j k l orbit   + - zoom   Tab creature   q quit".into(),
+        (Mode::Browse, Screen::Hives) if app.inside_hive().is_some() && app.keeper => {
+            "j k  a add  e change  D remove  s start  S files  Esc back  [ ] scroll  q quit".into()
+        }
         (Mode::Browse, Screen::Hives) if app.inside_hive().is_some() => {
             "j k   a add   e change   D remove   s start   Esc back   [ ] scroll   q quit".into()
         }
+        (Mode::Browse, Screen::Hives) if app.keeper => {
+            "j k  Enter open  s start  S files  n new  d draft  e change  D delete  q quit".into()
+        }
         (Mode::Browse, Screen::Hives) => {
             "j k   Enter open   s start   n new   d draft   e change   D delete   q quit".into()
+        }
+        (Mode::Browse, Screen::Swarms) if app.keeper => {
+            "j k  Enter open  x stop  p pause  g b judge  a answer  [ ] scroll  q quit".into()
         }
         (Mode::Browse, Screen::Swarms) => {
             "j k move   Enter open   x stop   [ ] scroll   q quit".into()

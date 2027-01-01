@@ -25,7 +25,7 @@ aive resume
 
 `run` plans a fresh objective with a connected LLM, or executes a saved hive. It stays alive while the coordinator dispatches agents, polls work, retries, verifies artifacts, and persists state. `resume` goes on with every run that was live. Both follow all live runs, each line naming its run, until none goes on: exit code `0` when all completed, `1` when one failed or was cancelled. Planning a new objective requires an attached interactive terminal; human decisions are confirmed there. What a person has to decide stays pending without a terminal, or when you leave it; the others go on, and once only such runs are left the command exits with code `4`. Nothing is approved automatically.
 
-A run has no repository unless you name one. `--repository` links it to the run's project, and takes a folder on this computer (`.`, `~/work/app` or a full path; the top folder of a Git repository), a `github.com` or `gitlab.com` address, or `owner/name` on GitHub. A saved hive runs in it too. The control API and MCP cannot name one: only this command, typed on this computer, does.
+A run has no repository unless you name one. `--repository` links it to the run's project, and takes a folder on this computer (`.`, `~/work/app` or a full path; the top folder of a Git repository), a `github.com` or `gitlab.com` address, or `owner/name` on GitHub. A saved hive runs in it too. MCP cannot name one: this command does, and `aive-cli` on this computer (`S` on a hive), with the control API's second credential.
 
 `aive eval --arrangements` compares ways of arranging an argument over generated cultures, with the same rule about `--go`, and can keep the results in a store (`--store`). `aive eval` compares models working separately and together on tasks with exact answers, at equal budgets. It asks nothing of any model until you add `--go` ([Collective evaluation](Collective-Evaluation.md)).
 
@@ -90,7 +90,7 @@ Two switches let something other than this computer's own terminal start runs in
 - **The A2A token** is made on first use and kept in `control/a2a-token` in the headless state directory, readable only by you. Give it to the agents you trust. Delete the file and restart `aive serve` to change it.
 - **The pairing** is kept in the system store, one for each state directory. With no system store the link refuses to start unless `AIVE_ALLOW_PLAINTEXT_SECRETS=1`. `aive remote code` shows the pairing code, at a terminal only. Stop `aive serve` before `aive remote pair-again` (a new pairing; the old code stops working) or `aive remote off` (forget it).
 - **Starting a run** needs a planning provider. One launch at a time; a run already going on does not hold up a new one. When a reviewer read the plan, it waits in `aive desk` for your yes. With no desk attached it is declined after `AIVE_DESK_DECLINE_AFTER_SECONDS`, like any other request there. The objective counts as outside content, and the run waits at every approval.
-- **No repository.** A run asked for from outside has none. Only `aive run --repository` links one, and a relay request that names one is refused.
+- **No repository.** A run asked for from outside has none. Only `aive run --repository` and `aive-cli` (`S` on a hive) link one, and a relay request that names one is refused.
 - **Nothing outside approves.** Neither the A2A token nor the pairing code can answer the desk or an approval. A paired app can also run a prompt on your linked Sources, on your quota.
 
 ## Local-only management of Sources and CLI agents

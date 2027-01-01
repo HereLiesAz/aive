@@ -161,6 +161,12 @@ pub struct Live {
     pub(super) asked: Option<Box<Form>>,
     /// Forms sent, until the app agrees to each.
     pub(super) sent: std::collections::VecDeque<(Tag, Box<Form>)>,
+    /// The second credential is configured: the keeper's own keys are offered.
+    pub keeper: bool,
+    /// Swarms as the keeper reads them, by id.
+    pub(super) keeper_view: std::collections::BTreeMap<String, Value>,
+    /// Why that read fails, while it does: said when a key needs it.
+    pub(super) keeper_trouble: String,
     /// Refused forms and why, until the keys are free.
     pub(super) returned: std::collections::VecDeque<(String, Box<Form>)>,
     /// The creature focused in the world.
@@ -494,6 +500,7 @@ impl Live {
                         Tag::Events(id.into()),
                         format!("/runs/{}/events?limit=500{after}", segment(id)),
                     ));
+                    asks.extend(self.keeper_read(id));
                 }
             }
             Screen::Creatures => {
@@ -579,6 +586,13 @@ impl Live {
                 self.dirty = true;
                 return Vec::new();
             }
+            (Err(why), Tag::Keeper(id)) => {
+                // Nothing stale is acted on, and an app without the route is
+                // not an app that is away.
+                self.dirty |= self.keeper_view.remove(id).is_some();
+                self.keeper_trouble = why;
+                return Vec::new();
+            }
             (Err(why), Tag::Listing(path)) => {
                 self.listed.push(path);
                 self.listings.insert(path, Err(why));
@@ -628,6 +642,11 @@ impl Live {
             }
             Tag::Farewell => {}
             Tag::Draft => self.take_draft(&value),
+            Tag::Keeper(id) => {
+                self.keeper_trouble.clear();
+                self.dirty |= self.keeper_view.get(&id) != Some(&value);
+                self.keeper_view.insert(id, value);
+            }
             Tag::Listing(path) => {
                 self.listed.push(path);
                 self.dirty |= !matches!(self.listings.get(path), Some(Ok(v)) if *v == value);
@@ -836,6 +855,9 @@ impl Live {
                 }
             }
             Key::Char('D') if self.screen == Screen::More => self.remove_session(),
+            Key::Char('p' | 'g' | 'b' | 'a') if self.screen == Screen::Swarms => {
+                return self.swarm_key(k)
+            }
             Key::Char('[') => self.scroll = self.scroll.saturating_sub(5),
             Key::Char(']') => self.scroll = (self.scroll + 5).min(screen::below(self)),
             Key::Char(_) if self.screen == Screen::Hives => self.hive_key(k),

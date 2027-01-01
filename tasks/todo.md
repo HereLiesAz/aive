@@ -208,11 +208,11 @@ What the control API already allows (Rust only):
 - [x] Remove a desk session (`--serve`).
 - [x] Docs and tests. Tests not run; run by hand against a stand-in app.
 
-New routes the app has to open (Kotlin), under a second key that connected agents never receive (any program running as the keeper can still read it). The desktop app has no such key yet.
+New routes the app has to open (Kotlin), under a second key that connected agents never receive (any program running as the keeper can still read it). The desktop app now makes it.
 
-- [ ] Pause, resume and judge a swarm.
-- [ ] Start a swarm with files or a repository.
-- [ ] Answer an agent's question; message a creature.
+- [x] Pause, resume and judge a swarm.
+- [x] Start a swarm with files or a repository.
+- [x] Answer an agent's question.
 - [ ] Memory: read, search, add (nothing is ever forgotten, so no forget). Training.
 - [ ] Schedules on, off, run now.
 - [ ] Spend caps, models, MCP servers (see, check, remove), the compute pool.
