@@ -6,8 +6,10 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## An agent queen sets the rest of the numbers (2027-01-01)
 
-- **Added** she may set the memory numbers (they are your own memory settings, and you can set them back), the planning and training limits, how many steps of a swarm run at once, and a creature's Echo and reserve. The Antagonist, scoring, approvals, permissions, tools and spending stay out of her reach.
-- **Changed** the core's interface is version 74.
+- **Fixed** the queen can no longer wipe anything: she cannot set a creature's Echo or reserve, change how Echo is counted, or send a step round again, and a creature she makes begins with its parent's Echo.
+- **Fixed** trying a step again no longer drops the Echo of the attempt it replaces. Every attempt is kept with its swarm, whoever sent it round, and Echo adds up across all of them.
+- **Added** she may set the memory numbers (they are your own memory settings, and you can set them back), the planning and training limits, and how many steps of a swarm run at once. The Antagonist, scoring, approvals, permissions, tools and spending stay out of her reach.
+- **Changed** the core's interface is version 75.
 
 ## Mood ring (2027-01-01)
 
@@ -19,8 +21,8 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## An agent queen sets more of the rules' numbers (2027-01-01)
 
-- **Added** values she may set: Echo, kinship and integrity, births, the life signals, disputes, retry waits, what you are warned of, who is asked for help, and how often a new Source is tried. Every one starts where it was.
-- **Fixed** two values she could already set that did not apply everywhere: the starting reserve when the better-fed creature is picked, and Echo for reading its own memory.
+- **Added** values she may set: integrity, births, the life signals, disputes, retry waits, what you are warned of, who is asked for help, and how often a new Source is tried. Every one starts where it was.
+- **Fixed** a value she could already set that did not apply everywhere: the starting reserve when the better-fed creature is picked.
 
 ## What changed a mind, descent, and headless failures (2027-01-01)
 

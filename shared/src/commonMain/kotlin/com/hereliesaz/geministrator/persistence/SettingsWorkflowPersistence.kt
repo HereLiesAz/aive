@@ -12,6 +12,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.keepingAttempts
 import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.workflow.ApprovalGate
 import com.hereliesaz.geministrator.workflow.ApprovalGateRepository
@@ -86,7 +87,8 @@ class SettingsWorkflowPersistence(
 
     override val runs: WorkflowRunRepository = object : WorkflowRunRepository {
         override suspend fun put(run: WorkflowRun) = update { snapshot ->
-            snapshot.copy(runs = snapshot.runs.upsert(run) { it.id == run.id })
+            val kept = run.keepingAttempts(snapshot.runs.firstOrNull { it.id == run.id })
+            snapshot.copy(runs = snapshot.runs.upsert(kept) { it.id == run.id })
         }
 
         override suspend fun get(id: WorkflowRunId): WorkflowRun? = read().runs.firstOrNull { it.id == id }
@@ -179,7 +181,9 @@ class SettingsWorkflowPersistence(
             approvalGates = snapshot.approvalGates.upsert(commit.decidedGate) {
                 it.id == commit.decidedGate.id
             },
-            runs = snapshot.runs.upsert(commit.nextRun) { it.id == commit.nextRun.id },
+            runs = snapshot.runs.upsert(
+                commit.nextRun.keepingAttempts(snapshot.runs.firstOrNull { it.id == commit.nextRun.id }),
+            ) { it.id == commit.nextRun.id },
             events = snapshot.events + commit.decisionEvent,
         )
         writeSnapshotUnlocked(next)

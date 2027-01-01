@@ -134,7 +134,7 @@ internal fun additionsBeside(
         val source = arrivingParts.of(landing)
         val ids = buildList {
             add(source.run.id.value)
-            source.run.taskRuns.values.forEach { task -> add(task.id.value); task.artifacts.forEach { add(it.id.value) } }
+            (source.run.taskRuns.values + source.run.earlierAttempts).forEach { task -> add(task.id.value); task.artifacts.forEach { add(it.id.value) } }
             source.artifacts.forEach { add(it.id.value) }
             source.gates.forEach { add(it.id.value) }
         }.associateWith(::own)
@@ -143,7 +143,7 @@ internal fun additionsBeside(
 
     // Records that belong to no swarm in the document come along when nothing here is them.
     val writtenRunIds = written.runs.mapTo(hashSetOf()) { it.id }
-    val writtenTaskRunIds = written.runs.flatMap { it.taskRuns.values }.mapTo(hashSetOf()) { it.id }
+    val writtenTaskRunIds = written.runs.flatMap { it.taskRuns.values + it.earlierAttempts }.mapTo(hashSetOf()) { it.id }
     val heldEvents = held.events.toHashSet()
     val heldArtifactIds = held.artifacts.mapTo(hashSetOf()) { it.id }
     val heldGateIds = held.approvalGates.mapTo(hashSetOf()) { it.id }
@@ -221,7 +221,7 @@ private class RunIndex(snapshot: PersistenceSnapshot) {
     fun of(run: WorkflowRun): RunBundle = RunBundle(
         run,
         events[run.id].orEmpty(),
-        run.taskRuns.values.flatMap { artifacts[it.id].orEmpty() },
+        (run.taskRuns.values + run.earlierAttempts).map { it.id }.distinct().flatMap { artifacts[it].orEmpty() },
         gates[run.id].orEmpty(),
     )
 }

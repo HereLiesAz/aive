@@ -59,7 +59,7 @@ internal fun encodeProjectFile(
     }
 
     val taskRunIds = projectRuns
-        .flatMap { it.taskRuns.values }
+        .flatMap { it.taskRuns.values + it.earlierAttempts }
         .mapTo(linkedSetOf()) { it.id }
 
     val projectSnapshot = PersistenceSnapshot(

@@ -16,6 +16,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.keepingAttempts
 import com.hereliesaz.geministrator.events.ChainStatus
 import com.hereliesaz.geministrator.events.ChainTip
 import com.hereliesaz.geministrator.events.EventChain
@@ -337,7 +338,8 @@ class SqlWorkflowPersistence(
 
     private suspend fun writeRun(run: WorkflowRun) {
         guardOverwrite("run:${run.id.value}", WorkflowRun.serializer()) { queries.run(run.id.value).awaitAsOneOrNull() }
-        queries.upsertRun(run.id.value, run.projectId.value, run.updatedAtEpochMillis, run.encode(WorkflowRun.serializer()))
+        val kept = run.keepingAttempts(queries.run(run.id.value).awaitAsOneOrNull()?.decode(WorkflowRun.serializer()))
+        queries.upsertRun(kept.id.value, kept.projectId.value, kept.updatedAtEpochMillis, kept.encode(WorkflowRun.serializer()))
     }
 
     private suspend fun writeEvent(event: WorkflowEvent) {

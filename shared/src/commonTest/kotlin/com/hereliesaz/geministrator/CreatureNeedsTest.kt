@@ -21,10 +21,13 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.domain.keepingAttempts
+import com.hereliesaz.geministrator.persistence.InMemoryWorkflowPersistence
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlinx.coroutines.test.runTest
 
 class CreatureNeedsTest {
     private val engineer = BuiltInRoles.ImplementationEngineer
@@ -317,6 +320,46 @@ class CreatureNeedsTest {
         val needs = assertNotNull(creatureNeeds(TaskDefinitionId("build"), definition, first, roles, evidence, next.balances))
         assertEquals(120, needs.echoHundredths)
         assertEquals(EchoState.Grounded, needs.echoState)
+    }
+
+    /** A creature that has read its own output once: +60. */
+    private fun heardItself() = run(Triple("plan", TaskRunStatus.Completed, "a" to 1),
+        Triple("build", TaskRunStatus.Completed, "a" to 1))
+        .copy(status = WorkflowRunStatus.Completed, roleSnapshot = roles, definitionSnapshot = definition)
+
+    private fun WorkflowRun.withBuild(edit: (TaskRun) -> TaskRun): WorkflowRun {
+        val build = TaskDefinitionId("build")
+        return copy(taskRuns = taskRuns + (build to edit(taskRuns.getValue(build)))).keepingAttempts(this)
+    }
+
+    @Test
+    fun anotherAttemptAddsToEchoAndLosesNone() {
+        val first = heardItself()
+        assertEquals(60, EchoHistory().advance(first, reports(first)).balances[engineer.id])
+
+        // Sent round again and not yet started: what the first attempt did still counts.
+        val rewound = first.withBuild {
+            it.copy(status = TaskRunStatus.Ready, attempt = 2, assignedProviderId = null, providerRunId = null, artifacts = emptyList())
+        }
+        assertEquals(60, EchoHistory().advance(rewound, reports(first)).balances[engineer.id])
+
+        val again = first.withBuild { it.copy(attempt = 2, providerRunId = ProviderRunId("session-build-2")) }
+        val both = (reports(first) + reports(again)).distinct()
+        assertEquals(120, EchoHistory().advance(again, both).balances[engineer.id])
+    }
+
+    @Test
+    fun savingARunNeverDropsAReplacedAttempt() = runTest {
+        val store = InMemoryWorkflowPersistence()
+        val first = heardItself()
+        val again = first.withBuild { it.copy(attempt = 2, providerRunId = ProviderRunId("session-build-2")) }
+            .copy(earlierAttempts = emptyList()) // as a caller holding an older copy would save it
+        store.runs.put(first)
+        store.runs.put(again)
+        store.runs.put(again)
+        val kept = assertNotNull(store.runs.get(first.id)).earlierAttempts
+        assertEquals(listOf(ProviderRunId("session-build")), kept.map { it.providerRunId })
+        assertEquals(listOf("artifact-build"), kept.single().artifacts.map { it.id.value })
     }
 
     @Test

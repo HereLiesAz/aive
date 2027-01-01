@@ -299,7 +299,8 @@ class SpendCircuitBreakerTest {
         assertTrue(result.run.taskRuns.values.all { it.blockingReason?.code == SPEND_CAP_STOP })
         assertEquals(listOf(ProviderRunId("run-working")), gateway.cancelled.map { it.providerRunId })
         assertTrue(result.handles.isEmpty())
-        assertEquals(result.run, persistence.runs.get(run.id), "the stop is durable")
+        // The store also keeps the session the stop ended, which the returned run does not carry.
+        assertEquals(result.run, persistence.runs.get(run.id)?.copy(earlierAttempts = emptyList()), "the stop is durable")
 
         // While stopped, nothing starts.
         val stillStopped = coordinator.cycle(project(), definition, result, 30L, ::artifactId)

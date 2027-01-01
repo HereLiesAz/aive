@@ -388,6 +388,11 @@ data class WorkflowRun(
      * (workflow/improvement/SwarmReview.kt). False on a run saved before reviews existed, which owes none.
      */
     val reviewOwed: Boolean = false,
+    /**
+     * Every record a later attempt replaced or stripped of output, oldest first, as it stood. Only added to
+     * ([keepingAttempts]): what a creature did in each attempt counts toward its Echo, and another attempt adds to it.
+     */
+    val earlierAttempts: List<TaskRun> = emptyList(),
 ) {
     init {
         require(id !in parentWorkflowRunIds) { "A workflow run cannot continue itself" }
@@ -407,3 +412,32 @@ fun WorkflowDefinition.releasedDependencies(task: TaskDefinition): List<TaskDefi
     val held = tasks.filter(TaskDefinition::holdOutput).mapTo(mutableSetOf(), TaskDefinition::id)
     return task.dependsOn.filterNot { it in held }
 }
+
+/** One agent session of a task: a later attempt is another. */
+private fun TaskRun.session() = Triple(taskDefinitionId, assignedProviderId, providerRunId)
+
+/**
+ * This run with every record [before] held that it has replaced, or stripped of output, kept in [WorkflowRun.earlierAttempts].
+ * Every place that saves or holds a run goes through it, so no way of trying a task again loses one.
+ */
+fun WorkflowRun.keepingAttempts(before: WorkflowRun?): WorkflowRun {
+    if (before == null || before === this || before.id != id) return this
+    val replaced = before.taskRuns.values.filter { was ->
+        if (was.providerRunId == null) return@filter false
+        val now = taskRuns[was.taskDefinitionId]
+        now == null || now.session() != was.session() || was.artifacts.any { old -> now.artifacts.none { it.id == old.id } }
+    }
+    val all = (before.earlierAttempts + earlierAttempts + replaced).distinct()
+    return if (all == earlierAttempts) this else copy(earlierAttempts = all)
+}
+
+/** Every record kept of [task], oldest first, the one it holds now last. One session may have more than one. */
+fun WorkflowRun.recordsOf(task: TaskDefinitionId): List<TaskRun> =
+    earlierAttempts.filter { it.taskDefinitionId == task } + listOfNotNull(taskRuns[task])
+
+/** [recordsOf] with one record a session, its latest. */
+fun WorkflowRun.sessionsOf(task: TaskDefinitionId): List<TaskRun> = recordsOf(task).associateBy { it.session() }.values.toList()
+
+/** This run as it was with each of [records] the one its task held. */
+fun WorkflowRun.holding(vararg records: TaskRun): WorkflowRun =
+    copy(taskRuns = taskRuns + records.associateBy { it.taskDefinitionId })

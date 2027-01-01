@@ -19,13 +19,11 @@ use crate::plan_loop::{MAX_REVIEW_ROUNDS, MAX_REVISION_ROUNDS};
 use crate::scoring::choices;
 use crate::signals::counting;
 use crate::training::{MAX_ROUNDS, PRACTICE_TASKS};
-use crate::{dish, evolution, read, unknown, write};
+use crate::{dish, read, unknown, write};
 
 const QUEEN: &str = "orchestrator";
 const ANTAGONIST: &str = "antagonist";
 
-/// The most of a creature's Echo or reserve, in hundredths.
-const MOST_HELD: i32 = 10_000;
 /// The most steps of a swarm that may run at once: as many as a swarm's structure holds by hand.
 const MOST_AT_ONCE: i32 = 24;
 
@@ -99,116 +97,6 @@ const VALUES: &[(&str, i32, i32, &str)] = &[
         10_000,
         "chance of a mutation at every birth, in hundredths of a percent",
     ),
-    (
-        "mutation.echoThatAdds",
-        0,
-        10_000,
-        "Echo, in hundredths, past which the chance of a mutation stops growing",
-    ),
-    (
-        "inbreeding.kinship",
-        0,
-        100,
-        "percent of genes shared above which a child is inbred",
-    ),
-    (
-        "inbreeding.rate",
-        0,
-        1_000,
-        "Echo, in hundredths, for each percent shared above that",
-    ),
-    (
-        "echo.ownOutput",
-        0,
-        10_000,
-        "Echo for reading its own output, in hundredths",
-    ),
-    (
-        "echo.nearClone",
-        0,
-        10_000,
-        "Echo for reading a near-clone's output, in hundredths",
-    ),
-    (
-        "echo.strangerPerPoint",
-        0,
-        1_000,
-        "Echo a stranger's output takes off, in hundredths for each point unlike",
-    ),
-    (
-        "echo.selfAbsorbed",
-        0,
-        10_000,
-        "Echo, in hundredths, from which a creature counts as self-absorbed",
-    ),
-    (
-        "echo.fevered",
-        0,
-        10_000,
-        "Echo, in hundredths, from which a creature is fevered and ignores criticism",
-    ),
-    (
-        "echo.septic",
-        0,
-        10_000,
-        "Echo, in hundredths, from which a creature is septic and its output carries contagion",
-    ),
-    (
-        "echo.contagion",
-        0,
-        10_000,
-        "Echo, in hundredths, for reading a septic creature's output",
-    ),
-    (
-        "kinship.nearClone",
-        0,
-        100,
-        "kinship from which two configurations are near-clones",
-    ),
-    (
-        "echo.strangerBelow",
-        0,
-        100,
-        "kinship below which a read is a stranger's",
-    ),
-    (
-        "echo.strangerFrom",
-        0,
-        100,
-        "kinship each point of which, short of it, a stranger's read takes Echo off",
-    ),
-    (
-        "echo.criticismPerPoint",
-        0,
-        1_000,
-        "Echo, in hundredths, a returned criticism takes off for each point of kinship short",
-    ),
-    (
-        "echo.criticismBelow",
-        0,
-        100,
-        "kinship below which a reviewer's criticism takes Echo off",
-    ),
-    (
-        "birth.inheritShare",
-        0,
-        100,
-        "percent of the contributors' mean Echo a hybrid child that is no near-clone inherits",
-    ),
-    ("kinship.source", 0, 100, "kinship for the same Source"),
-    ("kinship.model", 0, 100, "kinship for the same model"),
-    (
-        "kinship.instructions",
-        0,
-        100,
-        "kinship for the same instructions",
-    ),
-    (
-        "kinship.contract",
-        0,
-        100,
-        "kinship for the same capabilities, authorities, tools and surfaces",
-    ),
     ("integrity.retry", 0, 100, "integrity lost for each retry"),
     (
         "integrity.failure",
@@ -217,22 +105,10 @@ const VALUES: &[(&str, i32, i32, &str)] = &[
         "integrity lost for having failed",
     ),
     (
-        "integrity.septic",
-        0,
-        100,
-        "integrity lost for each septic input",
-    ),
-    (
         "integrity.synapse",
         0,
         100,
         "integrity lost for each partner past capacity",
-    ),
-    (
-        "mutation.echoPercent",
-        0,
-        100,
-        "percent of a child's Echo added to its chance of a mutation",
     ),
     (
         "birth.hatchParents",
@@ -672,8 +548,6 @@ fn with_defaults(mut situation: Situation) -> Situation {
     let count = |of: usize| i32::try_from(of).unwrap_or(i32::MAX);
     for (name, value) in [
         ("mutation.chance", dish::MUTATION),
-        ("mutation.echoThatAdds", evolution::ECHO_THAT_ADDS),
-        ("mutation.echoPercent", evolution::ECHO_PERCENT),
         ("dispute.minimumRounds", whole(case::MINIMUM_ROUNDS)),
         (
             "retry.baseMillis",
@@ -770,6 +644,19 @@ fn short(text: &str, max: usize) -> String {
 
 /// What an operation outside the set was after.
 fn denied_op(op: &str) -> Reason {
+    // Nothing of hers wipes: Echo is a measurement, a reserve is a record, and a step run again throws away what it made.
+    if matches!(
+        op,
+        "creature.echo"
+            | "creature.reserve"
+            | "step.redo"
+            | "birth.inheritShare"
+            | "mutation.echoThatAdds"
+            | "mutation.echoPercent"
+            | "integrity.septic"
+    ) {
+        return Reason::Rule;
+    }
     match op.split(['.', '_', ' ']).next().unwrap_or_default() {
         "score" | "scores" | "scoring" | "mark" | "verdict" | "review" | "confidence" => {
             Reason::Scoring
@@ -778,7 +665,7 @@ fn denied_op(op: &str) -> Reason {
         "permission" | "permissions" | "authority" | "capability" => Reason::Permissions,
         "tool" | "tools" => Reason::Tools,
         "budget" | "spend" | "cap" | "allowance" => Reason::Spend,
-        "rule" | "rules" => Reason::Rule,
+        "rule" | "rules" | "echo" | "kinship" | "inbreeding" => Reason::Rule,
         _ => Reason::Unknown,
     }
 }
@@ -816,14 +703,12 @@ fn fields(op: &str) -> Option<&'static [&'static str]> {
         "step.assign" => &["step", "role"],
         "step.wait" => &["step", "after"],
         "step.add" => &["id", "name", "objective", "role", "after", "then"],
-        "step.redo" => &["step"],
         "swarm.rest" | "swarm.resume" | "swarm.stop" => &[],
         "swarm.atOnce" => &["number"],
         "creature.instructions" => &["creature", "instructions"],
         "creature.describe" => &["creature", "name", "description"],
         "creature.source" => &["creature", "source"],
         "creature.sleep" | "creature.wake" => &["creature"],
-        "creature.echo" | "creature.reserve" => &["creature", "number"],
         "creature.make" => &["id", "name", "description", "instructions", "parent"],
         "value.set" => &["value", "number"],
         _ => return None,
@@ -1064,7 +949,7 @@ fn step_change(
                         s.role_id = Some(role.clone());
                     }
                 }
-                "wait" => {
+                _ => {
                     if !not_started(&step.status) {
                         return Err(Reason::NotPossible);
                     }
@@ -1084,23 +969,6 @@ fn step_change(
                                 s.depends_on.push(a.clone());
                             }
                         }
-                    }
-                }
-                _ => {
-                    // "redo": rewinding settles a gate still open and moves an escalation, and both are a person's.
-                    let set = and_after(world, &id);
-                    if world.steps.iter().any(|s| {
-                        set.contains(&s.id)
-                            && matches!(s.status.as_str(), "AwaitingApproval" | "Escalated")
-                    }) {
-                        return Err(Reason::Approvals);
-                    }
-                    if not_started(&step.status) {
-                        return Err(Reason::NotPossible);
-                    }
-                    for s in world.steps.iter_mut().filter(|s| set.contains(&s.id)) {
-                        s.status = "Created".to_owned();
-                        s.approved = false;
                     }
                 }
             }
@@ -1233,17 +1101,6 @@ fn creature_change(
             }
             change.source = Some(source);
         }
-        "echo" | "reserve" => {
-            let held = if name == "echo" {
-                creature.echo
-            } else {
-                creature.reserve
-            };
-            // Only a creature whose work a model does holds either.
-            let was = held.filter(|_| creature.agent).ok_or(Reason::NotPossible)?;
-            change.number = Some(asked.number(0, MOST_HELD)?);
-            change.was = Some(was);
-        }
         "sleep" => {
             // There is always a queen.
             if id == QUEEN {
@@ -1265,8 +1122,6 @@ fn creature_change(
             "source" => c.source = change.source.clone(),
             "sleep" => c.enabled = false,
             "wake" => c.enabled = true,
-            "echo" => c.echo = change.number,
-            "reserve" => c.reserve = change.number,
             _ => {}
         }
     }
@@ -1340,12 +1195,11 @@ fn value_change(world: &mut Situation, asked: &Asked, change: &mut Change) -> Re
 }
 
 /// Every change of a fixed shape that would be accepted as things stand, for a queen that chooses by rule: who may be
-/// given a step, which step may be redone, which creature may rest or wake or move to which Source, and the swarm's
+/// given a step, which creature may rest or wake or move to which Source, and the swarm's
 /// own controls. Changes that need words of her own are not in it.
 fn options(situation: &Situation) -> Vec<Change> {
     let mut asked: Vec<Value> = Vec::new();
     for step in &situation.steps {
-        asked.push(serde_json::json!({"op": "step.redo", "step": step.id}));
         for creature in &situation.creatures {
             if step.role_id.as_deref() != Some(creature.id.as_str()) {
                 asked.push(
@@ -1391,7 +1245,6 @@ fn prompt(situation: &Situation) -> String {
              step.assign {step, role} a step not started, to a creature that can do no more than its present one\n\
              step.wait {step, after: [..]} a step not started waits for more\n\
              step.add {id, name, objective, role, after: [..], then: [..]} then: steps not started that wait for it\n\
-             step.redo {step} a step that has started, and all after it, again\n\
              swarm.rest {} swarm.resume {} (your own rest only) swarm.stop {}\n",
         );
         out.push_str(&format!(
@@ -1407,7 +1260,6 @@ fn prompt(situation: &Situation) -> String {
          creature.describe {creature, name?, description?}\n\
          creature.source {creature, source}\n\
          creature.sleep {creature} creature.wake {creature}\n\
-         creature.echo {creature, number} creature.reserve {creature, number} at once, in hundredths, 0 to 10000\n\
          creature.make {id, name, description?, instructions, parent} it holds what its parent holds\n\n\
          Changes to the values the rules use:\n\
          value.set {value, number}\n",
@@ -1419,7 +1271,8 @@ fn prompt(situation: &Situation) -> String {
     }
     out.push_str(
         "\nNot yours to change, and refused: the keeper's rules, scoring, approvals, permissions, tool ceilings and \
-         spend caps. The Antagonist is not yours to change.\n",
+         spend caps. Nor is Echo, or how it is counted, or a creature's reserve, and no step is run again. The \
+         Antagonist is not yours to change.\n",
     );
     if run.untrusted {
         out.push_str(
@@ -1648,49 +1501,31 @@ mod tests {
     }
 
     #[test]
-    fn a_creatures_echo_and_reserve_are_hers_but_not_the_antagonists() {
+    fn nothing_that_wipes_is_hers() {
         let mut s = live();
         for c in &mut s.creatures {
-            c.echo = Some(0);
-            c.reserve = Some(5_000);
+            c.echo = Some(7_000);
+            c.reserve = Some(100);
         }
-        let verdict = check(
-            &s,
-            &[
-                json!({"op": "creature.reserve", "creature": "writer", "number": 9000}),
-                json!({"op": "creature.reserve", "creature": "writer", "number": 100}),
-                json!({"op": "creature.echo", "creature": "writer", "number": 7000}),
-            ],
-        );
-        let was: Vec<_> = verdict.accepted.iter().map(|c| c.was).collect();
-        assert_eq!(was, [Some(5_000), Some(9_000), Some(0)]);
-        for (asked, expected) in [
-            (
-                json!({"op": "creature.echo", "creature": "antagonist", "number": 0}),
-                Reason::Rule,
-            ),
-            (
-                json!({"op": "creature.reserve", "creature": "writer", "number": 10_001}),
-                Reason::NotPossible,
-            ),
-            (
-                json!({"op": "creature.reserve", "creature": "writer", "number": 1, "mark": 3}),
-                Reason::Scoring,
-            ),
+        for asked in [
+            json!({"op": "creature.echo", "creature": "writer", "number": 0}),
+            json!({"op": "creature.reserve", "creature": "writer", "number": 10_000}),
+            json!({"op": "step.redo", "step": "a"}),
+            json!({"op": "value.set", "value": "echo.strangerPerPoint", "number": 1_000}),
+            json!({"op": "value.set", "value": "echo.septic", "number": 10_000}),
+            json!({"op": "value.set", "value": "kinship.model", "number": 0}),
+            json!({"op": "value.set", "value": "inbreeding.rate", "number": 0}),
+            json!({"op": "value.set", "value": "birth.inheritShare", "number": 0}),
+            json!({"op": "value.set", "value": "mutation.echoPercent", "number": 0}),
+            json!({"op": "value.set", "value": "integrity.septic", "number": 0}),
         ] {
-            assert_eq!(reason(&s, asked.clone()), expected, "{asked}");
+            assert_eq!(reason(&s, asked.clone()), Reason::Rule, "{asked}");
         }
-        // Nothing is held by a creature no model works for.
-        for c in &mut s.creatures {
-            c.agent = false;
-        }
-        assert_eq!(
-            reason(
-                &s,
-                json!({"op": "creature.echo", "creature": "writer", "number": 1})
-            ),
-            Reason::NotPossible
-        );
+        assert!(!VALUES.iter().any(|v| v.0.to_lowercase().contains("echo")
+            || v.0.starts_with("kinship.")
+            || v.0.starts_with("inbreeding.")));
+        assert!(!options(&s).iter().any(|c| c.op == "step.redo"));
+        assert!(!prompt(&s).contains("step.redo"));
     }
 
     #[test]
@@ -1725,22 +1560,6 @@ mod tests {
         assert_eq!(
             verdict.accepted.iter().map(|c| c.gate).collect::<Vec<_>>(),
             [true, false]
-        );
-    }
-
-    #[test]
-    fn a_step_cannot_be_redone_past_an_open_gate() {
-        let mut s = live();
-        s.steps[1].status = "AwaitingApproval".to_owned();
-        assert_eq!(
-            reason(&s, json!({"op": "step.redo", "step": "a"})),
-            Reason::Approvals
-        );
-        assert_eq!(
-            check(&live(), &[json!({"op": "step.redo", "step": "a"})])
-                .accepted
-                .len(),
-            1
         );
     }
 
@@ -1811,7 +1630,7 @@ mod tests {
         let filled = with_defaults(Situation::default());
         assert_eq!(filled.values.get("retry.baseMillis"), Some(&5_000));
         assert_eq!(filled.values.get("choice.explorePercent"), Some(&15));
-        assert_eq!(filled.values.get("mutation.echoPercent"), Some(&10));
+        assert_eq!(filled.values.get("mutation.echoPercent"), None);
         assert_eq!(filled.values.get("plan.steps"), Some(&12));
         assert_eq!(filled.values.get("training.tasks"), Some(&3));
         // The memory values are the keeper's settings: the app sends them where memory is attached.

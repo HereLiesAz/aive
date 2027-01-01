@@ -8,7 +8,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 private const val SHOWN = 12
 
 /** The changes that set a number; each is told as "I set this to that. It was the other." */
-private val NUMBER_OPS = setOf("value.set", "swarm.atOnce", "creature.echo", "creature.reserve")
+private val NUMBER_OPS = setOf("value.set", "swarm.atOnce")
 
 /** What she changed herself in [run], and what she asked for and was refused, one note each. */
 internal fun authorityNotes(
@@ -20,8 +20,7 @@ internal fun authorityNotes(
         ?: change.value
         ?: change.op
     val args = if (act.refused == null && change.op in NUMBER_OPS) {
-        val set = if (change.op.startsWith("creature.")) "$named (${change.op})" else named
-        listOf(queenSlot(set), change.number.toString(), change.was.toString())
+        listOf(queenSlot(named), change.number.toString(), change.was.toString())
     } else {
         listOf(queenSlot(named))
     }
@@ -42,7 +41,6 @@ private fun doneVoice(op: String): QueenVoice = when (op) {
     "step.assign" -> QueenVoice.ActStepAssigned
     "step.wait" -> QueenVoice.ActStepWaits
     "step.add" -> QueenVoice.ActStepAdded
-    "step.redo" -> QueenVoice.ActStepRedone
     "swarm.rest" -> QueenVoice.ActSwarmRested
     "swarm.resume" -> QueenVoice.ActSwarmResumed
     "swarm.stop" -> QueenVoice.ActSwarmStopped

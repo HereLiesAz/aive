@@ -11,6 +11,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.keepingAttempts
 import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.workflow.ApprovalGate
 import com.hereliesaz.geministrator.workflow.ApprovalGateRepository
@@ -59,7 +60,7 @@ class InMemoryWorkflowPersistence : WorkflowPersistence {
 
     override val runs: WorkflowRunRepository = object : WorkflowRunRepository {
         override suspend fun put(run: WorkflowRun) {
-            mutex.withLock { runItems[run.id] = run }
+            mutex.withLock { runItems[run.id] = run.keepingAttempts(runItems[run.id]) }
         }
 
         override suspend fun get(id: WorkflowRunId): WorkflowRun? = mutex.withLock { runItems[id] }
@@ -146,7 +147,7 @@ class InMemoryWorkflowPersistence : WorkflowPersistence {
         }
 
         gateItems[current.id] = commit.decidedGate
-        runItems[commit.nextRun.id] = commit.nextRun
+        runItems[commit.nextRun.id] = commit.nextRun.keepingAttempts(runItems[commit.nextRun.id])
         eventItems.getOrPut(commit.nextRun.id) { mutableListOf() }.add(commit.decisionEvent)
         true
     }

@@ -161,7 +161,7 @@ private suspend fun ApplicationRuntime.previous(runId: WorkflowRunId, change: Qu
         "creature.instructions" -> role?.instructions
         "creature.describe" -> role?.let { it.name + ": " + it.description }
         "creature.source" -> role?.preferredProviderId?.value
-        "value.set", "swarm.atOnce", "creature.echo", "creature.reserve" -> change.was?.toString()
+        "value.set", "swarm.atOnce" -> change.was?.toString()
         else -> null
     }.orEmpty()
 }
@@ -282,10 +282,6 @@ private suspend fun ApplicationRuntime.applyChange(runId: WorkflowRunId, change:
                 approvalPolicy = if (change.gate) ApprovalPolicy.HumanApproval else ApprovalPolicy.None,
             )
         }
-        "step.redo" -> {
-            rewindToTask(requireNotNull(step), runId)
-            null
-        }
         "swarm.rest" -> {
             setKeeperPause(true, runId)
             val since = persistence.runs.get(runId)?.keeperPause?.pausedAtEpochMillis
@@ -311,9 +307,6 @@ private suspend fun ApplicationRuntime.applyChange(runId: WorkflowRunId, change:
         "creature.source" -> editRole(change.creature) {
             it.copy(preferredProviderId = AgentProviderId(requireNotNull(change.source)))
         }
-        "creature.echo" -> setHolding(change, CreatureHolding.Echo)
-        // A dormant creature given a reserve wakes, as it does when what starved it is taken back.
-        "creature.reserve" -> setHolding(change, CreatureHolding.Reserve).also { if (it == null) wakeDormantRoles() }
         "creature.sleep" -> editRole(change.creature) { it.copy(enabled = false, dormant = false) }
         "creature.wake" -> editRole(change.creature) { it.copy(enabled = true, dormant = false) }
         "creature.make" -> {
@@ -349,13 +342,6 @@ private suspend fun ApplicationRuntime.applyChange(runId: WorkflowRunId, change:
         }
         else -> "There is no such change."
     }
-}
-
-private suspend fun ApplicationRuntime.setHolding(change: QueenChange, holding: CreatureHolding): String? {
-    val id = RoleDefinitionId(requireNotNull(change.creature))
-    if (storedRoles().none { it.id == id }) return "The creature is gone."
-    authority.setCreature(CreatureSet(queenNow(), holding, id, requireNotNull(change.number), requireNotNull(change.was)))
-    return null
 }
 
 private suspend fun ApplicationRuntime.editRole(id: String?, edit: (RoleDefinition) -> RoleDefinition): String? =

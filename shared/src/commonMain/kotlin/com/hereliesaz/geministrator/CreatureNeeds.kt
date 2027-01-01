@@ -11,8 +11,12 @@ import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.domain.holding
+import com.hereliesaz.geministrator.domain.recordsOf
+import com.hereliesaz.geministrator.domain.sessionsOf
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
+import com.hereliesaz.geministrator.queen.TRAINING_DRAFT_SUFFIX
 import com.hereliesaz.geministrator.workflow.ArtifactVerdict
 import com.hereliesaz.geministrator.workflow.ArtifactVerdicts
 import com.hereliesaz.geministrator.workflow.GATE_VERDICT_BLOCKED
@@ -291,15 +295,7 @@ internal data class EchoHistory(
     val balances: Map<RoleDefinitionId, Int> = emptyMap(),
     private val births: Map<RoleDefinitionId, EchoBirthSeed> = emptyMap(),
     private val seen: Set<WorkflowRunId> = emptySet(),
-    private val setThrough: Long = Long.MIN_VALUE,
 ) {
-    /** With her settings of an Echo made up to [upTo] ([CreatureSetBook]) taken in; each stands until a later run moves it. */
-    fun setUpTo(upTo: Long): EchoHistory {
-        if (upTo <= setThrough) return this
-        val set = CreatureSetBook.between(CreatureHolding.Echo, setThrough, upTo)
-        return copy(balances = balances + set.associate { it.role to it.number }, setThrough = upTo)
-    }
-
     /** Apply an observed hatch once; later changes to parents never rewrite the seed. */
     fun withBirths(roles: List<RoleDefinition>): EchoHistory {
         val next = balances.toMutableMap()
@@ -310,6 +306,20 @@ internal data class EchoHistory(
                 seed.inherited(role.parents)?.let { next[role.id] = it }
             }
         }
+        // A creature made from one parent outside a hatch (the queen's creature.make) is that parent again: it begins with
+        // the parent's Echo, so making a copy launders nothing. A training draft is not a creature that is kept.
+        val made = roles.filter {
+            it.executionSource == RoleExecutionSource.Agent && it.hatchedFromRunId == null && it.parents.size == 1 &&
+                !it.id.value.endsWith(TRAINING_DRAFT_SUFFIX)
+        }
+        do {
+            var seeded = false
+            for (role in made) {
+                if (role.id in next) continue
+                next[role.id] = next[role.parents.single()] ?: continue
+                seeded = true
+            }
+        } while (seeded)
         return copy(balances = next)
     }
 
@@ -328,52 +338,61 @@ internal data class EchoHistory(
         memoryAuthors: Map<String, Set<RoleDefinitionId>> = emptyMap(),
     ): EchoHistory {
         if (run.id in seen) return this
-        // Her settings first: a child she set before it was ever seen keeps her number, not its inherited one.
-        val seeded = setUpTo(run.updatedAtEpochMillis).withBirths(run.roleSnapshot)
+        val seeded = withBirths(run.roleSnapshot)
         val definition = run.definitionSnapshot ?: return seeded
         val roles = run.roleSnapshot.associateBy { it.id }
         if (roles.isEmpty()) return seeded
-        val models = reportedSessionModels(run, reports)
-        val deliveries = reportedArtifactDeliveries(run, reports)
         val tasks = definition.tasks.associateBy { it.id }
         val values = EcologyValueBook.at(run.createdAtEpochMillis)
         // A drained batch contains a set, not individual model calls. Count paths, not reports.
         val steps = mutableListOf<EchoStep>()
+        // Every attempt is counted, not only the one each task holds now: another adds to what came before.
         for (consumer in definition.tasks) {
-            val target = run.taskRuns[consumer.id] ?: continue
-            if (!(target.executor ?: consumer.effectiveExecutor()).isAgent) continue
-            val own = target.assignedRoleId?.let(roles::get) ?: continue
-            if (own.executionSource != RoleExecutionSource.Agent || isAntagonist(own)) continue
-            for (sourceId in consumer.dependsOn) {
-                if (artifactDelivered(run, sourceId, consumer.id, deliveries) != true) continue
-                val source = run.taskRuns[sourceId] ?: continue
-                val sourceDef = tasks[sourceId] ?: continue
-                val sourceAgent = (source.executor ?: sourceDef.effectiveExecutor()).isAgent
-                val peer = source.assignedRoleId?.let(roles::get)
-                val score = if (sourceAgent) {
-                    if (peer == null) continue
-                    configurationKinship(own, target.assignedProviderId?.value, peer,
-                        source.assignedProviderId?.value, models[consumer.id], models[sourceId], values) ?: continue
-                } else 0
-                val delta = when {
-                    sourceAgent && own.id == peer?.id -> values.echoOwnOutput
-                    score >= values.nearCloneKinship -> values.echoNearClone
-                    score < values.echoStrangerBelow ->
-                        -values.echoStrangerPerPoint * (values.echoStrangerFrom - score).coerceAtLeast(0)
-                    else -> 0
+            for (target in run.sessionsOf(consumer.id)) {
+                if (!(target.executor ?: consumer.effectiveExecutor()).isAgent) continue
+                val own = target.assignedRoleId?.let(roles::get) ?: continue
+                if (own.executionSource != RoleExecutionSource.Agent || isAntagonist(own)) continue
+                val deliveries = reportedArtifactDeliveries(run.holding(target), reports)
+                for (sourceId in consumer.dependsOn) {
+                    // The latest record of the sender whose output this session was given.
+                    val view = run.recordsOf(sourceId).asReversed().asSequence().map { run.holding(it, target) }
+                        .firstOrNull { artifactDelivered(it, sourceId, consumer.id, deliveries) == true } ?: continue
+                    val source = view.taskRuns.getValue(sourceId)
+                    val sourceDef = tasks[sourceId] ?: continue
+                    val sourceAgent = (source.executor ?: sourceDef.effectiveExecutor()).isAgent
+                    val peer = source.assignedRoleId?.let(roles::get)
+                    val models = reportedSessionModels(view, reports)
+                    val score = if (sourceAgent) {
+                        if (peer == null) continue
+                        configurationKinship(own, target.assignedProviderId?.value, peer,
+                            source.assignedProviderId?.value, models[consumer.id], models[sourceId], values) ?: continue
+                    } else 0
+                    val delta = when {
+                        sourceAgent && own.id == peer?.id -> values.echoOwnOutput
+                        score >= values.nearCloneKinship -> values.echoNearClone
+                        score < values.echoStrangerBelow ->
+                            -values.echoStrangerPerPoint * (values.echoStrangerFrom - score).coerceAtLeast(0)
+                        else -> 0
+                    }
+                    val sourceArtifacts = source.artifacts.filter { it.taskRunId == source.id }.map { it.id.value }.toSet()
+                    val time = reports.asSequence().filter { event ->
+                        event.workflowRunId == run.id && event.taskDefinitionId == consumer.id &&
+                            event.providerId == target.assignedProviderId && event.providerRunId == target.providerRunId &&
+                            event.tokensAvoided == 0L && event.deliveredArtifactIds.orEmpty().any { it in sourceArtifacts }
+                    }.minOfOrNull { it.occurredAtEpochMillis } ?: continue
+                    steps += EchoStep(time, consumer.id.value, sourceId.value, own.id, delta, EchoStepKind.Read,
+                        peer?.id.takeIf { sourceAgent })
                 }
-                val sourceArtifacts = source.artifacts.filter { it.taskRunId == source.id }.map { it.id.value }.toSet()
-                val time = reports.asSequence().filter { event ->
-                    event.workflowRunId == run.id && event.taskDefinitionId == consumer.id &&
-                        event.providerId == target.assignedProviderId && event.providerRunId == target.providerRunId &&
-                        event.tokensAvoided == 0L && event.deliveredArtifactIds.orEmpty().any { it in sourceArtifacts }
-                }.minOfOrNull { it.occurredAtEpochMillis } ?: continue
-                steps += EchoStep(time, consumer.id.value, sourceId.value, own.id, delta, EchoStepKind.Read,
-                    peer?.id.takeIf { sourceAgent })
             }
         }
         steps += memoryEchoSteps(run, reports, roles, memoryAuthors)
-        steps += criticismEchoSteps(run, reports, roles, models)
+        for (earlier in run.earlierAttempts.map { it.taskDefinitionId }.distinct()) {
+            // The sessions the task no longer holds; the one it holds is in the step above.
+            for (session in run.sessionsOf(earlier).filter { it.providerRunId != run.taskRuns[earlier]?.providerRunId }) {
+                steps += memoryEchoSteps(run.holding(session), reports, roles, memoryAuthors).filter { it.a == earlier.value }
+            }
+        }
+        steps += criticismEchoSteps(run, reports, roles)
         // One crossing to Rust (aive-core `advance_echo`) on the JVM targets.
         val next = applyEchoSteps(seeded.balances, steps, values)
         val contributors = hatchContributors(run, run.roleSnapshot)
@@ -384,7 +403,7 @@ internal data class EchoHistory(
                 hatchKinships(run, contributors, reports), hatchMatches(run, contributors, reports), values)
             seeded.births + (RoleDefinitionId("hatch-${run.id.value}") to seed)
         } else seeded.births
-        return EchoHistory(next, newBirths, seeded.seen + run.id, seeded.setThrough)
+        return EchoHistory(next, newBirths, seeded.seen + run.id)
     }
 }
 

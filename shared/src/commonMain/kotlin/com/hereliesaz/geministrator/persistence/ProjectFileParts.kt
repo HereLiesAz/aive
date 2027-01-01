@@ -70,7 +70,7 @@ private fun PersistenceSnapshot.chosen(choice: ProjectFileChoice, json: Json): P
     val hives = chosen.map(inFile::getValue)
     val past = if (!choice.pastRuns) emptyList() else runs.filter { it.workflowDefinitionId in chosen }
     val runIds = past.mapTo(hashSetOf()) { it.id }
-    val taskRunIds = past.flatMap { it.taskRuns.values }.mapTo(hashSetOf()) { it.id }
+    val taskRunIds = past.flatMap { it.taskRuns.values + it.earlierAttempts }.mapTo(hashSetOf()) { it.id }
     val named = hives.flatMapTo(hashSetOf<String>()) { stringsIn(json.encodeToJsonElement(WorkflowDefinition.serializer(), it)) }
     return copy(
         definitions = hives,

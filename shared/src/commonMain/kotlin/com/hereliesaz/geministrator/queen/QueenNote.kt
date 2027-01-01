@@ -175,7 +175,6 @@ enum class QueenVoice(val relay: QueenRelay?) {
     ActStepAssigned(QueenRelay.Watch),
     ActStepWaits(QueenRelay.Watch),
     ActStepAdded(QueenRelay.Watch),
-    ActStepRedone(QueenRelay.Watch),
     ActSwarmRested(QueenRelay.Watch),
     ActSwarmResumed(QueenRelay.Watch),
     ActSwarmStopped(QueenRelay.Watch),
