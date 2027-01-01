@@ -55,7 +55,7 @@ function respond(title, bodyHtml, status = 200, extraHeaders = {}) {
 }
 
 const CAN = `<h2>Claude will be able to</h2>
-<ul><li>see whether your Aive is online</li><li>read the swarm your Aive is showing and its Story</li><li>see what is waiting for you</li></ul>
+<ul><li>see whether your Aive is online</li><li>read the swarm your Aive is showing and its History</li><li>see what is waiting for you</li></ul>
 <h2>Claude will not be able to</h2>
 <ul><li>approve, reject or change anything</li><li>start a swarm or run a prompt</li><li>change your settings</li></ul>
 <p>You decide everything on your own device.</p>`;

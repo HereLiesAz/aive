@@ -944,7 +944,7 @@
     <string name="device_crash_detail">A report is sent only after a crash.</string>
     <string name="device_crash_send">Send crash reports</string>
     <string name="share_label">Share with the maintainer</string>
-    <string name="share_detail">Off unless you turn it on. Sends counts of how recalled memories were used, counts of improvement proposals, and notes you type here, when you press Send. No memory text, prompts, files, keys or account or device ids. Only the maintainer can read it.</string>
+    <string name="share_detail">Off unless you turn it on. Sends counts of how recalled memories were used, counts of improvement proposals, and notes you type here, when you press Send. No memory text, prompts, files, keys or account or device ids. It is posted as a public issue on The Aive\'s GitHub, where anyone can read it.</string>
     <string name="share_daily_label">Send every day</string>
     <string name="share_daily_detail">Off unless you turn it on. At most once a day while the app is open, sends the same report Send now would (Show what will be sent), with any waiting notes, without asking again. First a day after you turn it on; if it fails, it tries again the next day.</string>
     <string name="share_note_label">Bug report or idea to share</string>

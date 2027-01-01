@@ -23,13 +23,11 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 ## 3. World and controls
 New controls need the keeper's agreement first.
 
-- **Owner.** Account sign-in for Hugging Face and Pollinations needs each site's public client ID, given to the build as `aive.huggingfaceOAuthClientId` and `aive.pollinationsOAuthClientId`. Until then only OpenRouter offers it. The desktop has no account sign-in.
-- **Owner.** Some of the queen's messages still name parts of the old interface: "Keeper's room" (now Settings and Evolve), a creature's "Mind" and "The Story" (`strings.xml`). Choose the words.
+- **Owner.** Some of the queen's messages still name parts of the old interface: a creature's "Mind" (`strings.xml`). Choose the words.
 - **Owner.** One event in the ecology ledger is not drawn: capillaries need a design from you ([ecology](Ecology-and-the-Swarm.md), "The ledger").
 
 ## 4. Providers, agents and integrations
-- **Owner.** Finish the Claude connector. The Worker is deployed, but `GOOGLE_CLIENT_ID` is empty in `connector/wrangler.toml`, so nobody can sign in. Create the Google OAuth client, set the id, add `GOOGLE_CLIENT_SECRET` and `CONNECTOR_KEK` to `HereLiesAz/workflows`, then submit it to the directory ([steps](../connector/README.md)).
-- **Owner.** Set the relay secret `REPORTS_OWNER_TOKEN`. Until then the reports people share cannot be read.
+- **Owner.** Finish the Claude connector. It is deployed with its secrets and nobody has signed in to it yet: check the Google consent screen is **In production**, sign in once, then submit it to the directory ([steps](../connector/README.md)).
 - **Owner.** Google sign-in in the app, on the owner's Google Cloud client.
 - **Owner.** Publish the Bisociation seed pack and a lexicon package to the Store, signed. The app can read both, and neither has been published.
 - **Partly.** Role kits and plugins ([local agents](Local-CLI-Agents.md)). No kit or plugin, nor a script one brings, has been loaded in a real vendor CLI, and the phone's plugin fetch has not been run on a device.
@@ -99,6 +97,7 @@ Each needs one real run. Write the result in the changelog and delete the line.
 
 **On a phone**
 - GitHub sign-in: it finishes after the trip to the browser.
+- The Hugging Face and Pollinations account sign-ins, on a phone and on a computer.
 - Closing the app while a swarm works, ending the process, turning the phone: the swarm waits and goes on when the app is opened.
 - A hive of ten or more creatures: is the force-close gone, and do the lighter creatures and water look right?
 - "Run on this device" for a Store model, on a phone and on a computer ([local GGUF](Local-GGUF.md)).

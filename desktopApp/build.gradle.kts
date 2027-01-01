@@ -125,6 +125,10 @@ val nativePackageVersion = "1.$nativeMiddle.$buildNumber"
 compose.desktop {
     application {
         mainClass = "com.hereliesaz.geministrator.DesktopLauncherKt"
+        // The public client ids account sign-in needs (gradle.properties); blank leaves a Source with its key only.
+        listOf("aive.huggingfaceOAuthClientId", "aive.pollinationsOAuthClientId").forEach { name ->
+            providers.gradleProperty(name).orNull?.takeIf { it.isNotBlank() }?.let { jvmArgs += "-D$name=$it" }
+        }
 
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Dmg, TargetFormat.Msi)

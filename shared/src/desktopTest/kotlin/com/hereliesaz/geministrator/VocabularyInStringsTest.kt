@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The owner renamed five words in everything the person reads: Timeline -> Story, Provider -> Source,
+ * The owner renamed five words in everything the person reads: Timeline -> History, Provider -> Source,
  * Inbox -> Messages, Hall Monitor -> Nanny, Drifter -> Orphan, the Build view of a swarm -> Edit, and workflow -> swarm (a swarm is the saved workflow, a hive is the goal; docs/Vocabulary.md).
  * The rulings of the decisions page add: the creature meter is Integrity (never HP or Mood), a creature does a step (never a job), a project is a neighborhood,
  * trusted steps are Trust (not Delegations), the local queen is "Queen on this device", the app's own notes are "Good to know" (not Keeper note), the Stable is the Nursery, the Roster is Breeds,
@@ -16,16 +16,14 @@ import kotlin.test.assertTrue
  * and are not scanned: only the text between `<string ...>` and `</string>` is.
  */
 class VocabularyInStringsTest {
-    private val retired = Regex("""\b(timelines?|providers?|inbox(es)?|hall[ -]monitors?|drifters?|build|workflows?|hp|mood|stable|roster|azphalt store|jobs?|projects?|delegations?|local planner|keeper note|keepers?)\b""", RegexOption.IGNORE_CASE)
+    private val retired = Regex("""\b(timelines?|story|providers?|inbox(es)?|hall[ -]monitors?|drifters?|build|workflows?|hp|mood|stable|roster|azphalt store|jobs?|projects?|delegations?|local planner|keeper note|keepers?)\b""", RegexOption.IGNORE_CASE)
 
     /**
      * Resource name -> why the old word legitimately stays in that string. Add an entry only for a word that names
      * something else (an external product's own term, a protocol field the person must type, a place's own name), and say why.
      */
     private val allowed: Map<String, String> = mapOf(
-        "queen_say_suggest_raise_allowance" to "names the Keeper's room, a place whose name the owner has not yet changed (docs/Keepers-Room.md, PlacePointersLinkedTest)",
         "repo_service_github_id_description" to "names GitHub's own token scope, `workflow`, which the person must tick when they make the token",
-        "queen_say_suggest_nanny_template" to "names the Keeper's room, a place whose name the owner has not yet changed (docs/Keepers-Room.md, PlacePointersLinkedTest)",
         "bench_workflow" to "names a GitHub Actions workflow file, GitHub's own term",
         "entire_clone_hint" to "shows the shape of an Entire address, /et/project/repo, which is Entire's own",
         "entire_clone_shape" to "shows the shape of an Entire address, /et/project/repo, which is Entire's own",

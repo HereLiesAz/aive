@@ -1,4 +1,4 @@
-package com.hereliesaz.aive
+package com.hereliesaz.geministrator
 
 import java.util.Base64
 import io.ktor.client.HttpClient
@@ -17,12 +17,12 @@ import kotlinx.serialization.json.jsonPrimitive
 /**
  * OpenRouter's documented headless PKCE flow. OpenRouter authenticates the user in their own
  * browser (including Google login where offered). The resulting account-scoped credential is
- * stored by AndroidProviderCredentialStore, never in workflow persistence.
+ * stored in the platform's protected store, never in workflow persistence.
  *
  * The verifier is one-shot and held in memory only. A lost activity or expired code requires
  * restarting authorization. No app client secret, embedded login page, or password interception.
  */
-internal class AndroidOpenRouterAccountAuthorization(
+class OpenRouterAccountAuthorization(
     private val client: HttpClient,
     private val random: SecureRandom = SecureRandom(),
 ) {

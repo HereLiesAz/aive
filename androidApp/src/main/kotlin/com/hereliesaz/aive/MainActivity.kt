@@ -1,5 +1,8 @@
 package com.hereliesaz.aive
 
+import com.hereliesaz.geministrator.OpenRouterAccountAuthorization
+import com.hereliesaz.geministrator.ProviderDeviceAuthorization
+import com.hereliesaz.geministrator.BrowserSourceAccountSignIn
 import com.hereliesaz.aive.remote.AiveRelayHostState
 import com.hereliesaz.aive.remote.AiveRemoteBridge
 import com.hereliesaz.aive.remote.AndroidA2aServer
@@ -199,9 +202,9 @@ class MainActivity : ComponentActivity() {
         com.hereliesaz.geministrator.ModelListHost.lister = com.hereliesaz.geministrator.providers.llm.HostedModelLists {
             withContext(Dispatchers.IO) { AndroidProviderCredentialStore(applicationContext).readAll() }
         }
-        val sourceAccountSignIn = AndroidSourceAccountSignIn(
-            openRouter = AndroidOpenRouterAccountAuthorization(repositoryHttpClient),
-            device = AndroidProviderDeviceAuthorization(
+        val sourceAccountSignIn = BrowserSourceAccountSignIn(
+            openRouter = OpenRouterAccountAuthorization(repositoryHttpClient),
+            device = ProviderDeviceAuthorization(
                 client = repositoryHttpClient,
                 clientIds = mapOf(
                     ProviderCatalog.HUGGING_FACE_ID to getString(R.string.aive_huggingface_oauth_client_id),

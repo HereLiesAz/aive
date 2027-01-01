@@ -76,7 +76,7 @@ test("get_swarm_status round-trips sealed frames through the fake relay", async 
   assert.equal(w.device.requests.at(-1).id, 2);
 });
 
-test("swarms in the background are reported beside the one on show, and a Story is one swarm's", async () => {
+test("swarms in the background are reported beside the one on show, and a History is one swarm's", async () => {
   const w = await makeWorld();
   const status = (runId) => ({ runId, objective: runId, runStatus: "Running", tasksTotal: 1, tasksDone: 0 });
   w.device.otherRunStatuses = [status("back")];

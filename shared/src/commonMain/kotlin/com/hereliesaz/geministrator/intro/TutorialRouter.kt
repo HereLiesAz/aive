@@ -11,7 +11,7 @@ enum class TutorialScope { Broad, Focused }
 object TutorialRouter {
     private val asksToBeTaught = Regex("""(?i)^\s*(?:please\s+)?(?:teach|show|walk|guide|train)\s+me\b""")
     private val appWords = Regex(
-        """(?i)\b(aive|this app|the app|hives?|swarms?|queen|keeper|creatures?|messages|story|sources?|nanny|orphans?|roster|memory|breeds?)\b""",
+        """(?i)\b(aive|this app|the app|hives?|swarms?|queen|keeper|creatures?|messages|history|sources?|nanny|orphans?|roster|memory|breeds?)\b""",
     )
     private val wholeApp = Regex("""(?i)\b(?:use|using|the aive|this app|the app|ins and outs|everything|basics|get started)\b""")
 
