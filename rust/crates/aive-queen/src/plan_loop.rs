@@ -12,7 +12,10 @@ use crate::plan::{first_step, override_instruction, Verdict, MAX_VERDICT_CHARS};
 use crate::{read, unknown, write};
 
 /// How many times a plan is reviewed (and so at most one fewer reworked) before the user decides.
-const MAX_REVIEW_ROUNDS: i64 = 3;
+pub(crate) const MAX_REVIEW_ROUNDS: i64 = 3;
+
+/// How many tries the queen gets at a revision of a running swarm's plan that the revision gate takes.
+pub(crate) const MAX_REVISION_ROUNDS: i64 = 3;
 
 /// What the planner is asked of a design the user drew, ahead of how a step says what it works from.
 const ROUGH_DESIGN_INSTRUCTION: &str =
@@ -33,6 +36,7 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
     match op {
         "limits" => write(&Limits {
             max_review_rounds: MAX_REVIEW_ROUNDS,
+            max_revision_rounds: MAX_REVISION_ROUNDS,
         }),
         "review" => write(&review(read(json)?)),
         "launch" => write(&launch(read(json)?)?),
@@ -49,6 +53,7 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
 #[serde(rename_all = "camelCase")]
 struct Limits {
     max_review_rounds: i64,
+    max_revision_rounds: i64,
 }
 
 // ---- the review loop ------------------------------------------------------------------------------------------
@@ -913,7 +918,7 @@ mod tests {
         );
         assert_eq!(
             call("limits", "[]"),
-            Ok(r#"{"maxReviewRounds":3}"#.to_owned())
+            Ok(r#"{"maxReviewRounds":3,"maxRevisionRounds":3}"#.to_owned())
         );
         assert!(call("nothing", "null").is_err());
     }

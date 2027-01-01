@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## An agent queen sets the rest of the numbers (2027-01-01)
+
+- **Added** she may set the memory numbers (they are your own memory settings, and you can set them back), the planning and training limits, how many steps of a swarm run at once, and a creature's Echo and reserve. The Antagonist, scoring, approvals, permissions, tools and spending stay out of her reach.
+- **Changed** the core's interface is version 74.
+
 ## Mood ring (2027-01-01)
 
 - **Added** a creature's card, the queen's and the chat take a very faint tint. Cards: only when there is something to know at once (red for broken or stopped, blue for waiting on you, amber for going wrong). Chat: violet, deepening with the hive's Echo, which counts how few different Sources can answer as well as the creatures' own.

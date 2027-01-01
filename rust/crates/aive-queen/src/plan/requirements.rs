@@ -115,6 +115,11 @@ pub(crate) struct ExtractAsk {
     bisociation_role_ids: Vec<String>,
     /// The goal is to be taught the app.
     tutorial_goal: bool,
+    /// The values an agent queen set; none leaves [`MAX_PLAN_STEPS`] and [`MAX_GOAL_CLAUSES`].
+    #[serde(default)]
+    max_steps: Option<usize>,
+    #[serde(default)]
+    max_goal_clauses: Option<usize>,
 }
 
 /// True when the keeper's own words ask for the work to be reviewed; the queen decides otherwise.
@@ -122,12 +127,23 @@ pub(crate) fn asks_for_review(objective: &str) -> bool {
     REVIEW_WORDS.is_match(objective)
 }
 
-/// The step limit the goal states ("at most 5 steps"), else [`MAX_PLAN_STEPS`].
-pub(crate) fn step_limit(objective: &str) -> usize {
+/// A goal and the most steps any plan may have, when that was set.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StepLimitAsk {
+    pub(crate) objective: String,
+    #[serde(default)]
+    pub(crate) max_steps: Option<usize>,
+}
+
+/// The step limit the goal states ("at most 5 steps"), never above `most` (else [`MAX_PLAN_STEPS`]), which also holds
+/// when the goal states none.
+pub(crate) fn step_limit(objective: &str, most: Option<usize>) -> usize {
+    let most = most.unwrap_or(MAX_PLAN_STEPS).max(1);
     STEP_LIMIT
         .captures(objective)
         .and_then(|found| found[1].parse::<usize>().ok())
-        .map_or(MAX_PLAN_STEPS, |n| n.clamp(1, MAX_PLAN_STEPS))
+        .map_or(most, |n| n.clamp(1, most))
 }
 
 fn pure(id: &str, source: Source, text: String) -> Requirement {
@@ -148,7 +164,7 @@ pub(crate) fn extract(ask: &ExtractAsk) -> Vec<Requirement> {
             Source::Structure,
             format!(
                 "At most {} steps, each depending only on earlier steps.",
-                step_limit(&ask.objective)
+                step_limit(&ask.objective, ask.max_steps)
             ),
         ),
         pure(
@@ -211,7 +227,11 @@ pub(crate) fn extract(ask: &ExtractAsk) -> Vec<Requirement> {
             clauses.push(clause);
         }
     }
-    clauses.truncate(MAX_GOAL_CLAUSES.min(MAX_JUDGED));
+    clauses.truncate(
+        ask.max_goal_clauses
+            .unwrap_or(MAX_GOAL_CLAUSES)
+            .min(MAX_JUDGED),
+    );
     items.extend(
         clauses
             .into_iter()
@@ -282,6 +302,8 @@ pub(crate) struct CheckAsk {
     bisociation_role_ids: Vec<String>,
     items: Vec<Item>,
     steps: Vec<Step>,
+    #[serde(default)]
+    max_steps: Option<usize>,
 }
 
 /// Whether `start`, or anything it waits on, sits behind the keeper's approval.
@@ -319,7 +341,7 @@ pub(crate) fn check_pure(ask: &CheckAsk) -> Vec<Outcome> {
         .map(|item| {
             let problem: Option<String> = match item.id.as_str() {
                 "R-structure" => {
-                    if ask.steps.len() > step_limit(&ask.objective) {
+                    if ask.steps.len() > step_limit(&ask.objective, ask.max_steps) {
                         Some(format!("The plan has {} steps.", ask.steps.len()))
                     } else {
                         let mut earlier = HashSet::new();
@@ -507,6 +529,8 @@ mod tests {
             available_role_ids: vec!["writer".to_owned()],
             bisociation_role_ids: vec!["writer".to_owned()],
             tutorial_goal: false,
+            max_steps: None,
+            max_goal_clauses: None,
         }
     }
 
@@ -557,11 +581,38 @@ mod tests {
             bisociation_role_ids: ask.bisociation_role_ids,
             items,
             steps,
+            max_steps: ask.max_steps,
         })
         .into_iter()
         .filter(|o| o.verdict == Verdict::Unmet)
         .map(|o| o.id)
         .collect()
+    }
+
+    #[test]
+    fn the_limits_she_sets_take_the_place_of_the_written_ones() {
+        assert_eq!(step_limit("Ship it", None), MAX_PLAN_STEPS);
+        assert_eq!(step_limit("Ship it", Some(20)), 20);
+        // What the goal states stands, and never above her limit.
+        assert_eq!(step_limit("At most 15 steps.", Some(20)), 15);
+        assert_eq!(step_limit("At most 15 steps.", Some(4)), 4);
+        let many: Vec<String> = (1..=30).map(|i| format!("It must do {i}")).collect();
+        let mut asked = ask(&many.join(". "), false);
+        asked.max_goal_clauses = Some(10);
+        let judged = extract(&asked)
+            .iter()
+            .filter(|i| i.check == Check::Judged)
+            .count();
+        assert_eq!(judged, 10);
+        let mut short = ask("Ship it", false);
+        short.max_steps = Some(1);
+        assert_eq!(
+            unmet(
+                short,
+                vec![step("a", "writer", &[]), step("b", "writer", &["a"])]
+            ),
+            ["R-structure"]
+        );
     }
 
     #[test]

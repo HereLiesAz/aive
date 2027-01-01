@@ -202,17 +202,32 @@ internal const val TROPHIC_HUNGRY = 2_000
  * Her marks on a run (SwarmReview.kt) then move each role by [TROPHIC_MARK] a point, added to whatever else the run did.
  * The values an agent queen may set ([EcologyValues]) are those that stood when the run was made; what a verdict or a mark
  * moves stays fixed.
+ *
+ * Her settings of a reserve ([CreatureSetBook]) are taken in at their time, up to [setThrough]. Each moves the reserve by what
+ * it moved when she made it, so a verdict or a mark given later on an earlier run still costs what it costs.
  */
 internal data class TrophicHistory(
     val balances: Map<RoleDefinitionId, Int> = emptyMap(),
     private val seen: Set<WorkflowRunId> = emptySet(),
+    private val setThrough: Long = Long.MIN_VALUE,
 ) {
+    /** With her settings of a reserve made up to [upTo] taken in. */
+    fun setUpTo(upTo: Long): TrophicHistory {
+        if (upTo <= setThrough) return this
+        val next = balances.toMutableMap()
+        for (set in CreatureSetBook.between(CreatureHolding.Reserve, setThrough, upTo)) {
+            next[set.role] = ((next[set.role] ?: set.was) + set.number - set.was).coerceIn(0, TROPHIC_MAX)
+        }
+        return TrophicHistory(next, seen, upTo)
+    }
+
     fun advance(
         run: WorkflowRun, reports: List<ProviderUsageRecorded>, poor: Boolean = false,
         marks: Map<RoleDefinitionId, Int> = emptyMap(), queenPoor: Boolean = false,
     ): TrophicHistory {
         if (run.id in seen) return this
-        val next = balances.toMutableMap()
+        val before = setUpTo(run.updatedAtEpochMillis)
+        val next = before.balances.toMutableMap()
         val values = EcologyValueBook.at(run.createdAtEpochMillis)
         val evidence = trophicEvidence(run, reports, values)
         for (role in evidence.keys + marks.keys) {
@@ -226,7 +241,7 @@ internal data class TrophicHistory(
             }
             next[role] = ((next[role] ?: values.trophicStart) + fed + (marks[role] ?: 0) * TROPHIC_MARK).coerceIn(0, TROPHIC_MAX)
         }
-        return TrophicHistory(next, seen + run.id)
+        return TrophicHistory(next, seen + run.id, before.setThrough)
     }
 }
 

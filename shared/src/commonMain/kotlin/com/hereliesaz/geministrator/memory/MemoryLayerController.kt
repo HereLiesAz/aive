@@ -479,6 +479,21 @@ class MemoryLayerController(
         settingsStore.update { it.copy(attentionLevel = level) }
     }
 
+    /** What an agent queen reads and sets of these settings, while this is the app's memory. */
+    private val valuePort = object : MemoryValuePort {
+        override fun named() = settings.value.memoryValues()
+
+        override suspend fun set(name: String, number: Int) {
+            when (name) {
+                MEMORY_ATTENTION_VALUE -> setDefaultAttentionLevel(number / 100f)
+                // Read each time a habit forms: no layer has to be rebuilt.
+                MEMORY_HABIT_RUNS_VALUE, MEMORY_HABIT_SHARE_VALUE, MEMORY_HABIT_WINDOW_VALUE ->
+                    settingsStore.update { it.withMemoryValue(name, number) }
+                else -> updateSettings { it.withMemoryValue(name, number) }
+            }
+        }
+    }
+
     /** The dials of the agents at work, for the keeper, in the order their sessions began. */
     suspend fun runningAttention(): List<RunningAttention> {
         val running = cueMutex.withLock { cueSessions.mapNotNull { (id, session) -> session.request?.takeIf { session.binding != null }?.let { id to it } } }
@@ -3340,6 +3355,7 @@ class MemoryLayerController(
         // What a shared report counts of recall, while this is the app's memory.
         com.hereliesaz.geministrator.share.ShareSources.recall = recallCountSource
         MemoryRuntimeBridge.observer = observer
+        MemoryRuntimeBridge.values = valuePort
         MemoryRuntimeBridge.promptContextProvider = promptContextProvider
         MemoryRuntimeBridge.heredityBanks = { workflowId, projectId ->
             lineage.heredityLevelsOf(workflowId, projectId).all

@@ -291,7 +291,15 @@ internal data class EchoHistory(
     val balances: Map<RoleDefinitionId, Int> = emptyMap(),
     private val births: Map<RoleDefinitionId, EchoBirthSeed> = emptyMap(),
     private val seen: Set<WorkflowRunId> = emptySet(),
+    private val setThrough: Long = Long.MIN_VALUE,
 ) {
+    /** With her settings of an Echo made up to [upTo] ([CreatureSetBook]) taken in; each stands until a later run moves it. */
+    fun setUpTo(upTo: Long): EchoHistory {
+        if (upTo <= setThrough) return this
+        val set = CreatureSetBook.between(CreatureHolding.Echo, setThrough, upTo)
+        return copy(balances = balances + set.associate { it.role to it.number }, setThrough = upTo)
+    }
+
     /** Apply an observed hatch once; later changes to parents never rewrite the seed. */
     fun withBirths(roles: List<RoleDefinition>): EchoHistory {
         val next = balances.toMutableMap()
@@ -320,7 +328,8 @@ internal data class EchoHistory(
         memoryAuthors: Map<String, Set<RoleDefinitionId>> = emptyMap(),
     ): EchoHistory {
         if (run.id in seen) return this
-        val seeded = withBirths(run.roleSnapshot)
+        // Her settings first: a child she set before it was ever seen keeps her number, not its inherited one.
+        val seeded = setUpTo(run.updatedAtEpochMillis).withBirths(run.roleSnapshot)
         val definition = run.definitionSnapshot ?: return seeded
         val roles = run.roleSnapshot.associateBy { it.id }
         if (roles.isEmpty()) return seeded
@@ -375,7 +384,7 @@ internal data class EchoHistory(
                 hatchKinships(run, contributors, reports), hatchMatches(run, contributors, reports), values)
             seeded.births + (RoleDefinitionId("hatch-${run.id.value}") to seed)
         } else seeded.births
-        return EchoHistory(next, newBirths, seeded.seen + run.id)
+        return EchoHistory(next, newBirths, seeded.seen + run.id, seeded.setThrough)
     }
 }
 

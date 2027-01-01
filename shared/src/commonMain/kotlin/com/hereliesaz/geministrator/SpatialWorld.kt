@@ -278,10 +278,10 @@ internal fun SpatialWorld(
         val observed = journalRun
         val baseline = trophicBaseline
         if (observed != null && baseline?.first == observed.id) {
-            TrophicHistory(balances = baseline.second).advance(
+            TrophicHistory(balances = baseline.second, setThrough = observed.createdAtEpochMillis).advance(
                 observed, modelReports, observed.id.value in swarmMarks.keeperPoor, swarmMarks.pointsOf(observed.id.value),
                 observed.id.value in swarmMarks.queenPoor,
-            ).balances
+            ).setUpTo(queenSetsThrough(observed)).balances
         } else emptyMap()
     }
     val loadAuthors by rememberUpdatedState(onLoadMemoryAuthors)
@@ -303,7 +303,10 @@ internal fun SpatialWorld(
         val baseline = echoBaseline
         if (observed != null && baseline?.first == observed.id) {
             try {
-                Result.success(EchoHistory(balances = baseline.second).advance(observed, modelReports, memoryAuthors).balances)
+                Result.success(
+                    EchoHistory(balances = baseline.second, setThrough = observed.createdAtEpochMillis)
+                        .advance(observed, modelReports, memoryAuthors).setUpTo(queenSetsThrough(observed)).balances,
+                )
             } catch (unavailable: NativeCoreUnavailable) {
                 Result.failure(unavailable)
             }
@@ -785,4 +788,13 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
         },
         modifier = modifier.fillMaxSize(), lights = lights, moverOffsets = emptyList(),
     )
+}
+
+/** Up to when the queen's settings of Echo and reserve show on [run]: to its end, or all of them while it lives. */
+private fun queenSetsThrough(run: WorkflowRun): Long = when (run.status) {
+    com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed,
+    com.hereliesaz.geministrator.domain.WorkflowRunStatus.Failed,
+    com.hereliesaz.geministrator.domain.WorkflowRunStatus.Cancelled,
+    -> run.updatedAtEpochMillis
+    else -> Long.MAX_VALUE
 }

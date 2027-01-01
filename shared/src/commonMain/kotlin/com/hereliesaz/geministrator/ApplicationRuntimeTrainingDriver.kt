@@ -137,7 +137,10 @@ internal suspend fun ApplicationRuntime.driveTrainingRound(runId: String, first:
                 trained = info
                 val results = trainingResults(run)
                 val findings = reviewerFindings(trainingStepText(run, TRAINING_REVIEW_ID).orEmpty())
-                val limits = tightenLimits(defaultTrainingLimits(keeperHourlyCapUsd()), trainerLimitOf(run))
+                val values = EcologyValueBook.at(run.createdAtEpochMillis)
+                val limits = tightenLimits(
+                    defaultTrainingLimits(keeperHourlyCapUsd(), values.trainingRounds, values.trainingTasks), trainerLimitOf(run),
+                )
                 val (wired, configuredRoles) = trainingModels()
                 models = wired
                 val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(

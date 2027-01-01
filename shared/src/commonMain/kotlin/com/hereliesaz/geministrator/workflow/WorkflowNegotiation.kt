@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.orchestration.planRevisionRounds
 import com.hereliesaz.geministrator.queen.askQueenRules
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
@@ -35,12 +36,10 @@ sealed interface WorkflowNegotiationOutcome {
  * called from here.
  */
 object WorkflowNegotiation {
-    const val DEFAULT_MAX_ROUNDS = 3
-
     suspend fun negotiate(
         base: WorkflowDefinition,
         roles: Collection<RoleDefinition> = emptyList(),
-        maxRounds: Int = DEFAULT_MAX_ROUNDS,
+        maxRounds: Int = planRevisionRounds(),
         proposer: suspend (base: WorkflowDefinition, baseHash: String, feedback: WorkflowNegotiationFeedback?) -> WorkflowRevisionProposal?,
     ): WorkflowNegotiationOutcome {
         val baseHash = WorkflowRevisionGate.hashOf(base)

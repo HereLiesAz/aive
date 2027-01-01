@@ -15,6 +15,8 @@ pub(crate) mod ruling;
 mod suggest;
 mod swarm;
 
+pub(crate) use limits::{MAX_ROUNDS, PRACTICE_TASKS};
+
 pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
     match op {
         "defaultLimits" => write(&limits::defaults(read(json)?)),

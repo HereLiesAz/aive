@@ -183,6 +183,8 @@ object MemoryRuntimeBridge {
     /** Changes the formation settings in the memory settings; a no-op while memory is not attached. */
     var updateHabitFormation: ((com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings) -> Unit) = {}
     var habitStepProposer: (suspend (String) -> List<com.hereliesaz.geministrator.domain.TaskDefinition>)? = null
+    /** The memory settings an agent queen may set; null while memory is not attached. */
+    internal var values: MemoryValuePort? = null
     /** What became of the habits and procedures the app chose, as believed now; null while there is no record. The app sets it, not memory. */
     var choiceRecord: (suspend () -> com.hereliesaz.geministrator.workflow.improvement.ChoiceOutcomeLedger?)? = null
     /** The one task an approved executor habit an agent chose (`proc:<operation>@<version>`) proposes, or why not; null while memory is not attached. */
@@ -261,5 +263,6 @@ object MemoryRuntimeBridge {
         habitLearningOn = { false }
         habitFormationSettings = { com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings() }
         updateHabitFormation = {}
+        values = null
     }
 }

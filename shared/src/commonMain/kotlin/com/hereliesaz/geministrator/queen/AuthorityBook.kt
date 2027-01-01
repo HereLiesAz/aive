@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.queen
 
+import com.hereliesaz.geministrator.CreatureSet
+import com.hereliesaz.geministrator.CreatureSetBook
 import com.hereliesaz.geministrator.EcologyEpoch
 import com.hereliesaz.geministrator.EcologyValueBook
 import com.hereliesaz.geministrator.persistence.ChunkedStringSettings
@@ -30,11 +32,13 @@ private data class AuthorityState(
     val turns: Map<String, Int> = emptyMap(),
     /** Per run, when the rest she called began, so that only that one is hers to lift. */
     val rests: Map<String, Long> = emptyMap(),
+    /** Her settings of creatures' Echo and reserve. */
+    val creatureSets: List<CreatureSet> = emptyList(),
 )
 
 /**
- * The record of what the queen changed herself and the values she set, kept across starts. Acts and value epochs are only
- * added to.
+ * The record of what the queen changed herself and the values she set, kept across starts. Acts, value epochs and creature
+ * settings are only added to.
  */
 internal class AuthorityBook(settings: Settings) {
     private val settings: Settings = ChunkedStringSettings.unbounded(settings)
@@ -43,7 +47,12 @@ internal class AuthorityBook(settings: Settings) {
         this.settings.readQuarantining(KEY) { json.decodeFromString(AuthorityState.serializer(), it) } ?: AuthorityState()
 
     init {
-        EcologyValueBook.install(state.epochs)
+        install(state)
+    }
+
+    private fun install(kept: AuthorityState) {
+        EcologyValueBook.install(kept.epochs)
+        CreatureSetBook.install(kept.creatureSets)
     }
 
     private fun change(edit: (AuthorityState) -> AuthorityState): Unit = withPlatformLock(this) {
@@ -52,7 +61,7 @@ internal class AuthorityBook(settings: Settings) {
             settings.refuseIfUnreadable(KEY) { json.decodeFromString(AuthorityState.serializer(), it) }
             settings.putString(KEY, json.encodeToString(AuthorityState.serializer(), next))
             state = next
-            EcologyValueBook.install(next.epochs)
+            install(next)
         }
     }
 
@@ -64,6 +73,8 @@ internal class AuthorityBook(settings: Settings) {
         val values = it.epochs.lastOrNull()?.values.orEmpty() + (name to number)
         it.copy(epochs = it.epochs + EcologyEpoch(atEpochMillis, values))
     }
+
+    fun setCreature(set: CreatureSet) = change { it.copy(creatureSets = it.creatureSets + set) }
 
     /** True, once, when more steps of [runId] have ended than at the last look. Fewer (a step sent round again) is noted. */
     fun turnDue(runId: String, ended: Int): Boolean = withPlatformLock(this) {

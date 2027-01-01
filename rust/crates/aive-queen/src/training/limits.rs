@@ -10,10 +10,10 @@ use crate::lifecycle::after_prefix;
 use crate::nanny::{lines, trim};
 
 /// The most rounds of draft, practice, review and ruling, unless the trainer sets a tighter number.
-const MAX_ROUNDS: i32 = 3;
+pub(crate) const MAX_ROUNDS: i32 = 3;
 
 /// The practice tasks each round, unless the trainer sets fewer.
-const PRACTICE_TASKS: i32 = 3;
+pub(crate) const PRACTICE_TASKS: i32 = 3;
 
 /// What the app reads as a decimal number (ASCII digits only; `NaN` and `Infinity` in that spelling).
 static DOUBLE: LazyLock<Regex> = LazyLock::new(|| {
@@ -52,12 +52,21 @@ pub(crate) struct SpendAsk {
     limits: Limits,
 }
 
+/// The keeper's hourly spend cap, and the rounds and tasks an agent queen set.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct DefaultsAsk {
+    keeper_cap: Option<String>,
+    rounds: Option<i32>,
+    tasks: Option<i32>,
+}
+
 /// The defaults, held to the keeper's hourly spend cap when there is one.
-pub(crate) fn defaults(keeper_cap: Option<String>) -> Limits {
+pub(crate) fn defaults(ask: DefaultsAsk) -> Limits {
     Limits {
-        rounds: MAX_ROUNDS,
-        tasks: PRACTICE_TASKS,
-        spend_usd: keeper_cap.filter(|cap| number(cap) > 0.0),
+        rounds: ask.rounds.unwrap_or(MAX_ROUNDS),
+        tasks: ask.tasks.unwrap_or(PRACTICE_TASKS),
+        spend_usd: ask.keeper_cap.filter(|cap| number(cap) > 0.0),
     }
 }
 
@@ -201,7 +210,17 @@ mod tests {
             ..asked(None, None, None)
         };
         assert_eq!(tighten(none), limits(3, 3, Some("1.0")));
-        assert_eq!(defaults(Some("0.0".to_owned())), limits(3, 3, None));
+        let capped = |cap: &str| DefaultsAsk {
+            keeper_cap: Some(cap.to_owned()),
+            ..DefaultsAsk::default()
+        };
+        assert_eq!(defaults(capped("0.0")), limits(3, 3, None));
+        let set = DefaultsAsk {
+            rounds: Some(5),
+            tasks: Some(1),
+            ..capped("2.0")
+        };
+        assert_eq!(defaults(set), limits(5, 1, Some("2.0")));
     }
 
     #[test]

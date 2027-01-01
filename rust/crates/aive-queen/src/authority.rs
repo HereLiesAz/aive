@@ -14,12 +14,20 @@ use serde_json::{Map, Value};
 use aive_core::workflow::backoff;
 
 use crate::dispute::case;
+use crate::plan::{MAX_GOAL_CLAUSES, MAX_PLAN_STEPS, MAX_RESEARCH_FACTS};
+use crate::plan_loop::{MAX_REVIEW_ROUNDS, MAX_REVISION_ROUNDS};
 use crate::scoring::choices;
 use crate::signals::counting;
+use crate::training::{MAX_ROUNDS, PRACTICE_TASKS};
 use crate::{dish, evolution, read, unknown, write};
 
 const QUEEN: &str = "orchestrator";
 const ANTAGONIST: &str = "antagonist";
+
+/// The most of a creature's Echo or reserve, in hundredths.
+const MOST_HELD: i32 = 10_000;
+/// The most steps of a swarm that may run at once: as many as a swarm's structure holds by hand.
+const MOST_AT_ONCE: i32 = 24;
 
 /// The fields of a [`Change`]: one left blank by a caller that writes them all is no request for anything.
 const OWN_FIELDS: [&str; 18] = [
@@ -424,6 +432,86 @@ const VALUES: &[(&str, i32, i32, &str)] = &[
         1_000,
         "closed results before a creature's record says how reliable it is",
     ),
+    (
+        "memory.likenessPercent",
+        50,
+        100,
+        "how alike two memories are before they are made one, in percent",
+    ),
+    (
+        "memory.packetItems",
+        4,
+        64,
+        "items in one consolidation packet, at most what the clerks accept",
+    ),
+    (
+        "memory.packetChars",
+        2_000,
+        32_000,
+        "characters in one consolidation packet, at most what the clerks accept",
+    ),
+    (
+        "memory.attempts",
+        1,
+        10,
+        "failed tries before a consolidation entry is parked",
+    ),
+    (
+        "memory.attentionPercent",
+        0,
+        100,
+        "how much of memory an agent starting now attends to",
+    ),
+    (
+        "memory.habitRuns",
+        2,
+        20,
+        "accepted runs of one class before a text habit forms; not above the window",
+    ),
+    (
+        "memory.habitSharePercent",
+        5,
+        100,
+        "percent of the average output a habit's skeleton must keep",
+    ),
+    (
+        "memory.habitWindow",
+        2,
+        50,
+        "newest runs a habit is built from; not below the runs it needs",
+    ),
+    ("plan.steps", 2, 24, "the most steps a plan may have"),
+    (
+        "plan.goalClauses",
+        8,
+        12,
+        "the keeper's must and never clauses of a goal a plan is checked against",
+    ),
+    (
+        "plan.reviewRounds",
+        1,
+        10,
+        "reviews of a plan before the keeper decides",
+    ),
+    (
+        "plan.revisionRounds",
+        1,
+        10,
+        "your tries at a revision of a running swarm's plan that the gate takes",
+    ),
+    ("plan.researchFacts", 1, 8, "facts one lookup brings back"),
+    (
+        "training.rounds",
+        1,
+        10,
+        "rounds of a training, unless the trainer sets fewer",
+    ),
+    (
+        "training.tasks",
+        1,
+        10,
+        "practice tasks a round, unless the trainer sets fewer",
+    ),
 ];
 
 #[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -454,6 +542,8 @@ pub(crate) struct Run {
     paused_by_queen: bool,
     /// Its objective or something it made came from outside the keeper.
     untrusted: bool,
+    /// How many of its steps may run at once.
+    at_once: i32,
 }
 
 #[derive(Deserialize, Clone, Default)]
@@ -486,6 +576,9 @@ pub(crate) struct Creature {
     tools: Vec<String>,
     surfaces: Vec<String>,
     instructions: String,
+    /// Its Echo and trophic reserve as the record now stands, in hundredths; none where they are not known.
+    echo: Option<i32>,
+    reserve: Option<i32>,
 }
 
 #[derive(Deserialize, Clone, Default)]
@@ -496,7 +589,8 @@ pub(crate) struct Situation {
     steps: Vec<Step>,
     creatures: Vec<Creature>,
     sources: Vec<String>,
-    /// Every value of [`VALUES`] as it stands; those only these rules use are filled in by [`with_defaults`].
+    /// Every value of [`VALUES`] as it stands; those only these rules use are filled in by [`with_defaults`]. The
+    /// memory values are the keeper's memory settings, absent where memory is not attached.
     values: BTreeMap<String, i32>,
 }
 
@@ -519,7 +613,7 @@ pub(crate) struct Change {
     parent: Option<String>,
     value: Option<String>,
     number: Option<i32>,
-    /// What [`Change::value`] was.
+    /// What the number [`Change::number`] takes the place of was.
     was: Option<i32>,
     /// An added step that changes something, so it waits at the keeper's approval like any other.
     gate: bool,
@@ -575,6 +669,7 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
 fn with_defaults(mut situation: Situation) -> Situation {
     let percent = |of: f64| (of * 100.0).round() as i32;
     let whole = |of: i64| i32::try_from(of).unwrap_or(i32::MAX);
+    let count = |of: usize| i32::try_from(of).unwrap_or(i32::MAX);
     for (name, value) in [
         ("mutation.chance", dish::MUTATION),
         ("mutation.echoThatAdds", evolution::ECHO_THAT_ADDS),
@@ -595,6 +690,13 @@ fn with_defaults(mut situation: Situation) -> Situation {
         ("warn.blockedSteps", whole(counting::BLOCKED_STEPS)),
         ("choice.explorePercent", percent(choices::DEFAULT_EPSILON)),
         ("choice.minResults", whole(choices::MIN_CLOSED_RESULTS)),
+        ("plan.steps", count(MAX_PLAN_STEPS)),
+        ("plan.goalClauses", count(MAX_GOAL_CLAUSES)),
+        ("plan.reviewRounds", whole(MAX_REVIEW_ROUNDS)),
+        ("plan.revisionRounds", whole(MAX_REVISION_ROUNDS)),
+        ("plan.researchFacts", count(MAX_RESEARCH_FACTS)),
+        ("training.rounds", MAX_ROUNDS),
+        ("training.tasks", PRACTICE_TASKS),
     ] {
         situation.values.entry(name.to_owned()).or_insert(value);
     }
@@ -716,10 +818,12 @@ fn fields(op: &str) -> Option<&'static [&'static str]> {
         "step.add" => &["id", "name", "objective", "role", "after", "then"],
         "step.redo" => &["step"],
         "swarm.rest" | "swarm.resume" | "swarm.stop" => &[],
+        "swarm.atOnce" => &["number"],
         "creature.instructions" => &["creature", "instructions"],
         "creature.describe" => &["creature", "name", "description"],
         "creature.source" => &["creature", "source"],
         "creature.sleep" | "creature.wake" => &["creature"],
+        "creature.echo" | "creature.reserve" => &["creature", "number"],
         "creature.make" => &["id", "name", "description", "instructions", "parent"],
         "value.set" => &["value", "number"],
         _ => return None,
@@ -742,6 +846,16 @@ impl Asked<'_> {
             }
             _ => Err(Reason::NotPossible),
         }
+    }
+
+    /// A whole number that must be there, within `low` and `high`.
+    fn number(&self, low: i32, high: i32) -> Result<i32, Reason> {
+        self.0
+            .get("number")
+            .and_then(Value::as_i64)
+            .and_then(|n| i32::try_from(n).ok())
+            .filter(|n| (low..=high).contains(n))
+            .ok_or(Reason::NotPossible)
     }
 
     fn list(&self, key: &str) -> Result<Vec<String>, Reason> {
@@ -790,7 +904,7 @@ fn judge(world: &mut Situation, asked: &Value) -> Result<Change, Reason> {
     };
     match op.split_once('.') {
         Some(("step", name)) => step_change(world, name, &asked, &mut change)?,
-        Some(("swarm", name)) => swarm_change(world, name)?,
+        Some(("swarm", name)) => swarm_change(world, name, &asked, &mut change)?,
         Some(("creature", name)) => creature_change(world, name, &asked, &mut change)?,
         _ => value_change(world, &asked, &mut change)?,
     }
@@ -1046,9 +1160,21 @@ fn add_step(world: &mut Situation, asked: &Asked, change: &mut Change) -> Result
     Ok(())
 }
 
-fn swarm_change(world: &mut Situation, name: &str) -> Result<(), Reason> {
+fn swarm_change(
+    world: &mut Situation,
+    name: &str,
+    asked: &Asked,
+    change: &mut Change,
+) -> Result<(), Reason> {
     open(&world.run)?;
     match name {
+        // As with its steps, nothing of a paused swarm is rearranged.
+        "atOnce" if !world.run.keeper_paused => {
+            let number = asked.number(1, MOST_AT_ONCE)?;
+            change.was = Some(world.run.at_once);
+            change.number = Some(number);
+            world.run.at_once = number;
+        }
         "rest" if !world.run.keeper_paused => {
             world.run.keeper_paused = true;
             world.run.paused_by_queen = true;
@@ -1107,6 +1233,17 @@ fn creature_change(
             }
             change.source = Some(source);
         }
+        "echo" | "reserve" => {
+            let held = if name == "echo" {
+                creature.echo
+            } else {
+                creature.reserve
+            };
+            // Only a creature whose work a model does holds either.
+            let was = held.filter(|_| creature.agent).ok_or(Reason::NotPossible)?;
+            change.number = Some(asked.number(0, MOST_HELD)?);
+            change.was = Some(was);
+        }
         "sleep" => {
             // There is always a queen.
             if id == QUEEN {
@@ -1128,6 +1265,8 @@ fn creature_change(
             "source" => c.source = change.source.clone(),
             "sleep" => c.enabled = false,
             "wake" => c.enabled = true,
+            "echo" => c.echo = change.number,
+            "reserve" => c.reserve = change.number,
             _ => {}
         }
     }
@@ -1179,13 +1318,21 @@ fn value_change(world: &mut Situation, asked: &Asked, change: &mut Change) -> Re
             other => denied_op(other),
         });
     };
-    let number = asked
-        .0
-        .get("number")
-        .and_then(Value::as_i64)
-        .and_then(|n| i32::try_from(n).ok())
-        .filter(|n| (low..=high).contains(n))
-        .ok_or(Reason::NotPossible)?;
+    let number = asked.number(low, high)?;
+    // A memory value is a setting of the keeper's memory, which may not be there to set.
+    if name.starts_with("memory.") && !world.values.contains_key(&name) {
+        return Err(Reason::NotPossible);
+    }
+    // A habit is not built from fewer runs than it needs.
+    let held = |other: &str| world.values.get(other).copied();
+    let clashes = match name.as_str() {
+        "memory.habitRuns" => held("memory.habitWindow").is_some_and(|window| number > window),
+        "memory.habitWindow" => held("memory.habitRuns").is_some_and(|runs| number < runs),
+        _ => false,
+    };
+    if clashes {
+        return Err(Reason::NotPossible);
+    }
     change.was = world.values.insert(name.clone(), number);
     change.value = Some(name);
     change.number = Some(number);
@@ -1245,8 +1392,12 @@ fn prompt(situation: &Situation) -> String {
              step.wait {step, after: [..]} a step not started waits for more\n\
              step.add {id, name, objective, role, after: [..], then: [..]} then: steps not started that wait for it\n\
              step.redo {step} a step that has started, and all after it, again\n\
-             swarm.rest {} swarm.resume {} (your own rest only) swarm.stop {}\n\n",
+             swarm.rest {} swarm.resume {} (your own rest only) swarm.stop {}\n",
         );
+        out.push_str(&format!(
+            "swarm.atOnce {{number}} steps run at once: {} (1 to {MOST_AT_ONCE})\n\n",
+            run.at_once
+        ));
     } else {
         out.push_str("This swarm itself can no longer be changed.\n\n");
     }
@@ -1256,6 +1407,7 @@ fn prompt(situation: &Situation) -> String {
          creature.describe {creature, name?, description?}\n\
          creature.source {creature, source}\n\
          creature.sleep {creature} creature.wake {creature}\n\
+         creature.echo {creature, number} creature.reserve {creature, number} at once, in hundredths, 0 to 10000\n\
          creature.make {id, name, description?, instructions, parent} it holds what its parent holds\n\n\
          Changes to the values the rules use:\n\
          value.set {value, number}\n",
@@ -1302,10 +1454,16 @@ fn prompt(situation: &Situation) -> String {
             ));
         }
     }
-    out.push_str("Creatures (id | name | awake | Source | instructions, shown for those with a step here):\n");
+    out.push_str(
+        "Creatures (id | name | awake | Source | Echo, reserve | instructions, shown for those with a step here):\n",
+    );
     for creature in &situation.creatures {
+        let held = match (creature.echo, creature.reserve) {
+            (Some(echo), Some(reserve)) => format!("{echo}, {reserve}"),
+            _ => "none".to_owned(),
+        };
         out.push_str(&format!(
-            "- {} | {} | {} | {} | {}\n",
+            "- {} | {} | {} | {} | {held} | {}\n",
             creature.id,
             line(&creature.name, 80),
             if creature.enabled { "awake" } else { "asleep" },
@@ -1429,6 +1587,113 @@ mod tests {
     }
 
     #[test]
+    fn a_memory_value_is_hers_only_where_the_app_holds_it() {
+        let set =
+            |name: &str, number: i32| json!({"op": "value.set", "value": name, "number": number});
+        assert_eq!(
+            reason(&live(), set("memory.likenessPercent", 60)),
+            Reason::NotPossible
+        );
+        let mut held = live();
+        for (name, value) in [
+            ("memory.likenessPercent", 75),
+            ("memory.habitRuns", 3),
+            ("memory.habitWindow", 8),
+        ] {
+            held.values.insert(name.to_owned(), value);
+        }
+        let verdict = check(&held, &[set("memory.likenessPercent", 60)]);
+        assert_eq!(verdict.accepted[0].was, Some(75));
+        assert_eq!(
+            reason(&held, set("memory.likenessPercent", 49)),
+            Reason::NotPossible
+        );
+        // The window is not below the runs a habit needs, whichever of the two is asked for.
+        assert_eq!(
+            reason(&held, set("memory.habitRuns", 9)),
+            Reason::NotPossible
+        );
+        assert_eq!(
+            reason(&held, set("memory.habitWindow", 2)),
+            Reason::NotPossible
+        );
+        let raised = check(
+            &held,
+            &[set("memory.habitWindow", 10), set("memory.habitRuns", 9)],
+        );
+        assert_eq!(raised.accepted.len(), 2);
+        // The switch that spends tokens is not a value.
+        assert_eq!(
+            reason(&held, set("memory.creaturesSortMemory", 1)),
+            Reason::Unknown
+        );
+    }
+
+    #[test]
+    fn how_many_steps_run_at_once_is_hers_in_an_open_swarm() {
+        let mut s = live();
+        s.run.at_once = 4;
+        let asked = json!({"op": "swarm.atOnce", "number": 6});
+        let verdict = check(&s, std::slice::from_ref(&asked));
+        assert_eq!(verdict.accepted[0].was, Some(4));
+        assert_eq!(verdict.accepted[0].number, Some(6));
+        for number in [0, MOST_AT_ONCE + 1] {
+            assert_eq!(
+                reason(&s, json!({"op": "swarm.atOnce", "number": number})),
+                Reason::NotPossible
+            );
+        }
+        s.run.keeper_paused = true;
+        assert_eq!(reason(&s, asked), Reason::NotPossible);
+    }
+
+    #[test]
+    fn a_creatures_echo_and_reserve_are_hers_but_not_the_antagonists() {
+        let mut s = live();
+        for c in &mut s.creatures {
+            c.echo = Some(0);
+            c.reserve = Some(5_000);
+        }
+        let verdict = check(
+            &s,
+            &[
+                json!({"op": "creature.reserve", "creature": "writer", "number": 9000}),
+                json!({"op": "creature.reserve", "creature": "writer", "number": 100}),
+                json!({"op": "creature.echo", "creature": "writer", "number": 7000}),
+            ],
+        );
+        let was: Vec<_> = verdict.accepted.iter().map(|c| c.was).collect();
+        assert_eq!(was, [Some(5_000), Some(9_000), Some(0)]);
+        for (asked, expected) in [
+            (
+                json!({"op": "creature.echo", "creature": "antagonist", "number": 0}),
+                Reason::Rule,
+            ),
+            (
+                json!({"op": "creature.reserve", "creature": "writer", "number": 10_001}),
+                Reason::NotPossible,
+            ),
+            (
+                json!({"op": "creature.reserve", "creature": "writer", "number": 1, "mark": 3}),
+                Reason::Scoring,
+            ),
+        ] {
+            assert_eq!(reason(&s, asked.clone()), expected, "{asked}");
+        }
+        // Nothing is held by a creature no model works for.
+        for c in &mut s.creatures {
+            c.agent = false;
+        }
+        assert_eq!(
+            reason(
+                &s,
+                json!({"op": "creature.echo", "creature": "writer", "number": 1})
+            ),
+            Reason::NotPossible
+        );
+    }
+
+    #[test]
     fn a_step_is_not_given_to_one_that_can_do_more() {
         let mut s = live();
         s.steps[1].role_id = Some("writer".to_owned());
@@ -1547,6 +1812,10 @@ mod tests {
         assert_eq!(filled.values.get("retry.baseMillis"), Some(&5_000));
         assert_eq!(filled.values.get("choice.explorePercent"), Some(&15));
         assert_eq!(filled.values.get("mutation.echoPercent"), Some(&10));
+        assert_eq!(filled.values.get("plan.steps"), Some(&12));
+        assert_eq!(filled.values.get("training.tasks"), Some(&3));
+        // The memory values are the keeper's settings: the app sends them where memory is attached.
+        assert_eq!(filled.values.get("memory.attempts"), None);
         for (name, value) in &filled.values {
             let &(_, low, high, _) = VALUES.iter().find(|v| v.0 == name).expect(name);
             assert!((low..=high).contains(value), "{name} = {value}");
@@ -1555,8 +1824,14 @@ mod tests {
 
     #[test]
     fn each_value_is_hers_to_set_within_its_bounds() {
-        let s = live();
         for &(name, low, high, _) in VALUES {
+            let mut s = live();
+            // A memory value is set only where the app holds it; a habit's runs and window bound each other.
+            if name.starts_with("memory.") {
+                s.values.insert(name.to_owned(), low);
+            }
+            s.values.insert("memory.habitRuns".to_owned(), 2);
+            s.values.insert("memory.habitWindow".to_owned(), 50);
             let set = |number: i32| json!({"op": "value.set", "value": name, "number": number});
             assert_eq!(
                 check(&s, &[set(low), set(high)]).accepted.len(),

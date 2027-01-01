@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.research
 
 import com.hereliesaz.geministrator.control.ControlRedaction
+import com.hereliesaz.geministrator.EcologyValueBook
 import com.hereliesaz.geministrator.orchestration.planRulesLimits
 import com.hereliesaz.geministrator.queen.QueenModel
 import com.hereliesaz.geministrator.queen.askQueenRules
@@ -8,7 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 
 /** At most this many short facts come back from one research. */
-val MAX_RESEARCH_FACTS: Int get() = planRulesLimits.maxResearchFacts
+val MAX_RESEARCH_FACTS: Int get() = EcologyValueBook.now().planResearchFacts ?: planRulesLimits.maxResearchFacts
 
 private const val MAX_FACT_CHARS = 200
 
@@ -45,13 +46,16 @@ data class ResearchClaim internal constructor(
 private data class PlanLead(val label: String, val name: String, val excerpt: String)
 
 @Serializable
-private data class PlanResearchAsk(val question: String, val leads: List<PlanLead>)
+private data class PlanResearchAsk(val question: String, val leads: List<PlanLead>, val maxFacts: Int)
 
 @Serializable
 private data class PlanResearchReply(val reply: String, val sources: Int)
 
 @Serializable
 private data class PlanClaim(val statement: String, val number: Int)
+
+@Serializable
+private data class PlanKeptAsk(val claims: List<PlanClaim>, val maxFacts: Int)
 
 /**
  * The prompt that asks for facts: only from the numbered sources, each citing the number of its source. The sources are data
@@ -62,6 +66,7 @@ fun researchFactsPrompt(missingFact: String, leads: List<ResearchLead>): String 
     PlanResearchAsk(
         ResearchText.clean(missingFact, 200),
         leads.map { PlanLead(it.source.label, sourceName(it), sourceExcerpt(it)) },
+        MAX_RESEARCH_FACTS,
     ),
 )
 
@@ -74,7 +79,7 @@ internal fun parseResearchClaims(reply: String, leads: List<ResearchLead>): List
     // Her rules find the claims, the app redacts and cleans each, and her rules say which are kept.
     val claims = askQueenRules<PlanResearchReply, List<PlanClaim>>("plan.researchCandidates", PlanResearchReply(reply, leads.size))
         .map { it.copy(statement = ResearchText.clean(ControlRedaction.scrub(it.statement), MAX_FACT_CHARS)) }
-    return askQueenRules<List<PlanClaim>, List<Int>>("plan.researchKept", claims).map { index ->
+    return askQueenRules<PlanKeptAsk, List<Int>>("plan.researchKept", PlanKeptAsk(claims, MAX_RESEARCH_FACTS)).map { index ->
         val claim = claims[index]
         val lead = leads[claim.number - 1]
         ResearchClaim(claim.statement, claim.number, lead.source, sourceName(lead), sourceExcerpt(lead))
