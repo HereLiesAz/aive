@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Joining from another computer (2027-01-01)
+
+- **Fixed** a computer that reconnects at once is no longer turned away because its finished connection still counted. Tests not run, Kotlin not compiled.
+
 ## Blood's guide (2027-01-01)
 
 - **Added** the Blood language's own guide for agents comes with the app, as its authors have it when the app is built. Command-line agents are told where it is and may use `blood` where you have installed it; as they are run today, only Codex can run commands. The app installs nothing. Tests not run, Kotlin not compiled.

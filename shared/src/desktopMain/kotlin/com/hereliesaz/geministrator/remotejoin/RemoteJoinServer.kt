@@ -141,10 +141,12 @@ class RemoteJoinServer(
         } catch (_: Exception) {
             // A handshake that failed, a client that left or timed out: nothing to say to it.
         } finally {
-            runCatching { client.close() }
+            // The slot is given back before the socket closes: a client that reconnects the moment it sees the close must
+            // not find its finished connection still counted against it.
             live -= client
             open.decrementAndGet()
             mine.decrementAndGet()
+            runCatching { client.close() }
         }
     }
 

@@ -186,6 +186,15 @@ class RemoteJoinServerTest {
     }
 
     @Test
+    fun aFinishedConnectionNoLongerCountsOnceItsClientSeesItClose() {
+        val server = plain(limits = RemoteJoinLimits(maxPerAddress = 1))
+        val port = server.start(0)
+        try {
+            repeat(50) { assertTrue(roundTrip(port, "GET / HTTP/1.1\r\n\r\n").startsWith("HTTP/1.1 4"), "request $it was turned away") }
+        } finally { server.stop() }
+    }
+
+    @Test
     fun anAddressNotOnTheListIsClosedOnBeforeAnyBytesAreRead() {
         val lines = mutableListOf<String>()
         // Loopback is not in this list, so the one client we have is refused.
