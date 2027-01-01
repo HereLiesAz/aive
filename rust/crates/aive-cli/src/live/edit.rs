@@ -438,7 +438,7 @@ impl Live {
         self.ask_first(question, ask);
     }
 
-    fn ask_first(&mut self, question: String, ask: Ask) {
+    pub(super) fn ask_first(&mut self, question: String, ask: Ask) {
         self.note.clear();
         self.mode = Mode::Confirm {
             question,
@@ -481,6 +481,9 @@ impl Live {
                     self.drafting = true;
                     self.note = "The queen is drafting.".into();
                     self.asked = Some(form);
+                } else if matches!(form.purpose, Purpose::Search { .. }) {
+                    self.search_recall(form.fields[0].typed());
+                    self.note.clear();
                 } else {
                     self.note = "Sent.".into();
                     self.sent.push_back((ask.tag.clone(), form));

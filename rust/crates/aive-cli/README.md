@@ -30,10 +30,10 @@ Control API** on), or with `--serve` finds `aive serve` as `aive desk` does.
 |---|---|---|
 | `1` | World | The swarm still going (or the one you opened), a creature per step, joined by what waits on what. `h j k l` orbit, `+ -` zoom, `Tab` or a click picks a creature. |
 | `2` | Hives | `s` starts one with what you type, `S` with text files or a repository too. `n` makes one, `d` has the queen draft one (nothing is saved until you send it), `e` renames it, `D` deletes it. `Enter` opens it: its creatures, with `a` add, `e` change, `D` remove. |
-| `3` | Swarms | `Enter` opens one: its steps, what they left, its events. `x` stops it, after a `y`. On the open one, `p` pauses or resumes, `g` or `b` judges it good or poor once it has ended, and `a` answers what a creature asks. |
+| `3` | Swarms | `Enter` opens one: its steps, what they left, its events. `x` stops it, after a `y`. On the open one, `p` pauses or resumes, `g` or `b` judges it good or poor once it has ended, and `a` answers what a creature asks. `m` lists what it remembers (`Enter` reads one, `/` searches, `n` adds one, `m` reads more, `Esc` back); `t` trains a role from it. |
 | `4` | Creatures | `Enter` sets the Source a creature uses. |
 | `5` | Waiting | What asks for you. With `--serve`, `Enter` reads what another program asks; `y` allows it (only once all of it has been drawn, and only if all of it can be), `n` declines. |
-| `6` | More | Proposals, schedules, packages, repositories and settings, to look at. With `--serve`, desk sessions too; `D` removes one. |
+| `6` | More | Proposals, schedules, packages, repositories and settings, to look at. With `--serve`, desk sessions too; `D` removes one. `o` switches a schedule, `n` runs it now; `e` changes a spend cap or a Source's model; `c` checks an MCP server, `D` removes it; `o` switches compute sharing. |
 
 `j k`/arrows move, `[` `]` scroll what is under a list, `Esc` closes, `r` reads
 again, `q` quits. The screen is read
@@ -46,11 +46,14 @@ once the keys are free. Anything taken away is asked first, and a `y` typed
 before the question was drawn counts for nothing. A new or drafted hive gets the
 queen, without whom it cannot start.
 
-`S`, `p`, `g`, `b` and `a` use a second key, `desk-token`, which the app makes
+`S`, `p`, `g`, `b`, `a`, `m`, `t` and the More screen's `e`, `o`, `n`, `c` use a second key, `desk-token`, which the app makes
 while its Control API is on (and `aive serve` always does). It is never given to
 connected agents; other programs running as you can read it. `aive serve` keeps
-no scores, so there is nothing to judge there. A question the app draws as a
-form is answered in the app.
+no scores, caps, memory or MCP host, and says it cannot where asked; its
+schedules can be switched and run. A question the app draws as a form is answered
+in the app. So are adding an MCP server, letting one run unasked, adopting what
+training produced and pairing devices. A cap raised or cleared does not lift a
+stop already made.
 
 A draft can take minutes; the rest of the screen carries on meanwhile. It waits
 for `d` and survives `Esc`. It lists every creature with its role, what it does,
@@ -122,7 +125,8 @@ working), `[` `]` scrub back or on by one checkpoint (40 ticks), `?` help, `q`/`
 - `src/live/` is the client of that API, through `aive-runtime`'s
   `ControlClient`: `app.rs` (state, keys, what to read), `edit.rs` (making and
   changing hives and creatures), `form.rs` (fields and the request they make),
-  `more.rs` (the More screen), `link.rs` (requests on their own threads),
+  `more.rs` (the More screen), `keeper.rs` (what needs the second key),
+  `recall.rs` (a swarm's memories and training), `link.rs` (requests on their own threads),
   `screen.rs` (drawing; everything the app sends is stripped of control
   characters), `world.rs` (a swarm laid out as a picture).
 

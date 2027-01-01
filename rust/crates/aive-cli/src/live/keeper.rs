@@ -168,7 +168,7 @@ impl Live {
         self.mode = super::app::Mode::Form(Box::new(form));
     }
 
-    /// `p`, `g`, `b` and `a` on the Swarms screen: the open swarm only.
+    /// `p`, `g`, `b`, `a`, `m` and `t` on the Swarms screen: the open swarm only.
     pub(super) fn swarm_key(&mut self, k: Key) -> Vec<Ask> {
         if !self.keeper || self.screen != Screen::Swarms {
             return Vec::new();
@@ -178,6 +178,17 @@ impl Live {
             self.note = "Enter opens it first.".into();
             return Vec::new();
         };
+        match k {
+            Key::Char('m') => {
+                self.open_recall(open);
+                return self.recall_reads();
+            }
+            Key::Char('t') => {
+                self.train_form(open);
+                return Vec::new();
+            }
+            _ => {}
+        }
         let Some(view) = self.keeper_view.get(&open).cloned() else {
             self.note = if self.keeper_trouble.is_empty() {
                 "Not read yet.".into()

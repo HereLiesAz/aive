@@ -291,8 +291,12 @@ class MemoryLayerController(
     }
 
     /** [limit] of [workflowId]'s memories and tags, its ancestors' among them, newest first, from [offset]. */
-    suspend fun memories(workflowId: String, limit: Int, offset: Int = 0): List<MemoryNode> =
-        lineageStore(workflowId).recentClerkNodes(limit, offset)
+    suspend fun memories(workflowId: String, limit: Int, offset: Int = 0): List<MemoryNode> {
+        // Opening a store registers its bank: a swarm that holds nothing, itself or by descent, is not given one by looking.
+        val known = banks.known()
+        if (workflowId !in known && lineage.ancestorsOf(workflowId).none { it in known }) return emptyList()
+        return lineageStore(workflowId).recentClerkNodes(limit, offset)
+    }
 
     /** What the Memory screen shows around [node]: see [MemoryInspection.around]. */
     suspend fun around(workflowId: String, node: MemoryNode): MemorySnapshot = MemoryInspection.around(lineageStore(workflowId), node)
@@ -743,10 +747,12 @@ class MemoryLayerController(
         suggestMechanisms: Boolean = true,
         /** Who the note is from, in the stored source id: the keeper's own vault by default; a host's note the keeper allowed says `external:<host>`. */
         source: String = "keeper:vault",
+        /** The swarm whose bank it goes into; the selected one when null. */
+        into: String? = null,
     ): MemoryQueueEntry? {
         val body = text.trim()
         if (body.isEmpty()) return null
-        val workflow = selectedWorkflow() ?: return null
+        val workflow = into ?: selectedWorkflow() ?: return null
         val now = nowEpochMillis()
         val entry = layerFor(workflow).queue.enqueueBank(
             MemoryBankRequest(

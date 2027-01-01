@@ -3,6 +3,7 @@
 
 use super::form::Form;
 use super::link::{segment, Answer, Ask, Tag};
+use super::recall::Recall;
 use super::screen;
 use super::world::Body;
 use crate::input::{Input, Key, MouseKind};
@@ -190,6 +191,8 @@ pub struct Live {
     sources_read: bool,
     /// Lines the pane under a list is scrolled by.
     pub scroll: usize,
+    /// The open swarm's memories, while they are listed.
+    pub(super) recall: Option<Recall>,
 }
 
 fn s<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -239,10 +242,20 @@ impl Live {
 
     /// The id chosen on the screen shown.
     pub fn chosen(&self) -> Option<&str> {
+        if let Some(recall) = self.recalled() {
+            return recall.chosen.as_deref();
+        }
         if self.screen == Screen::Hives && self.inside_hive().is_some() {
             return self.creature.as_deref();
         }
         self.cursor[self.screen as usize].as_deref()
+    }
+
+    /// The memories, where they are what is listed.
+    pub(super) fn recalled(&self) -> Option<&Recall> {
+        self.recall
+            .as_ref()
+            .filter(|_| self.screen == Screen::Swarms)
     }
 
     /// The swarm the world shows: the open one, else the first still going,
@@ -349,6 +362,7 @@ impl Live {
         match self.screen {
             Screen::World => Vec::new(),
             Screen::More => self.more_rows(),
+            Screen::Swarms if self.recall.is_some() => self.recall_rows(),
             Screen::Hives if self.inside => self
                 .open_hive
                 .as_ref()
@@ -502,6 +516,11 @@ impl Live {
                     ));
                     asks.extend(self.keeper_read(id));
                 }
+                // Training offers the roles.
+                if self.keeper && self.roles.is_empty() {
+                    asks.push(Ask::get(Tag::Roles, "/roles"));
+                }
+                asks.extend(self.recall_reads());
             }
             Screen::Creatures => {
                 asks.push(Ask::get(Tag::Roles, "/roles"));
@@ -593,6 +612,10 @@ impl Live {
                 self.keeper_trouble = why;
                 return Vec::new();
             }
+            (Err(why), tag @ (Tag::Recall(_) | Tag::Note(_))) => {
+                self.recall_failed(tag.clone(), why);
+                return Vec::new();
+            }
             (Err(why), Tag::Listing(path)) => {
                 self.listed.push(path);
                 self.listings.insert(path, Err(why));
@@ -647,6 +670,8 @@ impl Live {
                 self.dirty |= self.keeper_view.get(&id) != Some(&value);
                 self.keeper_view.insert(id, value);
             }
+            Tag::Recall(path) => self.took_recall(&path, &value),
+            Tag::Note(path) => self.took_note(&path, value),
             Tag::Listing(path) => {
                 self.listed.push(path);
                 self.dirty |= !matches!(self.listings.get(path), Some(Ok(v)) if *v == value);
@@ -694,6 +719,12 @@ impl Live {
                     .map_or_else(|| done.clone(), str::to_owned);
                 self.dirty = true;
                 self.changed(&done, &value);
+                // What was changed is read again.
+                self.listed
+                    .retain(|p| !matches!(*p, "/schedules" | "/keeper/device"));
+                if done == "Kept." {
+                    self.reread_recall();
+                }
                 // A started swarm is opened.
                 let started = s(&value, "id");
                 if self.screen == Screen::Hives
@@ -702,6 +733,8 @@ impl Live {
                 {
                     self.screen = Screen::Swarms;
                     self.open_swarm = Some(started.to_owned());
+                    // The memories listed were another swarm's.
+                    self.recall = None;
                     self.cursor[Screen::Swarms as usize] = Some(started.to_owned());
                 }
                 return self.refresh(now_ms);
@@ -792,6 +825,12 @@ impl Live {
         let to = rows.get(next).map(|r| r.id.clone());
         if self.screen == Screen::Hives && self.inside_hive().is_some() {
             self.creature = to;
+        } else if let Some(recall) = self
+            .recall
+            .as_mut()
+            .filter(|_| self.screen == Screen::Swarms)
+        {
+            recall.chosen = to;
         } else {
             self.cursor[self.screen as usize] = to;
         }
@@ -812,18 +851,29 @@ impl Live {
             Key::Char('r') => {
                 self.sources_read = false;
                 self.listed.clear();
+                self.reread_recall();
                 return self.refresh(now_ms);
             }
             _ if self.screen == Screen::World => self.orbit(k),
             Key::Up | Key::Char('k') => self.step(false),
             Key::Down | Key::Char('j') => self.step(true),
+            // Among the memories, Enter reads the chosen one.
+            Key::Enter if self.recalled().is_some() => return self.refresh(now_ms),
             Key::Enter => return self.open(now_ms),
             Key::Esc => match self.screen {
                 Screen::Hives if self.inside => self.inside = false,
                 Screen::Hives => self.open_hive = None,
+                Screen::Swarms if self.recall.is_some() => self.recall = None,
                 Screen::Swarms => self.open_swarm = None,
                 _ => {}
             },
+            Key::Char('[') => self.scroll = self.scroll.saturating_sub(5),
+            Key::Char(']') => self.scroll = (self.scroll + 5).min(screen::below(self)),
+            // The swarm's own keys are not offered among its memories.
+            Key::Char(_) if self.recalled().is_some() => {
+                self.recall_key(k);
+                return self.refresh(now_ms);
+            }
             Key::Char('s') if self.screen == Screen::Hives => {
                 let chosen = match self.inside_hive() {
                     Some(hive) => Some(hive.to_owned()),
@@ -854,13 +904,11 @@ impl Live {
                     None => {}
                 }
             }
-            Key::Char('D') if self.screen == Screen::More => self.remove_session(),
-            Key::Char('p' | 'g' | 'b' | 'a') if self.screen == Screen::Swarms => {
+            Key::Char('p' | 'g' | 'b' | 'a' | 'm' | 't') if self.screen == Screen::Swarms => {
                 return self.swarm_key(k)
             }
-            Key::Char('[') => self.scroll = self.scroll.saturating_sub(5),
-            Key::Char(']') => self.scroll = (self.scroll + 5).min(screen::below(self)),
             Key::Char(_) if self.screen == Screen::Hives => self.hive_key(k),
+            Key::Char(_) if self.screen == Screen::More => return self.more_key(k),
             _ => {}
         }
         Vec::new()

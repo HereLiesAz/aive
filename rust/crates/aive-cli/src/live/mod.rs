@@ -8,6 +8,7 @@ mod form;
 mod keeper;
 mod link;
 mod more;
+mod recall;
 mod screen;
 mod world;
 

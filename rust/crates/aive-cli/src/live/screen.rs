@@ -151,6 +151,11 @@ fn detail(app: &Live, width: usize) -> Vec<(String, u32)> {
                 add(line, INK);
             }
         }
+        Screen::Swarms if app.recalled().is_some() => {
+            for line in app.recall_detail() {
+                add(line, INK);
+            }
+        }
         Screen::Swarms => {
             let open = app
                 .open_swarm
@@ -308,14 +313,20 @@ fn footer(fb: &mut FrameBuffer, app: &Live) {
         (Mode::Browse, Screen::Hives) => {
             "j k   Enter open   s start   n new   d draft   e change   D delete   q quit".into()
         }
+        (Mode::Browse, Screen::Swarms) if app.recalled().is_some() => {
+            "j k  Enter read  / search  n add  m more  Esc back  [ ] scroll  q quit".into()
+        }
         (Mode::Browse, Screen::Swarms) if app.keeper => {
-            "j k  Enter open  x stop  p pause  g b judge  a answer  [ ] scroll  q quit".into()
+            "Enter open  x stop  p pause  g b judge  a answer  m memory  t train  q quit".into()
         }
         (Mode::Browse, Screen::Swarms) => {
             "j k move   Enter open   x stop   [ ] scroll   q quit".into()
         }
         (Mode::Browse, Screen::Creatures) => "j k move   Enter set its Source   q quit".into(),
         (Mode::Browse, Screen::Waiting) => "j k move   Enter read a request   q quit".into(),
+        (Mode::Browse, Screen::More) if app.keeper => {
+            "j k  e change  o on/off  n run now  c check  D remove  r reread  q quit".into()
+        }
         (Mode::Browse, Screen::More) => {
             "j k move   D remove a session   r reread   [ ] scroll   q quit".into()
         }

@@ -141,7 +141,7 @@ impl Field {
         }
     }
 
-    fn typed(&self) -> &str {
+    pub(super) fn typed(&self) -> &str {
         match &self.input {
             Input::Text { text, .. } => text.trim(),
             _ => "",
@@ -216,6 +216,33 @@ pub enum Purpose {
         creature: String,
         /// Which question, so a newer one is not answered with these words.
         key: String,
+    },
+    /// What to look for among a swarm's memories.
+    Search {
+        /// The swarm.
+        swarm: String,
+    },
+    /// A memory of the keeper's own.
+    Remember {
+        /// The swarm.
+        swarm: String,
+    },
+    /// A role, and what to train it on from this swarm.
+    Train {
+        /// The swarm.
+        swarm: String,
+    },
+    /// Spend per swarm and per hour; only what changed from `was` is sent.
+    Caps {
+        /// The fields as they were.
+        was: Vec<Field>,
+    },
+    /// A Source's model and thinking; only what changed from `was` is sent.
+    Model {
+        /// The Source.
+        source: String,
+        /// The fields as they were.
+        was: Vec<Field>,
     },
     /// The same fields; only what changed from `was` is sent.
     EditCreature {
@@ -350,6 +377,75 @@ impl Form {
                 );
                 let body = json!({ "questionKey": key, "text": text });
                 let mut ask = Ask::act("POST", path, body, "Replied.");
+                ask.desk = true;
+                ask
+            }
+            Purpose::Search { swarm } => {
+                let path = super::recall::list_path(swarm, field(0)?.typed(), 0);
+                let mut ask = Ask::get(super::link::Tag::Recall(path.clone()), path);
+                ask.desk = true;
+                ask
+            }
+            Purpose::Remember { swarm } => {
+                let text = Some(field(0)?.typed())
+                    .filter(|t| !t.is_empty())
+                    .ok_or("Say something.")?;
+                let path = format!("/keeper/runs/{}/memories", segment(swarm));
+                let mut ask = Ask::act("POST", path, json!({ "text": text }), "Kept.");
+                ask.desk = true;
+                ask
+            }
+            Purpose::Train { swarm } => {
+                let domain = Some(field(1)?.typed())
+                    .filter(|t| !t.is_empty())
+                    .ok_or("Say what it should get better at.")?;
+                let path = format!("/keeper/runs/{}/train", segment(swarm));
+                let body = json!({ "roleId": field(0)?.one(), "domain": domain });
+                let mut ask = Ask::act("POST", path, body, "Training started.");
+                ask.desk = true;
+                ask
+            }
+            Purpose::Caps { was } => {
+                let mut body = Map::new();
+                for (i, key) in ["runUsd", "hourlyUsd"].into_iter().enumerate() {
+                    if self.fields.get(i) == was.get(i) {
+                        continue;
+                    }
+                    let typed = field(i)?.typed().trim_start_matches('$');
+                    let value = if typed.is_empty() {
+                        Value::Null
+                    } else {
+                        typed
+                            .parse::<f64>()
+                            .ok()
+                            .filter(|v| v.is_finite() && *v > 0.0)
+                            .ok_or("A cap is dollars above zero, or empty for none.")?
+                            .into()
+                    };
+                    body.insert(key.into(), value);
+                }
+                if body.is_empty() {
+                    return Err("Nothing is changed.".into());
+                }
+                let mut ask = Ask::act("POST", "/keeper/caps".into(), body.into(), "Caps set.");
+                ask.desk = true;
+                ask
+            }
+            Purpose::Model { source, was } => {
+                let mut body = Map::new();
+                for (i, key) in ["model", "thinking"].into_iter().enumerate() {
+                    if self.fields.get(i) == was.get(i) {
+                        continue;
+                    }
+                    let typed = field(i)?.typed();
+                    let value = Some(typed).filter(|t| !t.is_empty());
+                    body.insert(key.into(), value.map_or(Value::Null, Value::from));
+                }
+                if body.is_empty() {
+                    return Err("Nothing is changed.".into());
+                }
+                let path = format!("/keeper/models/{}", segment(source));
+                let mut ask = Ask::act("POST", path, body.into(), "Chosen.");
                 ask.desk = true;
                 ask
             }

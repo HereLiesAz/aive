@@ -36,6 +36,10 @@ pub enum Tag {
     Listing(&'static str),
     /// `GET /keeper/runs/{id}`: how a swarm stands, for the keeper.
     Keeper(String),
+    /// A lot of a swarm's memories, by its path.
+    Recall(String),
+    /// One memory in full, by its path.
+    Note(String),
     /// Something the keeper did; the text says what, once it is done.
     Done(String),
 }
@@ -139,9 +143,9 @@ pub fn read_reply(reply: Result<ControlReply, ControlUnreachable>) -> Result<Val
         ))
 }
 
-/// Starts the request threads: one for everything, and one for a draft, which
-/// the queen can take minutes over and nothing else should wait behind. They
-/// end when the sender is dropped.
+/// Starts the request threads: one for everything, and one for what can take
+/// long (the queen's draft, an MCP server being checked), which nothing else
+/// should wait behind. They end when the sender is dropped.
 pub fn spawn(client: ControlClient) -> Result<(Sender<Ask>, Receiver<Answer>), String> {
     let client = Arc::new(client);
     let (asks, inbox) = channel::<Ask>();
@@ -150,7 +154,7 @@ pub fn spawn(client: ControlClient) -> Result<(Sender<Ask>, Receiver<Answer>), S
     let drafts = worker(client, outbox)?;
     std::thread::spawn(move || {
         for ask in inbox {
-            let to = if ask.tag == Tag::Draft {
+            let to = if ask.tag == Tag::Draft || ask.path.ends_with("/check") {
                 &drafts
             } else {
                 &quick
