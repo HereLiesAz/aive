@@ -774,6 +774,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_tls_usable(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_antagonist_case_refusal(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_antagonist_ceiling(
@@ -1376,6 +1378,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_tls_usable(uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_aive_ffi_fn_func_antagonist_case_refusal(`seat`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,`chosen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_antagonist_ceiling(`hostBudget`: RustBuffer.ByValue,`hostSpent`: Long,`ownBudget`: RustBuffer.ByValue,`again`: Byte,uniffi_out_err: Pointer, 
@@ -1729,6 +1733,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_tls_usable() and 0xFFFF) != 39289) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_antagonist_case_refusal() and 0xFFFF) != 57386) {
@@ -28769,6 +28776,19 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterOptionalTypePointRecord.lower(`focus`),
         FfiConverterUInt.lower(`maxSpores`),
         FfiConverterUInt.lower(`maxAssociations`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether the Rust clients can make a secure connection on this processor. Kotlin keeps its own client where they cannot.
+         */ fun `tlsUsable`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_tls_usable(
+    
+        _status)
 }
     )
     }

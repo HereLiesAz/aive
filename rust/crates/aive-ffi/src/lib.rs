@@ -46,12 +46,18 @@ pub mod signals;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 77;
+pub const ABI_VERSION: u32 = 78;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
 pub fn abi_version() -> u32 {
     ABI_VERSION
+}
+
+/// Whether the Rust clients can make a secure connection on this processor. Kotlin keeps its own client where they cannot.
+#[uniffi::export]
+pub fn tls_usable() -> bool {
+    aive_runtime::llm::cpu_supported()
 }
 
 /// Kind of Echo step, in Kotlin's enum order (the sort tie-break).

@@ -252,6 +252,11 @@ pub fn build_client_with_roots(extra_roots_der: &[Vec<u8>]) -> Result<HttpClient
 }
 
 /// Refuses a processor the crypto provider cannot run on.
+/// Whether this processor can run the TLS the Rust clients use; where it cannot, [`build_client`] refuses.
+pub fn cpu_supported() -> bool {
+    graviola::util::is_cpu_supported()
+}
+
 fn require_cpu(supported: bool) -> Result<(), ClientError> {
     if supported {
         Ok(())

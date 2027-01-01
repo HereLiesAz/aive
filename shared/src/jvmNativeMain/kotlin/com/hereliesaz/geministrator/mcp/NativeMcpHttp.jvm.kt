@@ -1,7 +1,14 @@
 package com.hereliesaz.geministrator.mcp
 
 import com.hereliesaz.geministrator.NativeAsyncRuntime
+import com.hereliesaz.geministrator.NativeCore
 import uniffi.aive_ffi.McpServerException
+import uniffi.aive_ffi.tlsUsable
+
+internal actual fun nativeTlsUsable(): Boolean = runCatching {
+    NativeCore.require()
+    tlsUsable()
+}.getOrDefault(false)
 
 internal actual suspend fun nativeMcpPost(
     url: String,
