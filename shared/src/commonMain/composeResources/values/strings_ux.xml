@@ -84,6 +84,7 @@
     <string name="repo_disconnect">Disconnect</string>
     <string name="repo_github_sign_in">Sign in with GitHub</string>
     <string name="repo_github_open">Copy code and open GitHub</string>
+    <string name="repo_github_come_back">Paste the code at GitHub, approve, then come back here. GitHub will not bring you back.</string>
     <string name="repo_github_failed">GitHub did not sign you in: %1$s</string>
     <string name="repo_keep_title">Private repository</string>
     <string name="repo_keep_lead">Keeps what your swarms produce, your archived hives and sealed backups in %1$s, a private repository on your account. Anything shaped like a key is masked.</string>

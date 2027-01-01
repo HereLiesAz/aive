@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## GitHub sign-in survives the trip to the browser (2027-01-01)
+
+- **Fixed** signing in gave up if one request failed while you were in the browser (Android blocks a background app's network). It now keeps waiting until GitHub answers or the code expires.
+- **Added** a line under the code saying to come back to the app, since GitHub does not send you.
+
 ## Agents can read the app's documentation (2027-01-01)
 
 - **Changed** every documentation page in the repository is packed into the app when it is built, not only the top of `docs/`.

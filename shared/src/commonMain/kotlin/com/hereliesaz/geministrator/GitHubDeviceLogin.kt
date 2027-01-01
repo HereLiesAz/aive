@@ -77,17 +77,30 @@ class GitHubDeviceLogin(
         null
     }
 
-    /** Waits until the keeper has entered the code, and returns the access token. Throws when GitHub refuses or the code expires. */
+    /**
+     * Waits until the keeper has entered the code, and returns the access token. Throws when GitHub refuses or the code expires.
+     * A request that fails does not end the wait: the keeper is in a browser meanwhile, and Android blocks a background app's
+     * network, so the next one after they come back is the one that counts.
+     */
     suspend fun await(challenge: Challenge): String {
         var interval = challenge.intervalSeconds.coerceAtLeast(1)
         var waited = 0
+        var lastFailure: Exception? = null
         while (waited < challenge.expiresInSeconds) {
             delay(interval * 1000L)
             waited += interval
-            val reply = post(
-                "$baseUrl/login/oauth/access_token",
-                "client_id" to clientId, "device_code" to challenge.deviceCode, "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
-            )
+            val reply = try {
+                post(
+                    "$baseUrl/login/oauth/access_token",
+                    "client_id" to clientId, "device_code" to challenge.deviceCode, "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failed: Exception) {
+                lastFailure = failed
+                continue
+            }
+            lastFailure = null
             reply["access_token"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)?.let { return it }
             when (val error = reply["error"]?.jsonPrimitive?.contentOrNull) {
                 "authorization_pending" -> Unit
@@ -95,7 +108,8 @@ class GitHubDeviceLogin(
                 else -> error(error ?: "no token")
             }
         }
-        error("expired_token")
+        // Every request since the last answer failed: say why rather than that the code ran out.
+        throw lastFailure ?: IllegalStateException("expired_token")
     }
 
     private suspend fun post(url: String, vararg form: Pair<String, String>): JsonObject {
