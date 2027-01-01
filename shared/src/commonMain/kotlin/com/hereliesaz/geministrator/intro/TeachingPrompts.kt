@@ -95,7 +95,7 @@ object TeachingPrompts {
         append("smaller: a list of exactly ${TeachingLimits.SMALLER_STEPS} tiny moves splitting the same action, each at most ${TeachingLimits.SMALLER_STEP_MAX_WORDS} words\n")
         append("bridge: optional\n")
         append("\nRules: name a control only by its exact name, in double quotes, and only this one or one already taught. No web addresses, no markup, no code. Never ask for a key, a login or a password. ")
-        append("Vocabulary: user (the person), queen, swarm, hive (the goal), creature, Messages, Story, Source, Nanny, Orphan, Host, Edit view. Do not claim how many hives the user has.\n")
+        append("Vocabulary: user (the person), queen, swarm, hive (the goal), creature, Messages, History, Source, Nanny, Orphan, Host, Edit view. Do not claim how many hives the user has.\n")
         if (first) {
             append("This is the first step: in explain, say in your own words that you read a short summary of the user's setup, never their goals or keys, and that free Sources may log what they get. ")
             append("Use the words summary, goals, keys and the phrase free Sources may log.\n")

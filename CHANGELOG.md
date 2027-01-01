@@ -8,6 +8,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 - **Added** on a Source's page: account sign-in on desktop, as on Android. OpenRouter and Hugging Face; Pollinations once its public client id is in `gradle.properties`.
 - **Fixed** two of the queen's messages that sent you to the "Keeper's room": they name Evolve.
+- **Changed** "the Story" is now called History.
 
 ## Desktop: sign-in with Google, and the torn window (2027-01-01)
 

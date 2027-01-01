@@ -24,7 +24,7 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 New controls need the keeper's agreement first.
 
 - **Owner.** Account sign-in for Pollinations needs its public client ID, set as `aive.pollinationsOAuthClientId` in `gradle.properties`.
-- **Owner.** Some of the queen's messages still name parts of the old interface: a creature's "Mind" and "The Story" (`strings.xml`). Choose the words.
+- **Owner.** Some of the queen's messages still name parts of the old interface: a creature's "Mind" (`strings.xml`). Choose the words.
 - **Owner.** One event in the ecology ledger is not drawn: capillaries need a design from you ([ecology](Ecology-and-the-Swarm.md), "The ledger").
 
 ## 4. Providers, agents and integrations

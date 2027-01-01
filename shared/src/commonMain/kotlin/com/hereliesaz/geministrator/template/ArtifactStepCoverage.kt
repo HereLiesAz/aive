@@ -47,7 +47,7 @@ object ArtifactStepCoverage {
         ArtifactStep("actions/read", ArtifactStepStatus.Built, listOf("read-one-item"), "Through a connected tool; an address on claude.ai cannot be read."),
         ArtifactStep("actions/list", ArtifactStepStatus.Built, listOf("list-connected-source")),
         ArtifactStep("actions/delete", ArtifactStepStatus.Built, listOf("remove-in-connected-source"), "Over a tool that asks on every call."),
-        ArtifactStep("actions/open", ArtifactStepStatus.CannotRun, note = "It only shows a hosted artifact to the person. The Story already shows what a step made."),
+        ArtifactStep("actions/open", ArtifactStepStatus.CannotRun, note = "It only shows a hosted artifact to the person. History already shows what a step made."),
         ArtifactStep("actions/pin-unpin", ArtifactStepStatus.CannotRun, note = "It pins to the claude.ai sidebar."),
         ArtifactStep("actions/upload-assets", ArtifactStepStatus.Built, listOf("add-assets-to-repository"), "Files on a repository branch; there is no hosted asset store."),
         ArtifactStep("actions/artifact-data", ArtifactStepStatus.Built, listOf("query-connected-rows", "change-connected-rows"), "Against a database or sheet tool the user connected."),
