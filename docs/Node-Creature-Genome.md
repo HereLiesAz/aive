@@ -101,15 +101,15 @@ A clone inherits its parent's effective token cap. A pair's child gets the midpo
 
 ## Survival
 
-`Trophic.kt`. A creature is fed when its output is used. A role's trophic reserve (0 to 100) is fed from 50, hungry from 20, starving above 0 and starved at 0; the rates are in [Trophic support](Ecology-and-the-Swarm.md#trophic-support-delivery-consumption-acceptance). A hatched role at 0 can go dormant after a run settles: disabled, never deleted, its memory and lineage kept. That is off until the keeper turns it on in Evolve › **Decisions** › **Starved roles** (durable key `trophic.prune`). A dormant role wakes, whatever the switch says, when its reserve, worked out again from the record, is above 0: what starved it was taken back, such as a poor verdict you changed. Switching it on yourself ends the dormancy too, and a role you switched off is never woken.
+`Resonance.kt`. A creature gains Resonance when its output is used. A role's Resonance (0 to 100) is resonant from 50, faint from 20, fading above 0 and silent at 0; the rates are in [Resonance](Ecology-and-the-Swarm.md#resonance-delivery-consumption-acceptance). A hatched role at 0 can go dormant after a run settles: disabled, never deleted, its memory and lineage kept. That is off until the keeper turns it on in Evolve › **Decisions** › **Silent roles** (durable key `resonance.prune`). A dormant role wakes, whatever the switch says, when its Resonance, worked out again from the record, is above 0: what silenced it was taken back, such as a poor verdict you changed. Switching it on yourself ends the dormancy too, and a role you switched off is never woken.
 
 ## Competition
 
-Trophic factor is limited. A consumer releases one read's worth (4), or one approval's (8) if it is a reviewer, however many producers fed it. It is shared among the producers whose output it accepted, rounded down to a whole hundredth. Redundant producers thin each other out, and a sole producer is paid in full. The lines of one place ([places](Procedural-Ecosystem.md#c-places-and-lines)) count as one producer: each is paid its share in full.
+What a consumer gives is limited. It releases one read's worth (4), or one approval's (8) if it is a reviewer, however many producers fed it. It is shared among the producers whose output it accepted, rounded down to a whole hundredth. Redundant producers thin each other out, and a sole producer is paid in full. The lines of one place ([places](Procedural-Ecosystem.md#c-places-and-lines)) count as one producer: each is paid its share in full.
 
 ## What the queen, the Nanny and the Antagonist can read
 
-`RoleReport.kt`. A role's report says what it is made of and the numbers it has earned from settled runs: Echo, trophic reserve and its state, and the traits above. A number nobody reported is left out, never shown as zero. The queen reads it in her planner packet and in the plan reviewer's role list. The Nanny and the Antagonist get one block for every creature in the hive when their request is made. Nothing explains a number to them or acts on it.
+`RoleReport.kt`. A role's report says what it is made of and the numbers it has earned from settled runs: Echo, Resonance and its state, and the traits above. A number nobody reported is left out, never shown as zero. The queen reads it in her planner packet and in the plan reviewer's role list. The Nanny and the Antagonist get one block for every creature in the hive when their request is made. Nothing explains a number to them or acts on it.
 
 ## The Antagonist
 
@@ -117,7 +117,7 @@ Trophic factor is limited. A consumer releases one read's worth (4), or one appr
 
 A required agent, alongside the queen. It is always in the active roster, even when a saved roster leaves it out or marks it disabled; the keeper's edits to its instructions stand. It is known by its role ID as well as its name, so renaming it changes nothing here.
 
-**What it does not do.** It does not mutate, give birth, starve or die. It is never a parent or a pollinator, is never retired, and builds no Echo.
+**What it does not do.** It does not mutate, give birth, fall silent or die. It is never a parent or a pollinator, is never retired, and builds no Echo.
 
 **What it does.** It looks for all weak spots, so it sees every creature in the hive and the numbers it has earned. A criticism it returns lowers a producer's Echo by the same rule as any reviewer's.
 

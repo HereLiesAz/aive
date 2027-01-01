@@ -166,11 +166,11 @@ struct Sleeper {
 #[derive(Deserialize)]
 struct WakeAsk {
     roles: Vec<Sleeper>,
-    /// Reserves as the record stands now.
+    /// Resonance as the record stands now.
     balances: BTreeMap<String, i32>,
 }
 
-/// The dormant creatures whose reserve is no longer spent: what silenced them was taken back. One the record says
+/// The dormant creatures whose Resonance is no longer spent: what silenced them was taken back. One the record says
 /// nothing of stays as it is.
 fn wake(ask: WakeAsk) -> Vec<String> {
     ask.roles
@@ -276,25 +276,25 @@ fn checked(results: &[Judged]) -> Option<Checked> {
 #[derive(Deserialize)]
 struct Asked {
     id: String,
-    /// Its reserve from being taken up; none where the record says nothing of it.
-    reserve: Option<i32>,
+    /// Its Resonance from being taken up; none where the record says nothing of it.
+    resonance: Option<i32>,
 }
 
 #[derive(Deserialize)]
-struct FedAsk {
+struct ResonanceAsk {
     candidates: Vec<Asked>,
-    /// The reserve of one the record says nothing of.
+    /// The Resonance of one the record says nothing of.
     start: i32,
 }
 
-/// Who is asked for being taken up: the one better fed than every other that could be. None where two share the most,
+/// Who is asked for being taken up: the one with more Resonance than every other that could be. None where two share the most,
 /// and the usual one then stands.
-fn best_fed(ask: &FedAsk) -> Option<&str> {
-    let reserve = |c: &Asked| c.reserve.unwrap_or(ask.start);
-    let most = ask.candidates.iter().map(reserve).max()?;
-    let mut fed = ask.candidates.iter().filter(|c| reserve(c) == most);
-    let first = fed.next()?;
-    fed.next().is_none().then_some(first.id.as_str())
+fn most_resonant(ask: &ResonanceAsk) -> Option<&str> {
+    let resonance = |c: &Asked| c.resonance.unwrap_or(ask.start);
+    let most = ask.candidates.iter().map(resonance).max()?;
+    let mut top = ask.candidates.iter().filter(|c| resonance(c) == most);
+    let first = top.next()?;
+    top.next().is_none().then_some(first.id.as_str())
 }
 
 pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
@@ -304,7 +304,7 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
         "wake" => write(&wake(read(json)?)),
         "confidence" => write(&confidence(&read(json)?)),
         "checked" => write(&checked(&read::<Vec<Judged>>(json)?)),
-        "bestFed" => write(&best_fed(&read(json)?)),
+        "mostResonant" => write(&most_resonant(&read(json)?)),
         _ => Err(unknown(&format!("evolution.{op}"))),
     }
 }
@@ -403,14 +403,14 @@ mod tests {
     fn only_a_dormant_creature_with_a_reserve_wakes() {
         let ask = json!({
             "roles": [
-                {"id": "fed", "enabled": false, "dormant": true},
+                {"id": "heard", "enabled": false, "dormant": true},
                 {"id": "spent", "enabled": false, "dormant": true},
                 {"id": "unrecorded", "enabled": false, "dormant": true},
                 {"id": "off-by-hand", "enabled": false, "dormant": false},
             ],
-            "balances": {"fed": 1, "spent": 0, "off-by-hand": 5000},
+            "balances": {"heard": 1, "spent": 0, "off-by-hand": 5000},
         });
-        assert_eq!(call("wake", &ask.to_string()).unwrap(), r#"["fed"]"#);
+        assert_eq!(call("wake", &ask.to_string()).unwrap(), r#"["heard"]"#);
     }
 
     #[test]
@@ -459,21 +459,21 @@ mod tests {
 
     #[test]
     fn the_one_fed_above_the_rest_is_asked() {
-        let ask = |a, b| FedAsk {
+        let ask = |a, b| ResonanceAsk {
             candidates: vec![
                 Asked {
                     id: "a".to_owned(),
-                    reserve: a,
+                    resonance: a,
                 },
                 Asked {
                     id: "b".to_owned(),
-                    reserve: b,
+                    resonance: b,
                 },
             ],
             start: 5000,
         };
-        assert_eq!(best_fed(&ask(Some(400), None)), Some("b"));
-        assert_eq!(best_fed(&ask(Some(9000), None)), Some("a"));
-        assert_eq!(best_fed(&ask(None, None)), None);
+        assert_eq!(most_resonant(&ask(Some(400), None)), Some("b"));
+        assert_eq!(most_resonant(&ask(Some(9000), None)), Some("a"));
+        assert_eq!(most_resonant(&ask(None, None)), None);
     }
 }

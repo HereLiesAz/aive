@@ -241,7 +241,7 @@ class ApplicationRuntime private constructor(
 ) {
     init {
         // Who is asked follows who is taken up; a history that cannot be read says nothing, and the usual role stands.
-        providerRegistry.reserves = { runCatchingCancellable { trophicBalances(null) }.getOrDefault(emptyMap()) }
+        providerRegistry.resonances = { runCatchingCancellable { resonanceBalances(null) }.getOrDefault(emptyMap()) }
     }
 
     /** This device's key for signing the project files it exports. */
@@ -516,7 +516,7 @@ class ApplicationRuntime private constructor(
                 com.hereliesaz.geministrator.workflow.improvement.verdictScoreBatch(it, runId.value, approved, nowEpochMillis())
             }.isNotEmpty()
             if (written) {
-                // A verdict can take back what starved a creature.
+                // A verdict can take back what silenced a creature.
                 try {
                     wakeDormantRoles()
                 } catch (cancellation: CancellationException) {
@@ -3925,23 +3925,23 @@ class ApplicationRuntime private constructor(
      */
     internal suspend fun roleReportsFor(roles: Collection<RoleDefinition>): Map<RoleDefinitionId, String> {
         var echo = EchoHistory()
-        var trophic = TrophicHistory()
+        var resonance = ResonanceHistory()
         var operational = OperationalHistory()
         val marks = swarmMarks()
         for (run in settledRunsBefore(null)) {
             val reports = usageReports(run)
             echo = echo.advance(run, reports, memoryAuthorsOfRun(run))
-            trophic = trophic.advance(
+            resonance = resonance.advance(
                 run, reports, run.id.value in marks.keeperPoor, marks.pointsOf(run.id.value), run.id.value in marks.queenPoor,
             )
             operational = operational.advance(run, reports)
         }
-        return roleReports(roles, echo.withBirths(roles.toList()).balances, trophic.balances, operationalTraits(operational.profiles))
+        return roleReports(roles, echo.withBirths(roles.toList()).balances, resonance.balances, operationalTraits(operational.profiles))
     }
 
     /**
-     * Each of [roles]' Echo and reserve as the record now stands, for the queen to read. One never seen stands at no
-     * Echo and the starting reserve. The Echo is null where the core that reads it is not there.
+     * Each of [roles]' Echo and Resonance as the record now stands, for the queen to read. One never seen stands at no
+     * Echo and the starting Resonance. The Echo is null where the core that reads it is not there.
      */
     internal suspend fun creatureHoldings(roles: Collection<RoleDefinition>): Map<RoleDefinitionId, Pair<Int?, Int>> {
         val echo = try {
@@ -3951,9 +3951,9 @@ class ApplicationRuntime private constructor(
         } catch (_: NativeCoreUnavailable) {
             null
         }
-        val reserves = trophicBalances(null)
-        val start = EcologyValueBook.now().trophicStart
-        return roles.associate { it.id to (echo?.let { held -> held[it.id] ?: 0 } to (reserves[it.id] ?: start)) }
+        val resonances = resonanceBalances(null)
+        val start = EcologyValueBook.now().resonanceStart
+        return roles.associate { it.id to (echo?.let { held -> held[it.id] ?: 0 } to (resonances[it.id] ?: start)) }
     }
 
     /** Who wrote each stored memory the run's requests carried, from the live memory layer; empty if none is attached. */
@@ -3968,13 +3968,13 @@ class ApplicationRuntime private constructor(
     private suspend fun usageReports(run: WorkflowRun) = persistence.events.forRun(run.id)
         .filterIsInstance<com.hereliesaz.geministrator.events.ProviderUsageRecorded>()
 
-    /** The trophic reserve each role held when [before] began, from settled earlier runs only (see Trophic.kt). */
-    internal suspend fun loadTrophicHistory(before: WorkflowRun): Map<RoleDefinitionId, Int> = trophicBalances(before)
+    /** The Resonance each role had when [before] began, from settled earlier runs only (see Resonance.kt). */
+    internal suspend fun loadResonanceHistory(before: WorkflowRun): Map<RoleDefinitionId, Int> = resonanceBalances(before)
 
-    /** The reserves the runs settled by [before] leave, each as its verdict and review now stand. */
-    private suspend fun trophicBalances(before: WorkflowRun?): Map<RoleDefinitionId, Int> {
+    /** The Resonance the runs settled by [before] leave, each as its verdict and review now stand. */
+    private suspend fun resonanceBalances(before: WorkflowRun?): Map<RoleDefinitionId, Int> {
         val marks = swarmMarks()
-        return settledRunsBefore(before).fold(TrophicHistory()) { history, run ->
+        return settledRunsBefore(before).fold(ResonanceHistory()) { history, run ->
             history.advance(
                 run, usageReports(run), run.id.value in marks.keeperPoor, marks.pointsOf(run.id.value), run.id.value in marks.queenPoor,
             )
@@ -4038,16 +4038,16 @@ class ApplicationRuntime private constructor(
     }
 
     /**
-     * Send the roles whose trophic reserve is spent dormant: switched off, never deleted, and woken by
-     * [wakeDormantRoles] when what starved them is taken back. Skips any role a saved hive still names and everything
+     * Send the roles whose Resonance is spent dormant: switched off, never deleted, and woken by
+     * [wakeDormantRoles] when what silenced them is taken back. Skips any role a saved hive still names and everything
      * while a run is live, so no plan loses a worker mid-flight. Returns the roles retired. Called only when the keeper
      * has switched pruning on.
      */
-    internal suspend fun pruneStarvedRoles(): List<RoleDefinitionId> {
+    internal suspend fun pruneSilentRoles(): List<RoleDefinitionId> {
         if (liveRuns.value.any { it.unfinished } || reviewsPending()) return emptyList()
-        val balances = trophicBalances(null)
+        val balances = resonanceBalances(null)
         val named = persistence.definitions.all().flatMap { it.tasks }.mapNotNull { it.roleId }.toSet()
-        val retired = starvedRoles(persistence.roles.all(), balances).filter { it.id !in named }
+        val retired = silentRoles(persistence.roles.all(), balances).filter { it.id !in named }
         val asleep = roleMutex.withLock {
             // As each stands now: one edited or named meanwhile keeps the edit.
             val chosen = retired.map { it.id }.toSet()
@@ -4060,13 +4060,13 @@ class ApplicationRuntime private constructor(
     }
 
     /**
-     * Wakes each dormant role whose reserve, worked out from the record as it now stands, is no longer spent
+     * Wakes each dormant role whose Resonance, worked out from the record as it now stands, is no longer spent
      * (docs/Procedural-Ecosystem.md, section 4). Waking takes no switch. Returns the roles woken.
      */
     internal suspend fun wakeDormantRoles(): List<RoleDefinitionId> {
         val asleep = persistence.roles.all().filter { it.dormant && !it.enabled }
         if (asleep.isEmpty()) return emptyList()
-        val waking = wakingRoles(asleep, trophicBalances(null))
+        val waking = wakingRoles(asleep, resonanceBalances(null))
         if (waking.isEmpty()) return emptyList()
         val woken = roleMutex.withLock {
             // Read again: the record took time to work out, and the role may have been changed meanwhile.
@@ -4444,7 +4444,7 @@ class ApplicationRuntime private constructor(
                         collectiveEvidence.dependencyProcessObservations(run, reports, persistence.artifacts)
                     },
                     creatureReports = { run ->
-                        // The whole hive, not only the run's creatures: a weak spot can sit in one that is starving, one that
+                        // The whole hive, not only the run's creatures: a weak spot can sit in one that is fading, one that
                         // has never worked, or an unadopted child. The run's own snapshot wins for a role it holds.
                         val roster = (persistence.roles.all().associateBy { it.id } + run.roleSnapshot.associateBy { it.id })
                             .values.filter { it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }

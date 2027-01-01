@@ -27,7 +27,7 @@ import com.hereliesaz.geministrator.resources.card_any_source
 import com.hereliesaz.geministrator.resources.card_measure_budget
 import com.hereliesaz.geministrator.resources.card_measure_echo
 import com.hereliesaz.geministrator.resources.card_measure_integrity
-import com.hereliesaz.geministrator.resources.card_measure_reserve
+import com.hereliesaz.geministrator.resources.card_measure_resonance
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -179,7 +179,7 @@ private fun signedMark(points: Int): String = if (points > 0) "+$points" else po
 
 internal fun creatureCardFacts(
     run: WorkflowRun, taskId: String, roles: Collection<RoleDefinition>, reports: List<ProviderUsageRecorded>,
-    echo: Map<RoleDefinitionId, Int>, trophic: Map<RoleDefinitionId, Int>, traits: Map<RoleDefinitionId, OperationalTraits>,
+    echo: Map<RoleDefinitionId, Int>, resonance: Map<RoleDefinitionId, Int>, traits: Map<RoleDefinitionId, OperationalTraits>,
     peerEvents: List<com.hereliesaz.geministrator.workflow.CognitiveEvent> = emptyList(),
     inDispute: Boolean = false,
     usualPace: Map<com.hereliesaz.geministrator.domain.AgentProviderId, Long> = emptyMap(),
@@ -187,14 +187,14 @@ internal fun creatureCardFacts(
 ): CreatureCardFacts {
     val definition = run.definitionSnapshot ?: return CreatureCardFacts()
     val id = TaskDefinitionId(taskId)
-    val needs = creatureNeeds(id, definition, run, roles, reports, echo, trophic, traits)
+    val needs = creatureNeeds(id, definition, run, roles, reports, echo, resonance, traits)
     val taskRun = run.taskRuns[id]
     val roleId = taskRun?.assignedRoleId ?: definition.tasks.firstOrNull { it.id == id }?.roleId
     val role = roleId?.let { r -> run.roleSnapshot.firstOrNull { it.id == r } ?: BuiltInRoles.all.firstOrNull { it.id == r } }
     val measures = listOfNotNull(
         needs?.let { CardMeasure(Res.string.card_measure_integrity, it.integrity, "") },
         needs?.echoHundredths?.let { CardMeasure(Res.string.card_measure_echo, (it / 100).coerceIn(0, 100), echoStateOf(it, EcologyValueBook.at(run.createdAtEpochMillis)).name) },
-        needs?.trophicHundredths?.let { CardMeasure(Res.string.card_measure_reserve, (it / 100).coerceIn(0, 100), trophicStateOf(it).name) },
+        needs?.resonanceHundredths?.let { CardMeasure(Res.string.card_measure_resonance, (it / 100).coerceIn(0, 100), resonanceStateOf(it).name) },
         needs?.budget?.let { CardMeasure(Res.string.card_measure_budget, it.coerceIn(0, 100), "") },
     )
     val marks = roleId?.let { r -> swarmMarks.marks.values.mapNotNull { it[r] } }.orEmpty()

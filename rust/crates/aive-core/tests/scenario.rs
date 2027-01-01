@@ -193,7 +193,7 @@ fn verify_names_the_first_divergent_tick_when_a_rule_changes() {
 }
 
 #[test]
-fn a_flagged_node_with_no_cull_input_starves_into_culling() {
+fn a_flagged_node_with_no_cull_input_falls_silent_into_culling() {
     let mut state = State::new(Rules::default());
     let root = [Input::Command(Command::SpawnBud {
         parent: None,
@@ -226,7 +226,7 @@ fn a_flagged_node_with_no_cull_input_starves_into_culling() {
     }
     assert!(
         began.is_some(),
-        "reserve should reach zero and begin a cull"
+        "Resonance should reach zero and begin a cull"
     );
     assert!(matches!(
         state.nodes.get(target).unwrap().lifecycle,

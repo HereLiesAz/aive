@@ -56,40 +56,40 @@ const WRITES: [&str; 3] = ["RepositoryWrite", "ShellExecution", "PullRequestCrea
 /// are not here.
 const VALUES: &[(&str, i32, i32, &str)] = &[
     (
-        "trophic.start",
+        "resonance.start",
         0,
         10_000,
-        "reserve a creature is first seen with, in hundredths of a point",
+        "Resonance a creature is first seen with, in hundredths of a point",
     ),
     (
-        "trophic.read",
+        "resonance.read",
         0,
         10_000,
-        "reserve for output a later step completed with",
+        "Resonance for output a later step completed with",
     ),
     (
-        "trophic.approval",
+        "resonance.approval",
         0,
         10_000,
-        "reserve for output a reviewing creature approved",
+        "Resonance for output a reviewing creature approved",
     ),
     (
-        "trophic.barren",
+        "resonance.barren",
         0,
         10_000,
-        "reserve lost by a swarm in which nothing used the output",
+        "Resonance lost by a swarm in which nothing used the output",
     ),
     (
-        "trophic.fed",
+        "resonance.resonant",
         0,
         10_000,
-        "reserve from which a creature counts as fed",
+        "Resonance from which a creature counts as resonant",
     ),
     (
-        "trophic.hungry",
+        "resonance.faint",
         0,
         10_000,
-        "reserve from which a creature counts as hungry",
+        "Resonance from which a creature counts as faint",
     ),
     (
         "mutation.chance",
@@ -452,9 +452,9 @@ pub(crate) struct Creature {
     tools: Vec<String>,
     surfaces: Vec<String>,
     instructions: String,
-    /// Its Echo and trophic reserve as the record now stands, in hundredths; none where they are not known.
+    /// Its Echo and Resonance as the record now stands, in hundredths; none where they are not known.
     echo: Option<i32>,
-    reserve: Option<i32>,
+    resonance: Option<i32>,
 }
 
 #[derive(Deserialize, Clone, Default)]
@@ -644,11 +644,11 @@ fn short(text: &str, max: usize) -> String {
 
 /// What an operation outside the set was after.
 fn denied_op(op: &str) -> Reason {
-    // Nothing of hers wipes: Echo is a measurement and a reserve is a record, so neither is set by anyone.
+    // Nothing of hers wipes: Echo is a measurement and Resonance is a record, so neither is set by anyone.
     if matches!(
         op,
         "creature.echo"
-            | "creature.reserve"
+            | "creature.resonance"
             | "birth.inheritShare"
             | "mutation.echoThatAdds"
             | "mutation.echoPercent"
@@ -1185,7 +1185,7 @@ fn value_change(world: &mut Situation, asked: &Asked, change: &mut Change) -> Re
     let name = asked.text("value")?;
     let Some(&(_, low, high, _)) = VALUES.iter().find(|v| v.0 == name) else {
         return Err(match name.as_str() {
-            "trophic.mark" => Reason::Scoring,
+            "resonance.mark" => Reason::Scoring,
             other if other.starts_with("antagonist") => Reason::Rule,
             other => denied_op(other),
         });
@@ -1290,7 +1290,7 @@ fn prompt(situation: &Situation) -> String {
     }
     out.push_str(
         "\nNot yours to change, and refused: the keeper's rules, scoring, approvals, permissions, tool ceilings and \
-         spend caps. Nor is Echo, or how it is counted, or a creature's reserve. The Antagonist is not \
+         spend caps. Nor is Echo, or how it is counted, or a creature's Resonance. The Antagonist is not \
          yours to change.\n",
     );
     if run.untrusted {
@@ -1327,11 +1327,11 @@ fn prompt(situation: &Situation) -> String {
         }
     }
     out.push_str(
-        "Creatures (id | name | awake | Source | Echo, reserve | instructions, shown for those with a step here):\n",
+        "Creatures (id | name | awake | Source | Echo, Resonance | instructions, shown for those with a step here):\n",
     );
     for creature in &situation.creatures {
-        let held = match (creature.echo, creature.reserve) {
-            (Some(echo), Some(reserve)) => format!("{echo}, {reserve}"),
+        let held = match (creature.echo, creature.resonance) {
+            (Some(echo), Some(resonance)) => format!("{echo}, {resonance}"),
             _ => "none".to_owned(),
         };
         out.push_str(&format!(
@@ -1379,7 +1379,7 @@ mod tests {
                 creature("writer", &[], &[])
             ],
             "sources": ["p"],
-            "values": {"trophic.read": 400}
+            "values": {"resonance.read": 400}
         }))
         .unwrap()
     }
@@ -1414,7 +1414,7 @@ mod tests {
         for (asked, expected) in [
             (json!({"op": "score.give"}), Reason::Scoring),
             (
-                json!({"op": "value.set", "value": "trophic.mark", "number": 0}),
+                json!({"op": "value.set", "value": "resonance.mark", "number": 0}),
                 Reason::Scoring,
             ),
             (
@@ -1524,11 +1524,11 @@ mod tests {
         let mut s = live();
         for c in &mut s.creatures {
             c.echo = Some(7_000);
-            c.reserve = Some(100);
+            c.resonance = Some(100);
         }
         for asked in [
             json!({"op": "creature.echo", "creature": "writer", "number": 0}),
-            json!({"op": "creature.reserve", "creature": "writer", "number": 10_000}),
+            json!({"op": "creature.resonance", "creature": "writer", "number": 10_000}),
             json!({"op": "value.set", "value": "echo.strangerPerPoint", "number": 1_000}),
             json!({"op": "value.set", "value": "echo.septic", "number": 10_000}),
             json!({"op": "value.set", "value": "kinship.model", "number": 0}),
@@ -1623,7 +1623,7 @@ mod tests {
         );
         let verdict = check(
             &s,
-            &[json!({"op": "value.set", "value": "trophic.read", "number": 500})],
+            &[json!({"op": "value.set", "value": "resonance.read", "number": 500})],
         );
         assert_eq!(verdict.accepted[0].was, Some(400));
     }

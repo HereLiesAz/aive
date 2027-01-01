@@ -5,7 +5,7 @@
 
 use crate::arena::{Arena, NodeId};
 use crate::hash::{hash_f32_slice, hash_u32_slice, hash_u64_slice, FNV_OFFSET};
-use crate::hygiene::{cull_trigger_for_trophic, flag_for_echo, ECHO_MAX, TROPHIC_START};
+use crate::hygiene::{cull_trigger_for_resonance, flag_for_echo, ECHO_MAX, RESONANCE_START};
 use crate::lifecycle::{transition, HygieneFlag, LifecycleTrigger, NodeLifecycle};
 use crate::ring::EventRing;
 use crate::snapshot::{EdgeColumns, NodeColumns, PulseColumns, RenderSnapshot};
@@ -50,8 +50,8 @@ pub struct Rules {
     pub node_radius: f32,
     /// Echo (hundredths) a node on a strong closed loop gains per tick. NEW rule.
     pub cycle_echo_per_tick: i32,
-    /// Trophic reserve (hundredths) a flagged node loses per tick. NEW rule.
-    pub trophic_drain_per_tick: i32,
+    /// Resonance (hundredths) a flagged node loses per tick. NEW rule.
+    pub resonance_drain_per_tick: i32,
     /// Capacity of the in-state event log.
     pub log_capacity: usize,
 }
@@ -67,7 +67,7 @@ impl Default for Rules {
             wave_start_radius: 0.1,
             node_radius: 0.3,
             cycle_echo_per_tick: 400,
-            trophic_drain_per_tick: 50,
+            resonance_drain_per_tick: 50,
             log_capacity: 256,
         }
     }
@@ -86,8 +86,8 @@ pub struct Node {
     pub age_ticks: u32,
     /// Echo in hundredths (`0..=10000`).
     pub echo: i32,
-    /// Trophic reserve in hundredths (`0..=10000`).
-    pub trophic: i32,
+    /// Resonance in hundredths (`0..=10000`).
+    pub resonance: i32,
 }
 
 /// A directed filament.
@@ -324,7 +324,7 @@ impl State {
                     lifecycle: NodeLifecycle::Spawning,
                     age_ticks: 0,
                     echo: 0,
-                    trophic: TROPHIC_START,
+                    resonance: RESONANCE_START,
                 });
                 fx.push(DomainEffect::NodeSpawned { id });
                 if let Some(p) = parent {
@@ -455,12 +455,12 @@ impl State {
     ///    (`cycle_echo_per_tick`); at septic Echo they are flagged via
     ///    [`flag_for_echo`] (`CircularReasoning`).
     /// 2. Remaining Active nodes whose trust is below the floor get `TrustDrift`.
-    /// 3. Flagged nodes lose trophic reserve each tick; at zero
-    ///    [`cull_trigger_for_trophic`] begins a cull.
+    /// 3. Flagged nodes lose Resonance each tick; at zero
+    ///    [`cull_trigger_for_resonance`] begins a cull.
     fn hygiene(&mut self, fx: &mut Vec<DomainEffect>) {
         let floor = self.rules.trust_floor;
         let rate = self.rules.cycle_echo_per_tick;
-        let drain = self.rules.trophic_drain_per_tick;
+        let drain = self.rules.resonance_drain_per_tick;
         let slots = self.nodes.slot_count();
         let mut adj: Vec<Vec<u32>> = vec![Vec::new(); slots];
         for e in &self.edges {
@@ -495,8 +495,8 @@ impl State {
                     }
                 }
                 NodeLifecycle::Flagged { .. } => {
-                    n.trophic = (n.trophic - drain).max(0);
-                    if let Some(t) = cull_trigger_for_trophic(n.trophic) {
+                    n.resonance = (n.resonance - drain).max(0);
+                    if let Some(t) = cull_trigger_for_resonance(n.resonance) {
                         if let Ok(next) = transition(n.lifecycle, t) {
                             n.lifecycle = next;
                             fx.push(DomainEffect::NodeCullingStarted { id });
@@ -582,7 +582,7 @@ impl State {
         let ledgers: Vec<u32> = self
             .nodes
             .iter()
-            .flat_map(|(_, n)| [n.echo as u32, n.trophic as u32])
+            .flat_map(|(_, n)| [n.echo as u32, n.resonance as u32])
             .collect();
         h = hash_u32_slice(h, &ledgers);
         let targets: Vec<f32> = self.edges.iter().map(|e| e.target_flux).collect();

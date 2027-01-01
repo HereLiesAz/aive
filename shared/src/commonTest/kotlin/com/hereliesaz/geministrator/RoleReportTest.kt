@@ -14,11 +14,11 @@ class RoleReportTest {
 
     @Test
     fun aReportNamesWhatTheRoleIsMadeOfAndLeavesOutWhatIsNotKnown() {
-        val bare = roleReport(engineer, echoHundredths = null, trophicHundredths = null, traits = null, synapseCapacity = null)
+        val bare = roleReport(engineer, echoHundredths = null, resonanceHundredths = null, traits = null, synapseCapacity = null)
         assertTrue(bare.startsWith("Implementation Engineer [implementation-engineer]"))
         assertTrue("authorities Implement" in bare && "needs RepositoryRead, RepositoryWrite" in bare)
         // An unreported number is not printed as zero.
-        assertFalse("Echo" in bare || "trophic" in bare || "tier" in bare || "synapse" in bare)
+        assertFalse("Echo" in bare || "resonance" in bare || "tier" in bare || "synapse" in bare)
     }
 
     @Test
@@ -26,9 +26,9 @@ class RoleReportTest {
         val child = engineer.copy(id = RoleDefinitionId("child"), parents = listOf(engineer.id, RoleDefinitionId("b")),
             toolCeiling = listOf("search", "read"), preferredProviderId = AgentProviderId("acme"))
         val traits = OperationalTraits(ModelTier.Dusk, Tolerance.Wide, null, SignalEfficiency.Fast)
-        val line = roleReport(child, echoHundredths = 3_450, trophicHundredths = 1_000, traits = traits, synapseCapacity = 3)
+        val line = roleReport(child, echoHundredths = 3_450, resonanceHundredths = 1_000, traits = traits, synapseCapacity = 3)
         assertTrue("Echo 34" in line, line)
-        assertTrue("trophic reserve 10 (starving)" in line, line)
+        assertTrue("resonance 10 (fading)" in line, line)
         assertTrue("tier Dusk; tolerance Wide; signal Fast" in line, line)
         assertFalse("resilience" in line) // unreported stays out
         assertTrue("tools limited to read, search" in line && "prefers source acme" in line && "born of 2 parents" in line, line)
@@ -38,7 +38,7 @@ class RoleReportTest {
     @Test
     fun everyRoleGetsAReportEvenWithNoNumbers() {
         val reports = roleReports(listOf(engineer, BuiltInRoles.QaEngineer), echo = mapOf(engineer.id to 500),
-            trophic = emptyMap(), traits = emptyMap())
+            resonance = emptyMap(), traits = emptyMap())
         assertEquals(setOf(engineer.id, BuiltInRoles.QaEngineer.id), reports.keys)
         assertTrue("Echo 5" in reports.getValue(engineer.id))
         assertFalse("Echo" in reports.getValue(BuiltInRoles.QaEngineer.id))

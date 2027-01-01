@@ -1072,7 +1072,7 @@
     <string name="agent_answer_send">Send answer</string>
     <string name="card_measure_integrity">Integrity</string>
     <string name="card_measure_echo">Echo</string>
-    <string name="card_measure_reserve">Reserve</string>
+    <string name="card_measure_resonance">Resonance</string>
     <string name="card_measure_budget">Budget left</string>
     <string name="card_any_source">Any Source</string>
     <string name="queen_level_quiet">Quiet</string>
@@ -1377,9 +1377,9 @@
     <string name="device_row_diagnostics_detail">Crash reports and what you share</string>
     <string name="places_not_adopted">It could not be adopted.</string>
     <string name="places_adopt_and_use">Adopt and use</string>
-    <string name="places_starved_roles">Starved roles</string>
-    <string name="places_starved_roles_switch">Switch off roles that starve</string>
-    <string name="places_starved_roles_note">A hatched role starves when the steps after it keep leaving its work unused. When a swarm ends, a starved role that no saved hive names goes dormant. Nothing is deleted: it waits under New, wakes if what starved it is taken back, and you can adopt it again.</string>
+    <string name="places_silent_roles">Silent roles</string>
+    <string name="places_silent_roles_switch">Switch off roles that fall silent</string>
+    <string name="places_silent_roles_note">A hatched role falls silent when the steps after it keep leaving its work unused. When a swarm ends, a silent role that no saved hive names goes dormant. Nothing is deleted: it waits under New, wakes if what silenced it is taken back, and you can adopt it again.</string>
     <string name="settings_section_licences">Licences</string>
     <string name="sectionlead_licences">What the app is made of, and on what terms</string>
     <string name="licences_app">This app</string>

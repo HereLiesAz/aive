@@ -83,13 +83,13 @@ class EvolvePanelTest {
 
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test
-    fun theKeeperSwitchesStarvedRolesOffFromDecisions() = androidx.compose.ui.test.runComposeUiTest {
+    fun theKeeperSwitchesSilentRolesOffFromDecisions() = androidx.compose.ui.test.runComposeUiTest {
         val prune = androidx.compose.runtime.mutableStateOf(false)
-        val actions = WorldPlaceActions(runs = { emptyList() }, openRun = {}, train = { _, _ -> false }, pruneStarved = prune)
+        val actions = WorldPlaceActions(runs = { emptyList() }, openRun = {}, train = { _, _ -> false }, pruneSilent = prune)
         setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, onClose = {}) }
-        onNodeWithTag("evolve-prune-starved").assertDoesNotExist()
-        onNodeWithTag("evolve-open-starved").performClick()
-        onNodeWithTag("evolve-prune-starved").performClick()
+        onNodeWithTag("evolve-prune-silent").assertDoesNotExist()
+        onNodeWithTag("evolve-open-silent").performClick()
+        onNodeWithTag("evolve-prune-silent").performClick()
         assertTrue(prune.value)
     }
 

@@ -67,7 +67,7 @@ aive eval --arrangements --go --held-back --store dish.jsonl   # cultures kept t
 The tenth is `alone`: one agent with the same tokens.
 
 It also says what became of each opening claim (stage 4, claims and feeding, here only): how many claims someone quoted, which is what
-their authors are fed by, and what share of wrong and of right claims **fell**. A claim has fallen when nobody in its line who held its
+gives their authors Resonance, and what share of wrong and of right claims **fell**. A claim has fallen when nobody in its line who held its
 answer to begin with holds it at the end. A quotation shorter than 12 characters does not count. Built 2026-12-30, not yet run.
 
 Each agent is also asked, in the same words in every arrangement, to say on a line of its own which of the others changed its mind

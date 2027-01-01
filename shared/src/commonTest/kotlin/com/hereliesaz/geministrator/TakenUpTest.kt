@@ -13,10 +13,10 @@ class TakenUpTest {
 
     @Test
     fun theBetterFedRoleIsAskedAndATieAsksNeitherMore() {
-        assertEquals(qa.id, bestFed(listOf(engineer, qa), mapOf(qa.id to 7_000)))
-        assertEquals(engineer.id, bestFed(listOf(engineer, qa), mapOf(qa.id to 100)))
-        assertNull(bestFed(listOf(engineer, qa), emptyMap()))
-        assertNull(bestFed(listOf(engineer), mapOf(engineer.id to 9_000)))
+        assertEquals(qa.id, mostResonant(listOf(engineer, qa), mapOf(qa.id to 7_000)))
+        assertEquals(engineer.id, mostResonant(listOf(engineer, qa), mapOf(qa.id to 100)))
+        assertNull(mostResonant(listOf(engineer, qa), emptyMap()))
+        assertNull(mostResonant(listOf(engineer), mapOf(engineer.id to 9_000)))
     }
 
     @Test

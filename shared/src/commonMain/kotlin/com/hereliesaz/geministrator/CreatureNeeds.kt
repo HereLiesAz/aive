@@ -59,8 +59,8 @@ internal data class CreatureNeeds(
     val reviewRejections: Int = 0,
     /** Cumulative recorded Echo in hundredths of one point; null when no comparable history exists. */
     val echoHundredths: Int? = null,
-    /** Cumulative trophic reserve in hundredths (see Trophic.kt); null when no downstream evidence exists. */
-    val trophicHundredths: Int? = null,
+    /** Cumulative Resonance in hundredths (see Resonance.kt); null when no downstream evidence exists. */
+    val resonanceHundredths: Int? = null,
     /** Distinct stored memory nodes carried in this task's successful requests (MemoryProvenance.kt); null when unreported. */
     val memoryNodesCarried: Int? = null,
     /** Delivered inputs whose producer's role is septic (Echo 85 or more): each costs this task 2 integrity. */
@@ -198,13 +198,13 @@ internal val LocalModelUsageReports = staticCompositionLocalOf<List<ProviderUsag
 /** Observed operational traits per agent role (OperationalGenome.kt), rebuilt like Echo. */
 internal val LocalOperationalTraits = staticCompositionLocalOf<Map<RoleDefinitionId, OperationalTraits>> { emptyMap() }
 
-/** Shared trophic reserve per agent role (Trophic.kt), rebuilt the same way as Echo. */
-internal val LocalCumulativeTrophic = staticCompositionLocalOf<Map<RoleDefinitionId, Int>> { emptyMap() }
+/** Shared Resonance per agent role (Resonance.kt), rebuilt the same way as Echo. */
+internal val LocalCumulativeResonance = staticCompositionLocalOf<Map<RoleDefinitionId, Int>> { emptyMap() }
 
 /** What crossed each of the shown hive's dependencies over its settled runs (TissueLife.kt), by (upstream, downstream) task ids. */
 internal val LocalSynapseUse = staticCompositionLocalOf<Map<Pair<String, String>, SynapseUse>> { emptyMap() }
 
-/** The swarms judged poor: their reserves count as barren, and a creature born of one says so. */
+/** The swarms judged poor: their Resonance counts them as barren, and a creature born of one says so. */
 internal val LocalSwarmMarks = staticCompositionLocalOf { com.hereliesaz.geministrator.workflow.improvement.SwarmMarks() }
 
 /** What each provider's requests usually took over the settled runs before the shown one (TissueLife.kt); a provider with too little record is absent. */
@@ -414,7 +414,7 @@ internal fun creatureNeeds(
     roles: Collection<RoleDefinition>,
     modelReports: List<ProviderUsageRecorded> = emptyList(),
     cumulative: Map<RoleDefinitionId, Int> = emptyMap(),
-    trophic: Map<RoleDefinitionId, Int> = emptyMap(),
+    resonance: Map<RoleDefinitionId, Int> = emptyMap(),
     traits: Map<RoleDefinitionId, OperationalTraits> = emptyMap(),
 ): CreatureNeeds? {
     val tasks = definition.tasks.associateBy(TaskDefinition::id)
@@ -515,7 +515,7 @@ internal fun creatureNeeds(
         reviewRevisions = reviewOutcomes.count { it.second == ArtifactVerdict.Revise },
         reviewRejections = reviewOutcomes.count { it.second == ArtifactVerdict.Reject },
         echoHundredths = echoHundredths,
-        trophicHundredths = if (agent(taskId)) taskRun?.assignedRoleId?.let(trophic::get) else null,
+        resonanceHundredths = if (agent(taskId)) taskRun?.assignedRoleId?.let(resonance::get) else null,
         memoryNodesCarried = reportedMemoryReads(run, modelReports)[taskId]?.size,
         septicInputs = septicInputs,
         synapses = if (capacity == null) null else partners.size,

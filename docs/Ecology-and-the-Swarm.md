@@ -20,7 +20,7 @@ What a life event is read from today:
 | Kinship | Provider, reported model, instructions and declared contract of two roles |
 | Echo | Deliveries, memory reads and returned reviews, by who produced them |
 | Integrity | Attempts, failure, septic inputs and synapses over capacity in this run |
-| Trophic reserve | Whether consumers accepted the output |
+| Resonance | Whether consumers accepted the output |
 | Budget left | Tokens spent against the role's cap |
 | Held output | `TaskDefinition.holdOutput` |
 | Egg, and its growth | An unreleased task, and the status of the tasks that feed it |
@@ -107,9 +107,9 @@ The rules of life never override the person's explicit choices; they show the co
 
 ## Evidence
 
-`creatureNeeds` (`CreatureNeeds.kt`) is the record the card's Capabilities read: Integrity, Echo, Reserve and Budget left. Its other fields (output delivered, near-clone, review counts, memory nodes carried, traits, synapses) are computed and not shown on the card. **Integrity** is 100, less 15 for each attempt after the first, 40 for a failure, 2 for each septic input and 2 for each synapse over capacity.
+`creatureNeeds` (`CreatureNeeds.kt`) is the record the card's Capabilities read: Integrity, Echo, Resonance and Budget left. Its other fields (output delivered, near-clone, review counts, memory nodes carried, traits, synapses) are computed and not shown on the card. **Integrity** is 100, less 15 for each attempt after the first, 40 for a failure, 2 for each septic input and 2 for each synapse over capacity.
 
-None of these readings changes routing, approval, spend or execution, with one exception: trophic dormancy where its switch is on.
+None of these readings changes routing, approval, spend or execution, with one exception: dormancy by Resonance where its switch is on.
 
 ### Reported-model kinship evidence
 
@@ -144,22 +144,22 @@ An agent's Echo is rebuilt from its settled runs and their journals, so reopenin
 
 Steps apply in order of report time within a run, and of settlement across runs, clamped to 0 to 100 after each. The run on screen starts from the runs settled before it was created. A missing snapshot or model leaves the value unknown. Memory, returned criticism and septic contagion are in [Echo](Node-Creature-Genome.md#echo-feedback-from-the-self); what a child inherits is in [fertility and Echo inheritance](Node-Creature-Genome.md#which-pair-and-echo-inheritance).
 
-### Trophic support: delivery, consumption, acceptance
+### Resonance: delivery, consumption, acceptance
 
-`Trophic.kt`. Delivery is what Echo counts; it is not what feeds. **Every attempt counts** (the owner, 2027-01-01): each attempt's output is judged, one output used by one step counts once however often that step was tried, and a verdict given is not taken back by a later attempt. A producer-to-consumer path in a settled run is judged by what the consumer did with it:
+`Resonance.kt`. Delivery is what Echo counts; it is not what gives Resonance. **Every attempt counts** (the owner, 2027-01-01): each attempt's output is judged, one output used by one step counts once however often that step was tried, and a verdict given is not taken back by a later attempt. A producer-to-consumer path in a settled run is judged by what the consumer did with it:
 
 | Outcome | Evidence | Effect on the producer's role |
 |---|---|---|
 | Unknown | No delivery report for the consumer's session, or the consumer has not finished | none |
-| Ignored | Consumer finished, its session reported its inputs, the artifact was not among them | starvation evidence |
+| Ignored | Consumer finished, its session reported its inputs, the artifact was not among them | barren evidence |
 | Delivered | Reached the consumer, which then failed | none |
 | Consumed | A reviewer completed with it but stated no attributable verdict | none |
-| Accepted | A non-reviewer completed with it (+4), or a reviewer stated Approve (+8, instead of the +4) | fed |
-| Rejected | A reviewer stated Revise or Reject | starvation evidence |
+| Accepted | A non-reviewer completed with it (+4), or a reviewer stated Approve (+8, instead of the +4) | gains Resonance |
+| Rejected | A reviewer stated Revise or Reject | barren evidence |
 
-A task with no planned dependents is exempt: its output goes to the keeper. A role is **barren** in a run only when every one of its downstream paths is known and none was accepted. The reserve starts at 50, gains the rates above (shared as in [Competition](Node-Creature-Genome.md#competition)), and loses 10 per barren run (provisional). A role with no downstream evidence is unreported. The queen's marks on an ended swarm also move it, one point to the unit ([reward learning](architecture/REWARD_LEARNING.md#ruled-2026-12-30-the-queen-reviews-every-ended-swarm)); a swarm either of you judged poor feeds nobody, and your poor verdict also costs a barren run.
+A task with no planned dependents is exempt: its output goes to the keeper. A role is **barren** in a run only when every one of its downstream paths is known and none was accepted. Resonance starts at 50, gains the rates above (shared as in [Competition](Node-Creature-Genome.md#competition)), and loses 10 per barren run (provisional). A role with no downstream evidence is unreported. The queen's marks on an ended swarm also move it, one point to the unit ([reward learning](architecture/REWARD_LEARNING.md#ruled-2026-12-30-the-queen-reviews-every-ended-swarm)); a swarm either of you judged poor gives nobody any, and your poor verdict also costs a barren run.
 
-**Dormancy** disables a role whose reserve is 0 and never deletes it or any memory. Only a hatched, enabled agent role is eligible; one that a saved hive names is skipped, and nothing goes dormant while a run is live. It is off by default; the switch is Evolve › **Decisions** › **Starved roles**. A dormant role wakes when its reserve, worked out again from the record, is above 0 (`evolution.wake`, `ApplicationRuntime.wakeDormantRoles`). A role that starves while its output is plainly used would show the rates are wrong.
+**Dormancy** disables a role whose Resonance is 0 and never deletes it or any memory. Only a hatched, enabled agent role is eligible; one that a saved hive names is skipped, and nothing goes dormant while a run is live. It is off by default; the switch is Evolve › **Decisions** › **Silent roles**. A dormant role wakes when its Resonance, worked out again from the record, is above 0 (`evolution.wake`, `ApplicationRuntime.wakeDormantRoles`). A role that falls silent while its output is plainly used would show the rates are wrong.
 
 ## Light in the spatial hive
 

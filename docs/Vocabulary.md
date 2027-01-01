@@ -16,7 +16,7 @@ protocol fields do not follow it.
 | **Antagonist** | `AntagonistWatch`, `AntagonistTakeover`, `RoleTakeover` | The required agent beside the queen that challenges unasked and may plead to take over one role; its takeover ask is a card. |
 | **Tardigrade** | memory clerk (`MemoryFlights.kt`, the local memory-clerk models) | The water bears that walk the memory network and collect a finished creature's spores. |
 | **Queen** | the built-in orchestrator role (id and stored name `orchestrator` / "Orchestrator", `domain/Roles.kt`) | Her creature in the world, its card and the log's captions. One mapping (`roleDisplayName`, `keeperName()` in `domain/RoleDisplayName.kt`) turns the stored name into Queen at display; saved data and logic keep the stored id. |
-| **Integrity**, **Echo**, **Reserve**, **Budget left** | `CreatureNeeds` (`needs.integrity` and the rest) | The four measures on a creature's card. Never HP, never Mood. |
+| **Integrity**, **Echo**, **Resonance**, **Budget left** | `CreatureNeeds` (`needs.integrity` and the rest) | The four measures on a creature's card. Never HP, never Mood. |
 | **Your instructions** | `RoleDefinition.keeperInstructions` | Your own standing instructions on the creature card's **Role** tab (the queen's included), added to its prompt for every step of swarms that start afterwards. Distinct from the role's own text, which the Nanny may propose changes to, and from Memory, which is read-only. |
 | **MCP servers** | MCP server (`mcp_*` keys) | Kept with its engineering name. Evolve > Tools. |
 | **Sources** | provider (`ProviderCatalog`; the A2A `provider` field stays technical) | Evolve > Sources: where an agent's answers come from. |

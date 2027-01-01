@@ -1,8 +1,8 @@
-//! Hygiene, trust (Echo and trophic reserve) and culling rules, ported from the
+//! Hygiene, trust (Echo and Resonance) and culling rules, ported from the
 //! Kotlin app as pure functions. Every rule names its Kotlin source; see
 //! `docs/RUST-HYGIENE-RULES.md` for the table and the ambiguities.
 //!
-//! Units follow Kotlin: Echo and trophic reserve are in hundredths of a point
+//! Units follow Kotlin: Echo and Resonance are in hundredths of a point
 //! (`i32`), kinship is `0..=100`. Where Kotlin behaviour is ambiguous it is kept
 //! as is.
 //!
@@ -326,52 +326,52 @@ pub fn integrity(attempt: i32, failed: bool, septic_inputs: i32, synapse_excess:
         .clamp(0, 100)
 }
 
-// ------------------------------------------------------------- Trophic
+// ------------------------------------------------------------- Resonance
 
-/// Reserve a role is first observed with. `Trophic.kt:166`.
-pub const TROPHIC_START: i32 = 5_000;
-/// Reserve cap. `Trophic.kt:167`.
-pub const TROPHIC_MAX: i32 = 10_000;
-/// Credit for an accepted read. `Trophic.kt:170`.
-pub const TROPHIC_READ: i32 = 400;
-/// Credit for a reviewer's approval. `Trophic.kt:173`.
-pub const TROPHIC_APPROVAL: i32 = 800;
-/// Loss per barren run. `Trophic.kt:180`.
-pub const TROPHIC_BARREN_RUN: i32 = 1_000;
-/// Fed at or above. `Trophic.kt:182`.
-pub const TROPHIC_FED: i32 = 5_000;
-/// Hungry at or above. `Trophic.kt:183`.
-pub const TROPHIC_HUNGRY: i32 = 2_000;
+/// Resonance a role is first observed with. `Resonance.kt:166`.
+pub const RESONANCE_START: i32 = 5_000;
+/// Resonance cap. `Resonance.kt:167`.
+pub const RESONANCE_MAX: i32 = 10_000;
+/// Credit for an accepted read. `Resonance.kt:170`.
+pub const RESONANCE_READ: i32 = 400;
+/// Credit for a reviewer's approval. `Resonance.kt:173`.
+pub const RESONANCE_APPROVAL: i32 = 800;
+/// Loss per barren run. `Resonance.kt:180`.
+pub const RESONANCE_BARREN_RUN: i32 = 1_000;
+/// Resonant at or above. `Resonance.kt:182`.
+pub const RESONANCE_RESONANT: i32 = 5_000;
+/// Faint at or above. `Resonance.kt:183`.
+pub const RESONANCE_FAINT: i32 = 2_000;
 
-/// Where a reserve stands. `Trophic.kt:156-163`.
+/// Where a Resonance stands. `Resonance.kt:156-163`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TrophicState {
+pub enum ResonanceState {
     /// At least 5000.
-    Fed,
+    Resonant,
     /// 2000 to 4999.
-    Hungry,
+    Faint,
     /// 1 to 1999.
-    Starving,
+    Fading,
     /// Zero.
-    Starved,
+    Silent,
 }
 
-/// State of a reserve in hundredths.
-pub fn trophic_state_of(hundredths: i32) -> TrophicState {
-    if hundredths >= TROPHIC_FED {
-        TrophicState::Fed
-    } else if hundredths >= TROPHIC_HUNGRY {
-        TrophicState::Hungry
+/// State of a Resonance in hundredths.
+pub fn resonance_state_of(hundredths: i32) -> ResonanceState {
+    if hundredths >= RESONANCE_RESONANT {
+        ResonanceState::Resonant
+    } else if hundredths >= RESONANCE_FAINT {
+        ResonanceState::Faint
     } else if hundredths > 0 {
-        TrophicState::Starving
+        ResonanceState::Fading
     } else {
-        TrophicState::Starved
+        ResonanceState::Silent
     }
 }
 
-/// What one producer-to-consumer path shows. `Trophic.kt:23-41`.
+/// What one producer-to-consumer path shows. `Resonance.kt:23-41`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TrophicOutcome {
+pub enum ResonanceOutcome {
     /// No evidence either way.
     Unknown,
     /// The finished consumer reported its inputs and the artifact was not among them.
@@ -409,55 +409,55 @@ pub enum Verdict {
 }
 
 /// Judges one path. `delivered` is `None` when delivery is unreported (or the
-/// consumer never ran). `Trophic.kt:49-76`.
-pub fn trophic_outcome(
+/// consumer never ran). `Resonance.kt:49-76`.
+pub fn resonance_outcome(
     delivered: Option<bool>,
     status: ConsumerStatus,
     reviewer: bool,
     verdict: Option<Verdict>,
-) -> TrophicOutcome {
+) -> ResonanceOutcome {
     let Some(delivered) = delivered else {
-        return TrophicOutcome::Unknown;
+        return ResonanceOutcome::Unknown;
     };
     if !delivered {
         return if status == ConsumerStatus::Pending {
-            TrophicOutcome::Unknown
+            ResonanceOutcome::Unknown
         } else {
-            TrophicOutcome::Ignored
+            ResonanceOutcome::Ignored
         };
     }
     if reviewer {
         if let Some(v) = verdict {
             return if v == Verdict::Approve {
-                TrophicOutcome::Accepted
+                ResonanceOutcome::Accepted
             } else {
-                TrophicOutcome::Rejected
+                ResonanceOutcome::Rejected
             };
         }
     }
     match status {
-        ConsumerStatus::Completed if reviewer => TrophicOutcome::Consumed,
-        ConsumerStatus::Completed => TrophicOutcome::Accepted,
-        _ => TrophicOutcome::Delivered,
+        ConsumerStatus::Completed if reviewer => ResonanceOutcome::Consumed,
+        ConsumerStatus::Completed => ResonanceOutcome::Accepted,
+        _ => ResonanceOutcome::Delivered,
     }
 }
 
-/// One judged path of a settled run. `Trophic.kt:94-99`.
+/// One judged path of a settled run. `Resonance.kt:94-99`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TrophicPath {
+pub struct ResonancePath {
     /// The producing role.
     pub role: u32,
     /// The consuming task.
     pub consumer: u32,
     /// Outcome.
-    pub outcome: TrophicOutcome,
+    pub outcome: ResonanceOutcome,
     /// True when the accepting consumer is a reviewer.
     pub reviewer: bool,
 }
 
-/// What a role's outputs earned in one run. `Trophic.kt:79-91`.
+/// What a role's outputs earned in one run. `Resonance.kt:79-91`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TrophicRunEvidence {
+pub struct ResonanceRunEvidence {
     /// Accepted worker reads.
     pub reads: i32,
     /// Accepted reviewer approvals.
@@ -470,28 +470,28 @@ pub struct TrophicRunEvidence {
 
 /// Per-role evidence: a consumer releases one read's (or approval's) worth,
 /// split among the producers it accepted, rounded down. A role with no accepted
-/// path that is not barren is absent. `Trophic.kt:131-145`.
-pub fn trophic_evidence(paths: &[TrophicPath]) -> BTreeMap<u32, TrophicRunEvidence> {
+/// path that is not barren is absent. `Resonance.kt:131-145`.
+pub fn resonance_evidence(paths: &[ResonancePath]) -> BTreeMap<u32, ResonanceRunEvidence> {
     let mut sharing: BTreeMap<u32, i32> = BTreeMap::new();
     for p in paths
         .iter()
-        .filter(|p| p.outcome == TrophicOutcome::Accepted)
+        .filter(|p| p.outcome == ResonanceOutcome::Accepted)
     {
         *sharing.entry(p.consumer).or_insert(0) += 1;
     }
     let mut credit: BTreeMap<u32, i32> = BTreeMap::new();
     for p in paths
         .iter()
-        .filter(|p| p.outcome == TrophicOutcome::Accepted)
+        .filter(|p| p.outcome == ResonanceOutcome::Accepted)
     {
         let pot = if p.reviewer {
-            TROPHIC_APPROVAL
+            RESONANCE_APPROVAL
         } else {
-            TROPHIC_READ
+            RESONANCE_READ
         };
         *credit.entry(p.role).or_insert(0) += pot / sharing[&p.consumer];
     }
-    let mut by_role: BTreeMap<u32, Vec<&TrophicPath>> = BTreeMap::new();
+    let mut by_role: BTreeMap<u32, Vec<&ResonancePath>> = BTreeMap::new();
     for p in paths {
         by_role.entry(p.role).or_default().push(p);
     }
@@ -499,7 +499,7 @@ pub fn trophic_evidence(paths: &[TrophicPath]) -> BTreeMap<u32, TrophicRunEviden
     for (role, own) in by_role {
         let accepted = |rev: bool| {
             own.iter()
-                .filter(|p| p.outcome == TrophicOutcome::Accepted && p.reviewer == rev)
+                .filter(|p| p.outcome == ResonanceOutcome::Accepted && p.reviewer == rev)
                 .count() as i32
         };
         let (reads, approvals) = (accepted(false), accepted(true));
@@ -507,7 +507,7 @@ pub fn trophic_evidence(paths: &[TrophicPath]) -> BTreeMap<u32, TrophicRunEviden
             && own.iter().all(|p| {
                 matches!(
                     p.outcome,
-                    TrophicOutcome::Ignored | TrophicOutcome::Rejected
+                    ResonanceOutcome::Ignored | ResonanceOutcome::Rejected
                 )
             });
         if reads + approvals == 0 && !barren {
@@ -515,7 +515,7 @@ pub fn trophic_evidence(paths: &[TrophicPath]) -> BTreeMap<u32, TrophicRunEviden
         }
         out.insert(
             role,
-            TrophicRunEvidence {
+            ResonanceRunEvidence {
                 reads,
                 approvals,
                 barren,
@@ -526,20 +526,20 @@ pub fn trophic_evidence(paths: &[TrophicPath]) -> BTreeMap<u32, TrophicRunEviden
     out
 }
 
-/// Applies one settled run's evidence to the reserves. A role with no evidence
-/// is untouched. `Trophic.kt:193-203`.
-pub fn advance_trophic(
+/// Applies one settled run's evidence to the Resonance. A role with no evidence
+/// is untouched. `Resonance.kt:193-203`.
+pub fn advance_resonance(
     balances: &mut BTreeMap<u32, i32>,
-    evidence: &BTreeMap<u32, TrophicRunEvidence>,
+    evidence: &BTreeMap<u32, ResonanceRunEvidence>,
 ) {
     for (role, e) in evidence {
-        let before = balances.get(role).copied().unwrap_or(TROPHIC_START);
+        let before = balances.get(role).copied().unwrap_or(RESONANCE_START);
         let after = if e.barren {
-            before - TROPHIC_BARREN_RUN
+            before - RESONANCE_BARREN_RUN
         } else {
             before + e.credit
         };
-        balances.insert(*role, after.clamp(0, TROPHIC_MAX));
+        balances.insert(*role, after.clamp(0, RESONANCE_MAX));
     }
 }
 
@@ -552,18 +552,18 @@ pub struct RoleInfo {
     pub enabled: bool,
     /// An agent (not programmatic).
     pub is_agent: bool,
-    /// The Antagonist never starves.
+    /// The Antagonist never falls silent.
     pub is_antagonist: bool,
     /// Hatched from a run (founders are never retired).
     pub hatched: bool,
 }
 
 /// Roles that may be retired: enabled, hatched, non-antagonist agents whose
-/// reserve is exactly zero, in id order. `Trophic.kt:211-215`.
+/// Resonance is exactly zero, in id order. `Resonance.kt:211-215`.
 ///
 /// Ambiguity kept from Kotlin: Kotlin sorts by the id's string; ids here are
 /// numbers, so the order is numeric.
-pub fn starved_roles(roles: &[RoleInfo], balances: &BTreeMap<u32, i32>) -> Vec<u32> {
+pub fn silent_roles(roles: &[RoleInfo], balances: &BTreeMap<u32, i32>) -> Vec<u32> {
     let mut ids: Vec<u32> = roles
         .iter()
         .filter(|r| {
@@ -587,8 +587,8 @@ pub fn flag_for_echo(echo_hundredths: i32) -> Option<HygieneFlag> {
         .then_some(HygieneFlag::CircularReasoning)
 }
 
-/// Mapping (not Kotlin): a spent reserve begins culling a flagged node.
-pub fn cull_trigger_for_trophic(trophic_hundredths: i32) -> Option<LifecycleTrigger> {
-    (trophic_state_of(trophic_hundredths) == TrophicState::Starved)
+/// Mapping (not Kotlin): spent Resonance begins culling a flagged node.
+pub fn cull_trigger_for_resonance(resonance_hundredths: i32) -> Option<LifecycleTrigger> {
+    (resonance_state_of(resonance_hundredths) == ResonanceState::Silent)
         .then_some(LifecycleTrigger::BeginCull)
 }

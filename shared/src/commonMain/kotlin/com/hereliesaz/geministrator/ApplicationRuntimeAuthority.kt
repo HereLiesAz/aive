@@ -227,7 +227,7 @@ internal suspend fun ApplicationRuntime.authoritySituation(runId: WorkflowRunId)
                 surfaces = role.surfaces.map { it.alias },
                 instructions = if (role.id in working) ControlRedaction.scrub(role.instructions) else "",
                 echo = held[role.id]?.first,
-                reserve = held[role.id]?.second,
+                resonance = held[role.id]?.second,
             )
         },
         sources = providerRegistry.providerIds.map { it.value }.sorted(),

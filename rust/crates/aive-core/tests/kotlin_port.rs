@@ -1,5 +1,5 @@
 //! Kotlin test cases ported to deterministic Rust tests. Each test names the
-//! Kotlin test it mirrors (`EchoEffectsTest`, `TrophicTest`, `CreatureNeedsTest`,
+//! Kotlin test it mirrors (`EchoEffectsTest`, `ResonanceTest`, `CreatureNeedsTest`,
 //! `HatcheryTest`). The Kotlin fixtures build whole workflow runs; here the
 //! already-derived inputs (kinship, delivery, verdicts) are given directly, and
 //! the arithmetic the Kotlin assertions pin is checked exactly.
@@ -296,10 +296,10 @@ fn inherited_echo_from_a_birth() {
     assert_eq!(solo.inherited(&[a]), Some(777));
 }
 
-// ------------------------------------------------------------- Trophic
+// ------------------------------------------------------------- Resonance
 
-fn path(role: u32, consumer: u32, outcome: TrophicOutcome, reviewer: bool) -> TrophicPath {
-    TrophicPath {
+fn path(role: u32, consumer: u32, outcome: ResonanceOutcome, reviewer: bool) -> ResonancePath {
+    ResonancePath {
         role,
         consumer,
         outcome,
@@ -309,88 +309,100 @@ fn path(role: u32, consumer: u32, outcome: TrophicOutcome, reviewer: bool) -> Tr
 
 #[test]
 fn a_completed_consumer_accepts_a_read_and_an_approval_outranks_it() {
-    // TrophicTest.aCompletedConsumerAcceptsAReadAndAnApprovalOutranksIt
-    let read = trophic_evidence(&[path(ENGINEER, 1, TrophicOutcome::Accepted, false)]);
+    // ResonanceTest.aCompletedConsumerAcceptsAReadAndAnApprovalOutranksIt
+    let read = resonance_evidence(&[path(ENGINEER, 1, ResonanceOutcome::Accepted, false)]);
     assert_eq!(
         read[&ENGINEER],
-        TrophicRunEvidence {
+        ResonanceRunEvidence {
             reads: 1,
             approvals: 0,
             barren: false,
             credit: 400
         }
     );
-    let both = trophic_evidence(&[
-        path(ENGINEER, 1, TrophicOutcome::Accepted, false),
-        path(ENGINEER, 2, TrophicOutcome::Accepted, true),
+    let both = resonance_evidence(&[
+        path(ENGINEER, 1, ResonanceOutcome::Accepted, false),
+        path(ENGINEER, 2, ResonanceOutcome::Accepted, true),
     ]);
     assert_eq!((both[&ENGINEER].reads, both[&ENGINEER].approvals), (1, 1));
     let mut bal = BTreeMap::new();
-    advance_trophic(&mut bal, &both);
+    advance_resonance(&mut bal, &both);
     assert_eq!(bal[&ENGINEER], 5_000 + 400 + 800);
 }
 
 #[test]
 fn outcome_classification() {
-    // Trophic.kt:49-76 / TrophicTest.deliveryAloneIsNeitherCreditNorStarvation, ...NotPassedOver.
+    // Resonance.kt:49-76 / ResonanceTest.deliveryAloneIsNeitherCreditNorBarren, ...NotPassedOver.
     use ConsumerStatus::*;
-    use TrophicOutcome::*;
-    assert_eq!(trophic_outcome(None, Completed, false, None), Unknown);
-    assert_eq!(trophic_outcome(Some(false), Pending, false, None), Unknown);
+    use ResonanceOutcome::*;
+    assert_eq!(resonance_outcome(None, Completed, false, None), Unknown);
     assert_eq!(
-        trophic_outcome(Some(false), Completed, false, None),
+        resonance_outcome(Some(false), Pending, false, None),
+        Unknown
+    );
+    assert_eq!(
+        resonance_outcome(Some(false), Completed, false, None),
         Ignored
     );
-    assert_eq!(trophic_outcome(Some(false), Failed, false, None), Ignored);
-    assert_eq!(trophic_outcome(Some(true), Failed, false, None), Delivered);
-    assert_eq!(trophic_outcome(Some(true), Pending, false, None), Delivered);
+    assert_eq!(resonance_outcome(Some(false), Failed, false, None), Ignored);
     assert_eq!(
-        trophic_outcome(Some(true), Completed, false, None),
-        Accepted
-    );
-    assert_eq!(trophic_outcome(Some(true), Completed, true, None), Consumed);
-    assert_eq!(
-        trophic_outcome(Some(true), Completed, true, Some(Verdict::Approve)),
-        Accepted
+        resonance_outcome(Some(true), Failed, false, None),
+        Delivered
     );
     assert_eq!(
-        trophic_outcome(Some(true), Completed, true, Some(Verdict::Revise)),
+        resonance_outcome(Some(true), Pending, false, None),
+        Delivered
+    );
+    assert_eq!(
+        resonance_outcome(Some(true), Completed, false, None),
+        Accepted
+    );
+    assert_eq!(
+        resonance_outcome(Some(true), Completed, true, None),
+        Consumed
+    );
+    assert_eq!(
+        resonance_outcome(Some(true), Completed, true, Some(Verdict::Approve)),
+        Accepted
+    );
+    assert_eq!(
+        resonance_outcome(Some(true), Completed, true, Some(Verdict::Revise)),
         Rejected
     );
     assert_eq!(
-        trophic_outcome(Some(true), Failed, true, Some(Verdict::Reject)),
+        resonance_outcome(Some(true), Failed, true, Some(Verdict::Reject)),
         Rejected
     );
 }
 
 #[test]
-fn delivery_alone_is_neither_credit_nor_starvation() {
+fn delivery_alone_is_neither_credit_nor_barren() {
     // A role whose only paths are Delivered/Consumed/Unknown has no evidence at all.
     for o in [
-        TrophicOutcome::Delivered,
-        TrophicOutcome::Consumed,
-        TrophicOutcome::Unknown,
+        ResonanceOutcome::Delivered,
+        ResonanceOutcome::Consumed,
+        ResonanceOutcome::Unknown,
     ] {
         assert!(
-            trophic_evidence(&[path(ENGINEER, 1, o, false)]).is_empty(),
+            resonance_evidence(&[path(ENGINEER, 1, o, false)]).is_empty(),
             "{o:?}"
         );
     }
     // One unknown path next to an ignored one: not every path is known-bad, so not barren.
-    assert!(trophic_evidence(&[
-        path(ENGINEER, 1, TrophicOutcome::Ignored, false),
-        path(ENGINEER, 2, TrophicOutcome::Unknown, false),
+    assert!(resonance_evidence(&[
+        path(ENGINEER, 1, ResonanceOutcome::Ignored, false),
+        path(ENGINEER, 2, ResonanceOutcome::Unknown, false),
     ])
     .is_empty());
 }
 
 #[test]
-fn output_nobody_was_handed_starves_and_a_turned_back_review_is_barren() {
-    // TrophicTest.outputNobodyWasHandedStarves... and aReviewerTurningWorkBack...
-    let e = trophic_evidence(&[path(ENGINEER, 1, TrophicOutcome::Ignored, false)]);
+fn output_nobody_was_handed_and_a_turned_back_review_are_barren() {
+    // ResonanceTest.outputNobodyWasHandedIsBarren... and aReviewerTurningWorkBack...
+    let e = resonance_evidence(&[path(ENGINEER, 1, ResonanceOutcome::Ignored, false)]);
     assert_eq!(
         e[&ENGINEER],
-        TrophicRunEvidence {
+        ResonanceRunEvidence {
             reads: 0,
             approvals: 0,
             barren: true,
@@ -398,14 +410,15 @@ fn output_nobody_was_handed_starves_and_a_turned_back_review_is_barren() {
         }
     );
     let mut bal = BTreeMap::new();
-    advance_trophic(&mut bal, &e);
+    advance_resonance(&mut bal, &e);
     assert_eq!(bal[&ENGINEER], 4_000);
     assert!(
-        trophic_evidence(&[path(ENGINEER, 1, TrophicOutcome::Rejected, true)])[&ENGINEER].barren
+        resonance_evidence(&[path(ENGINEER, 1, ResonanceOutcome::Rejected, true)])[&ENGINEER]
+            .barren
     );
-    let mixed = trophic_evidence(&[
-        path(ENGINEER, 1, TrophicOutcome::Accepted, false),
-        path(ENGINEER, 2, TrophicOutcome::Rejected, true),
+    let mixed = resonance_evidence(&[
+        path(ENGINEER, 1, ResonanceOutcome::Accepted, false),
+        path(ENGINEER, 2, ResonanceOutcome::Rejected, true),
     ]);
     assert_eq!(
         (mixed[&ENGINEER].reads, mixed[&ENGINEER].barren),
@@ -414,62 +427,62 @@ fn output_nobody_was_handed_starves_and_a_turned_back_review_is_barren() {
 }
 
 #[test]
-fn history_clamps_and_five_barren_runs_starve() {
-    // TrophicTest.historyIsIdempotentClampedAndStarvationReachesZero
-    let feed = trophic_evidence(&[
-        path(ENGINEER, 1, TrophicOutcome::Accepted, false),
-        path(ENGINEER, 2, TrophicOutcome::Accepted, true),
+fn history_clamps_and_five_barren_runs_silence() {
+    // ResonanceTest.historyIsIdempotentClampedAndSilenceReachesZero
+    let feed = resonance_evidence(&[
+        path(ENGINEER, 1, ResonanceOutcome::Accepted, false),
+        path(ENGINEER, 2, ResonanceOutcome::Accepted, true),
     ]);
-    let mut fed = BTreeMap::from([(ENGINEER, 9_500)]);
-    advance_trophic(&mut fed, &feed);
-    assert_eq!(fed[&ENGINEER], TROPHIC_MAX);
+    let mut full = BTreeMap::from([(ENGINEER, 9_500)]);
+    advance_resonance(&mut full, &feed);
+    assert_eq!(full[&ENGINEER], RESONANCE_MAX);
 
-    let barren = trophic_evidence(&[path(ENGINEER, 1, TrophicOutcome::Ignored, false)]);
+    let barren = resonance_evidence(&[path(ENGINEER, 1, ResonanceOutcome::Ignored, false)]);
     let mut bal = BTreeMap::new();
-    let states: Vec<TrophicState> = (0..5)
+    let states: Vec<ResonanceState> = (0..5)
         .map(|_| {
-            advance_trophic(&mut bal, &barren);
-            trophic_state_of(bal[&ENGINEER])
+            advance_resonance(&mut bal, &barren);
+            resonance_state_of(bal[&ENGINEER])
         })
         .collect();
-    use TrophicState::*;
-    assert_eq!(states, vec![Hungry, Hungry, Hungry, Starving, Starved]);
+    use ResonanceState::*;
+    assert_eq!(states, vec![Faint, Faint, Faint, Fading, Silent]);
     assert_eq!(bal[&ENGINEER], 0);
-    advance_trophic(&mut bal, &BTreeMap::new());
+    advance_resonance(&mut bal, &BTreeMap::new());
     assert_eq!(bal[&ENGINEER], 0, "no evidence, no change");
 }
 
 #[test]
 fn a_consumers_supply_is_shared_among_the_producers_it_accepted() {
-    // TrophicTest.aConsumersSupplyIsSharedAmongTheProducersItAccepted
+    // ResonanceTest.aConsumersSupplyIsSharedAmongTheProducersItAccepted
     let (p1, p2) = (ENGINEER, 3);
-    let both = trophic_evidence(&[
-        path(p1, 9, TrophicOutcome::Accepted, false),
-        path(p2, 9, TrophicOutcome::Accepted, false),
+    let both = resonance_evidence(&[
+        path(p1, 9, ResonanceOutcome::Accepted, false),
+        path(p2, 9, ResonanceOutcome::Accepted, false),
     ]);
     assert_eq!((both[&p1].credit, both[&p2].credit), (200, 200));
     let mut bal = BTreeMap::new();
-    advance_trophic(&mut bal, &both);
+    advance_resonance(&mut bal, &both);
     assert_eq!(bal[&p1], 5_200);
-    let one = trophic_evidence(&[
-        path(p1, 9, TrophicOutcome::Accepted, false),
-        path(p2, 9, TrophicOutcome::Ignored, false),
+    let one = resonance_evidence(&[
+        path(p1, 9, ResonanceOutcome::Accepted, false),
+        path(p2, 9, ResonanceOutcome::Ignored, false),
     ]);
     assert_eq!(one[&p1].credit, 400);
     assert!(one[&p2].barren);
     assert_eq!(one[&p2].credit, 0);
     // Three producers: 400 / 3 rounds down.
-    let three = trophic_evidence(&[
-        path(1, 9, TrophicOutcome::Accepted, false),
-        path(2, 9, TrophicOutcome::Accepted, false),
-        path(3, 9, TrophicOutcome::Accepted, false),
+    let three = resonance_evidence(&[
+        path(1, 9, ResonanceOutcome::Accepted, false),
+        path(2, 9, ResonanceOutcome::Accepted, false),
+        path(3, 9, ResonanceOutcome::Accepted, false),
     ]);
     assert_eq!(three[&1].credit, 133);
 }
 
 #[test]
 fn only_a_hatched_enabled_agent_with_a_spent_reserve_is_retired_and_the_antagonist_never() {
-    // TrophicTest.onlyAHatched... and theAntagonistNeverStarvesOrIsRetired
+    // ResonanceTest.onlyAHatched... and theAntagonistNeverFallsSilentOrIsRetired
     let r = |id, enabled, is_agent, is_antagonist, hatched| RoleInfo {
         id,
         enabled,
@@ -479,21 +492,24 @@ fn only_a_hatched_enabled_agent_with_a_spent_reserve_is_retired_and_the_antagoni
     };
     let roles = [
         r(1, true, true, false, false), // founder
-        r(2, true, true, false, true),  // hatched, starved
-        r(3, true, true, false, true),  // hatched, still fed
+        r(2, true, true, false, true),  // hatched, silent
+        r(3, true, true, false, true),  // hatched, still heard
         r(4, false, true, false, true), // disabled
         r(5, true, false, false, true), // programmatic
         r(6, true, true, true, true),   // antagonist
     ];
     let balances = BTreeMap::from([(1, 0), (2, 0), (3, 4_000), (4, 0), (5, 0), (6, 0)]);
-    assert_eq!(starved_roles(&roles, &balances), vec![2]);
-    assert!(starved_roles(&roles[1..2], &BTreeMap::new()).is_empty());
-    assert_eq!(trophic_state_of(TROPHIC_HUNGRY - 1), TrophicState::Starving);
+    assert_eq!(silent_roles(&roles, &balances), vec![2]);
+    assert!(silent_roles(&roles[1..2], &BTreeMap::new()).is_empty());
+    assert_eq!(
+        resonance_state_of(RESONANCE_FAINT - 1),
+        ResonanceState::Fading
+    );
 }
 
 // ------------------------------------------------- replay-style ledger
 
-/// A deterministic Echo/trophic "run" over many settled runs, as a stream of
+/// A deterministic Echo/Resonance "run" over many settled runs, as a stream of
 /// steps. Hashing the ledger after each run is the replay check.
 fn ledger_hashes() -> Vec<u64> {
     let mut steps = Vec::new();
@@ -591,13 +607,13 @@ fn steps_round_trip_through_jsonl() {
 }
 
 #[test]
-fn bridge_maps_septic_echo_to_a_flag_and_starvation_to_culling() {
+fn bridge_maps_septic_echo_to_a_flag_and_silence_to_culling() {
     // Port mapping, not Kotlin behaviour.
     assert_eq!(flag_for_echo(8_499), None);
     assert_eq!(flag_for_echo(8_500), Some(HygieneFlag::CircularReasoning));
-    assert_eq!(cull_trigger_for_trophic(1), None);
+    assert_eq!(cull_trigger_for_resonance(1), None);
     assert_eq!(
-        cull_trigger_for_trophic(0),
+        cull_trigger_for_resonance(0),
         Some(LifecycleTrigger::BeginCull)
     );
 }

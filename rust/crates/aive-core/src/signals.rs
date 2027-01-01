@@ -5,7 +5,7 @@
 //! Every signal is a pure function of the records, so light means something happened. Missing evidence is no signal: a replayed report, one
 //! from an old session or one of a task that has gone back to Ready says nothing.
 //!
-//! The delivery rule here is Kotlin's `artifactDelivered` (`CreatureNeeds.kt`), which stays there for Echo, trophic support and the reviewer's
+//! The delivery rule here is Kotlin's `artifactDelivered` (`CreatureNeeds.kt`), which stays there for Echo, Resonance and the reviewer's
 //! pollen: they need its "unknown" apart from its "no", and the light needs only its "yes". `NativeRunSignalsTest` holds the two together.
 
 use crate::live::Parse;

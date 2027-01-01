@@ -141,7 +141,7 @@ internal fun SpatialWorld(
     onRecordUiEvent: UiEventRecorder? = null,
     onLoadEchoHistory: suspend (WorkflowRun) -> Map<RoleDefinitionId, Int>,
     onLoadMemoryAuthors: suspend (WorkflowRun) -> Map<String, Set<RoleDefinitionId>>,
-    onLoadTrophicHistory: suspend (WorkflowRun) -> Map<RoleDefinitionId, Int>,
+    onLoadResonanceHistory: suspend (WorkflowRun) -> Map<RoleDefinitionId, Int>,
     onLoadSynapseUse: suspend (WorkflowRun) -> Map<Pair<String, String>, SynapseUse>,
     onLoadUsualPace: suspend (WorkflowRun) -> Map<com.hereliesaz.geministrator.domain.AgentProviderId, Long>,
     onLoadOperationalProfiles: suspend (WorkflowRun) -> Map<RoleDefinitionId, RoleProfile>,
@@ -212,16 +212,16 @@ internal fun SpatialWorld(
             // Incomplete history must not masquerade as a zero balance.
         }
     }
-    val loadTrophic by rememberUpdatedState(onLoadTrophicHistory)
-    val trophicBaseline by produceState<Pair<WorkflowRunId, Map<RoleDefinitionId, Int>>?>(null, journalRun?.id, swarmMarks) {
+    val loadResonance by rememberUpdatedState(onLoadResonanceHistory)
+    val resonanceBaseline by produceState<Pair<WorkflowRunId, Map<RoleDefinitionId, Int>>?>(null, journalRun?.id, swarmMarks) {
         value = null
         val observed = journalRun ?: return@produceState
         try {
-            value = observed.id to loadTrophic(observed)
+            value = observed.id to loadResonance(observed)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
-            // Incomplete history must not masquerade as a full reserve.
+            // Incomplete history must not masquerade as full Resonance.
         }
     }
     val loadSynapses by rememberUpdatedState(onLoadSynapseUse)
@@ -274,11 +274,11 @@ internal fun SpatialWorld(
             operationalTraits((if (settled) history.advance(observed, modelReports) else history).profiles)
         } else emptyMap()
     }
-    val cumulativeTrophic = remember(journalRun, modelReports, trophicBaseline, swarmMarks) {
+    val cumulativeResonance = remember(journalRun, modelReports, resonanceBaseline, swarmMarks) {
         val observed = journalRun
-        val baseline = trophicBaseline
+        val baseline = resonanceBaseline
         if (observed != null && baseline?.first == observed.id) {
-            TrophicHistory(balances = baseline.second).advance(
+            ResonanceHistory(balances = baseline.second).advance(
                 observed, modelReports, observed.id.value in swarmMarks.keeperPoor, swarmMarks.pointsOf(observed.id.value),
                 observed.id.value in swarmMarks.queenPoor,
             ).balances
@@ -513,7 +513,7 @@ internal fun SpatialWorld(
             )
         },
         LocalCumulativeEcho provides cumulativeEcho,
-        LocalCumulativeTrophic provides cumulativeTrophic,
+        LocalCumulativeResonance provides cumulativeResonance,
         LocalSynapseUse provides synapseUse,
         LocalUsualPace provides usualPace,
         LocalSwarmMarks provides swarmMarks,

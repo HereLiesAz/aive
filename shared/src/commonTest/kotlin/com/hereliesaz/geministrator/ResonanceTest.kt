@@ -30,7 +30,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Delivery is not acceptance: what a producer earns depends on what its consumers did with the artifact. */
-class TrophicTest {
+class ResonanceTest {
     private val engineer = BuiltInRoles.ImplementationEngineer
     private val qa = BuiltInRoles.QaEngineer
     private val roles = listOf(engineer, qa)
@@ -42,7 +42,7 @@ class TrophicTest {
 
     // plan (engineer) -> build (engineer) -> review (QA)
     private val definition = WorkflowDefinition(
-        id = WorkflowDefinitionId("trophic"), name = "Trophic",
+        id = WorkflowDefinitionId("resonance"), name = "Resonance",
         tasks = listOf(task("plan", engineer), task("build", engineer, "plan"), task("review", qa, "build")),
     )
 
@@ -91,13 +91,13 @@ class TrophicTest {
     @Test
     fun aCompletedConsumerAcceptsAReadAndAnApprovalOutranksIt() {
         val reading = run(review = TaskRunStatus.Running)
-        val read = trophicEvidence(reading, reports(reading, fullDelivery)).getValue(engineer.id)
-        assertEquals(TrophicRunEvidence(reads = 1, approvals = 0, barren = false), read)
+        val read = resonanceEvidence(reading, reports(reading, fullDelivery)).getValue(engineer.id)
+        assertEquals(ResonanceRunEvidence(reads = 1, approvals = 0, barren = false), read)
 
         val approved = run(reviewText = "VERDICT: approve")
-        val both = trophicEvidence(approved, reports(approved, fullDelivery)).getValue(engineer.id)
-        assertEquals(TrophicRunEvidence(reads = 1, approvals = 1, barren = false), both)
-        assertEquals(5_000 + 400 + 800, TrophicHistory().advance(approved, reports(approved, fullDelivery)).balances[engineer.id])
+        val both = resonanceEvidence(approved, reports(approved, fullDelivery)).getValue(engineer.id)
+        assertEquals(ResonanceRunEvidence(reads = 1, approvals = 1, barren = false), both)
+        assertEquals(5_000 + 400 + 800, ResonanceHistory().advance(approved, reports(approved, fullDelivery)).balances[engineer.id])
     }
 
     @Test
@@ -113,7 +113,7 @@ class TrophicTest {
                 status = TaskRunStatus.Ready, attempt = 2, assignedProviderId = null, providerRunId = null, artifacts = emptyList(),
             )
         }).keepingAttempts(approved)
-        assertEquals(6_200, TrophicHistory().advance(rewound, first).balances[engineer.id])
+        assertEquals(6_200, ResonanceHistory().advance(rewound, first).balances[engineer.id])
 
         // The second attempt's output is approved too: it adds to the first, and the plan it read again is not counted twice.
         val built = approved.taskRuns.getValue(build)
@@ -125,13 +125,13 @@ class TrophicTest {
         val second = reports(again, mapOf("build" to "plan", "review" to "build")).map { report ->
             if (report.taskDefinitionId == review) report.copy(deliveredArtifactIds = setOf("run-artifact-build-2")) else report
         }
-        assertEquals(7_000, TrophicHistory().advance(again, first + second).balances[engineer.id])
+        assertEquals(7_000, ResonanceHistory().advance(again, first + second).balances[engineer.id])
     }
 
     @Test
     fun aRunJudgedPoorFeedsNobody() {
         val approved = run(reviewText = "VERDICT: approve")
-        val judged = TrophicHistory().advance(approved, reports(approved, fullDelivery), poor = true)
+        val judged = ResonanceHistory().advance(approved, reports(approved, fullDelivery), poor = true)
         assertEquals(4_000, judged.balances[engineer.id])
     }
 
@@ -139,87 +139,87 @@ class TrophicTest {
     fun aMarkIsAddedToWhatTheRunAlreadyCost() {
         val approved = run(reviewText = "VERDICT: approve")
         // The keeper's poor verdict keeps its own cost.
-        val keeper = TrophicHistory().advance(
+        val keeper = ResonanceHistory().advance(
             approved, reports(approved, fullDelivery), poor = true, marks = mapOf(engineer.id to -5),
         )
         assertEquals(3_500, keeper.balances[engineer.id])
-        val queen = TrophicHistory().advance(
+        val queen = ResonanceHistory().advance(
             approved, reports(approved, fullDelivery), marks = mapOf(engineer.id to -5), queenPoor = true,
         )
         assertEquals(4_500, queen.balances[engineer.id])
-        val good = TrophicHistory().advance(approved, reports(approved, fullDelivery), marks = mapOf(engineer.id to 2))
+        val good = ResonanceHistory().advance(approved, reports(approved, fullDelivery), marks = mapOf(engineer.id to 2))
         assertEquals(5_000 + 400 + 800 + 200, good.balances[engineer.id])
     }
 
     @Test
-    fun deliveryAloneIsNeitherCreditNorStarvation() {
+    fun deliveryAloneIsNeitherCreditNorBarren() {
         // The consumer failed after reading: delivered, never consumed.
         val failed = run(build = TaskRunStatus.Failed, review = TaskRunStatus.Running)
-        assertNull(trophicEvidence(failed, reports(failed, fullDelivery))[engineer.id])
+        assertNull(resonanceEvidence(failed, reports(failed, fullDelivery))[engineer.id])
         // No delivery report at all is unknown, not ignored.
         val unreported = run()
-        assertEquals(emptyMap(), trophicEvidence(unreported, emptyList()))
+        assertEquals(emptyMap(), resonanceEvidence(unreported, emptyList()))
         // A reviewer that completed without a stated verdict used the work; acceptance is unproven.
         val unstated = run(reviewText = null)
         val noPlan = reports(unstated, mapOf("review" to "build"))
-        assertNull(trophicEvidence(unstated, noPlan)[engineer.id]?.takeIf { it.barren })
+        assertNull(resonanceEvidence(unstated, noPlan)[engineer.id]?.takeIf { it.barren })
     }
 
     @Test
-    fun outputNobodyWasHandedStarvesAndTheLastTaskIsExempt() {
+    fun outputNobodyWasHandedIsBarrenAndTheLastTaskIsExempt() {
         val r = run()
-        val evidence = trophicEvidence(r, reports(r, mapOf("build" to "unrelated", "review" to "unrelated")))
-        assertEquals(TrophicRunEvidence(0, 0, barren = true), evidence.getValue(engineer.id))
+        val evidence = resonanceEvidence(r, reports(r, mapOf("build" to "unrelated", "review" to "unrelated")))
+        assertEquals(ResonanceRunEvidence(0, 0, barren = true), evidence.getValue(engineer.id))
         assertNull(evidence[qa.id]) // review has no dependents: its output goes to the keeper
-        assertEquals(4_000, TrophicHistory().advance(r, reports(r, mapOf("build" to "unrelated", "review" to "unrelated"))).balances[engineer.id])
+        assertEquals(4_000, ResonanceHistory().advance(r, reports(r, mapOf("build" to "unrelated", "review" to "unrelated"))).balances[engineer.id])
     }
 
     @Test
     fun aReviewerTurningWorkBackIsUsedButNotFeeding() {
         val rejected = run(review = TaskRunStatus.Failed, reviewText = "VERDICT: reject", reviewBlocked = true)
-        val evidence = trophicEvidence(rejected, reports(rejected, mapOf("build" to "unrelated", "review" to "build")))
+        val evidence = resonanceEvidence(rejected, reports(rejected, mapOf("build" to "unrelated", "review" to "build")))
         assertTrue(evidence.getValue(engineer.id).barren)
         val revised = run(reviewText = "VERDICT: revise")
-        val mixed = trophicEvidence(revised, reports(revised, fullDelivery)).getValue(engineer.id)
-        assertEquals(TrophicRunEvidence(reads = 1, approvals = 0, barren = false), mixed)
+        val mixed = resonanceEvidence(revised, reports(revised, fullDelivery)).getValue(engineer.id)
+        assertEquals(ResonanceRunEvidence(reads = 1, approvals = 0, barren = false), mixed)
     }
 
     @Test
-    fun historyIsIdempotentClampedAndStarvationReachesZero() {
+    fun historyIsIdempotentClampedAndSilenceReachesZero() {
         val feed = run("feed", reviewText = "VERDICT: approve")
-        val fed = TrophicHistory(balances = mapOf(engineer.id to 9_500)).advance(feed, reports(feed, fullDelivery))
-        assertEquals(10_000, fed.balances[engineer.id])
-        assertEquals(fed, fed.advance(feed, reports(feed, fullDelivery)))
+        val full = ResonanceHistory(balances = mapOf(engineer.id to 9_500)).advance(feed, reports(feed, fullDelivery))
+        assertEquals(10_000, full.balances[engineer.id])
+        assertEquals(full, full.advance(feed, reports(feed, fullDelivery)))
 
-        var history = TrophicHistory()
+        var history = ResonanceHistory()
         val states = (1..5).map { n ->
             val barren = run("barren-$n")
             history = history.advance(barren, reports(barren, mapOf("build" to "unrelated", "review" to "unrelated")))
-            trophicStateOf(history.balances.getValue(engineer.id))
+            resonanceStateOf(history.balances.getValue(engineer.id))
         }
-        assertEquals(listOf(TrophicState.Hungry, TrophicState.Hungry, TrophicState.Hungry,
-            TrophicState.Starving, TrophicState.Starved), states)
+        assertEquals(listOf(ResonanceState.Faint, ResonanceState.Faint, ResonanceState.Faint,
+            ResonanceState.Fading, ResonanceState.Silent), states)
         assertEquals(0, history.balances[engineer.id])
         assertEquals(0, history.advance(run("barren-6"), emptyList()).balances[engineer.id]) // no evidence, no change
     }
 
     @Test
-    fun onlyAHatchedEnabledAgentWithASpentReserveIsRetired() {
+    fun onlyAHatchedEnabledAgentWithSpentResonanceIsRetired() {
         val hatched = engineer.copy(id = RoleDefinitionId("child"), hatchedFromRunId = "run-1", enabled = true)
-        val stillFed = hatched.copy(id = RoleDefinitionId("fed"))
+        val stillHeard = hatched.copy(id = RoleDefinitionId("heard"))
         val disabled = hatched.copy(id = RoleDefinitionId("off"), enabled = false)
-        val balances = mapOf(engineer.id to 0, hatched.id to 0, stillFed.id to 100, disabled.id to 0)
-        assertEquals(listOf(hatched.id), starvedRoles(listOf(engineer, hatched, stillFed, disabled), balances).map { it.id })
-        assertEquals(emptyList(), starvedRoles(listOf(hatched), emptyMap()))
+        val balances = mapOf(engineer.id to 0, hatched.id to 0, stillHeard.id to 100, disabled.id to 0)
+        assertEquals(listOf(hatched.id), silentRoles(listOf(engineer, hatched, stillHeard, disabled), balances).map { it.id })
+        assertEquals(emptyList(), silentRoles(listOf(hatched), emptyMap()))
     }
 
     @Test
-    fun needsCarriesTheRoleReserveOnlyForAnAgent() {
+    fun needsCarriesTheRoleResonanceOnlyForAnAgent() {
         val r = run()
         val needs = assertNotNull(creatureNeeds(TaskDefinitionId("build"), definition, r, roles,
-            reports(r, fullDelivery), trophic = mapOf(engineer.id to 4_200)))
-        assertEquals(4_200, needs.trophicHundredths)
-        assertNull(assertNotNull(creatureNeeds(TaskDefinitionId("build"), definition, r, roles)).trophicHundredths)
+            reports(r, fullDelivery), resonance = mapOf(engineer.id to 4_200)))
+        assertEquals(4_200, needs.resonanceHundredths)
+        assertNull(assertNotNull(creatureNeeds(TaskDefinitionId("build"), definition, r, roles)).resonanceHundredths)
     }
 
     @Test
@@ -247,12 +247,12 @@ class TrophicTest {
             ProviderRunId("s-session-c"), model = "m", modelConsistent = true, occurredAtEpochMillis = 2L,
             deliveredArtifactIds = from.map { "s-artifact-$it" }.toSet())
         // Two producers read by one consumer split one read: 4 points between them, 2 each.
-        val both = trophicEvidence(settled, listOf(handed("p1", "p2")))
+        val both = resonanceEvidence(settled, listOf(handed("p1", "p2")))
         assertEquals(200, both.getValue(engineer.id).credit)
         assertEquals(200, both.getValue(dummy.id).credit)
-        assertEquals(5_200, TrophicHistory().advance(settled, listOf(handed("p1", "p2"))).balances[engineer.id])
-        // Handed only one, the consumer's whole read goes to it, and the one it passed over starves.
-        val one = trophicEvidence(settled, listOf(handed("p1")))
+        assertEquals(5_200, ResonanceHistory().advance(settled, listOf(handed("p1", "p2"))).balances[engineer.id])
+        // Handed only one, the consumer's whole read goes to it, and the one it passed over is left barren.
+        val one = resonanceEvidence(settled, listOf(handed("p1")))
         assertEquals(400, one.getValue(engineer.id).credit)
         assertTrue(one.getValue(dummy.id).barren)
         assertEquals(0, one.getValue(dummy.id).credit)
@@ -268,19 +268,19 @@ class TrophicTest {
             ArtifactRef(ArtifactId("run-artifact-plan"), ArtifactKind.Research, source.id, "plan", uri = "file:///plan.txt", createdAtEpochMillis = 1L)))))
         val buildTask = definition.tasks.first { it.id.value == "build" }
         val deliveries = reportedArtifactDeliveries(uriOnly, reports(uriOnly, mapOf("build" to "unrelated", "review" to "build")))
-        assertEquals(TrophicOutcome.Unknown, trophicOutcome(uriOnly, plan, buildTask, deliveries, uriOnly.roleSnapshot.associateBy { it.id }))
+        assertEquals(ResonanceOutcome.Unknown, resonanceOutcome(uriOnly, plan, buildTask, deliveries, uriOnly.roleSnapshot.associateBy { it.id }))
         // With a text artifact that the consumer was not handed, it is passed over.
         val withText = base
         val passedOver = reportedArtifactDeliveries(withText, reports(withText, mapOf("build" to "unrelated", "review" to "build")))
-        assertEquals(TrophicOutcome.Ignored, trophicOutcome(withText, plan, buildTask, passedOver, withText.roleSnapshot.associateBy { it.id }))
+        assertEquals(ResonanceOutcome.Ignored, resonanceOutcome(withText, plan, buildTask, passedOver, withText.roleSnapshot.associateBy { it.id }))
     }
 
     @Test
-    fun theAntagonistNeverStarvesOrIsRetired() {
+    fun theAntagonistNeverFallsSilentOrIsRetired() {
         val antagonist = BuiltInRoles.Antagonist.copy(hatchedFromRunId = "run-1", enabled = true)
         val hatched = engineer.copy(id = RoleDefinitionId("child"), hatchedFromRunId = "run-1", enabled = true)
         // Even spent and "hatched", the Antagonist is not on the list; the ordinary child is.
-        assertEquals(listOf(hatched.id), starvedRoles(listOf(antagonist, hatched), mapOf(antagonist.id to 0, hatched.id to 0)).map { it.id })
+        assertEquals(listOf(hatched.id), silentRoles(listOf(antagonist, hatched), mapOf(antagonist.id to 0, hatched.id to 0)).map { it.id })
     }
 
     @Test
@@ -308,7 +308,7 @@ class TrophicTest {
             val delivered = ProviderUsageRecorded(run.id, TaskDefinitionId("use"), AgentProviderId("a"),
                 ProviderRunId("s-use"), model = "m", modelConsistent = true, occurredAtEpochMillis = 2L,
                 deliveredArtifactIds = setOf("r-artifact-a", "r-artifact-b"))
-            return trophicEvidence(run, listOf(delivered)).getValue(engineer.id).credit
+            return resonanceEvidence(run, listOf(delivered)).getValue(engineer.id).credit
         }
         // Two lines to one place are each paid as the only producer; two separate producers share.
         assertEquals(credit(null) * 2, credit("p"))
@@ -326,7 +326,7 @@ class TrophicTest {
     }
 
     @Test
-    fun aDormantRoleWakesWhenItsReserveComesBack() {
+    fun aDormantRoleWakesWhenItsResonanceComesBack() {
         val asleep = engineer.copy(id = RoleDefinitionId("child"), hatchedFromRunId = "run-1", enabled = false, dormant = true)
         val spent = asleep.copy(id = RoleDefinitionId("spent"))
         val unrecorded = asleep.copy(id = RoleDefinitionId("unrecorded"))
@@ -334,6 +334,6 @@ class TrophicTest {
         val balances = mapOf(asleep.id to 100, spent.id to 0, off.id to 100)
         assertEquals(setOf(asleep.id), wakingRoles(listOf(asleep, spent, unrecorded, off), balances))
         // One already asleep is not sent to sleep again.
-        assertEquals(emptyList(), starvedRoles(listOf(spent), balances))
+        assertEquals(emptyList(), silentRoles(listOf(spent), balances))
     }
 }
