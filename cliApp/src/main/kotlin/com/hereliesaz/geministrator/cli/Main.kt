@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator.cli
 
+import java.io.File
+import com.hereliesaz.geministrator.TerminalPassphrase
+import com.hereliesaz.geministrator.DesktopControlApi
 import com.hereliesaz.geministrator.mcp.McpConsentGate
 import com.hereliesaz.geministrator.mcpbridge.ControlReply
 import com.hereliesaz.geministrator.mcpbridge.ControlTransport
@@ -94,16 +97,30 @@ fun main(args: Array<String>) {
  */
 private fun runDesk(args: List<String>): Int {
     if (args == listOf("--help") || args == listOf("-h")) {
-        println("aive desk [--once]: show what waits for you in the running 'aive serve' and answer it with single keys (a allow, d decline, r remove, q quit)")
+        println("aive desk [--once]: show what waits for you in the running 'aive serve' and answer it with single keys (a allow, d decline, r remove, q quit)\n" +
+            "aive desk --set-passphrase: set the terminal passphrase the desk asks for")
         return 0
     }
-    require(args.isEmpty() || args == listOf("--once")) { "Usage: aive desk [--once]" }
-    val client = DeskClient(DeskConnection.transport())
+    require(args.isEmpty() || args == listOf("--once") || args == listOf("--set-passphrase")) { "Usage: aive desk [--once | --set-passphrase]" }
+    if (args == listOf("--set-passphrase")) return setDeskPassphrase()
+    require(args.isNotEmpty() || interactiveConsole() != null || System.getenv("AIVE_DESK_ALLOW_PIPE") == "1") {
+        "The desk needs a terminal. Without one, 'aive desk --once' reads the passphrase from the first line of input and prints what waits."
+    }
+    val client = try {
+        DeskClient(DeskConnection.transport(::typedPassphrase))
+    } catch (refused: ControlUnreachable) {
+        println("aive desk: ${refused.message}")
+        return 1
+    }
     if (args == listOf("--once")) {
-        println(DeskRender.render(DeskState(view = client.peek())))
-        return 0
+        return try {
+            println(DeskRender.render(DeskState(view = client.peek())))
+            0
+        } catch (refused: DeskRefused) {
+            println("aive desk: ${refused.message}")
+            1
+        }
     }
-    require(interactiveConsole() != null || System.getenv("AIVE_DESK_ALLOW_PIPE") == "1") { "The desk needs a terminal. Use 'aive desk --once' to look without one." }
     val terminal = DeskTerminal()
     val raw = terminal.enterRaw()
     val keys = DeskLoop.queue()
@@ -113,6 +130,39 @@ private fun runDesk(args: List<String>): Int {
     } finally {
         terminal.restore()
     }
+}
+
+/** Typed hidden at a terminal; where there is none, the first line of the input. */
+private fun typedPassphrase(): String {
+    interactiveConsole()?.let { console -> return console.readPassword("Terminal passphrase: ")?.concatToString().orEmpty() }
+    // No console also when only the output is redirected: the typing is still at a terminal then, and must not show.
+    val terminal = DeskTerminal()
+    val hidden = terminal.hideTyping()
+    if (hidden) System.err.print("Terminal passphrase: ")
+    try {
+        // One byte at a time: what follows the line is the desk's keys, and a buffered read would swallow them.
+        val line = java.io.ByteArrayOutputStream()
+        while (true) {
+            val next = System.`in`.read()
+            if (next < 0 || next == '\n'.code) break
+            line.write(next)
+        }
+        return line.toString(Charsets.UTF_8).trimEnd('\r')
+    } finally {
+        if (hidden) {
+            terminal.restore()
+            System.err.println()
+        }
+    }
+}
+
+private fun setDeskPassphrase(): Int {
+    val console = requireNotNull(interactiveConsole()) { "Setting the passphrase needs a terminal." }
+    val typed = console.readPassword("New terminal passphrase (not shown, at least 8 characters): ")?.concatToString().orEmpty()
+    val file = File(File(HeadlessEngine.defaultDirectory(), "control"), DesktopControlApi.DESK_TOKEN_FILE)
+    require(TerminalPassphrase(file).set(typed)) { "The passphrase needs at least ${TerminalPassphrase.MIN_LENGTH} characters." }
+    println("Set. 'aive desk' and 'aive-cli --serve' ask for it.")
+    return 0
 }
 
 private fun keeperConsole(): KeeperConsole? =
@@ -154,6 +204,7 @@ private suspend fun serve(): Int = HeadlessEngine.open(poolSettings = HeadlessPo
         Runtime.getRuntime().addShutdownHook(hook)
         println("The Aive headless engine listening at ${server.address}. State is independent of the desktop application.")
         println("Requests from other programs (Claude Code, Codex, Gemini) wait for a keeper desk: run 'aive desk' in a terminal on this computer to answer them.")
+        if (!server.terminalPassphraseSet) println("No terminal passphrase yet: run 'aive desk --set-passphrase' before the desk can answer.")
         // Saved schedules start while this engine runs; a start still waits at every approval for a person.
         engine.startSchedules()
         engine.reportPool(::println)

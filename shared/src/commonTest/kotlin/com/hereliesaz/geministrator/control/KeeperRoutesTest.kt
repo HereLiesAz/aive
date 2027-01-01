@@ -6,7 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The keeper's own actions: behind the desk credential, and out of every MCP tool's reach. */
+/** The keeper's own actions: behind the desk key, and out of every MCP tool's reach. */
 class KeeperRoutesTest {
     private val token = "tok-ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"
     private val deskToken = "desk-ABCDEFGHIJKLMNOPQRSTUVWXYZ01234"
@@ -40,7 +40,7 @@ class KeeperRoutesTest {
     private val host = object : ControlHost by FakeControlHost() {
         override val keeperBridge: KeeperBridge get() = keeper
     }
-    private val api = ControlApi(host, deskToken = { deskToken }) { token }
+    private val api = ControlApi(host, terminalLock = FixedLock(deskToken)) { token }
     private val bearer = mapOf("Host" to "127.0.0.1", "Authorization" to "Bearer $token")
     private val keyed = bearer + (ControlApi.DESK_HEADER to deskToken)
 
@@ -86,7 +86,7 @@ class KeeperRoutesTest {
     fun anEngineWithoutAThingSaysSo() = runTest {
         val bare = ControlApi(object : ControlHost by FakeControlHost() {
             override val keeperBridge: KeeperBridge get() = RuntimeKeeperBridge({ null })
-        }, deskToken = { deskToken }) { token }
+        }, terminalLock = FixedLock(deskToken)) { token }
         for ((method, path, body) in calls.drop(5)) {
             val answer = bare.handle(method, ControlApi.PREFIX + path.substringBefore('?'), keyed, body, ControlCaller.Loopback)
             assertEquals(503, answer.status, "$method $path")

@@ -172,3 +172,7 @@ The owner: "The version should definitely be beyond 0.105 by now". The central v
 ## Standing instructions are not memory (2027-01-01)
 
 The owner: "I want you to change it so standing instructions aren't included", and of an agent quoting them, "those are fine. They're part of the conversation." Rule: memory does not bank the instructions attached to a session; whatever is said in the session is banked as said. Do not build editing of chat text.
+
+## A flaw you explain is a flaw you offer to fix (2027-01-01)
+
+The owner, after being told any program of theirs could read the desk key: "Did you fix the issue with the password file?" and then "why isn't the password file simply password protected?" Rule: when describing a weakness in something you built, propose the fix in the same message; and start from the plainest form of it (lock the file that exists) before designing a new mechanism.

@@ -6,8 +6,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
@@ -24,11 +24,12 @@ import kotlinx.serialization.json.put
 class ControlApi(
     private val host: ControlHost,
     /**
-     * The keeper desk's second credential (header `X-Aive-Desk`), or null where there is no desk. The desk routes ([deskRoutes]) answer
-     * only a caller that presents it **and** the bearer token; they are not in [routes] and no MCP tool maps to them.
+     * The check of the desk key, which only the keeper's terminal passphrase unlocks; null where there is no desk. The desk routes
+     * ([deskRoutes]) and the keeper's own ([keeperRoutes]) answer only a caller that sends the key (header `X-Aive-Desk`) **and** the
+     * bearer token; they are not in [routes] and no MCP tool maps to them.
      * It stands before [token] so that a trailing lambda, `ControlApi(host) { token }`, still binds to [token]; pass it by name.
      */
-    private val deskToken: () -> String? = { null },
+    private val terminalLock: TerminalLock? = null,
     /** The bearer token; null or blank refuses every call. */
     private val token: () -> String?,
 ) {
@@ -91,7 +92,7 @@ class ControlApi(
 
         /**
          * What `aive desk` uses (docs/MCP.md): the only routes that let a person answer a host's request through the API. Each needs the
-         * desk credential as well as the bearer token, and the MCP bridge has no tool for any of them.
+         * desk key as well as the bearer token, and the MCP bridge has no tool for any of them.
          */
         val deskRoutes: List<ControlRoute> = listOf(
             ControlRoute(ControlMethod.GET, "/desk", "desk_state"),
@@ -102,7 +103,7 @@ class ControlApi(
             ControlRoute(ControlMethod.POST, "/desk/approvals/{id}/{cid}/approve", "desk_approve", mutating = true),
         )
 
-        /** The keeper's own actions ([KeeperBridge]): behind the desk credential, and like the desk routes, no MCP tool maps to them. */
+        /** The keeper's own actions ([KeeperBridge]): behind the desk key, and like the desk routes, no MCP tool maps to them. */
         val keeperRoutes: List<ControlRoute> = listOf(
             ControlRoute(ControlMethod.GET, "/keeper/runs/{id}", "keeper_run"),
             ControlRoute(ControlMethod.POST, "/keeper/runs", "keeper_start", mutating = true),
@@ -205,7 +206,7 @@ class ControlApi(
     }
 
     private fun finish(response: ControlHttpResponse, secret: String?): ControlHttpResponse {
-        val masked = listOfNotNull(secret, deskToken())
+        val masked = listOfNotNull(secret)
         val scrubbed = ControlRedaction.scrubDocument(response.body, masked)
         val live = response.stream
         return response.copy(
@@ -355,12 +356,17 @@ class ControlApi(
         }
     }
 
-    /** The desk credential, compared in constant time; absent where no desk is switched on. */
+    /** The desk key, checked by [terminalLock]: 403 while no passphrase is set, 401 for a wrong key, 503 where there is no desk. */
     private fun checkDesk(headers: Map<String, String>) {
-        val secret = deskToken()
-        if (secret.isNullOrBlank()) controlError(ControlErrorCode.Unavailable, "No keeper desk is switched on for this engine")
-        val presented = headers.entries.firstOrNull { it.key.equals(DESK_HEADER, ignoreCase = true) }?.value?.trim()
-        if (presented == null || !constantTimeEquals(secret, presented)) controlError(ControlErrorCode.Unauthorized, "A valid desk credential is required")
+        val lock = terminalLock ?: controlError(ControlErrorCode.Unavailable, "No keeper desk is switched on for this engine")
+        if (!lock.isSet) {
+            controlError(
+                ControlErrorCode.Forbidden,
+                "No terminal passphrase is set. Set one in the app (This device, Control API); for aive serve, run 'aive desk --set-passphrase'.",
+            )
+        }
+        val sent = headers.entries.firstOrNull { it.key.equals(DESK_HEADER, ignoreCase = true) }?.value?.trim()
+        if (sent.isNullOrEmpty() || !lock.opens(sent)) controlError(ControlErrorCode.Unauthorized, "A valid desk key is required")
     }
 
     private fun invalid(message: String): Nothing = controlError(ControlErrorCode.InvalidArgument, message)

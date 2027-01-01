@@ -219,3 +219,8 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [x] Spend caps, models, MCP servers (see, check, remove), the compute pool.
 - [ ] Out: approving, gate decisions, lifting a spend stop, installing (so adding an MCP server or letting one run unasked stays in the app), secrets.
 - [x] `aive serve` has no scores, caps, memory or MCP host to act on: say so there rather than add them.
+
+## The desk key locked with a terminal passphrase (2027-01-01)
+- [x] `desk-token` holds the key sealed under the passphrase; the server keeps nothing it could be read from. `TerminalPassphrase.kt`, `desk_key.rs`.
+- [x] Field under This device › Control API; `aive desk --set-passphrase`; `aive-cli` and `aive desk` ask.
+- [x] Docs, changelog, tests (shared vector in both languages). Rust lints clean. Tests and Gradle not run.

@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## A passphrase for your terminal (2027-01-01)
+
+- **Changed** the key that lets a terminal act as you is no longer a plain file any program of yours could read. It is kept locked with a **terminal passphrase**: set it under This device › Control API (for `aive serve`, `aive desk --set-passphrase`), and `aive desk` and `aive-cli` ask for it. Until one is set, a terminal gets no more than a connected agent. The old file is removed. Not yet run against a real app.
+
 ## More to see from a terminal (2027-01-01)
 
 - **Added** `aive-cli` shows what a step cost, where it ran and what it wrote; a creature's instructions and why its Source is failing; local agents; a repository's state; and searches the Store. Not yet run against a real app.

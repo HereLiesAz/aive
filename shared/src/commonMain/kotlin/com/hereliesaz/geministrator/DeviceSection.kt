@@ -1,5 +1,12 @@
 package com.hereliesaz.geministrator
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.hereliesaz.geministrator.resources.device_terminal_passphrase
+import com.hereliesaz.geministrator.resources.device_terminal_passphrase_off
+import com.hereliesaz.geministrator.resources.device_terminal_passphrase_on
+import com.hereliesaz.geministrator.resources.device_terminal_passphrase_save
+import com.hereliesaz.geministrator.resources.device_terminal_passphrase_short
 import com.hereliesaz.geministrator.resources.confirm_forget_client
 import com.hereliesaz.geministrator.resources.confirm_erase_crashlog
 import com.hereliesaz.geministrator.resources.confirm_remove_model
@@ -146,6 +153,10 @@ data class ControlApiSetting(
     val address: String? = null,
     val onEnabledChange: (Boolean) -> Unit,
     val onRotateToken: () -> Unit,
+    /** Whether the passphrase a terminal asks for has been set; only its check is kept, so it is never shown. */
+    val passphraseSet: Boolean,
+    /** Sets that passphrase; false when it is too short. */
+    val onSetPassphrase: suspend (String) -> Boolean,
 )
 
 internal val deviceDim: TextStyle
@@ -421,5 +432,37 @@ private fun ControlApiRows(controlApi: ControlApiSetting) {
     if (controlApi.enabled) {
         controlApi.address?.let { Text(it, style = deviceDim) }
         HudAction(stringResource(Res.string.device_token_new), controlApi.onRotateToken, tag = "device-control-api-token-reset")
+        TerminalPassphraseRow(controlApi)
     }
+}
+
+/** The field for the passphrase a terminal asks for. What is typed lives only until it is set. */
+@Composable
+private fun TerminalPassphraseRow(controlApi: ControlApiSetting) {
+    var typed by remember { mutableStateOf("") }
+    var short by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val label = stringResource(Res.string.device_terminal_passphrase)
+    fun save() {
+        scope.launch {
+            val kept = controlApi.onSetPassphrase(typed)
+            if (kept) typed = ""
+            short = !kept
+        }
+    }
+    HudField(
+        typed, { typed = it; short = false }, placeholder = label, description = label,
+        modifier = Modifier.testTag("device-terminal-passphrase"), hidden = true, onSend = ::save,
+        trailing = { HudAction(stringResource(Res.string.device_terminal_passphrase_save), ::save, tag = "device-terminal-passphrase-save") },
+    )
+    Text(
+        stringResource(
+            when {
+                short -> Res.string.device_terminal_passphrase_short
+                controlApi.passphraseSet -> Res.string.device_terminal_passphrase_on
+                else -> Res.string.device_terminal_passphrase_off
+            },
+        ),
+        style = deviceDim,
+    )
 }

@@ -120,6 +120,7 @@ version = "0.1.0"
 dependencies = [
  "aive-core",
  "aive-rules",
+ "base64 0.23.1",
  "close_fds",
  "fancy-regex 0.22.0",
  "futures-util",

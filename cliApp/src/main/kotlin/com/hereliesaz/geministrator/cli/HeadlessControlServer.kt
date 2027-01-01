@@ -12,6 +12,7 @@ import kotlinx.serialization.json.contentOrNull
 /** Reuse the authenticated JVM control HTTP implementation, but never the desktop application's port or state. */
 class HeadlessControlServer private constructor(private val delegate: DesktopControlApi) : AutoCloseable {
     val address: String get() = delegate.baseUrl
+    val terminalPassphraseSet: Boolean get() = delegate.terminalPassphraseSet
 
     override fun close() = delegate.stop()
 

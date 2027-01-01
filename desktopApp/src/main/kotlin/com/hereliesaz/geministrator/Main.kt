@@ -987,11 +987,17 @@ fun main() {
                         ),
                         webCall = webCallSetting,
                         controlApiSetting = remember { mutableStateOf(controlApi.running) }.let { state ->
+                            val passphraseSet = remember { mutableStateOf(controlApi.terminalPassphraseSet) }
                             ControlApiSetting(
                                 enabled = state.value,
                                 address = controlApi.baseUrl.takeIf { state.value },
                                 onEnabledChange = { next -> state.value = controlApi.setEnabled(next) },
                                 onRotateToken = { controlApi.rotateToken() },
+                                passphraseSet = passphraseSet.value,
+                                onSetPassphrase = { typed ->
+                                    withContext(Dispatchers.Default) { controlApi.setTerminalPassphrase(typed) }
+                                        .also { kept -> if (kept) passphraseSet.value = true }
+                                },
                             )
                         },
                         localCrashLogSetting = LocalCrashLogSetting(read = { DesktopCrashLog.read() }, clear = { DesktopCrashLog.clear() }),

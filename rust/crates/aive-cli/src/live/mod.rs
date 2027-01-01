@@ -10,6 +10,7 @@ mod link;
 mod more;
 mod recall;
 mod screen;
+mod unlock;
 mod world;
 
 use crate::args::{exit, Options};
@@ -21,7 +22,7 @@ use aive_ascii::{ColorMode, DiffWriter, FrameBuffer, RenderConfig, Renderer};
 use aive_runtime::mcp::ControlClient;
 use app::Live;
 use link::{Answer, Ask, Tag};
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -143,18 +144,31 @@ pub fn run(o: &Options, profile: &Profile) -> i32 {
     } else {
         ControlClient::find_keeper(crate::real_env, &home)
     };
-    let client = match found {
+    let mut client = match found {
         Ok(c) => c,
         Err(m) => return fail(&m),
     };
+    let listing = o.headless || !term::is_tty();
+    // The keeper's own actions, and `aive serve`'s desk, open only with the passphrase,
+    // typed here. A listing of the app asks for nothing that needs it.
+    let mut keeper = false;
+    if (!listing || o.serve) && io::stdin().is_terminal() && client.passphrase_set() {
+        match unlock::ask(&mut client) {
+            Ok(Some(opened)) => keeper = opened,
+            Ok(None) => return exit::OK,
+            Err(e) => return fail(&format!("cannot read the passphrase: {e}")),
+        }
+    }
     // Only `aive serve` has a desk to hold; the app's own screen answers there.
-    let desk = o.serve;
-    let keeper = client.has_desk();
+    let desk = o.serve && keeper;
+    if o.serve && !keeper {
+        eprintln!("aive-cli: without the terminal passphrase, what waits at the desk is not shown");
+    }
     let (asks, answers) = match link::spawn(client) {
         Ok(v) => v,
         Err(m) => return fail(&m),
     };
-    if o.headless || !term::is_tty() {
+    if listing {
         return match plain(&asks, &answers, &mut io::stdout(), desk) {
             Ok(()) => exit::OK,
             Err(m) if o.serve => fail(&m),
