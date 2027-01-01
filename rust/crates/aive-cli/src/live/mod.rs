@@ -3,7 +3,10 @@
 //! nothing and touches no secret; the API has no such doors for it.
 
 mod app;
+mod edit;
+mod form;
 mod link;
+mod more;
 mod screen;
 mod world;
 

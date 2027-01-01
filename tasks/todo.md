@@ -198,3 +198,23 @@ Today it draws a canned simulation (`hygiene_cascade`) and starts no agent. It b
 - [x] Answer the keeper desk from it (`--serve`).
 - [x] Out, as the API refuses them: approving, installing agents, secrets. Those stay in `aive`.
 - [x] Docs (`rust/crates/aive-cli/README.md`, `docs/CLI.md`, `docs/FULL-UI-CLI.md`) and tests with each part. Tests not run; run by hand against a stand-in app, not a real one.
+
+## The app in a terminal, the rest — approved 2027-01-01
+
+What the control API already allows (Rust only):
+
+- [x] Hives: new, drafted by the queen, renamed, deleted. Creatures: added, changed, removed.
+- [x] Proposals, schedules, packages, repositories and settings, to look at.
+- [x] Remove a desk session (`--serve`).
+- [x] Docs and tests. Tests not run; run by hand against a stand-in app.
+
+New routes the app has to open (Kotlin), under a second key that connected agents never receive (any program running as the keeper can still read it). The desktop app has no such key yet.
+
+- [ ] Pause, resume and judge a swarm.
+- [ ] Start a swarm with files or a repository.
+- [ ] Answer an agent's question; message a creature.
+- [ ] Memory: read, search, add (nothing is ever forgotten, so no forget). Training.
+- [ ] Schedules on, off, run now.
+- [ ] Spend caps, models, MCP servers (see, check, remove), the compute pool.
+- [ ] Out: approving, gate decisions, lifting a spend stop, installing (so adding an MCP server or letting one run unasked stays in the app), secrets.
+- [ ] `aive serve` has no scores, caps, memory or MCP host to act on: say so there rather than add them.

@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Hives made in a terminal (2027-01-01)
+
+- **Added** `aive-cli` makes, drafts, changes and deletes hives and their creatures, shows proposals, schedules, packages, repositories and settings, and (`--serve`) removes a desk session. Not yet run against a real app.
+
 ## The app in a terminal (2027-01-01)
 
 - **Added** `aive-cli` now shows your real hives, swarms and creatures, from the running app or (`--serve`) from `aive serve`: start and stop swarms, read their steps and events, set a creature's Source, see what waits for you and answer the keeper desk. The simulation is behind `--scenario`, `--seed`, `--record` and `--replay`. Approving, installing agents and secrets stay in the app and `aive`. Not yet run against a real app.

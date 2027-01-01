@@ -29,14 +29,23 @@ Control API** on), or with `--serve` finds `aive serve` as `aive desk` does.
 | Key | Screen | There |
 |---|---|---|
 | `1` | World | The swarm still going (or the one you opened), a creature per step, joined by what waits on what. `h j k l` orbit, `+ -` zoom, `Tab` or a click picks a creature. |
-| `2` | Hives | `Enter` opens one; `s` starts it with what you type. |
+| `2` | Hives | `s` starts one with what you type. `n` makes one, `d` has the queen draft one (nothing is saved until you send it), `e` renames it, `D` deletes it. `Enter` opens it: its creatures, with `a` add, `e` change, `D` remove. |
 | `3` | Swarms | `Enter` opens one: its steps, what they left, its events. `x` stops it, after a `y`. |
 | `4` | Creatures | `Enter` sets the Source a creature uses. |
 | `5` | Waiting | What asks for you. With `--serve`, `Enter` reads what another program asks; `y` allows it (only once all of it has been drawn, and only if all of it can be), `n` declines. |
+| `6` | More | Proposals, schedules, packages, repositories and settings, to look at. With `--serve`, desk sessions too; `D` removes one. |
 
 `j k`/arrows move, `[` `]` scroll what is under a list, `Esc` closes, `r` reads
 again, `q` quits. The screen is read
-again every two seconds (Sources only when you open Creatures or press `r`).
+again every two seconds (Sources only when you open Creatures or press `r`, and
+More only when you open it or press `r`).
+
+In a form, up/down or `Tab` picks a field, left/right a choice, `Space` ticks,
+`Enter` sends and `Esc` leaves. A refused form comes back as you filled it in.
+A draft can take minutes; the rest of the screen carries on meanwhile. Anything
+taken away is asked first. What the app keeps to itself it refuses here too:
+hives it shipped or installed, creatures that run scripts or change
+repositories, and removing a human approval.
 A cell holds one narrow left-to-right character; others (emoji, CJK, right-to-left
 scripts) show as `?`.
 
@@ -97,9 +106,11 @@ working), `[` `]` scrub back or on by one checkpoint (40 ticks), `?` help, `q`/`
 - `mcp` is `aive-runtime`'s `McpServer` over the app's control API: `src/mcp.rs`
   reads the lines and writes the replies.
 - `src/live/` is the client of that API, through `aive-runtime`'s
-  `ControlClient`: `app.rs` (state, keys, what to read), `link.rs` (requests on
-  their own thread), `screen.rs` (drawing; everything the app sends is stripped
-  of control characters), `world.rs` (a swarm laid out as a picture).
+  `ControlClient`: `app.rs` (state, keys, what to read), `edit.rs` (making and
+  changing hives and creatures), `form.rs` (fields and the request they make),
+  `more.rs` (the More screen), `link.rs` (requests on their own threads),
+  `screen.rs` (drawing; everything the app sends is stripped of control
+  characters), `world.rs` (a swarm laid out as a picture).
 
 ## Termux build notes
 

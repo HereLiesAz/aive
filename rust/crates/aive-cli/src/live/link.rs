@@ -3,6 +3,7 @@
 use aive_runtime::mcp::{ControlClient, ControlReply, ControlUnreachable};
 use serde_json::Value;
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Arc;
 
 /// What an answer is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +30,10 @@ pub enum Tag {
     Desk,
     /// Letting go of the desk on leaving.
     Farewell,
+    /// `POST /hives/draft`: the queen's draft, not yet saved.
+    Draft,
+    /// A view on the More screen, by its path.
+    Listing(&'static str),
     /// Something the keeper did; the text says what, once it is done.
     Done(String),
 }
@@ -38,7 +43,7 @@ pub enum Tag {
 pub struct Ask {
     /// What the answer is for.
     pub tag: Tag,
-    /// `GET`, `POST` or `PUT`.
+    /// The request method.
     pub method: &'static str,
     /// Below `/control/v1`.
     pub path: String,
@@ -55,6 +60,28 @@ impl Ask {
             tag,
             method: "GET",
             path: path.into(),
+            body: None,
+            desk: false,
+        }
+    }
+
+    /// A draft asked of the queen.
+    pub fn draft(body: Value) -> Self {
+        Self {
+            tag: Tag::Draft,
+            method: "POST",
+            path: "/hives/draft".into(),
+            body: Some(body.to_string()),
+            desk: false,
+        }
+    }
+
+    /// A change with nothing to say but its path.
+    pub fn bare(method: &'static str, path: String, done: impl Into<String>) -> Self {
+        Self {
+            tag: Tag::Done(done.into()),
+            method,
+            path,
             body: None,
             desk: false,
         }
@@ -110,14 +137,37 @@ pub fn read_reply(reply: Result<ControlReply, ControlUnreachable>) -> Result<Val
         ))
 }
 
-/// Starts the request thread. It ends when the sender is dropped.
+/// Starts the request threads: one for everything, and one for a draft, which
+/// the queen can take minutes over and nothing else should wait behind. They
+/// end when the sender is dropped.
 pub fn spawn(client: ControlClient) -> Result<(Sender<Ask>, Receiver<Answer>), String> {
+    let client = Arc::new(client);
+    let (asks, inbox) = channel::<Ask>();
+    let (outbox, answers) = channel::<Answer>();
+    let quick = worker(Arc::clone(&client), outbox.clone())?;
+    let drafts = worker(client, outbox)?;
+    std::thread::spawn(move || {
+        for ask in inbox {
+            let to = if ask.tag == Tag::Draft {
+                &drafts
+            } else {
+                &quick
+            };
+            if to.send(ask).is_err() {
+                return;
+            }
+        }
+    });
+    Ok((asks, answers))
+}
+
+/// One thread sending what it is given, in order.
+fn worker(client: Arc<ControlClient>, outbox: Sender<Answer>) -> Result<Sender<Ask>, String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|e| e.to_string())?;
     let (asks, inbox) = channel::<Ask>();
-    let (outbox, answers) = channel::<Answer>();
     std::thread::spawn(move || {
         for ask in inbox {
             let sent = runtime.block_on(async {
@@ -136,7 +186,7 @@ pub fn spawn(client: ControlClient) -> Result<(Sender<Ask>, Receiver<Answer>), S
             }
         }
     });
-    Ok((asks, answers))
+    Ok(asks)
 }
 
 #[cfg(test)]
