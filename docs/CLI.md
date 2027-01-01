@@ -34,6 +34,7 @@ A run has no repository unless you name one. `--repository` links it to the run'
 ~~~sh
 aive serve                            # separate process; no desktop app
 # In a second shell:
+aive desk --set-passphrase            # set the terminal passphrase that `aive desk` and `aive-cli --serve` ask for
 aive desk                             # the keeper desk: answer what other programs (Claude Code, Codex, Gemini) asked of the daemon; `--once` just looks
 aive status --json
 aive providers

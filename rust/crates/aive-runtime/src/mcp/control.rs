@@ -3,6 +3,7 @@
 //! from its file on every request, so a new token needs no restart, and goes only into the
 //! `Authorization` header, never into a message. The address must be this computer's.
 
+use super::desk_key::Locked;
 use crate::llm::client::{build_client, HttpClient};
 use reqwest::header::{HeaderValue, AUTHORIZATION, CONNECTION, CONTENT_TYPE};
 use reqwest::{Method, Url};
@@ -32,6 +33,17 @@ pub struct ControlReply {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ControlUnreachable(pub String);
 
+/// What a terminal passphrase did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unlock {
+    /// The desk and the keeper's routes are open to this client.
+    Open,
+    /// Not the passphrase.
+    Wrong,
+    /// The app has none set.
+    NoneSet,
+}
+
 /// Where the token is.
 enum Token {
     Given(String),
@@ -42,8 +54,10 @@ enum Token {
 pub struct ControlClient {
     base: String,
     token: Token,
-    /// The second credential, for the keeper's own terminal only.
+    /// Where the app keeps the locked desk key, for the keeper's own terminal only.
     desk: Option<PathBuf>,
+    /// The desk key, once the passphrase has unlocked it.
+    key: Option<HeaderValue>,
     http: HttpClient,
 }
 
@@ -148,13 +162,37 @@ impl ControlClient {
             base: base.trim_end_matches('/').to_owned(),
             token,
             desk,
+            key: None,
             http: build_client().map_err(|e| e.to_string())?,
         })
     }
 
-    /// True where there is a keeper desk to answer.
-    pub fn has_desk(&self) -> bool {
-        self.desk.is_some()
+    /// True where this client looks for a desk and the app has a passphrase set for it.
+    pub fn passphrase_set(&self) -> bool {
+        self.locked().is_some()
+    }
+
+    /// Unlocks the desk key with what the keeper typed; it is kept in memory only.
+    pub fn unlock(&mut self, passphrase: &str) -> Unlock {
+        let Some(locked) = self.locked() else {
+            return Unlock::NoneSet;
+        };
+        let opened = locked
+            .open(passphrase)
+            .and_then(|key| HeaderValue::from_str(&key).ok());
+        match opened {
+            Some(mut key) => {
+                key.set_sensitive(true);
+                self.key = Some(key);
+                Unlock::Open
+            }
+            None => Unlock::Wrong,
+        }
+    }
+
+    fn locked(&self) -> Option<Locked> {
+        let text = std::fs::read_to_string(self.desk.as_deref()?).ok()?;
+        Locked::parse(&text)
     }
 
     /// Sends one request to `path` under `/control/v1`. A refusal is a reply with its status.
@@ -213,19 +251,11 @@ impl ControlClient {
     }
 
     fn desk_credential(&self) -> Result<HeaderValue, ControlUnreachable> {
-        let none = || {
+        self.key.clone().ok_or_else(|| {
             ControlUnreachable(
-                "No desk credential found. Start the app with its Control API on, or 'aive serve', and run this as the same user.".into(),
+                "This needs the terminal passphrase, set in the app or with 'aive desk --set-passphrase'.".into(),
             )
-        };
-        let file = self.desk.as_deref().ok_or_else(none)?;
-        let text = std::fs::read_to_string(file).unwrap_or_default();
-        if text.trim().is_empty() {
-            return Err(none());
-        }
-        let mut value = HeaderValue::from_str(text.trim()).map_err(|_| none())?;
-        value.set_sensitive(true);
-        Ok(value)
+        })
     }
 
     fn authorization(&self) -> Result<HeaderValue, ControlUnreachable> {
@@ -284,7 +314,7 @@ mod tests {
     }
 
     #[test]
-    fn serve_is_found_by_what_it_wrote_and_has_a_desk() {
+    fn serve_is_found_by_what_it_wrote_and_its_desk_unlocks() {
         let home = std::env::temp_dir().join(format!("aive-serve-find-{}", std::process::id()));
         let folder = home.join(".aive").join("headless").join("control");
         std::fs::create_dir_all(&folder).unwrap();
@@ -295,11 +325,23 @@ mod tests {
         .unwrap();
         let found = ControlClient::find_serve(|_| None, &home).unwrap();
         assert_eq!(found.base, "http://127.0.0.1:5005");
-        assert!(found.has_desk());
-        assert!(!ControlClient::find(|_| None, &home).unwrap().has_desk());
-        assert!(ControlClient::find_keeper(|_| None, &home)
+        assert!(!found.passphrase_set());
+        let mut found = found;
+        assert_eq!(found.unlock("anything"), Unlock::NoneSet);
+        std::fs::write(
+            folder.join("desk-token"),
+            crate::mcp::desk_key::tests::VECTOR,
+        )
+        .unwrap();
+        assert!(found.passphrase_set());
+        assert_eq!(found.unlock("not it at all"), Unlock::Wrong);
+        assert!(found.desk_credential().is_err());
+        assert_eq!(found.unlock("the crows know my name é"), Unlock::Open);
+        assert!(found.desk_credential().is_ok());
+        // Only the keeper's terminal looks for the key.
+        assert!(!ControlClient::find(|_| None, &home)
             .unwrap()
-            .has_desk());
+            .passphrase_set());
         let far = |name: &str| {
             (name == "AIVE_HEADLESS_CONTROL_URL").then(|| "http://10.0.0.1:1".to_owned())
         };

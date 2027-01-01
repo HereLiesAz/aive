@@ -1357,6 +1357,11 @@
     <string name="role_hall_monitor_description">Monitors model and swarm efficiency, detects plateaus, audits orchestration and memory behavior, and proposes governed structural changes.</string>
     <string name="device_control_api">Control API</string>
     <string name="device_control_api_detail">Lets the MCP bridge and your terminal connect on this device only. Approvals stay here.</string>
+    <string name="device_terminal_passphrase">Terminal passphrase</string>
+    <string name="device_terminal_passphrase_save">Set</string>
+    <string name="device_terminal_passphrase_on">Set. Your terminal asks for it before it acts as you.</string>
+    <string name="device_terminal_passphrase_off">None yet. Your terminal gets no more than a connected agent.</string>
+    <string name="device_terminal_passphrase_short">Not saved. Use at least 8 characters.</string>
     <string name="device_row_appearance">Appearance</string>
     <string name="device_row_appearance_detail">Text size, motion, adjusting to this device</string>
     <string name="device_row_models">Models</string>

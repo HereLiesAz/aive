@@ -24,7 +24,8 @@ import kotlinx.coroutines.runBlocking
  * The bearer token is made once per install (32 random bytes, base64url) and kept in a file in
  * [dir] that only this user can read (mode 0600 in a 0700 folder; the user's own profile folder on
  * Windows). The token is never logged, never shown, and never written to `control.json`, the
- * discovery file the bridge reads to find the address.
+ * discovery file the bridge reads to find the address. The desk and keeper routes also demand the desk key, which is kept only locked
+ * with the keeper's [TerminalPassphrase].
  */
 class DesktopControlApi(
     val dir: File = defaultDir(),
@@ -32,15 +33,13 @@ class DesktopControlApi(
     val port: Int = configuredPort(),
     preferencesNode: () -> Preferences = { Preferences.userRoot().node(PREFERENCES_NODE) },
     /**
-     * Make the second credential, kept in [DESK_TOKEN_FILE] beside the token, that the desk and keeper routes demand. The headless engine
-     * wires a desk behind it; the desktop app wires only the keeper's actions, and its own screen still answers every request and approval.
+     * Offer the desk and keeper routes, behind the desk key locked in [DESK_TOKEN_FILE]. The headless engine wires a desk behind them; the desktop app wires only the keeper's actions, and its own screen still answers every request and approval.
      */
     private val deskEnabled: Boolean = false,
 ) {
     private val preferences by lazy(preferencesNode)
     private val hostRef = AtomicReference<ControlHost?>(null)
     private val token = AtomicReference<String?>(null)
-    private val deskToken = AtomicReference<String?>(null)
 
     @Volatile
     private var http: HttpServer? = null
@@ -48,6 +47,17 @@ class DesktopControlApi(
 
     val tokenFile: File get() = File(dir, TOKEN_FILE)
     val deskTokenFile: File get() = File(dir, DESK_TOKEN_FILE)
+    private val terminal = if (deskEnabled) TerminalPassphrase(deskTokenFile) else null
+    val terminalPassphraseSet: Boolean get() = terminal?.isSet == true
+
+    /** Sets the passphrase the keeper types at a terminal; false when it is too short or cannot be kept. Slow on purpose. */
+    @Synchronized
+    fun setTerminalPassphrase(typed: String): Boolean = runCatching { terminal?.set(typed) == true }.getOrDefault(false)
+
+    /** Earlier builds kept the desk key in the open, where any program of this user could read it: such a file does not stay. */
+    private fun removeOpenDeskKey() {
+        runCatching { if (deskTokenFile.isFile && !deskTokenFile.readText().startsWith(TerminalPassphrase.SCHEME)) deskTokenFile.delete() }
+    }
     val discoveryFile: File get() = File(dir, DISCOVERY_FILE)
     val boundPort: Int get() = http?.address?.port ?: port
     val baseUrl: String get() = "http://127.0.0.1:$boundPort"
@@ -61,7 +71,7 @@ class DesktopControlApi(
             )
         },
         token = { token.get() },
-        deskToken = { deskToken.get() },
+        terminalLock = terminal,
     )
 
     fun attachHost(value: ControlHost?) = hostRef.set(value)
@@ -84,6 +94,7 @@ class DesktopControlApi(
     /** Starts listening; false when it is off or the port is taken. Never throws. */
     @Synchronized
     fun startIfEnabled(): Boolean {
+        removeOpenDeskKey()
         if (!enabled) return false
         return runCatching { start(); true }.getOrElse { false }
     }
@@ -92,7 +103,7 @@ class DesktopControlApi(
     fun start() {
         if (http != null) return
         token.set(OwnerOnlyText.loadOrCreateToken(tokenFile))
-        if (deskEnabled) deskToken.set(OwnerOnlyText.loadOrCreateToken(deskTokenFile))
+        removeOpenDeskKey()
         HttpRequestGuard.applyRequestTimeout()
         val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0)
         val pool = Executors.newFixedThreadPool(4) { r -> Thread(r, "aive-control").apply { isDaemon = true } }

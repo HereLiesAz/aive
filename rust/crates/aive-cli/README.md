@@ -46,9 +46,11 @@ once the keys are free. Anything taken away is asked first, and a `y` typed
 before the question was drawn counts for nothing. A new or drafted hive gets the
 queen, without whom it cannot start.
 
-`S`, `p`, `g`, `b`, `a`, `m`, `t` and the More screen's `e`, `o`, `n`, `c` use a second key, `desk-token`, which the app makes
-while its Control API is on (and `aive serve` always does). It is never given to
-connected agents; other programs running as you can read it. `aive serve` keeps
+`S`, `p`, `g`, `b`, `a`, `m`, `t` and the More screen's `e`, `o`, `n`, `c` are yours alone: they
+need your terminal passphrase, set in the app under This device, Control API (for
+`aive serve`, with `aive desk --set-passphrase`). `aive-cli` asks for it when it
+starts; Enter on nothing only looks. It unlocks a key that is never given to
+connected agents and is kept on disk only locked. `aive serve` keeps
 no scores, caps, memory or MCP host, and says it cannot where asked; its
 schedules can be switched and run. A question the app draws as a form is answered
 in the app. So are adding an MCP server, letting one run unasked, adopting what

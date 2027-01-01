@@ -19,7 +19,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
- * The keeper desk (`aive desk`): the only place the control API lets a person answer a host's request, behind a second credential, from a
+ * The keeper desk (`aive desk`): the only place the control API lets a person answer a host's request, behind a second key, from a
  * desk that has said it is there. A program that holds only the bearer token (every MCP bridge does) can file requests and can never answer one.
  */
 class DeskRoutesTest {
@@ -48,7 +48,7 @@ class DeskRoutesTest {
         override val hostBridge: HostBridge get() = engine
         override val deskBridge: DeskBridge get() = gate
     }
-    private val api = ControlApi(host, deskToken = { deskToken }) { token }
+    private val api = ControlApi(host, terminalLock = FixedLock(deskToken)) { token }
     private val bearer = mapOf("Host" to "127.0.0.1", "Authorization" to "Bearer $token")
     private val desk = bearer + (ControlApi.DESK_HEADER to deskToken)
 
@@ -70,7 +70,7 @@ class DeskRoutesTest {
         val id = filed["requestId"]!!.jsonPrimitive.content
         for ((method, path) in listOf("GET" to "/desk", "POST" to "/desk/attach", "POST" to "/desk/requests/$id/answer", "POST" to "/desk/sessions/s1/remove", "POST" to "/desk/approvals/r/c/approve", "POST" to "/desk/detach")) {
             assertEquals(401, call(method, path, """{"yes":true}""", headers = bearer).status, "$method $path with only the bearer token")
-            assertEquals(401, call(method, path, """{"yes":true}""", headers = bearer + (ControlApi.DESK_HEADER to "wrong")).status, "$method $path with a wrong desk credential")
+            assertEquals(401, call(method, path, """{"yes":true}""", headers = bearer + (ControlApi.DESK_HEADER to "wrong")).status, "$method $path with a wrong desk key")
         }
         assertTrue(noted.isEmpty())
         assertEquals("pending", result(call("GET", "/proposals/$id", headers = bearer))["status"]!!.jsonPrimitive.content)
@@ -85,15 +85,22 @@ class DeskRoutesTest {
     }
 
     @Test
-    fun withNoDeskCredentialConfiguredTheRoutesAreSimplyOff() = runTest {
+    fun withNoDeskKeyConfiguredTheRoutesAreSimplyOff() = runTest {
         val off = ControlApi(host) { token }
         assertEquals(503, call("GET", "/desk", api = off).status)
         assertEquals(503, call("POST", "/desk/attach", api = off).status)
     }
 
     @Test
+    fun untilAPassphraseIsSetTheDeskIsShut() = runTest {
+        val unset = ControlApi(host, terminalLock = FixedLock(null)) { token }
+        assertEquals(403, call("GET", "/desk", api = unset).status)
+        assertEquals(403, call("POST", "/desk/attach", api = unset).status)
+    }
+
+    @Test
     fun anEngineWithNoDeskWiredSaysSo() = runTest {
-        val plain = ControlApi(FakeControlHost(), deskToken = { deskToken }) { token }
+        val plain = ControlApi(FakeControlHost(), terminalLock = FixedLock(deskToken)) { token }
         assertEquals(503, call("GET", "/desk", api = plain).status)
     }
 
@@ -171,9 +178,15 @@ class DeskRoutesTest {
     }
 
     @Test
-    fun theDeskCredentialNeverAppearsInAnAnswer() = runTest {
+    fun theDeskKeyNeverAppearsInAnAnswer() = runTest {
         val body = call("GET", "/desk").body
         assertFalse(deskToken in body)
         assertFalse(token in body)
     }
+}
+
+/** A lock that opens for [key], or has no passphrase set where it is null. The real one is tested where it lives (desktop). */
+internal class FixedLock(private val key: String?) : TerminalLock {
+    override val isSet: Boolean get() = key != null
+    override fun opens(key: String): Boolean = key == this.key
 }

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.cli
 
+import com.hereliesaz.geministrator.TerminalPassphrase
 import com.hereliesaz.geministrator.mcpbridge.ControlUnreachable
 import com.hereliesaz.geministrator.mcpbridge.HttpControlTransport
 import java.io.File
@@ -10,9 +11,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** Finds the headless engine's desk credential. Like the bearer token, it is only a file path here: it is never an argument, never printed. */
+/** Reaches the headless engine's desk: its key is unlocked with the passphrase the keeper types, and neither is ever an argument or printed. */
 object DeskConnection {
     fun transport(
+        passphrase: () -> String,
         directory: File = HeadlessEngine.defaultDirectory(),
         env: Map<String, String> = System.getenv(),
     ): HttpControlTransport {
@@ -26,14 +28,13 @@ object DeskConnection {
         val deskFile = env["AIVE_HEADLESS_DESK_TOKEN_FILE"]?.takeIf(String::isNotBlank)
             ?: (discovered?.get("deskTokenFile") as? JsonPrimitive)?.contentOrNull
             ?: File(directory, "control/desk-token").absolutePath
+        val locked = TerminalPassphrase(File(deskFile))
+        if (!locked.isSet) throw ControlUnreachable("No terminal passphrase is set. Run 'aive desk --set-passphrase'.")
+        val key = locked.unlock(passphrase()) ?: throw ControlUnreachable("That is not the terminal passphrase.")
         return HttpControlTransport(
             url,
             token = { runCatching { File(tokenFile).readText().trim() }.getOrNull()?.takeIf(String::isNotEmpty) },
-            extraHeaders = {
-                val desk = runCatching { File(deskFile).readText().trim() }.getOrNull()?.takeIf(String::isNotEmpty)
-                    ?: throw ControlUnreachable("No desk credential found. Start 'aive serve' (it makes one) and run this as the same user.")
-                mapOf("X-Aive-Desk" to desk)
-            },
+            extraHeaders = { mapOf("X-Aive-Desk" to key) },
         )
     }
 }
@@ -47,6 +48,14 @@ internal class DeskTerminal(private val input: InputStream = System.`in`) {
         if (interactiveConsole() == null) return false
         val before = stty("-g") ?: return false
         if (stty("-icanon", "-echo", "min", "1") == null) return false
+        saved = before.trim()
+        return true
+    }
+
+    /** Stops the terminal showing what is typed, until [restore]; false where the input is not a terminal `stty` can reach. */
+    fun hideTyping(): Boolean {
+        val before = stty("-g") ?: return false
+        if (stty("-echo") == null) return false
         saved = before.trim()
         return true
     }
