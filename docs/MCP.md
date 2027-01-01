@@ -153,7 +153,7 @@ Pause and resume are not offered as tools: they are the keeper's.
 
 ## The keeper's routes
 
-`aive-cli` does a few things no tool may: `GET /keeper/runs/{id}` (paused, your verdict, open questions), `POST /keeper/runs/{id}/pause` `{paused}`, `/verdict` `{good}`, `/creatures/{cid}/reply` `{questionKey, text}`, and `POST /keeper/runs` `{hiveId, objective, projectName?, files: [{name, text}], repository: {source, at, branch?}?}` (`ControlApi.keeperRoutes`). They need the second credential (`desk-token`, beside the token; header `X-Aive-Desk`), which the bridge is never given. A question drawn as a form is answered in the app. `aive serve` keeps no scores, so it takes no verdict. The [threat model](THREAT_MODEL.md) says what this does not protect against.
+`aive-cli` does a few things no tool may: `GET /keeper/runs/{id}` (paused, your verdict, open questions), `POST /keeper/runs/{id}/pause` `{paused}`, `/verdict` `{good}`, `/creatures/{cid}/reply` `{questionKey, text}`, and `POST /keeper/runs` `{hiveId, objective, projectName?, files: [{name, text}], repository: {source, at, branch?}?}` (`ControlApi.keeperRoutes`); a `local` repository's `at` is a full path. They need the second credential (`desk-token`, beside the token; header `X-Aive-Desk`), which the bridge is never given. A question drawn as a form is answered in the app. `aive serve` keeps no scores, so it takes no verdict. The [threat model](THREAT_MODEL.md) says what this does not protect against.
 
 ## Approvals
 
