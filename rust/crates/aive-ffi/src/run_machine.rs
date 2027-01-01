@@ -200,8 +200,6 @@ pub struct RunTakeoverFact {
     pub ceiling: Option<u64>,
     /// `hostTokensSpentAtGrant`.
     pub host_tokens_at_grant: u64,
-    /// Which of the swarm's Antagonists took it.
-    pub seat: u32,
 }
 
 /// A keeper command or a decided gate (`WorkflowEngine`'s functions of the same names).
@@ -1088,7 +1086,6 @@ impl From<RunConfigFacts> for Config {
                     host: k.host,
                     ceiling: k.ceiling,
                     host_tokens_at_grant: k.host_tokens_at_grant,
-                    seat: k.seat,
                 })
                 .collect(),
         }
@@ -1383,7 +1380,6 @@ mod tests {
             host: "host".into(),
             ceiling: Some(50),
             host_tokens_at_grant: 0,
-            seat: 0,
         }];
         let machine = NativeRunMachine::open(
             WorkflowRunStatusKind::Running,

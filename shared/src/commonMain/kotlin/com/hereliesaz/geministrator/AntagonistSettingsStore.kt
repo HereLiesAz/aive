@@ -1,14 +1,17 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.queen.AntagonistAttempts
 import com.hereliesaz.geministrator.queen.AntagonistChoices
 import com.hereliesaz.geministrator.queen.AntagonistChoicesInUse
+import com.hereliesaz.geministrator.queen.AntagonistFrequency
 import com.russhwolf.settings.Settings
 
 /**
- * The user's numbers for the Antagonists (Swarm, Antagonist): creatures to each, takeovers each and attempts each, kept on
- * this device. A number never set is not stored, so it follows the usual one. Creating the store publishes what is kept and
- * every change publishes again, so a swarm is held to the current numbers at its next cycle ([AntagonistChoicesInUse]).
- * Only the person sets them: an agent queen is refused them (`rust/crates/aive-queen/src/authority.rs`).
+ * The user's choices for the Antagonists (Swarm, Antagonist): how often there is one and how many attempts each has, kept on
+ * this device by name. A default is not stored, and a stored value that is none of the choices reads as the default. Creating
+ * the store publishes what is kept and every change publishes again, so a swarm is held to the current choices at its next
+ * cycle ([AntagonistChoicesInUse]). Only the person chooses: an agent queen is refused
+ * (`rust/crates/aive-queen/src/authority.rs`).
  */
 internal class AntagonistSettingsStore(private val settings: Settings) {
     init {
@@ -16,27 +19,31 @@ internal class AntagonistSettingsStore(private val settings: Settings) {
     }
 
     val choices: AntagonistChoices
-        get() = AntagonistChoices(
-            creaturesPer = settings.getIntOrNull(CREATURES_KEY),
-            takeovers = settings.getIntOrNull(TAKEOVERS_KEY),
-            attempts = settings.getIntOrNull(ATTEMPTS_KEY),
-        )
+        get() {
+            val frequency = settings.getStringOrNull(FREQUENCY_KEY)
+            val attempts = settings.getStringOrNull(ATTEMPTS_KEY)
+            val usual = AntagonistChoices()
+            return AntagonistChoices(
+                frequency = AntagonistFrequency.entries.firstOrNull { it.name == frequency } ?: usual.frequency,
+                attempts = AntagonistAttempts.entries.firstOrNull { it.name == attempts } ?: usual.attempts,
+            )
+        }
 
-    /** Keeps [next]; a null number is put back to the usual one. The native core holds each within its bounds. */
     fun set(next: AntagonistChoices) {
-        write(CREATURES_KEY, next.creaturesPer)
-        write(TAKEOVERS_KEY, next.takeovers)
-        write(ATTEMPTS_KEY, next.attempts)
+        val usual = AntagonistChoices()
+        write(FREQUENCY_KEY, next.frequency.name.takeIf { next.frequency != usual.frequency })
+        write(ATTEMPTS_KEY, next.attempts.name.takeIf { next.attempts != usual.attempts })
         AntagonistChoicesInUse.current = choices
     }
 
-    private fun write(key: String, number: Int?) {
-        if (number == null) settings.remove(key) else settings.putInt(key, number)
+    private fun write(key: String, name: String?) {
+        if (name == null) settings.remove(key) else settings.putString(key, name)
     }
 
     companion object {
-        const val CREATURES_KEY: String = "aive.antagonist.creatures-per.v1"
-        const val TAKEOVERS_KEY: String = "aive.antagonist.takeovers.v1"
-        const val ATTEMPTS_KEY: String = "aive.antagonist.attempts.v1"
+        const val FREQUENCY_KEY: String = "aive.antagonist.frequency.v1"
+
+        /** v2: v1 held a number, which cannot be read as a name. */
+        const val ATTEMPTS_KEY: String = "aive.antagonist.attempts.v2"
     }
 }

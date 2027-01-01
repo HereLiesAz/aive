@@ -113,17 +113,18 @@ What a consumer gives is limited. It releases one read's worth (4), or one appro
 
 ## The Antagonist
 
-**How many.** A swarm has one Antagonist for every five creatures, or part of five, and at least one (ruled 2026-12-30). Unless you set other numbers, each puts its case for a takeover at most twice and holds at most one takeover; what is said back and forth within one hearing is part of that one case. No two take, or argue against, the same role. They share the one role (its instructions and its model) and look in turn, each told what the others already have. The rules are `aive_core::antagonist`.
+**How many.** A swarm has one Antagonist for every five creatures, or part of five, and at least one (ruled 2026-12-30); you may choose six or seven. Each puts its case for a takeover at most twice, or three times if you choose so, and holds at most one takeover; what is said back and forth within one hearing is part of that one case. No two take, or argue against, the same role. They share the one role (its instructions and its model) and look in turn, each told what the others already have. The rules are `aive_core::antagonist`.
 
-**The three numbers are yours to set** (Swarm, Antagonist), and an agent queen is refused them. The defaults and bounds are in `aive_core::antagonist`:
+**Two choices are yours** (Swarm, Antagonist), and an agent queen is refused them (ruled 2027-01-01). A stored value that is none of these reads as the default.
 
-| Number | Unless set | May be |
+| Choice | Default | Or |
 |---|---|---|
-| Creatures to each Antagonist | 5 | 1 to 50 |
-| Takeovers each | 1 | 1 to 3 |
-| Attempts each (cases put) | 2 | 1 to 3 |
+| How often: one Antagonist to every so many creatures | High, 5 | Medium, 6; Low, 7 |
+| Attempts each (cases put) | Standard, 2 | Aggressive, 3 |
 
-Three is the most because an Antagonist puts one case a look, and a swarm has at most three looks while it is live. A takeover takes a case, so it never holds more takeovers than it has attempts. An Antagonist brings its own token budget once, however many roles it takes. The numbers are kept on the device, are not in the setup file, and apply at a swarm's next cycle, swarms already under way included; a takeover already made stays. The Antagonist's instructions do not change with them: they still say one takeover and two attempts, and the numbers set are the ones held to.
+The number of takeovers is not a choice: it is one. The owner's reason: "The antagonist applies backpressure. that goes away if it's EVER at risk of echo, itself."
+
+The choices are kept on the device, are not in the setup file, and apply at a swarm's next cycle, swarms already under way included; a takeover already made stays. What the Antagonist and the queen are told about a takeover is the owner's text, and only its number of pleas follows your choice: "you may put your case for it twice" with Standard, "thrice" with Aggressive.
 
 A required agent, alongside the queen. It is always in the active roster, even when a saved roster leaves it out or marks it disabled; the keeper's edits to its instructions stand. It is known by its role ID as well as its name, so renaming it changes nothing here.
 
@@ -135,10 +136,10 @@ A required agent, alongside the queen. It is always in the active roster, even w
 
 **The case.** It argues incompetence: that an agent cannot be trusted with its job and that the Antagonist could do it better. The run records the case (`WorkflowRun.antagonistAttacks`): Auditing while it writes, Assessing while the queen hears both sides. If the queen or the keeper is not persuaded, the record is cleared.
 
-**The plea.** It is put to the queen as a conversation ([Collective cognition](architecture/COLLECTIVE_COGNITION.md)). Nobody scores it. Only the queen's own report of being persuaded grants the takeover. Each Antagonist puts at most two cases to her, or the number you set (`WorkflowRun.antagonistCases`); one that persuades nobody does not use a takeover.
+**The plea.** It is put to the queen as a conversation ([Collective cognition](architecture/COLLECTIVE_COGNITION.md)). Nobody scores it. Only the queen's own report of being persuaded grants the takeover. Each Antagonist puts at most two cases to her, or three with Aggressive (`WorkflowRun.antagonistCases`); one that persuades nobody does not use its takeover.
 
 **Who decides.** The queen grants it herself only when she was persuaded and says it is hers to decide. If she says it is the keeper's, or her answer cannot be read, it becomes an approval gate the keeper alone can answer, on a card with **Let it take over** and **No**. Each case she sends up is a card of its own, and an Antagonist puts no second case while its first is still being decided. That gate is never delegated and is found again after a restart.
 
-**The takeover.** One for each Antagonist, or the number you set; a rerun starts without them. Only work that has not begun passes, and it passes to the Antagonist itself: the task run carries the Antagonist's ID, with the role's authorities, capabilities, surfaces, tool ceiling and provider and no more. A takeover brings the Antagonists their own budget (once for each Antagonist) plus what the role had left when it was granted, and they spend from one total. Work already begun never moves, so nothing runs twice, and a retry of work the Antagonist began stays with it. What it then does, earns or breaks is its own, never the role's.
+**The takeover.** One for each Antagonist; a rerun starts without them. Only work that has not begun passes, and it passes to the Antagonist itself: the task run carries the Antagonist's ID, with the role's authorities, capabilities, surfaces, tool ceiling and provider and no more. A takeover brings the Antagonists their own budget plus what the role had left when it was granted, and they spend from one total. Work already begun never moves, so nothing runs twice, and a retry of work the Antagonist began stays with it. What it then does, earns or breaks is its own, never the role's.
 
 How each stage is drawn is in [Light in the spatial hive](Ecology-and-the-Swarm.md#light-in-the-spatial-hive).

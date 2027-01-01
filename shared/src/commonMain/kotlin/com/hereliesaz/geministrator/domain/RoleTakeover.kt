@@ -7,9 +7,9 @@ import kotlinx.serialization.Serializable
 enum class TakeoverApprover { Queen, Keeper }
 
 /**
- * An Antagonist acting as [hostRoleId] for the rest of one run. A fact about that run: a swarm has one Antagonist for every five
- * creatures unless the user sets another number (`antagonistCount`), each [seat] holds at most one takeover unless the user allows
- * more, no two take the same role, and a rerun is a new run, so it starts without them. Only the role's work that has not started passes, and it passes to the Antagonist itself:
+ * An Antagonist acting as [hostRoleId] for the rest of one run. A fact about that run: a swarm has one Antagonist for every five,
+ * six or seven creatures as the user chose (`antagonistCount`), each [seat] holds at most one takeover, no two take the same role,
+ * and a rerun is a new run, so it starts without them. Only the role's work that has not started passes, and it passes to the Antagonist itself:
  * the task run is assigned to the Antagonist's own id (it stays the Antagonist), with the role's authorities, capabilities, surfaces,
  * tool ceiling and provider, so it can do nothing the role could not. Work already begun never moves.
  */
@@ -22,8 +22,7 @@ data class RoleTakeover(
     val approvedAtEpochMillis: Long,
     /**
      * The most tokens the Antagonist may have spent in this run once it acts: its own budget plus what was left of the role's budget
-     * when this was granted (a further takeover by the same [seat] brings only the latter). Null when either has no budget, so the
-     * Antagonist then spends under its own allowance as before.
+     * when this was granted. Null when either has no budget, so the Antagonist then spends under its own allowance as before.
      */
     val antagonistTokenCeiling: Long? = null,
     /**

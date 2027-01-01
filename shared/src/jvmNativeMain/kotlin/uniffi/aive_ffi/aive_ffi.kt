@@ -778,15 +778,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_antagonist_case_refusal(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_antagonist_cases(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_antagonist_ceiling(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_antagonist_count(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_antagonist_creatures_per(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_antagonist_grant_refusal(
-    ): Int
-    external fun uniffi_aive_ffi_checksum_func_antagonist_holds_all(
-    ): Int
-    external fun uniffi_aive_ffi_checksum_func_antagonist_numbers(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_antagonist_records_kept(
     ): Int
@@ -1380,23 +1380,23 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_tls_usable(uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_aive_ffi_fn_func_antagonist_case_refusal(`seat`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,`chosen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_antagonist_case_refusal(`seat`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,`attempts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_antagonist_ceiling(`hostBudget`: RustBuffer.ByValue,`hostSpent`: Long,`ownBudget`: RustBuffer.ByValue,`again`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_antagonist_count(`roles`: RustBuffer.ByValue,`chosen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_antagonist_cases(`attempts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_aive_ffi_fn_func_antagonist_grant_refusal(`seat`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,`chosen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_antagonist_ceiling(`hostBudget`: RustBuffer.ByValue,`hostSpent`: Long,`ownBudget`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_antagonist_holds_all(`taken`: Int,`chosen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_aive_ffi_fn_func_antagonist_numbers(`chosen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_antagonist_count(`roles`: RustBuffer.ByValue,`frequency`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_aive_ffi_fn_func_antagonist_creatures_per(`frequency`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_aive_ffi_fn_func_antagonist_grant_refusal(`seat`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_antagonist_records_kept(`antagonists`: Int,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_aive_ffi_fn_func_antagonist_review_due(`ended`: Byte,`settled`: Int,`reviews`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_aive_ffi_fn_func_antagonist_spent(`seat`: RustBuffer.ByValue,`chosen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_antagonist_spent(`seat`: RustBuffer.ByValue,`attempts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_antagonist_token_budget(`own`: RustBuffer.ByValue,`takeovers`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1738,22 +1738,22 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_tls_usable() and 0xFFFF) != 39289) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_case_refusal() and 0xFFFF) != 57386) {
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_case_refusal() and 0xFFFF) != 22458) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_ceiling() and 0xFFFF) != 18991) {
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_cases() and 0xFFFF) != 59462) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_count() and 0xFFFF) != 12477) {
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_ceiling() and 0xFFFF) != 43804) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_grant_refusal() and 0xFFFF) != 53993) {
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_count() and 0xFFFF) != 44814) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_holds_all() and 0xFFFF) != 55885) {
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_creatures_per() and 0xFFFF) != 38852) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_numbers() and 0xFFFF) != 18204) {
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_grant_refusal() and 0xFFFF) != 28439) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_antagonist_records_kept() and 0xFFFF) != 29966) {
@@ -1762,7 +1762,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_antagonist_review_due() and 0xFFFF) != 53115) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_spent() and 0xFFFF) != 21742) {
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_spent() and 0xFFFF) != 9177) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_antagonist_token_budget() and 0xFFFF) != 30718) {
@@ -8312,11 +8312,6 @@ public object FfiConverterTypeActionFoldRecord: FfiConverterRustBuffer<ActionFol
  */
 data class AntagonistBrought (
     /**
-     * Which Antagonist holds it.
-     */
-    var `seat`: kotlin.UInt
-    , 
-    /**
      * Its ceiling.
      */
     var `ceiling`: kotlin.ULong?
@@ -8346,7 +8341,6 @@ data class AntagonistBrought (
 public object FfiConverterTypeAntagonistBrought: FfiConverterRustBuffer<AntagonistBrought> {
     override fun read(buf: ByteBuffer): AntagonistBrought {
         return AntagonistBrought(
-            FfiConverterUInt.read(buf),
             FfiConverterOptionalULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
@@ -8354,72 +8348,15 @@ public object FfiConverterTypeAntagonistBrought: FfiConverterRustBuffer<Antagoni
     }
 
     override fun allocationSize(value: AntagonistBrought) = (
-            FfiConverterUInt.allocationSize(value.`seat`) +
             FfiConverterOptionalULong.allocationSize(value.`ceiling`) +
             FfiConverterULong.allocationSize(value.`hostSpent`) +
             FfiConverterULong.allocationSize(value.`hostSpentAtGrant`)
     )
 
     override fun write(value: AntagonistBrought, buf: ByteBuffer) {
-            FfiConverterUInt.write(value.`seat`, buf)
             FfiConverterOptionalULong.write(value.`ceiling`, buf)
             FfiConverterULong.write(value.`hostSpent`, buf)
             FfiConverterULong.write(value.`hostSpentAtGrant`, buf)
-    }
-}
-
-
-
-/**
- * What the user set; nothing is the usual number.
- */
-data class AntagonistChoice (
-    /**
-     * Creatures for each Antagonist.
-     */
-    var `creaturesPer`: kotlin.UInt?
-    , 
-    /**
-     * Takeovers each may have.
-     */
-    var `takeovers`: kotlin.UInt?
-    , 
-    /**
-     * Cases each may put.
-     */
-    var `cases`: kotlin.UInt?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAntagonistChoice: FfiConverterRustBuffer<AntagonistChoice> {
-    override fun read(buf: ByteBuffer): AntagonistChoice {
-        return AntagonistChoice(
-            FfiConverterOptionalUInt.read(buf),
-            FfiConverterOptionalUInt.read(buf),
-            FfiConverterOptionalUInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: AntagonistChoice) = (
-            FfiConverterOptionalUInt.allocationSize(value.`creaturesPer`) +
-            FfiConverterOptionalUInt.allocationSize(value.`takeovers`) +
-            FfiConverterOptionalUInt.allocationSize(value.`cases`)
-    )
-
-    override fun write(value: AntagonistChoice, buf: ByteBuffer) {
-            FfiConverterOptionalUInt.write(value.`creaturesPer`, buf)
-            FfiConverterOptionalUInt.write(value.`takeovers`, buf)
-            FfiConverterOptionalUInt.write(value.`cases`, buf)
     }
 }
 
@@ -8448,11 +8385,6 @@ data class AntagonistHost (
      * It is switched on.
      */
     var `enabled`: kotlin.Boolean
-    , 
-    /**
-     * This Antagonist has it already.
-     */
-    var `mine`: kotlin.Boolean
     , 
     /**
      * Another Antagonist has it or is arguing against it.
@@ -8485,7 +8417,6 @@ public object FfiConverterTypeAntagonistHost: FfiConverterRustBuffer<AntagonistH
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -8494,7 +8425,6 @@ public object FfiConverterTypeAntagonistHost: FfiConverterRustBuffer<AntagonistH
             FfiConverterBoolean.allocationSize(value.`nanny`) +
             FfiConverterBoolean.allocationSize(value.`agent`) +
             FfiConverterBoolean.allocationSize(value.`enabled`) +
-            FfiConverterBoolean.allocationSize(value.`mine`) +
             FfiConverterBoolean.allocationSize(value.`spokenFor`) +
             FfiConverterBoolean.allocationSize(value.`unstartedWork`)
     )
@@ -8504,7 +8434,6 @@ public object FfiConverterTypeAntagonistHost: FfiConverterRustBuffer<AntagonistH
             FfiConverterBoolean.write(value.`nanny`, buf)
             FfiConverterBoolean.write(value.`agent`, buf)
             FfiConverterBoolean.write(value.`enabled`, buf)
-            FfiConverterBoolean.write(value.`mine`, buf)
             FfiConverterBoolean.write(value.`spokenFor`, buf)
             FfiConverterBoolean.write(value.`unstartedWork`, buf)
     }
@@ -8560,124 +8489,6 @@ public object FfiConverterTypeAntagonistLook: FfiConverterRustBuffer<AntagonistL
 
 
 /**
- * One number as it stands and what it may be set to.
- */
-data class AntagonistNumber (
-    /**
-     * In force.
-     */
-    var `value`: kotlin.UInt
-    , 
-    /**
-     * When the user has set nothing.
-     */
-    var `usual`: kotlin.UInt
-    , 
-    /**
-     * The least it may be set to.
-     */
-    var `least`: kotlin.UInt
-    , 
-    /**
-     * The most it may be set to.
-     */
-    var `most`: kotlin.UInt
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAntagonistNumber: FfiConverterRustBuffer<AntagonistNumber> {
-    override fun read(buf: ByteBuffer): AntagonistNumber {
-        return AntagonistNumber(
-            FfiConverterUInt.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterUInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: AntagonistNumber) = (
-            FfiConverterUInt.allocationSize(value.`value`) +
-            FfiConverterUInt.allocationSize(value.`usual`) +
-            FfiConverterUInt.allocationSize(value.`least`) +
-            FfiConverterUInt.allocationSize(value.`most`)
-    )
-
-    override fun write(value: AntagonistNumber, buf: ByteBuffer) {
-            FfiConverterUInt.write(value.`value`, buf)
-            FfiConverterUInt.write(value.`usual`, buf)
-            FfiConverterUInt.write(value.`least`, buf)
-            FfiConverterUInt.write(value.`most`, buf)
-    }
-}
-
-
-
-/**
- * The three numbers the user may set.
- */
-data class AntagonistNumbers (
-    /**
-     * Creatures for each Antagonist.
-     */
-    var `creaturesPer`: AntagonistNumber
-    , 
-    /**
-     * Takeovers each may have.
-     */
-    var `takeovers`: AntagonistNumber
-    , 
-    /**
-     * Cases each may put.
-     */
-    var `cases`: AntagonistNumber
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAntagonistNumbers: FfiConverterRustBuffer<AntagonistNumbers> {
-    override fun read(buf: ByteBuffer): AntagonistNumbers {
-        return AntagonistNumbers(
-            FfiConverterTypeAntagonistNumber.read(buf),
-            FfiConverterTypeAntagonistNumber.read(buf),
-            FfiConverterTypeAntagonistNumber.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: AntagonistNumbers) = (
-            FfiConverterTypeAntagonistNumber.allocationSize(value.`creaturesPer`) +
-            FfiConverterTypeAntagonistNumber.allocationSize(value.`takeovers`) +
-            FfiConverterTypeAntagonistNumber.allocationSize(value.`cases`)
-    )
-
-    override fun write(value: AntagonistNumbers, buf: ByteBuffer) {
-            FfiConverterTypeAntagonistNumber.write(value.`creaturesPer`, buf)
-            FfiConverterTypeAntagonistNumber.write(value.`takeovers`, buf)
-            FfiConverterTypeAntagonistNumber.write(value.`cases`, buf)
-    }
-}
-
-
-
-/**
  * What the swarm records of one Antagonist.
  */
 data class AntagonistSeat (
@@ -8687,9 +8498,9 @@ data class AntagonistSeat (
     var `ended`: kotlin.Boolean
     , 
     /**
-     * The takeovers it holds.
+     * It holds its takeover.
      */
-    var `taken`: kotlin.UInt
+    var `taken`: kotlin.Boolean
     , 
     /**
      * A case of its own is still being decided.
@@ -8717,7 +8528,7 @@ public object FfiConverterTypeAntagonistSeat: FfiConverterRustBuffer<AntagonistS
     override fun read(buf: ByteBuffer): AntagonistSeat {
         return AntagonistSeat(
             FfiConverterBoolean.read(buf),
-            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterUInt.read(buf),
         )
@@ -8725,14 +8536,14 @@ public object FfiConverterTypeAntagonistSeat: FfiConverterRustBuffer<AntagonistS
 
     override fun allocationSize(value: AntagonistSeat) = (
             FfiConverterBoolean.allocationSize(value.`ended`) +
-            FfiConverterUInt.allocationSize(value.`taken`) +
+            FfiConverterBoolean.allocationSize(value.`taken`) +
             FfiConverterBoolean.allocationSize(value.`caseOpen`) +
             FfiConverterUInt.allocationSize(value.`cases`)
     )
 
     override fun write(value: AntagonistSeat, buf: ByteBuffer) {
             FfiConverterBoolean.write(value.`ended`, buf)
-            FfiConverterUInt.write(value.`taken`, buf)
+            FfiConverterBoolean.write(value.`taken`, buf)
             FfiConverterBoolean.write(value.`caseOpen`, buf)
             FfiConverterUInt.write(value.`cases`, buf)
     }
@@ -16320,11 +16131,6 @@ data class RunTakeoverFact (
      * `hostTokensSpentAtGrant`.
      */
     var `hostTokensAtGrant`: kotlin.ULong
-    , 
-    /**
-     * Which of the swarm's Antagonists took it.
-     */
-    var `seat`: kotlin.UInt
     
 ){
     
@@ -16345,7 +16151,6 @@ public object FfiConverterTypeRunTakeoverFact: FfiConverterRustBuffer<RunTakeove
             FfiConverterString.read(buf),
             FfiConverterOptionalULong.read(buf),
             FfiConverterULong.read(buf),
-            FfiConverterUInt.read(buf),
         )
     }
 
@@ -16353,8 +16158,7 @@ public object FfiConverterTypeRunTakeoverFact: FfiConverterRustBuffer<RunTakeove
             FfiConverterString.allocationSize(value.`role`) +
             FfiConverterString.allocationSize(value.`host`) +
             FfiConverterOptionalULong.allocationSize(value.`ceiling`) +
-            FfiConverterULong.allocationSize(value.`hostTokensAtGrant`) +
-            FfiConverterUInt.allocationSize(value.`seat`)
+            FfiConverterULong.allocationSize(value.`hostTokensAtGrant`)
     )
 
     override fun write(value: RunTakeoverFact, buf: ByteBuffer) {
@@ -16362,7 +16166,6 @@ public object FfiConverterTypeRunTakeoverFact: FfiConverterRustBuffer<RunTakeove
             FfiConverterString.write(value.`host`, buf)
             FfiConverterOptionalULong.write(value.`ceiling`, buf)
             FfiConverterULong.write(value.`hostTokensAtGrant`, buf)
-            FfiConverterUInt.write(value.`seat`, buf)
     }
 }
 
@@ -18837,6 +18640,96 @@ public object FfiConverterTypeWebTitleRecord: FfiConverterRustBuffer<WebTitleRec
             FfiConverterString.write(value.`title`, buf)
     }
 }
+
+
+
+/**
+ * How many attempts each Antagonist has, as the user chose.
+ */
+
+enum class AntagonistAttempts {
+    
+    /**
+     * Two.
+     */
+    STANDARD,
+    /**
+     * Three.
+     */
+    AGGRESSIVE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAntagonistAttempts: FfiConverterRustBuffer<AntagonistAttempts> {
+    override fun read(buf: ByteBuffer) = try {
+        AntagonistAttempts.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: AntagonistAttempts) = 4UL
+
+    override fun write(value: AntagonistAttempts, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * How often a swarm has an Antagonist, as the user chose.
+ */
+
+enum class AntagonistFrequency {
+    
+    /**
+     * One to every 5 creatures.
+     */
+    HIGH,
+    /**
+     * One to every 6.
+     */
+    MEDIUM,
+    /**
+     * One to every 7.
+     */
+    LOW;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAntagonistFrequency: FfiConverterRustBuffer<AntagonistFrequency> {
+    override fun read(buf: ByteBuffer) = try {
+        AntagonistFrequency.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: AntagonistFrequency) = 4UL
+
+    override fun write(value: AntagonistFrequency, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -28796,7 +28689,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
 
         /**
          * Why this Antagonist cannot put a case against `host`.
-         */ fun `antagonistCaseRefusal`(`seat`: AntagonistSeat, `host`: AntagonistHost?, `chosen`: AntagonistChoice): kotlin.String? {
+         */ fun `antagonistCaseRefusal`(`seat`: AntagonistSeat, `host`: AntagonistHost?, `attempts`: AntagonistAttempts): kotlin.String? {
             return FfiConverterOptionalString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_antagonist_case_refusal(
@@ -28804,7 +28697,21 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterTypeAntagonistSeat.lower(`seat`),
         FfiConverterOptionalTypeAntagonistHost.lower(`host`),
-        FfiConverterTypeAntagonistChoice.lower(`chosen`),_status)
+        FfiConverterTypeAntagonistAttempts.lower(`attempts`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The cases each Antagonist may put, with this many attempts.
+         */ fun `antagonistCases`(`attempts`: AntagonistAttempts): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_antagonist_cases(
+    
+        
+        FfiConverterTypeAntagonistAttempts.lower(`attempts`),_status)
 }
     )
     }
@@ -28812,7 +28719,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
 
         /**
          * What one takeover brings in tokens.
-         */ fun `antagonistCeiling`(`hostBudget`: kotlin.ULong?, `hostSpent`: kotlin.ULong, `ownBudget`: kotlin.ULong?, `again`: kotlin.Boolean): kotlin.ULong? {
+         */ fun `antagonistCeiling`(`hostBudget`: kotlin.ULong?, `hostSpent`: kotlin.ULong, `ownBudget`: kotlin.ULong?): kotlin.ULong? {
             return FfiConverterOptionalULong.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_antagonist_ceiling(
@@ -28820,8 +28727,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterOptionalULong.lower(`hostBudget`),
         FfiConverterULong.lower(`hostSpent`),
-        FfiConverterOptionalULong.lower(`ownBudget`),
-        FfiConverterBoolean.lower(`again`),_status)
+        FfiConverterOptionalULong.lower(`ownBudget`),_status)
 }
     )
     }
@@ -28829,14 +28735,28 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
 
         /**
          * How many Antagonists a swarm with these roles at work has.
-         */ fun `antagonistCount`(`roles`: List<kotlin.String>, `chosen`: AntagonistChoice): kotlin.UInt {
+         */ fun `antagonistCount`(`roles`: List<kotlin.String>, `frequency`: AntagonistFrequency): kotlin.UInt {
             return FfiConverterUInt.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_antagonist_count(
     
         
         FfiConverterSequenceString.lower(`roles`),
-        FfiConverterTypeAntagonistChoice.lower(`chosen`),_status)
+        FfiConverterTypeAntagonistFrequency.lower(`frequency`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The creatures each Antagonist is had for, at this frequency.
+         */ fun `antagonistCreaturesPer`(`frequency`: AntagonistFrequency): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_antagonist_creatures_per(
+    
+        
+        FfiConverterTypeAntagonistFrequency.lower(`frequency`),_status)
 }
     )
     }
@@ -28844,44 +28764,14 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
 
         /**
          * Why `host` cannot be granted to this Antagonist.
-         */ fun `antagonistGrantRefusal`(`seat`: AntagonistSeat, `host`: AntagonistHost?, `chosen`: AntagonistChoice): kotlin.String? {
+         */ fun `antagonistGrantRefusal`(`seat`: AntagonistSeat, `host`: AntagonistHost?): kotlin.String? {
             return FfiConverterOptionalString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_antagonist_grant_refusal(
     
         
         FfiConverterTypeAntagonistSeat.lower(`seat`),
-        FfiConverterOptionalTypeAntagonistHost.lower(`host`),
-        FfiConverterTypeAntagonistChoice.lower(`chosen`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Whether an Antagonist holding `taken` takeovers may have no more.
-         */ fun `antagonistHoldsAll`(`taken`: kotlin.UInt, `chosen`: AntagonistChoice): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_antagonist_holds_all(
-    
-        
-        FfiConverterUInt.lower(`taken`),
-        FfiConverterTypeAntagonistChoice.lower(`chosen`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The Antagonists' numbers with what the user chose, and what each may be set to.
-         */ fun `antagonistNumbers`(`chosen`: AntagonistChoice): AntagonistNumbers {
-            return FfiConverterTypeAntagonistNumbers.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_antagonist_numbers(
-    
-        
-        FfiConverterTypeAntagonistChoice.lower(`chosen`),_status)
+        FfiConverterOptionalTypeAntagonistHost.lower(`host`),_status)
 }
     )
     }
@@ -28919,14 +28809,14 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
 
         /**
          * Why this Antagonist has no takeover left to ask for.
-         */ fun `antagonistSpent`(`seat`: AntagonistSeat, `chosen`: AntagonistChoice): kotlin.String? {
+         */ fun `antagonistSpent`(`seat`: AntagonistSeat, `attempts`: AntagonistAttempts): kotlin.String? {
             return FfiConverterOptionalString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_antagonist_spent(
     
         
         FfiConverterTypeAntagonistSeat.lower(`seat`),
-        FfiConverterTypeAntagonistChoice.lower(`chosen`),_status)
+        FfiConverterTypeAntagonistAttempts.lower(`attempts`),_status)
 }
     )
     }
