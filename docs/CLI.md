@@ -77,7 +77,7 @@ When the *daemon itself* has a real terminal, its in-process keeper console supp
 
 ## Compute pool
 
-`aive serve` can join a [distributed compute](architecture/DISTRIBUTED_COMPUTE.md) pool. It is off unless the environment switches it on; the desktop app's own pool settings are not read, and `aive run` and `aive resume` never join.
+`aive serve` can join a [distributed compute](architecture/DISTRIBUTED_COMPUTE.md) pool. It is off unless the environment switches it on or you join one from `aive-cli` (More screen); the desktop app's own pool settings are not read, and `aive run` and `aive resume` never join. What `aive-cli` is told is kept in `devices.json` in the headless state directory (the token in the system store, apart from the app's) and is taken up when the engine starts; `AIVE_COMPUTE=1` wins over all of it.
 
 | Variable | Meaning |
 |---|---|
@@ -98,7 +98,7 @@ It takes only repository operations, and one that changes a repository only with
 
 ## Runs asked for from outside
 
-Two switches let something other than this computer's own terminal start runs in `aive serve`. Both are off unless the environment switches them on.
+Two switches let something other than this computer's own terminal start runs in `aive serve`. Both are off unless the environment switches them on; remote access can also be switched on, its code shown or replaced, and switched off from `aive-cli` (More screen).
 
 | Variable | Meaning |
 |---|---|

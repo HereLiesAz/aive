@@ -35,12 +35,15 @@ import kotlinx.serialization.json.longOrNull
  * only the holder of that pipe can ask, and only with the desk key the terminal passphrase makes. `show` answers with everything an
  * approval is about and a stamp of it; `approve` must carry that stamp, so what is approved is what was shown. `source` switches a Source
  * on or off and keeps or forgets its key, which providers take up when the engine next starts. `consent` reads, and with an answer and
- * its stamp answers, what an MCP server's call (or a kept secret) asks. `mcp` adds a server or lets one run unasked.
+ * its stamp answers, what an MCP server's call (or a kept secret) asks. `mcp` adds a server or lets one run unasked. `devices` shows
+ * and changes the paired app and the compute pool ([HeadlessDevices]).
  */
 internal class OwnedKeeper(
     private val engine: HeadlessEngine,
     private val passphrase: TerminalPassphrase,
     private val questions: OwnedConsent? = null,
+    /** Drops the relay link of a pairing that no longer stands. */
+    private val unlink: () -> Unit = {},
 ) {
     private class Refused(message: String) : Exception(message)
 
@@ -55,12 +58,14 @@ internal class OwnedKeeper(
             val source = message["source"] as? JsonObject
             val consent = message["consent"] as? JsonObject
             val server = message["mcp"] as? JsonObject
+            val devices = message["devices"] as? JsonObject
             when {
                 show != null -> shown(show)
                 approve != null -> approved(approve, message.text("stamp"))
                 source != null -> changed(source)
                 consent != null -> asked(consent, message.text("stamp"))
                 server != null -> served(server)
+                devices != null -> paired(devices)
                 else -> throw Refused("Nothing was asked for.")
             }
         } catch (refused: Refused) {
@@ -98,6 +103,15 @@ internal class OwnedKeeper(
             }
         }
         return mapOf("ok" to JsonPrimitive(true), "said" to JsonPrimitive("Saved."))
+    }
+
+    private suspend fun paired(named: JsonObject): Map<String, JsonElement> {
+        val devices = engine.devices ?: throw Refused("This engine keeps no devices.")
+        if (named.isEmpty()) return devices.view(engine.pool, engine.poolTrouble) + ("ok" to JsonPrimitive(true))
+        val said = devices.change(named, engine.pool)
+        val remote = (named["remote"] as? JsonPrimitive)?.booleanOrNull
+        if (remote == false || (named["newCode"] as? JsonPrimitive)?.booleanOrNull == true) unlink()
+        return mapOf("ok" to JsonPrimitive(true), "said" to JsonPrimitive(said))
     }
 
     private fun asked(named: JsonObject, stamp: String): Map<String, JsonElement> {

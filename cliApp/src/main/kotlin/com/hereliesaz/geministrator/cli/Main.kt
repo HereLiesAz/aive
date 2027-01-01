@@ -202,6 +202,7 @@ private suspend fun serve(
     consent = questions ?: McpConsentGate.DenyUnasked,
     appStart = true,
     lookOnly = owner?.lookOnly == true,
+    storedPool = owner?.lookOnly != true,
 ).use { engine ->
     HeadlessControlServer.start(engine).use { server ->
         // Only answering questions: nothing is scheduled, and no door is opened to anyone else.
@@ -226,18 +227,20 @@ private suspend fun serve(
         engine.reportPool(::println)
         // Telegram and Discord bots, only when the environment switches them on (docs/Chat-Bots.md). They cannot approve.
         HeadlessChatBots.startIfEnabled(engine).use {
-            // Other agents on this computer (A2A) and the keeper's paired app (the relay), each only when the environment switches it on.
+            // Other agents on this computer (A2A) and the keeper's paired app (the relay), each only when switched on (the relay from `aive-cli` too).
             // Both start runs through one door, and a reviewed plan waits there for `aive desk`.
             val launches = HeadlessLaunches(engine)
             HeadlessA2aServer.startIfEnabled(engine, launches).also { started -> if (started != null) outside.add(started) }.use {
-                HeadlessRelayHost.startIfEnabled(engine, launches).also { started -> if (started != null) outside.add(started) }.use {
+                startRelay(engine, launches).also { started -> if (started != null) outside.add(started) }.use { relay ->
                     val terminal = interactiveConsole()
                     if (owner != null) {
                         // `aive-cli` started this engine and holds its input: the engine lives as long as that stays open.
                         owner.ready(server.address)
                         // What only the keeper may do comes over this same pipe, never over the API (docs/THREAT_MODEL.md).
                         val passphrase = TerminalPassphrase(File(File(HeadlessEngine.defaultDirectory(), "control"), DesktopControlApi.DESK_CHECK_FILE))
-                        owner.follow(OwnedKeeper(engine, passphrase, questions)::answer)
+                        // A pairing switched off or replaced is dropped at once, not at the next start.
+                        val keeper = OwnedKeeper(engine, passphrase, questions) { relay?.close() }
+                        owner.follow(keeper::answer)
                     } else if (terminal == null) {
                         // Service/CI/SSH deployments may have no controlling TTY. The server stays alive,
                         // while owner decisions remain inaccessible to every HTTP or agent interface.
@@ -250,6 +253,19 @@ private suspend fun serve(
         }
     }
     0
+}
+
+/** The relay host, where the environment or `aive-cli` switched it on. Only the environment's switch may stop the engine from starting. */
+private fun startRelay(engine: HeadlessEngine, launches: HeadlessLaunches): HeadlessRelayHost? {
+    val env = System.getenv()
+    val on = engine.devices?.remoteOn ?: HeadlessRelaySettings.enabled(env)
+    return try {
+        HeadlessRelayHost.startIfEnabled(engine, launches, on = on)
+    } catch (failure: IllegalStateException) {
+        if (HeadlessRelaySettings.enabled(env)) throw failure
+        println("Remote access: ${failure.message}")
+        null
+    }
 }
 
 /**

@@ -70,9 +70,16 @@ in the app under This device, Control API). `aive-cli` asks for it when it
 starts; Enter on nothing only looks. The key it makes from it is never given to
 connected agents and is kept nowhere. `aive serve` keeps its own scores and
 memory; the spend caps, each Source's model and the MCP servers are the app's
-too. A question the app draws as a form is answered in the app, and so is pairing
-devices. What training produced is adopted by approving its offer step. A cap
-raised or cleared does not lift a stop already made.
+too. A question the app draws as a form is answered in the app. What training
+produced is adopted by approving its offer step. A cap raised or cleared does not
+lift a stop already made.
+
+**Devices.** On the More screen, with the engine started here: on "Remote", `o`
+lets a paired app reach this engine through the relay, or stops it, and `n` makes
+a new code; the code is in the pane under the list. On "Pool", `e` joins a compute
+pool or changes it and `D` leaves; `e` on "pair a device" takes its node id and
+code, and `D` on a paired device unpairs it. The engine takes these up when it
+next starts.
 
 **MCP.** On the More screen, with the engine started here: `e` on "add a server"
 adds one (an address, with a token typed hidden, or a command), `o` lets one run

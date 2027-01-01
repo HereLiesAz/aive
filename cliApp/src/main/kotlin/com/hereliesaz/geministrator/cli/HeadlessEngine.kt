@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.cli
 
 import com.hereliesaz.geministrator.unpackAppDocs
 import com.hereliesaz.geministrator.ApplicationRuntime
+import com.hereliesaz.geministrator.DesktopDistributedComputeCredentialStore
 import com.hereliesaz.geministrator.DesktopProviderCredentialStore
 import com.hereliesaz.geministrator.DesktopRepositoryCredentialStore
 import com.hereliesaz.geministrator.KeylessDefaults
@@ -75,6 +76,7 @@ import java.io.File
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.nio.file.StandardOpenOption
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -118,6 +120,10 @@ class HeadlessEngine private constructor(
     private val memory: MemoryLayerController? = null,
     /** The MCP servers, the app's own list; null for an engine that only looks. */
     internal val mcp: McpHost? = null,
+    /** The paired app and the compute pool, as `aive-cli` keeps them. */
+    internal val devices: HeadlessDevices? = null,
+    /** Why the pool kept in [devices] was not joined, or null. */
+    internal val poolTrouble: String? = null,
 ) : AutoCloseable {
     /** Says on the terminal what the pool connection is doing: joined, lost, refused by the relay, or removed from the pool. */
     fun reportPool(say: (String) -> Unit) {
@@ -213,6 +219,8 @@ class HeadlessEngine private constructor(
             appStart: Boolean = false,
             /** Open the store only to read it: no run is resumed and no model is asked anything. */
             lookOnly: Boolean = false,
+            /** With no pool in the environment, join the one `aive-cli` was told to; only `aive serve` passes it. */
+            storedPool: Boolean = false,
         ): HeadlessEngine {
             require(directory.isDirectory || directory.mkdirs()) { "Cannot create headless state directory" }
             val channel = FileChannel.open(
@@ -274,15 +282,40 @@ class HeadlessEngine private constructor(
                 val persistence = desktopSqlWorkflowPersistence(File(directory, "workflows.db"))
                 // Role kits for CLI runs are built from this engine's own stored roles, not the desktop app's.
                 com.hereliesaz.geministrator.RoleKitSource.installed = { persistence.roles.all() }
-                pool = poolSettings?.let { settings ->
+                val devices = HeadlessDevices(directory, env)
+                var poolTrouble: String? = null
+                val trusted = persistence.projects.all().mapNotNull { it.repository }
+                pool = if (poolSettings != null) {
                     HeadlessPoolMember.create(
-                        settings = settings,
+                        settings = poolSettings,
                         directory = directory,
                         env = env,
                         integrations = integrations,
                         repositoryCredentials = repositoryCredentials,
-                        trustedRepositories = persistence.projects.all().mapNotNull { it.repository },
+                        trustedRepositories = trusted,
                     )
+                } else if (storedPool) {
+                    // A pool kept here that cannot be joined must not keep the engine from starting: the terminal says why.
+                    try {
+                        devices.storedPool()?.let { settings ->
+                            HeadlessPoolMember.create(
+                                settings = settings,
+                                directory = directory,
+                                env = env,
+                                integrations = integrations,
+                                repositoryCredentials = repositoryCredentials,
+                                trustedRepositories = trusted,
+                                storedPoolToken = { devices.poolToken() ?: DesktopDistributedComputeCredentialStore().readToken() },
+                            )
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        poolTrouble = failure.message ?: failure.javaClass.simpleName
+                        null
+                    }
+                } else {
+                    null
                 }
                 // Attached before the runtime, so a resumed swarm is remembered from its first step.
                 memory = if (lookOnly) null else headlessMemory(directory, scope).also { it.attach() }
@@ -380,6 +413,8 @@ class HeadlessEngine private constructor(
                     textApi = { providerId, model -> memoryTextApi(providerCredentials, providerId, model) },
                     memory = memory,
                     mcp = mcp,
+                    devices = devices,
+                    poolTrouble = poolTrouble,
                 )
             } catch (failure: Throwable) {
                 memory?.detach()

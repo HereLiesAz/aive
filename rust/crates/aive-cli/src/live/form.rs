@@ -259,6 +259,11 @@ pub enum Purpose {
     },
     /// An MCP server's name, its address or command, and its token.
     McpServer,
+    /// A compute pool's relay, id, this computer's name, token, invite and
+    /// whether it takes work.
+    Pool,
+    /// Another device's node id and pairing code.
+    Pair,
     /// The same fields; only what changed from `was` is sent.
     EditCreature {
         /// The hive.
@@ -432,6 +437,34 @@ impl Form {
                 let add = json!({ "name": named(0)?, "at": at, "token": field(2)?.typed() });
                 let message = json!({ "mcp": { "add": add } });
                 Ask::line(super::link::Tag::Done("Added.".into()), message)
+            }
+            Purpose::Pool => {
+                let needed = |i: usize, why: &'static str| {
+                    let typed = field(i)?.typed();
+                    if typed.is_empty() {
+                        return Err(why);
+                    }
+                    Ok(typed)
+                };
+                let pool = json!({
+                    "relay": needed(0, "It needs the relay's address.")?,
+                    "pool": needed(1, "It needs the pool's id.")?,
+                    "name": field(2)?.typed(),
+                    "token": field(3)?.typed(),
+                    "invite": field(4)?.typed(),
+                    "share": field(5)?.flag(),
+                });
+                let message = json!({ "devices": { "pool": pool } });
+                Ask::line(super::link::Tag::Source, message)
+            }
+            Purpose::Pair => {
+                let node = Some(field(0)?.typed()).filter(|t| !t.is_empty());
+                let code = Some(field(1)?.typed()).filter(|t| !t.is_empty());
+                let (Some(node), Some(code)) = (node, code) else {
+                    return Err("It needs the node id and the code.".into());
+                };
+                let message = json!({ "devices": { "pair": { "node": node, "code": code } } });
+                Ask::line(super::link::Tag::Source, message)
             }
             Purpose::Caps { was } => {
                 let mut body = Map::new();

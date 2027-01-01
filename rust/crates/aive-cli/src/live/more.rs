@@ -6,7 +6,7 @@
 //! caps, models, MCP servers and compute sharing are the keeper's to change.
 
 use super::app::{Live, Row};
-use super::form::{Field, Form, Purpose, NAME_MAX};
+use super::form::{Field, Form, Input, Purpose, NAME_MAX};
 use super::link::{segment, Ask, Tag};
 use crate::input::Key;
 use serde_json::{json, Value};
@@ -15,6 +15,11 @@ use serde_json::{json, Value};
 const DEVICE: &str = "/keeper/device";
 /// Every Source there is, on or off.
 const SOURCES: &str = "/sources";
+/// The paired app and the compute pool, read down the keeper's line: the
+/// pairing code is among them.
+const PAIRED: &str = "/devices";
+/// The longest relay address, pool id or pairing code.
+const ADDRESS_MAX: usize = 500;
 /// The repository services a token is kept for.
 const TOKENS: [(&str, &str); 2] = [("github", "GitHub"), ("gitlab", "GitLab")];
 /// The Store's section.
@@ -77,6 +82,9 @@ impl Live {
             let mut ask = Ask::get(Tag::Listing(DEVICE), DEVICE);
             ask.desk = true;
             asks.push(ask);
+        }
+        if self.approver && !self.listed.contains(&PAIRED) {
+            asks.push(Ask::line(Tag::Listing(PAIRED), json!({ "devices": {} })));
         }
         asks
     }
@@ -191,6 +199,44 @@ impl Live {
                 out.push((row, json!({ "id": id, "name": name })));
             }
         }
+        match self.listings.get(PAIRED) {
+            None => {}
+            Some(Err(why)) => {
+                let id = format!("error:{PAIRED}");
+                out.push((row(id, "Devices", why), Value::String(why.clone())));
+            }
+            Some(Ok(devices)) => {
+                let remote = &devices["remote"];
+                let line = if remote["on"] == true {
+                    "on: a paired app can send prompts and start swarms"
+                } else {
+                    "off"
+                };
+                out.push((row("dev:remote".into(), "Remote", line), remote.clone()));
+                match devices.get("pool") {
+                    None => {
+                        let add = row("dev:pool".into(), "Pool", "none: join one");
+                        out.push((add, Value::Null));
+                    }
+                    Some(pool) => {
+                        let shares = if pool["share"] == true {
+                            "takes work"
+                        } else {
+                            "takes no work"
+                        };
+                        let line = format!("{}  {shares}", first(pool, &["pool"]));
+                        out.push((row("dev:pool".into(), "Pool", &line), pool.clone()));
+                        let add = row("dev:pair".into(), "Pool", "pair a device");
+                        out.push((add, Value::Null));
+                    }
+                }
+                for node in devices["paired"].as_array().into_iter().flatten() {
+                    let id = first(node, &["node"]);
+                    let line = format!("{id}  {}", first(node, &["code"]));
+                    out.push((row(format!("dev:node:{id}"), "Paired", &line), node.clone()));
+                }
+            }
+        }
         match self.listings.get(DEVICE) {
             None => {}
             Some(Err(why)) => {
@@ -266,6 +312,9 @@ impl Live {
         };
         if chosen.starts_with("/sources:") || chosen.starts_with("token:") {
             return self.source_key(k, &chosen);
+        }
+        if chosen.starts_with("dev:") {
+            return self.device_key(k, &chosen);
         }
         if !self.keeper || chosen.starts_with("session:") {
             if k == Key::Char('D') {
@@ -385,6 +434,79 @@ impl Live {
             }
         }
         Vec::new()
+    }
+
+    /// The paired app (`o` on or off, `n` a new code), the pool (`e` join or
+    /// change, `D` leave, `e` pair a device) and a paired device (`D`). Each
+    /// goes down the keeper's line and is taken up when the engine starts again.
+    fn device_key(&mut self, k: Key, chosen: &str) -> Vec<Ask> {
+        let Some((_, item)) = self.items().into_iter().find(|(row, _)| row.id == chosen) else {
+            return Vec::new();
+        };
+        let change = |body: Value| Ask::line(Tag::Source, json!({ "devices": body }));
+        match (chosen, k) {
+            ("dev:remote", Key::Char('o')) => {
+                let on = item["on"] != true;
+                let ask = change(json!({ "remote": on }));
+                let question = if on {
+                    "Let an app that has the code send prompts and start swarms here?"
+                } else {
+                    "Switch remote access off and drop its code?"
+                };
+                self.ask_first(question.into(), ask);
+            }
+            ("dev:remote", Key::Char('n')) if item["on"] == true => {
+                let ask = change(json!({ "newCode": true }));
+                self.ask_first("Make a new code? The old one stops working.".into(), ask);
+            }
+            ("dev:pool", Key::Char('e')) => self.pool_form(&item),
+            ("dev:pool", Key::Char('D')) if !item.is_null() => {
+                let ask = change(json!({ "leave": true }));
+                self.ask_first("Leave the compute pool?".into(), ask);
+            }
+            ("dev:pair", Key::Char('e')) => {
+                let fields = vec![
+                    Field::text("Its node id", "", ADDRESS_MAX),
+                    Field::text("Its pairing code", "", ADDRESS_MAX),
+                ];
+                let mut form = Form::new("Pair a device", Purpose::Pair, fields);
+                form.notes = vec![
+                    "Both are shown on the other device. Pair this one there too.".into(),
+                    "A paired device is sent steps, and may send them here.".into(),
+                ];
+                self.note.clear();
+                self.mode = super::app::Mode::Form(Box::new(form));
+            }
+            (_, Key::Char('D')) if chosen.starts_with("dev:node:") => {
+                let node = first(&item, &["node"]).to_owned();
+                let ask = change(json!({ "unpair": node }));
+                self.ask_first(format!("Unpair {node}?"), ask);
+            }
+            _ => {}
+        }
+        Vec::new()
+    }
+
+    /// The form that joins a compute pool, or changes the one joined.
+    fn pool_form(&mut self, now: &Value) {
+        let mut token = Field::text("Pool token", "", TOKEN_MAX);
+        token.hidden = true;
+        let share = Field::new("Take work", Input::Flag(now["share"] == true));
+        let fields = vec![
+            Field::text("Relay", first(now, &["relay"]), ADDRESS_MAX),
+            Field::text("Pool id", first(now, &["pool"]), ADDRESS_MAX),
+            Field::text("This computer", first(now, &["name"]), NAME_MAX),
+            token,
+            Field::text("Invite code", "", ADDRESS_MAX),
+            share,
+        ];
+        let mut form = Form::new("Compute pool", Purpose::Pool, fields);
+        form.notes = vec![
+            "An empty token keeps the one saved. The invite is needed once, to join.".into(),
+            "Work taken here is repository operations on this engine's projects.".into(),
+        ];
+        self.note.clear();
+        self.mode = super::app::Mode::Form(Box::new(form));
     }
 
     /// The form that adds an MCP server.
@@ -617,6 +739,20 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<Value>(asks[0].body.as_deref().unwrap()).unwrap(),
             json!({ "mcp": { "add": { "name": "n", "at": "x", "token": "t" } } })
+        );
+    }
+
+    #[test]
+    fn remote_access_is_switched_only_after_a_yes_and_down_the_keepers_line() {
+        let mut app = more(PAIRED, json!({ "remote": { "on": false }, "paired": [] }));
+        app.cursor[super::super::app::Screen::More as usize] = Some("dev:remote".into());
+        assert!(press(&mut app, &[Key::Char('o')]).is_empty());
+        app.drawn();
+        let asks = press(&mut app, &[Key::Char('y')]);
+        assert_eq!(asks[0].method, super::super::link::LINE);
+        assert_eq!(
+            serde_json::from_str::<Value>(asks[0].body.as_deref().unwrap()).unwrap(),
+            json!({ "devices": { "remote": true } })
         );
     }
 

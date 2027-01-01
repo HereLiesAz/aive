@@ -855,6 +855,10 @@ impl Live {
             // An engine with nothing to ask is not an engine that is away.
             (Err(_), Tag::Consent) => return Vec::new(),
             (Err(why), Tag::Source) => {
+                if let Some((_, form)) = form {
+                    self.returned.push_back((why.clone(), form));
+                    self.bring_back();
+                }
                 self.note = why;
                 self.dirty = true;
                 return Vec::new();
@@ -996,7 +1000,7 @@ impl Live {
                 self.changed(&done, &value);
                 // What was changed is read again.
                 self.listed
-                    .retain(|p| !matches!(*p, "/schedules" | "/keeper/device"));
+                    .retain(|p| !matches!(*p, "/schedules" | "/keeper/device" | "/devices"));
                 if done == "Kept." {
                     self.reread_recall();
                 }
