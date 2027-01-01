@@ -34,7 +34,7 @@ New controls need the keeper's agreement first.
 - **Owner.** ChatGPT can use the plugin through `aive-mcp --http` on a public https address of your own, with a token you set ([how](MCP.md#a-public-address-for-chatgpt)). Its sign-in was built from OpenAI's documentation and not tried against ChatGPT.
 - **Owner.** Google Play's version has neither Remote access nor the agent server until the `specialUse` foreground service is declared in the Console, with a video.
 
-- **Partly.** Agents read the app's own documentation. Left: phone command-line agents, whose runtime cannot see the app's files, and API models that have no other tools.
+- **Partly.** Agents read the app's own documentation. Left: API models that have no other tools.
 
 ### The terminal
 - **Partly.** Standalone install ([CLI](CLI.md)): the scripts and the npm package are written, and releases are to attach the archives; none carries them yet. Left: publish `@hereliesaz/aive` once one carries all three.

@@ -551,6 +551,28 @@ internal class AndroidCliRuntime(
 
     fun removeRun(runId: String) {
         runCatching { deleteTree(File(home, ".aive-cli/" + CliRunScript.safeRunId(runId))) }
+        runCatching { deleteTree(File(home, "$DOCS_FOLDER/" + CliRunScript.safeRunId(runId))) }
+    }
+
+    /**
+     * Copies the app's documentation at [source] into the runtime's home for one run, where its CLI can read it, and returns the path
+     * as the guest sees it; null when there is none or it could not be copied. A copy per run: a run can write to its own only.
+     * [removeRun] deletes it. A link the guest left where the folder goes is removed, never written through.
+     */
+    suspend fun shareDocs(runId: String, source: String?): String? {
+        val from = source?.let(::File)?.takeIf { it.isDirectory } ?: return null
+        val name = CliRunScript.safeRunId(runId)
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                if (Files.isSymbolicLink(home.toPath())) return@runCatching null
+                val parent = File(home, DOCS_FOLDER)
+                if (Files.isSymbolicLink(parent.toPath())) Files.delete(parent.toPath())
+                val target = File(parent, name)
+                deleteTree(target)
+                from.copyRecursively(target)
+                "${CliRunScript.RUNTIME_HOME}/$DOCS_FOLDER/$name"
+            }.getOrNull()
+        }
     }
 
     /** Deletes everything the runtime holds and cancels a preparation in progress. */
@@ -604,6 +626,7 @@ internal class AndroidCliRuntime(
     }
 
     private companion object {
+        const val DOCS_FOLDER = ".aive-docs"
         const val MAX_OUTPUT_BYTES = 150_000
         const val PROBE_TIMEOUT_MILLIS = 60_000L
         const val SECOND_STAGE_TIMEOUT_MILLIS = 5 * 60_000L

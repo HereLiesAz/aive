@@ -1,5 +1,6 @@
 package com.hereliesaz.aive
 
+import com.hereliesaz.geministrator.AppDocs
 import com.hereliesaz.geministrator.OneRunHomeKits
 import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.domain.AgentCapability
@@ -159,13 +160,15 @@ internal class AndroidCliAgentProvider(
             val runFolderId = "run-${nonce.take(12)}"
             val passKeys = settings.passKeys(spec.id)
             val given = secrets?.forRun(holder, request) ?: GivenSecrets.None
-            val prompt = CliPrompt.build(request, plan, CliRunPlace.Phone, given)
+            // Removed with the run's folder when the run ends.
+            val docs = runtime.shareDocs(runFolderId, AppDocs.location)
+            val prompt = CliPrompt.build(request, plan, CliRunPlace.Phone, given, docs)
             val signIn = host.signInEnvironment(spec)
             val cliRequest = CliRunRequest(
                 spec = spec, mode = mode, repositoryUrl = url, baseRef = repository?.defaultBranch?.takeIf { it.isNotBlank() }, branch = branch,
                 runId = runFolderId, prompt = prompt, nonce = nonce, passKeys = passKeys, allowProjectConfig = settings.allowProjectConfig(spec.id),
                 signedIn = signIn.isNotEmpty(), secretNames = given.environment.keys, useRepositoryToken = passKeys && url != null, timeoutSeconds = timeoutSeconds,
-                commitSubject = "${spec.displayName}: ${request.objective.trim().lines().first().take(60)}",
+                commitSubject = "${spec.displayName}: ${request.objective.trim().lines().first().take(60)}", docsPath = docs,
             )
             send(AgentEvent.Progress(runId, "Running ${spec.displayName} in the phone's Linux runtime (${if (mode == CliRunMode.EditFiles) "may edit files" else if (repository == null) "read only, no repository" else "read only"})"))
             val started = System.currentTimeMillis()

@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Command-line agents on a phone read the documentation (2027-01-01)
+
+- **Added** each run of a command-line agent on a phone gets a copy of the app's documentation, and is told where.
+
 ## Shared reports are public issues (2027-01-01)
 
 - **Changed** what Share with the maintainer sends is posted as a public issue on GitHub, and the switch says so. If you had it on, it is off now.

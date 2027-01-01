@@ -51,6 +51,8 @@ data class CliRunRequest(
     val useRepositoryToken: Boolean = false,
     val timeoutSeconds: Int = CliRunScript.DEFAULT_TIMEOUT_SECONDS,
     val commitSubject: String = "Aive CLI agent",
+    /** Where the runtime sees a copy of the app's documentation, or null. A CLI with a flag for a second folder is let read it. */
+    val docsPath: String? = null,
 )
 
 /**
@@ -164,7 +166,8 @@ object CliRunScript {
 
         val folder = runFolder(request.runId)
         val tree = "$folder/tree"
-        val fixed = spec.fixedArguments(request.mode, tree) + if (request.signedIn) CliPhoneSignIn.of(spec)?.arguments.orEmpty() else emptyList()
+        val fixed = spec.fixedArguments(request.mode, tree) + (if (request.signedIn) CliPhoneSignIn.of(spec)?.arguments.orEmpty() else emptyList()) +
+            spec.readAccess(request.docsPath)
         CliAgentSpecs.violation(fixed)?.let { return CliRunBuild.Refused("${spec.displayName} was not started: its command line contains $it, which the app never passes.") }
 
         val stdin = spec.promptChannel == CliPromptChannel.Stdin

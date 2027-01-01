@@ -44,6 +44,14 @@ class CliRunScriptTest {
     }
 
     @Test
+    fun aCopyOfTheDocumentationIsOpenedToACliThatHasAFlagForASecondFolder() {
+        val docs = "${CliRunScript.RUNTIME_HOME}/.aive-docs/task-1"
+        assertTrue("'--add-dir' '$docs'" in ready(request().copy(docsPath = docs)))
+        assertFalse(".aive-docs" in ready(request()))
+        assertFalse(".aive-docs" in ready(request(spec = CliAgentSpecs.Codex).copy(docsPath = docs)))
+    }
+
+    @Test
     fun quotingRoundTripsEveryAwkwardString() {
         listOf(
             "", "plain", "it's", "'", "''", "a b\tc", "line1\nline2", "\$(rm -rf /)", "`id`", "; echo x", "\"double\"", "back\\slash", "\\'", "*?[a]", "~", "-n", "emoji 😀",
