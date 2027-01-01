@@ -1,13 +1,16 @@
 # aive-cli
 
 The native, in-process terminal front end for The Aive swarm. Pure Rust,
-`#![forbid(unsafe_code)]`, no ncurses, no OpenSSL, no JNI. It shows the
-simulation, and `aive-cli mcp` serves a running app to an MCP client
-(`docs/MCP.md`). The `aive` command that works with real workflows is the
-Kotlin CLI (`docs/CLI.md`).
+`#![forbid(unsafe_code)]`, no ncurses, no OpenSSL, no JNI. It shows your hives
+and swarms from the running app or `aive serve`, plays a simulation, and
+`aive-cli mcp` serves the app to an MCP client (`docs/MCP.md`). The engine
+itself is the app's, or the `aive` command's (`docs/CLI.md`).
 
 ~~~sh
-aive-cli                                   # run hygiene_cascade interactively
+aive-cli                                   # the running app
+aive-cli --serve                           # `aive serve`, with its keeper desk
+aive-cli --headless                        # hives, swarms and what waits, once
+aive-cli --scenario hygiene_cascade        # the simulation
 aive-cli --scenario hygiene_cascade --seed 424242 --record run.aive-replay.jsonl
 aive-cli --replay run.aive-replay.jsonl --verify --headless
 aive-cli --replay run.aive-replay.jsonl --from-tick 116
@@ -15,6 +18,32 @@ aive-cli --replay run.aive-replay.jsonl --from-tick 80 --fork other.jsonl --rule
 aive-cli mcp                               # MCP over stdin and stdout, for a client that starts it
 aive-cli --help
 ~~~
+
+## Your swarms
+
+With no simulation option (`--scenario`, `--seed`, `--record`, `--replay`),
+`aive-cli` is a client of the control API on this computer (`docs/MCP.md`).
+It finds the desktop app as `aive-cli mcp` does (turn **Settings → Advanced →
+Control API** on), or with `--serve` finds `aive serve` as `aive desk` does.
+
+| Key | Screen | There |
+|---|---|---|
+| `1` | World | The swarm still going (or the one you opened), a creature per step, joined by what waits on what. `h j k l` orbit, `+ -` zoom, `Tab` or a click picks a creature. |
+| `2` | Hives | `Enter` opens one; `s` starts it with what you type. |
+| `3` | Swarms | `Enter` opens one: its steps, what they left, its events. `x` stops it, after a `y`. |
+| `4` | Creatures | `Enter` sets the Source a creature uses. |
+| `5` | Waiting | What asks for you. With `--serve`, `Enter` reads what another program asks; `y` allows it (only once all of it has been drawn, and only if all of it can be), `n` declines. |
+
+`j k`/arrows move, `[` `]` scroll what is under a list, `Esc` closes, `r` reads
+again, `q` quits. The screen is read
+again every two seconds (Sources only when you open Creatures or press `r`).
+A cell holds one narrow left-to-right character; others (emoji, CJK, right-to-left
+scripts) show as `?`.
+
+A swarm started here is treated as started by a program: steps that change
+things wait for your approval. Approving, installing agents and secrets are not
+here; the app takes none of them from outside (`aive` and the app do). While
+`aive-cli --serve` is open it holds the keeper desk, and lets go on leaving.
 
 ## Fork
 
@@ -51,7 +80,7 @@ differ. The new file plays from its branch tick, and verifies with the same
 - **Temp files:** `$TMPDIR`, then `$PREFIX/tmp`, then the working directory.
   Never a hardcoded `/tmp`.
 
-Keys: `h j k l`/arrows orbit, `+ -`/scroll zoom, `Tab` focus (flagged and
+Simulation keys: `h j k l`/arrows orbit, `+ -`/scroll zoom, `Tab` focus (flagged and
 culling first), `1`-`4` isolate a layer, `Space` pause the sim (orbit keeps
 working), `[` `]` scrub back or on by one checkpoint (40 ticks), `?` help, `q`/`Esc`/`Ctrl-C` quit.
 
@@ -66,7 +95,11 @@ working), `[` `]` scrub back or on by one checkpoint (40 ticks), `?` help, `q`/`
   `.aive-replay.jsonl` that `aive_core::replay` reads, with checkpoints every
   40 ticks. `--verify` and `--from-tick` call `aive_core::replay::{verify, rewind}`.
 - `mcp` is `aive-runtime`'s `McpServer` over the app's control API: `src/mcp.rs`
-  reads the lines and writes the replies. The simulation view starts no agent.
+  reads the lines and writes the replies.
+- `src/live/` is the client of that API, through `aive-runtime`'s
+  `ControlClient`: `app.rs` (state, keys, what to read), `link.rs` (requests on
+  their own thread), `screen.rs` (drawing; everything the app sends is stripped
+  of control characters), `world.rs` (a swarm laid out as a picture).
 
 ## Termux build notes
 

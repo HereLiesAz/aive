@@ -6,6 +6,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## The app in a terminal (2027-01-01)
 
+- **Added** `aive-cli` now shows your real hives, swarms and creatures, from the running app or (`--serve`) from `aive serve`: start and stop swarms, read their steps and events, set a creature's Source, see what waits for you and answer the keeper desk. The simulation is behind `--scenario`, `--seed`, `--record` and `--replay`. Approving, installing agents and secrets stay in the app and `aive`. Not yet run against a real app.
 - **Added** `aive-cli` scrubs a run back and on by checkpoint with `[` and `]`, and branches a recording under other rules with `--fork` and `--rule`, saying where the two first differ. A branched recording now plays from its branch.
 
 ## The queen's own changes (2026-12-31)

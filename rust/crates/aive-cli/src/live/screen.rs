@@ -1,0 +1,431 @@
+//! Draws the live view into a frame. Text from the app can hold anything an
+//! agent wrote, so every character is cleaned before it reaches the terminal.
+
+use super::app::{status_words, Live, Mode, Row, Screen};
+use super::world;
+use crate::render::{draw_markers, project};
+use aive_ascii::frame::{Cell, FrameBuffer, FLAG_BOLD, FLAG_DIM, FLAG_SELECTED};
+use aive_ascii::Renderer;
+use serde_json::Value;
+
+const INK: u32 = 0x00d0_d0d0;
+const FAINT: u32 = 0x0080_8080;
+
+/// True for a character drawn as itself: one cell wide, left to right and
+/// visible. Anything else could push text off its line or hide it.
+fn one_cell(c: char) -> bool {
+    matches!(c,
+        ' '..='~'
+        | '\u{a1}'..='\u{ac}'
+        | '\u{ae}'..='\u{2ff}'
+        | '\u{370}'..='\u{482}'
+        | '\u{48a}'..='\u{52f}'
+        | '\u{2010}'..='\u{2027}'
+        | '\u{2030}'..='\u{205e}'
+        | '\u{20a0}'..='\u{20c0}'
+        | '\u{2100}'..='\u{218b}'
+        | '\u{2190}'..='\u{2319}'
+        | '\u{2500}'..='\u{25fc}')
+}
+
+/// Space, or a break the screen makes a space of.
+fn blank(c: char) -> bool {
+    matches!(c, '\t' | '\r' | '\n' | '\u{a0}' | '\u{2000}'..='\u{200a}')
+}
+
+/// One character as one harmless cell.
+pub fn clean(c: char) -> char {
+    match c {
+        c if one_cell(c) => c,
+        c if blank(c) || c.is_control() => ' ',
+        _ => '?',
+    }
+}
+
+fn s<'a>(v: &'a Value, key: &str) -> &'a str {
+    v.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+fn put(fb: &mut FrameBuffer, col: usize, row: usize, text: &str, rgb: u32, flags: u8) {
+    let (w, h) = (fb.width(), fb.height());
+    if row >= h {
+        return;
+    }
+    for (i, c) in text.chars().take(w.saturating_sub(col)).enumerate() {
+        fb.curr_mut()[row * w + col + i] = Cell::new(clean(c), rgb, flags);
+    }
+}
+
+/// `text` in lines of at most `width` characters.
+pub fn wrap(text: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
+    text.split('\n')
+        .flat_map(|line| {
+            let chars: Vec<char> = line.chars().collect();
+            if chars.is_empty() {
+                return vec![String::new()];
+            }
+            chars.chunks(width).map(|c| c.iter().collect()).collect()
+        })
+        .collect()
+}
+
+/// An event's line: its kind in words, and what it names. A creature is named
+/// from `steps` rather than by its id.
+pub fn event_line(event: &Value, steps: &[Value]) -> String {
+    let kind = s(event, "type").rsplit('.').next().unwrap_or_default();
+    let mut words = String::new();
+    for c in kind.chars() {
+        if c.is_uppercase() && !words.is_empty() {
+            words.push(' ');
+            words.extend(c.to_lowercase());
+        } else {
+            words.push(c);
+        }
+    }
+    for key in ["taskDefinitionId", "reason", "message", "summary"] {
+        let v = s(event, key);
+        let v = steps
+            .iter()
+            .find(|t| key == "taskDefinitionId" && s(t, "creatureId") == v)
+            .map_or(v, |t| s(t, "name"));
+        if !v.is_empty() {
+            words.push_str("  ");
+            words.push_str(v);
+        }
+    }
+    words
+}
+
+/// The lines under a list: what is open or chosen there.
+fn detail(app: &Live, width: usize) -> Vec<(String, u32)> {
+    let mut out: Vec<(String, u32)> = Vec::new();
+    let mut add = |text: String, rgb: u32| {
+        out.extend(wrap(&text, width).into_iter().map(|l| (l, rgb)));
+    };
+    match app.screen {
+        Screen::Hives => {
+            let open = app.open_hive.as_ref().and_then(|h| app.hive_details.get(h));
+            let Some(hive) = open else { return out };
+            add(s(hive, "name").into(), INK);
+            add(s(hive, "description").into(), FAINT);
+            for c in hive["creatureList"].as_array().into_iter().flatten() {
+                add(format!("  {}  {}", s(c, "name"), s(c, "objective")), INK);
+            }
+        }
+        Screen::Swarms => {
+            let open = app
+                .open_swarm
+                .as_ref()
+                .and_then(|r| app.swarm_details.get(r));
+            let Some(swarm) = open else { return out };
+            add(
+                format!(
+                    "{}  {}",
+                    status_words(s(swarm, "status")),
+                    s(swarm, "objective")
+                ),
+                INK,
+            );
+            for t in swarm["steps"].as_array().into_iter().flatten() {
+                add(format!("  {:<18} {}", s(t, "status"), s(t, "name")), INK);
+                for key in ["progressMessage", "blockedBy", "waitingOnQuestion"] {
+                    if !s(t, key).is_empty() {
+                        add(format!("      {}", s(t, key)), FAINT);
+                    }
+                }
+                for a in t["artifacts"].as_array().into_iter().flatten() {
+                    add(format!("      + {} {}", s(a, "label"), s(a, "uri")), FAINT);
+                }
+            }
+            add(String::new(), FAINT);
+            // Newest first: the end of a long swarm is what is looked for.
+            let steps = swarm["steps"].as_array().map_or(&[][..], Vec::as_slice);
+            for event in app.events.iter().rev() {
+                add(event_line(event, steps), FAINT);
+            }
+        }
+        Screen::World | Screen::Creatures | Screen::Waiting => {}
+    }
+    out
+}
+
+/// A request in full, as lines of the screen's width.
+pub fn request_lines(app: &Live, id: &str) -> Vec<String> {
+    let width = usize::from(app.size().0);
+    let Some(request) = app.request(id) else {
+        return vec!["That request is gone.".into()];
+    };
+    let mut out = wrap(s(request, "title"), width);
+    out.extend(wrap(s(request, "origin"), width));
+    out.push(String::new());
+    for line in request["lines"].as_array().into_iter().flatten() {
+        out.extend(wrap(line.as_str().unwrap_or_default(), width));
+    }
+    out
+}
+
+/// True when part of a request would not be drawn as it is.
+pub fn unshowable(app: &Live, id: &str) -> bool {
+    request_lines(app, id)
+        .iter()
+        .any(|l| l.chars().any(|c| !one_cell(c) && !blank(c)))
+}
+
+/// Rows of text between the header and the footer.
+pub fn window(app: &Live) -> usize {
+    usize::from(app.size().1).saturating_sub(4)
+}
+
+/// How the height is shared: rows of the list, then the first row under it and
+/// how many there are.
+fn split(app: &Live, rows: usize, under: usize) -> (usize, usize, usize) {
+    let body = window(app);
+    let list = if under == 0 {
+        body
+    } else {
+        rows.min((body / 3).max(1))
+    };
+    let top = 3 + list.max(1);
+    (list, top, usize::from(app.size().1).saturating_sub(top + 2))
+}
+
+/// The furthest the pane under the list scrolls.
+pub fn below(app: &Live) -> usize {
+    let under = detail(app, usize::from(app.size().0)).len();
+    let (_, _, height) = split(app, app.rows().len(), under);
+    under.saturating_sub(height)
+}
+
+fn draw_rows(fb: &mut FrameBuffer, rows: &[Row], chosen: Option<&str>, top: usize, height: usize) {
+    let at = rows
+        .iter()
+        .position(|r| Some(r.id.as_str()) == chosen)
+        .unwrap_or(0);
+    let first = (at + 1).saturating_sub(height);
+    for (line, row) in rows.iter().skip(first).take(height).enumerate() {
+        let on = Some(row.id.as_str()) == chosen;
+        let (mark, flags) = if on {
+            ('>', FLAG_SELECTED | FLAG_BOLD)
+        } else {
+            (' ', 0)
+        };
+        put(
+            fb,
+            0,
+            top + line,
+            &format!("{mark} {}", row.text),
+            INK,
+            flags,
+        );
+    }
+}
+
+fn header(fb: &mut FrameBuffer, app: &Live) {
+    let waiting = app.waiting().len();
+    let mut col = 0;
+    for (i, (screen, name)) in Screen::ALL.iter().enumerate() {
+        let count = match screen {
+            Screen::Waiting if waiting > 0 => format!(" ({waiting})"),
+            _ => String::new(),
+        };
+        let label = format!(" {} {name}{count} ", i + 1);
+        let flags = if *screen == app.screen {
+            FLAG_SELECTED | FLAG_BOLD
+        } else {
+            FLAG_DIM
+        };
+        put(fb, col, 0, &label, INK, flags);
+        col += label.chars().count() + 1;
+    }
+}
+
+fn footer(fb: &mut FrameBuffer, app: &Live) {
+    let (w, h) = (fb.width(), fb.height());
+    if h < 3 {
+        return;
+    }
+    let keys = match (&app.mode, app.screen) {
+        (Mode::Objective { .. }, _) => "Enter start   Esc cancel".to_owned(),
+        (Mode::Request { .. }, _) => "j k scroll   y allow   n decline   Esc back".to_owned(),
+        (Mode::ConfirmStop { .. }, _) => "y stop it   any other key keeps it going".to_owned(),
+        (Mode::PickSource { .. }, _) => "j k move   Enter set   Esc cancel".to_owned(),
+        (Mode::Browse, Screen::World) => "h j k l orbit   + - zoom   Tab creature   q quit".into(),
+        (Mode::Browse, Screen::Hives) => {
+            "j k move   Enter open   s start   [ ] scroll   q quit".into()
+        }
+        (Mode::Browse, Screen::Swarms) => {
+            "j k move   Enter open   x stop   [ ] scroll   q quit".into()
+        }
+        (Mode::Browse, Screen::Creatures) => "j k move   Enter set its Source   q quit".into(),
+        (Mode::Browse, Screen::Waiting) => "j k move   Enter read a request   q quit".into(),
+    };
+    let said = [&app.trouble, &app.desk_trouble, &app.note]
+        .into_iter()
+        .find(|t| !t.is_empty())
+        .map_or("", String::as_str);
+    put(fb, 0, h - 2, said, INK, 0);
+    let pad = format!("{keys:<w$}");
+    put(fb, 0, h - 1, &pad, FAINT, FLAG_DIM);
+}
+
+/// Draws the whole screen.
+pub fn draw(fb: &mut FrameBuffer, app: &Live, renderer: &mut Renderer, cell_aspect: f32) {
+    let (w, h) = (fb.width(), fb.height());
+    let body = h.saturating_sub(4);
+    if app.screen == Screen::World && app.mode == Mode::Browse {
+        let bodies = app.bodies();
+        let snap = world::snapshot(&bodies);
+        renderer.render(&snap, &app.view.camera(&snap), app.view.layer(), fb);
+        let focus = app.focus.and_then(|f| snap.node_ids.get(f).copied());
+        draw_markers(fb, &snap, &app.view, cell_aspect, None, focus);
+        let points = project(&snap, &app.view, w as u16, h as u16, cell_aspect);
+        for (b, p) in bodies.iter().zip(points) {
+            let Some(p) = p else { continue };
+            if p.row >= 0.0 && p.col >= 0.0 {
+                let name: String = b.name.chars().take(14).collect();
+                let col = (p.col as usize).saturating_sub(name.chars().count() / 2);
+                put(fb, col, p.row as usize + 2, &name, FAINT, 0);
+            }
+        }
+        if bodies.is_empty() {
+            put(
+                fb,
+                2,
+                2,
+                "Nothing to show yet. 2 lists your hives.",
+                FAINT,
+                0,
+            );
+        } else if let Some(b) = app.focus.and_then(|f| bodies.get(f)) {
+            put(
+                fb,
+                0,
+                1,
+                &format!("{}  {}", b.name, b.status),
+                INK,
+                FLAG_BOLD,
+            );
+        }
+    } else {
+        fb.clear();
+        match &app.mode {
+            Mode::Objective { hive, text } => {
+                let name = app.hives.iter().find(|h| s(h, "id") == hive);
+                let name = name.map_or("the swarm", |h| s(h, "name"));
+                put(fb, 0, 2, &format!("What should {name} do?"), INK, FLAG_BOLD);
+                let hint = "Started from here, steps that change things wait for your approval.";
+                put(fb, 0, 3, hint, FAINT, 0);
+                let lines = wrap(&format!("{text}_"), w);
+                let first = lines.len().saturating_sub(body.saturating_sub(4));
+                for (i, line) in lines.iter().skip(first).enumerate() {
+                    put(fb, 0, 5 + i, line, INK, 0);
+                }
+            }
+            Mode::ConfirmStop { swarm } => {
+                let ask = "Stop this swarm? Steps in progress end at once.";
+                put(fb, 0, 2, ask, INK, FLAG_BOLD);
+                let which = app.swarms.iter().find(|r| s(r, "id") == swarm);
+                let objective = which.map_or("", |r| s(r, "objective"));
+                for (i, line) in wrap(objective, w).iter().take(body).enumerate() {
+                    put(fb, 0, 4 + i, line, INK, 0);
+                }
+            }
+            Mode::Request { id, scroll, .. } => {
+                let lines = request_lines(app, id);
+                for (i, line) in lines.iter().skip(*scroll).take(window(app)).enumerate() {
+                    put(fb, 0, 2 + i, line, INK, 0);
+                }
+            }
+            Mode::PickSource { at, .. } => {
+                let choices = app.source_choices();
+                let chosen = choices.get(*at).map(|c| c.id.as_str());
+                draw_rows(fb, &choices, chosen, 2, body);
+            }
+            Mode::Browse => {
+                let rows = app.rows();
+                let under = detail(app, w);
+                let (list, top, height) = split(app, rows.len(), under.len());
+                draw_rows(fb, &rows, app.chosen(), 2, list);
+                if rows.is_empty() {
+                    put(fb, 2, 2, "Nothing here.", FAINT, 0);
+                }
+                let skip = app.scroll.min(under.len().saturating_sub(height));
+                for (i, (line, rgb)) in under.iter().skip(skip).take(height).enumerate() {
+                    put(fb, 0, top + i, line, *rgb, 0);
+                }
+            }
+        }
+    }
+    header(fb, app);
+    footer(fb, app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::live::link::{Answer, Tag};
+    use aive_ascii::RenderConfig;
+    use serde_json::json;
+
+    fn text(app: &Live) -> String {
+        let mut fb = FrameBuffer::new(100, 30);
+        draw(
+            &mut fb,
+            app,
+            &mut Renderer::new(RenderConfig::default()),
+            2.0,
+        );
+        fb.plain_text(true)
+    }
+
+    #[test]
+    fn nothing_an_agent_wrote_reaches_the_terminal_as_a_command() {
+        assert_eq!(clean('\u{1b}'), ' ');
+        assert_eq!(clean('\u{202e}'), '?');
+        assert_eq!(clean('é'), 'é');
+        assert_eq!(clean('\u{231a}'), '?');
+        assert_eq!(clean('\u{61c}'), '?');
+        assert_eq!(clean('\u{301}'), '?');
+        let mut app = Live::new(false, (100, 30), 2.0);
+        app.screen = Screen::Hives;
+        app.answered(
+            Answer {
+                tag: Tag::Hives,
+                result: Ok(json!([{"id": "h", "name": "a\u{1b}[2Jb"}])),
+            },
+            0,
+        );
+        let shown = text(&app);
+        assert!(
+            !shown.contains('\u{1b}') && shown.contains("a [2Jb"),
+            "{shown}"
+        );
+    }
+
+    #[test]
+    fn every_screen_says_where_it_is() {
+        for (screen, name) in Screen::ALL {
+            let mut app = Live::new(false, (100, 30), 2.0);
+            app.screen = screen;
+            let shown = text(&app);
+            assert!(shown.contains(name) && shown.contains("quit"), "{shown}");
+        }
+    }
+
+    #[test]
+    fn an_event_reads_as_words() {
+        let e = json!({
+            "type": "com.example.WorkflowEvent.TaskStarted",
+            "taskDefinitionId": "a"
+        });
+        assert_eq!(event_line(&e, &[]), "Task started  a");
+        let steps = [json!({"creatureId": "a", "name": "Coder"})];
+        assert_eq!(event_line(&e, &steps), "Task started  Coder");
+    }
+
+    #[test]
+    fn long_text_wraps() {
+        assert_eq!(wrap("abcde\n\nf", 2), ["ab", "cd", "e", "", "f"]);
+    }
+}

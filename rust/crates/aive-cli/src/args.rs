@@ -43,6 +43,8 @@ pub struct Options {
     pub rules: Rules,
     /// Replay journal to branch the replay into.
     pub fork: Option<String>,
+    /// Look at `aive serve` instead of the desktop app.
+    pub serve: bool,
 }
 
 impl Default for Options {
@@ -61,6 +63,7 @@ impl Default for Options {
             print_profile: false,
             rules: Rules::default(),
             fork: None,
+            serve: false,
         }
     }
 }
@@ -68,8 +71,10 @@ impl Default for Options {
 /// What the command line asks for.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    /// Run with options.
+    /// Run the simulation with options.
     Run(Options),
+    /// Show the running app.
+    Live(Options),
     /// Serve MCP over standard input and output.
     Mcp,
     /// Print help.
@@ -83,13 +88,16 @@ pub const HELP: &str = "\
 aive-cli - native terminal front end for The Aive swarm
 
 USAGE:
-  aive-cli [--scenario NAME] [--seed N] [--record FILE]
+  aive-cli [--serve]  your hives and swarms, from the running app, or with
+                      --serve from `aive serve`
+  aive-cli [--scenario NAME] [--seed N] [--record FILE]   the simulation
   aive-cli --replay FILE [--verify] [--headless] [--from-tick N]
   aive-cli --replay FILE --from-tick N --fork NEW [--rule NAME=VALUE]...
   aive-cli mcp       serve The Aive on this computer to an MCP client, over
                      standard input and output (docs/MCP.md)
 
 OPTIONS:
+  --serve            with no simulation option: look at `aive serve`
   --scenario NAME    synthetic scenario (default: hygiene_cascade)
   --seed N           PRNG seed (default: 424242)
   --record FILE      write an .aive-replay.jsonl journal while running
@@ -111,7 +119,16 @@ OPTIONS:
   -h, --help         this text
   -V, --version      version
 
-KEYS (interactive):
+KEYS (your swarms):
+  1-5                World, Hives, Swarms, Creatures, Waiting
+  j k / arrows       move; Enter opens; Esc closes
+  s                  start the chosen hive (type what it should do)
+  x                  stop the chosen swarm (asks first)
+  [ ]                scroll what is under a list
+  Enter, then y n    read a waiting request, then answer it (--serve only)
+  r                  read again      q / Ctrl-C   quit
+
+KEYS (simulation):
   h j k l / arrows   orbit          + - / scroll   zoom
   Tab                cycle focus (flagged and culling first)
   1-4                isolate layer (nodes, edges, pulses, hygiene); again = all
@@ -125,7 +142,10 @@ ENVIRONMENT:
   AIVE_THREADS                worker thread cap (single-thread below 4800 cells)
   TMPDIR, PREFIX              temp dir (TMPDIR, then $PREFIX/tmp, then cwd)
   AIVE_CONTROL_URL, AIVE_CONTROL_TOKEN_FILE, AIVE_CONTROL_TOKEN
-                              mcp: where the app is, when not found by itself
+                              where the app is, when not found by itself
+  AIVE_HEADLESS_HOME, AIVE_HEADLESS_CONTROL_URL, AIVE_HEADLESS_TOKEN_FILE,
+  AIVE_HEADLESS_DESK_TOKEN_FILE
+                              --serve: where `aive serve` is
 
 EXIT CODES:
   0  success
@@ -175,9 +195,22 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         };
     }
     let mut o = Options::default();
+    let mut simulation = false;
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
+        simulation |= matches!(
+            a,
+            "--scenario"
+                | "--seed"
+                | "--record"
+                | "--replay"
+                | "--rule"
+                | "--fork"
+                | "--from-tick"
+                | "--verify"
+                | "--print-profile"
+        );
         match a {
             "-h" | "--help" => return Ok(Command::Help),
             "-V" | "--version" => return Ok(Command::Version),
@@ -190,6 +223,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             "--record" => o.record = Some(value(args, &mut i, a)?.to_string()),
             "--replay" => o.replay = Some(value(args, &mut i, a)?.to_string()),
             "--verify" => o.verify = true,
+            "--serve" => o.serve = true,
             "--headless" => o.headless = true,
             "--from-tick" => {
                 o.from_tick = Some(
@@ -239,7 +273,14 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     if o.verify && o.from_tick.is_some() {
         return Err("--verify cannot be combined with --from-tick".into());
     }
-    Ok(Command::Run(o))
+    if simulation && o.serve {
+        return Err("--serve does not go with the simulation".into());
+    }
+    Ok(if simulation {
+        Command::Run(o)
+    } else {
+        Command::Live(o)
+    })
 }
 
 #[cfg(test)]
@@ -253,7 +294,12 @@ mod tests {
 
     #[test]
     fn defaults() {
-        assert_eq!(p("").unwrap(), Command::Run(Options::default()));
+        assert_eq!(p("").unwrap(), Command::Live(Options::default()));
+        let Command::Live(o) = p("--serve --headless").unwrap() else {
+            panic!()
+        };
+        assert!(o.serve && o.headless);
+        assert!(p("--serve --seed 1").is_err());
     }
 
     #[test]

@@ -2,6 +2,8 @@
 
 `aive` runs the **real shared workflow engine** without the desktop app. It owns provider sessions, the workflow coordinator, recovery, and a distinct durable SQLite state store. No GUI or desktop process is required.
 
+For a full-screen view of your hives and swarms in a terminal, from the desktop app or `aive serve`, there is [`aive-cli`](../rust/crates/aive-cli/README.md).
+
 ## Install
 
 Requires JDK 21.

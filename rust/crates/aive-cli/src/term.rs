@@ -157,6 +157,8 @@ pub fn convert(ev: Event) -> Option<Input> {
                 KeyCode::Left => Key::Left,
                 KeyCode::Right => Key::Right,
                 KeyCode::Tab => Key::Tab,
+                KeyCode::Enter => Key::Enter,
+                KeyCode::Backspace => Key::Backspace,
                 KeyCode::Esc => Key::Esc,
                 _ => return None,
             };

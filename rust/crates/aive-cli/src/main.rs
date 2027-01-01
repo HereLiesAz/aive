@@ -5,6 +5,7 @@
 mod app;
 mod args;
 mod input;
+mod live;
 mod mcp;
 mod profile;
 mod render;
@@ -45,6 +46,9 @@ fn real_main(argv: &[String]) -> i32 {
                     exit::FAILURE
                 }
             };
+        }
+        Ok(Command::Live(o)) => {
+            return live::run(&o, &Profile::detect(&real_env));
         }
         Ok(Command::Run(o)) => o,
         Err(m) => {

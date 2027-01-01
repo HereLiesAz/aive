@@ -1,6 +1,6 @@
 # `aive-cli`: edges and terminals
 
-Why the terminal renderer picks the characters it does, and the rules for running in a terminal, Termux above all. Flags, keys and exit codes are in [`../rust/crates/aive-cli/README.md`](../rust/crates/aive-cli/README.md).
+Why the terminal renderer picks the characters it does, and the rules for running in a terminal, Termux above all. The screens that show your swarms, flags, keys and exit codes are in [`../rust/crates/aive-cli/README.md`](../rust/crates/aive-cli/README.md).
 
 ## 1. Cells are twice as tall as wide
 
