@@ -58,8 +58,8 @@ class AgentQueenAuthorityTest {
         val verdict = authorityReview(
             situation,
             """{"changes": [
-                {"op": "value.set", "value": "trophic.read", "number": 700, "why": "more"},
-                {"op": "value.set", "value": "trophic.mark", "number": 0},
+                {"op": "value.set", "value": "resonance.read", "number": 700, "why": "more"},
+                {"op": "value.set", "value": "resonance.mark", "number": 0},
                 {"op": "creature.instructions", "creature": "writer", "instructions": "x", "tokenBudget": 9},
                 {"op": "step.reword", "step": "a", "objective": "Write it well"}
             ]}""",
@@ -81,7 +81,7 @@ class AgentQueenAuthorityTest {
     @Test
     fun thePromptStatesTheValuesAndWhatIsNotHers() {
         val prompt = authorityPrompt(situation)
-        assertTrue("trophic.read = 400" in prompt)
+        assertTrue("resonance.read = 400" in prompt)
         assertTrue("Not yours to change" in prompt)
     }
 
@@ -89,13 +89,13 @@ class AgentQueenAuthorityTest {
     fun aValueSheSetsHoldsForSwarmsMadeAfterItAndSurvivesAStart() {
         val settings = InMemorySettings()
         val book = AuthorityBook(settings)
-        book.setValue(EcologyValues.TROPHIC_READ_NAME, 700, atEpochMillis = 1_000)
-        book.add(QueenAct(1_000, "run", QueenChange("value.set", value = "trophic.read", number = 700, was = 400)))
+        book.setValue(EcologyValues.RESONANCE_READ_NAME, 700, atEpochMillis = 1_000)
+        book.add(QueenAct(1_000, "run", QueenChange("value.set", value = "resonance.read", number = 700, was = 400)))
 
         EcologyValueBook.install(emptyList())
         assertEquals(1, AuthorityBook(settings).acts("run").size)
-        assertEquals(TROPHIC_READ, EcologyValueBook.at(999).trophicRead)
-        assertEquals(700, EcologyValueBook.at(1_000).trophicRead)
+        assertEquals(RESONANCE_READ, EcologyValueBook.at(999).resonanceRead)
+        assertEquals(700, EcologyValueBook.at(1_000).resonanceRead)
     }
 
     @Test
@@ -108,13 +108,13 @@ class AgentQueenAuthorityTest {
     }
 
     @Test
-    fun theBetterFedFollowsTheStartingReserveSheSet() {
+    fun theMoreResonantFollowsTheStartingResonanceSheSet() {
         val engineer = BuiltInRoles.ImplementationEngineer
         val qa = BuiltInRoles.QaEngineer
-        // A creature never seen stands at the starting reserve: 6000 beats 5000, and loses to 7000.
-        assertEquals(qa.id, bestFed(listOf(engineer, qa), mapOf(qa.id to 6_000)))
-        AuthorityBook(InMemorySettings()).setValue(EcologyValues.TROPHIC_START_NAME, 7_000, atEpochMillis = 0)
-        assertEquals(engineer.id, bestFed(listOf(engineer, qa), mapOf(qa.id to 6_000)))
+        // A creature never seen stands at the starting Resonance: 6000 beats 5000, and loses to 7000.
+        assertEquals(qa.id, mostResonant(listOf(engineer, qa), mapOf(qa.id to 6_000)))
+        AuthorityBook(InMemorySettings()).setValue(EcologyValues.RESONANCE_START_NAME, 7_000, atEpochMillis = 0)
+        assertEquals(engineer.id, mostResonant(listOf(engineer, qa), mapOf(qa.id to 6_000)))
     }
 
     @Test
@@ -187,7 +187,7 @@ class AgentQueenAuthorityTest {
             situation,
             """{"changes": [
                 {"op": "creature.echo", "creature": "writer", "number": 0},
-                {"op": "creature.reserve", "creature": "writer", "number": 10000},
+                {"op": "creature.resonance", "creature": "writer", "number": 10000},
                 {"op": "step.redo", "step": "a"},
                 {"op": "value.set", "value": "echo.septic", "number": 10000}
             ]}""",

@@ -197,7 +197,7 @@ data class RoleDefinition(
     val geneticTokenCap: Long? = null,
     val inheritedAnatomy: CreatureAnatomy? = null,
     /**
-     * A starved creature that left the active web: switched off, kept whole, and woken when what starved it is taken
+     * A silent creature that left the active web: switched off, kept whole, and woken when what silenced it is taken
      * back (docs/Procedural-Ecosystem.md, section 4). One you switched off yourself is not dormant.
      * Not written while false, so a role that never slept reads as it did.
      */

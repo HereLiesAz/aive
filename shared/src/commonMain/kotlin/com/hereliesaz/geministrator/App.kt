@@ -416,15 +416,15 @@ fun App(
         }
     }
 
-    // Apoptosis (docs/Node-Creature-Genome.md, Survival): a hatched config whose trophic reserve is spent goes dormant
+    // Apoptosis (docs/Node-Creature-Genome.md, Survival): a hatched config whose Resonance is spent goes dormant
     // (disabled, never deleted) once a run settles. Off until the keeper turns it on under Evolve, Decisions. A dormant one
-    // wakes when its reserve comes back, whatever the switch says.
-    val pruneSetting = rememberDurableBooleanState("trophic.prune")
-    val pruneStarved = pruneSetting.value
+    // wakes when its Resonance comes back, whatever the switch says.
+    val pruneSetting = rememberDurableBooleanState("resonance.prune")
+    val pruneSilent = pruneSetting.value
     // A review lifts the unreviewed penalty, so retirement is looked at again after each.
     val swarmRevision = remember(runtime) { runtime?.swarmRevisions() ?: kotlinx.coroutines.flow.MutableStateFlow(0) }
         .collectAsState().value
-    LaunchedEffect(liveRun?.run?.id, liveRun?.run?.status, pruneStarved, swarmRevision) {
+    LaunchedEffect(liveRun?.run?.id, liveRun?.run?.status, pruneSilent, swarmRevision) {
         val presentation = liveRun ?: return@LaunchedEffect
         if (presentation.run.status !in setOf(
                 com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed,
@@ -432,7 +432,7 @@ fun App(
                 com.hereliesaz.geministrator.domain.WorkflowRunStatus.Cancelled)) return@LaunchedEffect
         try {
             runtime?.wakeDormantRoles()
-            if (pruneStarved) runtime?.pruneStarvedRoles()
+            if (pruneSilent) runtime?.pruneSilentRoles()
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
@@ -1297,7 +1297,7 @@ fun App(
                                 runs = { active.loadRunHistory() },
                                 standing = delegations,
                                 queenScoreSummary = { queenScoreStore.overallBreakdown().takeIf { it.entries.isNotEmpty() }?.formatSummary() },
-                                pruneStarved = pruneSetting,
+                                pruneSilent = pruneSetting,
                                 verdict = runVerdict,
                                 openRun = { id -> scope.launch { active.switchToRun(id) } },
                                 archive = { hive, away -> active.setHiveArchived(hive, away) },
@@ -1546,7 +1546,7 @@ fun App(
                 onRecordUiEvent = { runId, kind, payload, x, y -> runtime?.recordUiEvent(runId, kind, payload, x, y) },
                 onLoadEchoHistory = { run -> runtime?.loadEchoHistory(run) ?: emptyMap() },
                 onLoadMemoryAuthors = { run -> runtime?.memoryAuthorsOfRun(run) ?: emptyMap() },
-                onLoadTrophicHistory = { run -> runtime?.loadTrophicHistory(run) ?: emptyMap() },
+                onLoadResonanceHistory = { run -> runtime?.loadResonanceHistory(run) ?: emptyMap() },
                 onLoadSynapseUse = { run -> runtime?.loadSynapseUse(run) ?: emptyMap() },
                 onLoadUsualPace = { run -> runtime?.loadUsualPace(run) ?: emptyMap() },
                 onLoadOperationalProfiles = { run -> runtime?.loadOperationalProfiles(run) ?: emptyMap() },

@@ -461,7 +461,7 @@ internal fun SpatialHiveField(
                         id = cr.id,
                         facts = creatureCardFacts(
                             run, cr.id, run.roleSnapshot.ifEmpty { BuiltInRoles.all }, LocalModelUsageReports.current,
-                            LocalCumulativeEcho.current, LocalCumulativeTrophic.current, LocalOperationalTraits.current,
+                            LocalCumulativeEcho.current, LocalCumulativeResonance.current, LocalOperationalTraits.current,
                             peerNotes, inDispute = cr.id in inDispute, usualPace = LocalUsualPace.current,
                             swarmMarks = LocalSwarmMarks.current,
                         ),

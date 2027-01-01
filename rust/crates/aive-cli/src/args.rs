@@ -110,7 +110,7 @@ OPTIONS:
   --rule NAME=VALUE  change a simulation rule (repeatable): trust_floor,
                      cycle_flux_min, spawn_ticks, flux_ramp_per_sec,
                      wave_speed, wave_start_radius, node_radius,
-                     cycle_echo_per_tick, trophic_drain_per_tick. A file made
+                     cycle_echo_per_tick, resonance_drain_per_tick. A file made
                      with --rule verifies and plays with the same --rule
   --no-color         disable colour (also honours NO_COLOR)
   --fps N            active frame rate (default 60 desktop / 24 Termux)
@@ -178,8 +178,8 @@ fn set_rule(rules: &mut Rules, text: &str) -> Result<(), String> {
         "wave_start_radius" => rules.wave_start_radius = real().ok_or_else(bad)?,
         "node_radius" => rules.node_radius = real().ok_or_else(bad)?,
         "cycle_echo_per_tick" => rules.cycle_echo_per_tick = value.parse().map_err(|_| bad())?,
-        "trophic_drain_per_tick" => {
-            rules.trophic_drain_per_tick = value.parse().map_err(|_| bad())?;
+        "resonance_drain_per_tick" => {
+            rules.resonance_drain_per_tick = value.parse().map_err(|_| bad())?;
         }
         other => return Err(format!("unknown rule: {other}")),
     }

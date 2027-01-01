@@ -23,7 +23,7 @@ internal fun heritable(role: RoleDefinition): Boolean =
 
 /**
  * The Antagonist makes no feedback loops of its own: it does not mutate, give
- * birth, starve or die, and it builds no Echo. It is known by its id as well as its name, so a rename does not change that.
+ * birth, fall silent or die, and it builds no Echo. It is known by its id as well as its name, so a rename does not change that.
  * When it takes over a task it does so still as the Antagonist: what that task does is the Antagonist's, never the
  * role it stood in for.
  */

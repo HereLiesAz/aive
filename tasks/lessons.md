@@ -206,3 +206,8 @@ happened windowed too. Say what was seen, change one thing (here the renderer), 
 - I wrote that a second attempt lost the Echo a creature had "earned", and asked whether to keep it. Az: Echo is a score in a game where points are bad. "If a run is reattempted, it accumulates. We wouldn't remove the memory bank from that creature, so why would we remove the echo?"
 - Rule: what a creature did stays on its record, as its memory does. A retry adds an attempt; it never replaces one. Anything rebuilt from runs must read every attempt. Never write Echo as a thing earned or owned.
 - Test: `anotherAttemptAddsToEchoAndLosesNone`, `savingARunNeverDropsAReplacedAttempt` (`CreatureNeedsTest`).
+
+## A name says one thing (2027-01-01)
+
+- A food word made a measure of use sound like a store to be spent. Before naming a quantity, check the word against what else the app calls things (`relevance`, `uptake` and `echo` were taken or related), and give a view with the options.
+- A rename is whole: strings, prompts, identifiers, stored keys, states and docs. A half-renamed thing has two names.

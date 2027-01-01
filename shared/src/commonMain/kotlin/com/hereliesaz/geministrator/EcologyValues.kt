@@ -10,12 +10,12 @@ import kotlinx.serialization.Serializable
  * a verdict or a mark moves is not among them.
  */
 internal data class EcologyValues(private val overrides: Map<String, Int> = emptyMap()) {
-    val trophicStart: Int get() = overrides[TROPHIC_START_NAME] ?: TROPHIC_START
-    val trophicRead: Int get() = overrides[TROPHIC_READ_NAME] ?: TROPHIC_READ
-    val trophicApproval: Int get() = overrides[TROPHIC_APPROVAL_NAME] ?: TROPHIC_APPROVAL
-    val trophicBarren: Int get() = overrides[TROPHIC_BARREN_NAME] ?: TROPHIC_BARREN_RUN
-    val trophicFed: Int get() = overrides[TROPHIC_FED_NAME] ?: TROPHIC_FED
-    val trophicHungry: Int get() = overrides[TROPHIC_HUNGRY_NAME] ?: TROPHIC_HUNGRY
+    val resonanceStart: Int get() = overrides[RESONANCE_START_NAME] ?: RESONANCE_START
+    val resonanceRead: Int get() = overrides[RESONANCE_READ_NAME] ?: RESONANCE_READ
+    val resonanceApproval: Int get() = overrides[RESONANCE_APPROVAL_NAME] ?: RESONANCE_APPROVAL
+    val resonanceBarren: Int get() = overrides[RESONANCE_BARREN_NAME] ?: RESONANCE_BARREN_RUN
+    val resonanceResonant: Int get() = overrides[RESONANCE_RESONANT_NAME] ?: RESONANCE_RESONANT
+    val resonanceFaint: Int get() = overrides[RESONANCE_FAINT_NAME] ?: RESONANCE_FAINT
 
     /** The generator's amount of mutation; null leaves the Rust value. */
     val mutationChance: Int? get() = overrides[MUTATION_CHANCE_NAME]
@@ -96,12 +96,12 @@ internal data class EcologyValues(private val overrides: Map<String, Int> = empt
 
     /** Every value as it stands, by name. Those only the Rust rules use are here only when set. */
     fun named(): Map<String, Int> = mapOf(
-        TROPHIC_START_NAME to trophicStart,
-        TROPHIC_READ_NAME to trophicRead,
-        TROPHIC_APPROVAL_NAME to trophicApproval,
-        TROPHIC_BARREN_NAME to trophicBarren,
-        TROPHIC_FED_NAME to trophicFed,
-        TROPHIC_HUNGRY_NAME to trophicHungry,
+        RESONANCE_START_NAME to resonanceStart,
+        RESONANCE_READ_NAME to resonanceRead,
+        RESONANCE_APPROVAL_NAME to resonanceApproval,
+        RESONANCE_BARREN_NAME to resonanceBarren,
+        RESONANCE_RESONANT_NAME to resonanceResonant,
+        RESONANCE_FAINT_NAME to resonanceFaint,
         INTEGRITY_RETRY_NAME to integrityRetry,
         INTEGRITY_FAILURE_NAME to integrityFailure,
         INTEGRITY_SYNAPSE_NAME to integritySynapse,
@@ -150,12 +150,12 @@ internal data class EcologyValues(private val overrides: Map<String, Int> = empt
     )
 
     companion object {
-        const val TROPHIC_START_NAME = "trophic.start"
-        const val TROPHIC_READ_NAME = "trophic.read"
-        const val TROPHIC_APPROVAL_NAME = "trophic.approval"
-        const val TROPHIC_BARREN_NAME = "trophic.barren"
-        const val TROPHIC_FED_NAME = "trophic.fed"
-        const val TROPHIC_HUNGRY_NAME = "trophic.hungry"
+        const val RESONANCE_START_NAME = "resonance.start"
+        const val RESONANCE_READ_NAME = "resonance.read"
+        const val RESONANCE_APPROVAL_NAME = "resonance.approval"
+        const val RESONANCE_BARREN_NAME = "resonance.barren"
+        const val RESONANCE_RESONANT_NAME = "resonance.resonant"
+        const val RESONANCE_FAINT_NAME = "resonance.faint"
         const val MUTATION_CHANCE_NAME = "mutation.chance"
         const val INTEGRITY_RETRY_NAME = "integrity.retry"
         const val INTEGRITY_FAILURE_NAME = "integrity.failure"

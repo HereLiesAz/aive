@@ -275,5 +275,5 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [x] The owner: she may not wipe anything without permission, least of all Echo; setting it is only a test cheat. Removed: setting Echo or reserve and every value that counts Echo. A creature she makes begins with its parent's Echo. ABI 75.
 - [x] Every attempt is kept on the swarm (`earlierAttempts`) and counts toward Echo; exports carry them.
 - [x] The owner: the reserve adds up across attempts too. It and the observed traits read every attempt (the score ledger already appends), so redo is hers again.
-- [ ] The owner asks for another name for the reserve, not a food word; proposed Contribution (Used, Overlooked, Ignored, Unused). Not renamed.
+- [x] The owner named it **Resonance** ("It goes along with echo"); states Resonant, Faint, Fading, Silent. Renamed in strings, prompts, Kotlin, Rust and docs.
 - [ ] Rust lints clean. Tests written, not run; Kotlin not compiled.

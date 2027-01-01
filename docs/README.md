@@ -32,7 +32,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`Node-Creatures.md`](Node-Creatures.md) (**current**): what a creature is, its states and its verbs.
 - [`Node-Creature-Genome.md`](Node-Creature-Genome.md) (**current**): genomes, birth, the Antagonist, what the keeper has to act with.
 - [`Creature-Art-Spec.md`](Creature-Art-Spec.md) (**current**): the art specification, as built in `rust/crates/aive-core/src/mesh` and drawn by `SpatialHiveMesh.kt`.
-- [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md) (**current**): the swarm as an ecology: trophic state, Echo, reserve, pruning.
+- [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md) (**current**): the swarm as an ecology: Resonance, Echo, pruning.
 - [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md) (**design**): what The Aive is for, and the blueprint for a hive that learns in generated conditions: scores that stay open because the work goes on, agents that play no parts and engage by argument, an ecology that only arranges them, places reached by several lines, and the changes the code needs. Parts are built, each marked where it is described; evolution and the return are built in part.
 - [`Short-Film.md`](Short-Film.md) (**current**): the short-film swarm.
 - [`When-a-Second-Agent-Helps.md`](When-a-Second-Agent-Helps.md) (**design**): when an extra agent, reviewer or gate earns its cost; written from outside research, not measurements of The Aive.
@@ -47,7 +47,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md) (**current**): how the Queen and the app are scored and learn from it, and what is missing.
 - [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md) (**current**): `aive-ffi`, the boundary between Kotlin and Rust: what crosses it, the build, the committed bindings, and why there is no fallback.
 - [`RUST-FLOAT-PARITY.md`](RUST-FLOAT-PARITY.md) (**current**): how far Rust's `sin`/`cos` and `substrateNoise` may sit from the JVM's (measured), and the tolerance rule the parity tests follow.
-- [`RUST-HYGIENE-RULES.md`](RUST-HYGIENE-RULES.md) (**current**): the Echo, trophic and retirement rules `aive-core` holds.
+- [`RUST-HYGIENE-RULES.md`](RUST-HYGIENE-RULES.md) (**current**): the Echo, Resonance and retirement rules `aive-core` holds.
 - [`RUST-DE-JAVA.md`](RUST-DE-JAVA.md) (**current**): the rule for changing a frozen fixture, and what still imitates the JVM.
 - [`architecture/ARCHITECTURE.md`](architecture/ARCHITECTURE.md) (**current**): product boundaries, modules, runtime, executors, the world, providers, delivery.
 - [`architecture/PERSISTENCE.md`](architecture/PERSISTENCE.md) (**current**): what survives restarts, where, and why it is SQL.

@@ -37,7 +37,7 @@ The owner: "even when a hive is scored well for the result it created, if that r
 
 - The end of a run gives its first score, not its last.
 - A correction has to reach what was built on the score, not only the total.
-- Partly built. A swarm that continues another and fails a test or CI step, or a commit later read as taken back, marks the earlier swarm **doubted** (Past hives and the queen's planning packet say which): no points change, and a verdict you give afterwards settles it. A step you run again has its earlier pass taken back; you can judge any ended swarm and change your mind; and the app's choices follow both. A verdict also reaches the value tuning, creature reserves, hatchlings, the training export and what the queen is told. The rest of the design, and what stands in the way, is in [`../Procedural-Ecosystem.md`](../Procedural-Ecosystem.md), "Retroactive scoring".
+- Partly built. A swarm that continues another and fails a test or CI step, or a commit later read as taken back, marks the earlier swarm **doubted** (Past hives and the queen's planning packet say which): no points change, and a verdict you give afterwards settles it. A step you run again has its earlier pass taken back; you can judge any ended swarm and change your mind; and the app's choices follow both. A verdict also reaches the value tuning, creature Resonance, hatchlings, the training export and what the queen is told. The rest of the design, and what stands in the way, is in [`../Procedural-Ecosystem.md`](../Procedural-Ecosystem.md), "Retroactive scoring".
 
 ## Ruled 2026-12-30: the queen reviews every ended swarm
 
@@ -50,8 +50,8 @@ The owner: "Score the swarm harshly, smaller penalties for well performing creat
 - **No model.** A queen with no Source reviews by rules: fewest lost steps (failed or escalated) first, then the larger share completed, then the fewest retries, then the role id; a swarm that did not finish is poor. (Default; not ruled.)
 - **Unreviewed.** With a model, a spend cap or an answer with no full order: every creature takes -10.
 - **Closing the app is no ending.** The owner: "If the app closes, the swarm should be paused." / "That's not a swarm ending." A review the closing cut off, or a swarm that ended before her model was attached, is reviewed at the next opening, and nothing is marked until then. No creature is retired while a review is under way, and `aive run` stays for it. A swarm taken up again owes a new review. Swarms from before these rulings owe none.
-- **What a mark does.** It is added up per role on the creature card, and moves the role's reserve by 100 a point of 10,000, so -10 is what a barren run costs.
-- **Automatic scores.** Each step is scored as it happens, by rule (the values below). A creature card shows their total per creature as **Step score**, beside the queen's marks and added to neither them nor the reserve.
+- **What a mark does.** It is added up per role on the creature card, and moves the role's Resonance by 100 a point of 10,000, so -10 is what a barren run costs.
+- **Automatic scores.** Each step is scored as it happens, by rule (the values below). A creature card shows their total per creature as **Step score**, beside the queen's marks and added to neither them nor Resonance.
 - **Planning.** Her last 8 reviews go into her planning packet (`swarmReviews`), each as it now stands, unreviewed ones included.
 
 ## Ruled 2026-12-30: an agent queen's authority, and who scores
@@ -80,7 +80,7 @@ Values she may set, each with bounds. Each starts at the number the rule was wri
 
 | Area | Values |
 |---|---|
-| Trophic pot | `trophic.start`, `read`, `approval`, `barren`, `fed`, `hungry` |
+| Resonance | `resonance.start`, `read`, `approval`, `barren`, `resonant`, `faint` |
 | Integrity | `integrity.retry`, `failure`, `synapse` |
 | Birth | `mutation.chance`; `birth.hatchParents`, `pollenParents`, `pollenBlock` |
 | Life signals | `life.overdrivenProducers`, `lowBudgetPercent`, `feverRequests`, `feverSlowness`, `feverMinRecords`, `feverFailedTasks` |
@@ -95,12 +95,12 @@ Values she may set, each with bounds. Each starts at the number the rule was wri
 
 The memory values are your memory settings themselves: what she sets shows where you set it, holds for every swarm at once, and the later of yours and hers stands.
 
-A value read for a swarm is the one that stood when that swarm was made. Choices made outside any swarm's record (who is asked for help, which Source is picked by record, which creature is better fed) take the value as it stands.
+A value read for a swarm is the one that stood when that swarm was made. Choices made outside any swarm's record (who is asked for help, which Source is picked by record, which creature has more Resonance) take the value as it stands.
 
 **Denied, in code.** A change with an operation or a field outside the set is refused whole.
 
-- **Scoring:** the score ledger, score values, verdicts, marks, reviews, confidence, `trophic.mark`, and what a poor verdict costs a reserve.
-- **Anything that wipes:** a creature's Echo or reserve (she reads both); every value that says how Echo is counted or what it does (`echo.*`, `kinship.*`, `inbreeding.*`, `birth.inheritShare`, `mutation.echo*`, `integrity.septic`). Sending a step round again is hers: every attempt is kept and counted, so it wipes nothing.
+- **Scoring:** the score ledger, score values, verdicts, marks, reviews, confidence, `resonance.mark`, and what a poor verdict costs Resonance.
+- **Anything that wipes:** a creature's Echo or Resonance (she reads both); every value that says how Echo is counted or what it does (`echo.*`, `kinship.*`, `inbreeding.*`, `birth.inheritShare`, `mutation.echo*`, `integrity.septic`). Sending a step round again is hers: every attempt is kept and counted, so it wipes nothing.
 - **Approvals:** she cannot decide, remove or skip one, reword an approved step, or copy a creature that approves. A step she adds that changes something waits at your approval.
 - **Permissions and tools:** a step goes only to a creature that can do and use no more than its present one. A creature she makes holds what its parent holds.
 - **Spending:** budgets, allowances and caps.
@@ -111,7 +111,7 @@ Every change, made or refused, is kept with her reason and what it wrote over, s
 
 **A programmatic queen** can be given the changes of a fixed shape that would be accepted as things stand (`authority.options`) and have the chosen ones applied (`applyQueenOptions`). No rule for choosing among them was given, so nothing chooses yet.
 
-**Defaults, not ruled:** the turn's timing; the Antagonist out of her reach; the trophic value of an approval by a creature counted as ecology; values taking hold for later swarms (memory values at once, as your settings do); the bounds of each value; creature changes taking hold from the next swarm; a creature she makes not being hatched, so it does not starve.
+**Defaults, not ruled:** the turn's timing; the Antagonist out of her reach; the Resonance value of an approval by a creature counted as ecology; values taking hold for later swarms (memory values at once, as your settings do); the bounds of each value; creature changes taking hold from the next swarm; a creature she makes not being hatched, so it does not fall silent.
 
 **Not yet hers:**
 
@@ -158,14 +158,14 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 
 - **The point values** are in `ScoreValues` and tuned by the app (above).
 - **The keeper's verdict:** once a swarm has finished or failed, the chat shows **Good result** / **Poor result** over the feed until one is tapped. Swarm › **Past hives** shows the verdict that stands on every ended swarm, stopped ones included, and changes it. The latest stands; each change is a further line naming the one before, and the same answer adds nothing. A verdict cannot be withdrawn. It is worth points to the Queen only on a swarm she planned (`ApplicationRuntime.giveRunVerdict`, reached only from those two controls; no tool or protocol calls it). It asks for nothing: no badge.
-- **A poor verdict reaches what was built on the swarm**, and is lifted if you change it back: each creature with evidence in it loses a barren run's reserve instead of being fed, on top of the queen's mark; its steps are neither counted nor exported as training examples; a creature hatched from it says so where you adopt it and on its card, and works on; the queen's breakdown says it was believed good. A creature the lower reserve has already sent dormant wakes once the reserve is above 0 again.
+- **A poor verdict reaches what was built on the swarm**, and is lifted if you change it back: each creature with evidence in it loses a barren run's Resonance instead of gaining any, on top of the queen's mark; its steps are neither counted nor exported as training examples; a creature hatched from it says so where you adopt it and on its card, and works on; the queen's breakdown says it was believed good. A creature the lower Resonance has already sent dormant wakes once it is above 0 again.
 - **The breakdown** goes into her planning packet (`scoreBreakdown`), one entry per run with its total and lines, the last 8 runs. The Evolve panel shows the overall total.
 - **The app's side:** each success and each failure is kept as a choice record (role, provider, model, retries, cost). A success a test or CI confirmed counts at once. One only the agent reports counts for nothing until you judge its swarm, and then as you judged it. A step the keeper left to the app goes mostly to the Source that has done best in that role, and about one time in seven to another, one not tried yet if there is one (`ChoiceOutcomeLedger.selectCandidate`, called by `AgentProviderRegistry.select`). A retry counts as a failed attempt. What a Source is expected to do is worked out from the whole record at every choice (`standingOutcomes`): a success taken back by a retry or by the keeper running the step again, stops counting at once. While the keeper's latest verdict calls a swarm poor, its successes count as failures. A pin and the keeper's own order of Sources come first. The command-line engine keeps no record, so it takes Sources by turn.
 - **The same record picks more than the Source.** One rule (`ChoiceOutcomeLedger.choose`) and one record, read by the part being chosen (`ChoicePart`); no model is called for it, and with nothing recorded the usual one stands:
 
 | Chosen | Between | Where |
 |---|---|---|
-| Role | The active roles with the authority a step needs, for steps the app itself adds: writing tests, picking an environment, checking. Where the record says nothing, the one better fed by being taken up than all the others (`evolution.bestFed`) | `AgentProviderRegistry.chosenRoles` |
+| Role | The active roles with the authority a step needs, for steps the app itself adds: writing tests, picking an environment, checking. Where the record says nothing, the one with more Resonance from being taken up than all the others (`evolution.mostResonant`) | `AgentProviderRegistry.chosenRoles` |
 | Model | Where you left a Source's model as it comes: its usual model, and those of the same Source whose listed prices are no higher | `AgentProviderRegistry.chooseModel`, `AgentProvider.choosableModels` |
 | Procedure | The formed sequences that match the objective and whose steps may all be repeated | `HabitStepReplay.plan` |
 | Habit | The formed habits that share the most words with the objective | `HabitStepReplay.plan` |

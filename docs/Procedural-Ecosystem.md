@@ -363,7 +363,7 @@ Selection acts twice:
 
 There is **no single champion**. The best colony is kept for each kind of climate.
 
-**Built 2026-12-31, not yet run.** Both, each as far as a record goes. Creatures: where the app gives a step to a role by the authority it needs and the record of how those roles did says nothing, the one better fed by being taken up than all the others is given it (`evolution.bestFed`); on a tie, the usual one. A role the queen or you named stands. Colonies, in the dish: with `--store`, each climate keeps the arrangement whose results held most for the tokens, among the cultures every arrangement met under it, ties all kept and held-back cultures never counted (`dish.best`). `--bred` also runs those kept, and one variant of each one change away (lines, seats, models, who answers), one never tried where there is one, beside the arrangements always run (`dish.bred`). Each result keeps its colony's genes. Nothing carries a colony into your swarms. The descent ledger was built 2027-01-01 (section F).
+**Built 2026-12-31, not yet run.** Both, each as far as a record goes. Creatures: where the app gives a step to a role by the authority it needs and the record of how those roles did says nothing, the one with more Resonance from being taken up than all the others is given it (`evolution.mostResonant`); on a tie, the usual one. A role the queen or you named stands. Colonies, in the dish: with `--store`, each climate keeps the arrangement whose results held most for the tokens, among the cultures every arrangement met under it, ties all kept and held-back cultures never counted (`dish.best`). `--bred` also runs those kept, and one variant of each one change away (lines, seats, models, who answers), one never tried where there is one, beside the arrangements always run (`dish.bred`). Each result keeps its colony's genes. Nothing carries a colony into your swarms. The descent ledger was built 2027-01-01 (section F).
 
 ### Confidence is a second score
 
@@ -416,7 +416,7 @@ You saying so is certain. The rest are clues: a later failure may not be this re
 
 Culling is dormancy. A quiet creature leaves the active web as a spore and can be brought back, which it must be if what silenced it is later taken back. No memory is deleted.
 
-**Built 2026-12-31 (stage 6), not yet run.** A starved creature goes dormant (`RoleDefinition.dormant`) where the pruning switch is on, and wakes when its reserve, worked out again from the record, is above 0 (`evolution.wake`). It is looked at when a swarm ends, when a review lands and when you give a verdict. Switching a creature on yourself also ends its dormancy; one you switched off is never woken.
+**Built 2026-12-31 (stage 6), not yet run.** A silent creature goes dormant (`RoleDefinition.dormant`) where the pruning switch is on, and wakes when its Resonance, worked out again from the record, is above 0 (`evolution.wake`). It is looked at when a swarm ends, when a review lands and when you give a verdict. Switching a creature on yourself also ends its dormancy; one you switched off is never woken.
 
 ## 5. The genome
 
@@ -457,19 +457,19 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 
 | Today | Change |
 |---|---|
-| Built 2026-12-30: any ended swarm can be judged and judged again from Past hives, and a poor verdict turns its successes into failures for the app's choices (`verdictScoreBatch`, `standingOutcomes`). The value tuning, the queen's breakdown, creature reserves, hatchlings and the training export follow it | Any run, any time, as often as your mind changes. The latest stands and the earlier ones are kept |
+| Built 2026-12-30: any ended swarm can be judged and judged again from Past hives, and a poor verdict turns its successes into failures for the app's choices (`verdictScoreBatch`, `standingOutcomes`). The value tuning, the queen's breakdown, creature Resonance, hatchlings and the training export follow it | Any run, any time, as often as your mind changes. The latest stands and the earlier ones are kept |
 | Built 2026-12-30: the queen reviews every ended swarm and ranks its creatures, each mark different; no review costs each creature 10; she reads her reviews when she plans ([the ruling](architecture/REWARD_LEARNING.md#ruled-2026-12-30-the-queen-reviews-every-ended-swarm)) | Nothing more asked |
 | The ledger is append-only and takes corrections (`QueenScoreEntry.correctsId`). They come from the run's own journal, or from you running a step again | Keep it. Let the later signals above write corrections too |
 | Values are tuned on 8 runs, and a move is kept or dropped for good. A corrected verdict on an earlier window changes nothing (`nextEpoch`, `ScoreValues.kt`) | Judge the windows again when a run in them is re-scored |
 | The queen is shown her 8 most recently scored runs (`planningBreakdown`), so a corrected old run would come back into view | Say plainly that it was believed good, and what it was found to lack |
-| A creature's reserve counts each run once and never looks at it again (`TrophicHistory.seen`, `K/Trophic.kt`) | It is already rebuilt from stored runs. Rebuild it with the outcomes as they are now known |
+| A creature's Resonance counts each run once and never looks at it again (`ResonanceHistory.seen`, `K/Resonance.kt`) | It is already rebuilt from stored runs. Rebuild it with the outcomes as they are now known |
 | A hatched creature records the run it came from (`hatchedFromRunId`), and nothing follows from that run being re-scored | Tell you. If you had adopted it, you decide whether it goes dormant |
 | When you withdraw a piece of evidence, those who relied on it are asked to think again (`K/queen/CollectiveEvidenceLedger.kt`) | The pattern to copy: find who relied on it, and go back to them |
 | No link from a delivered result to later runs, tests or reverts that touch it | **New**, and the hardest part |
 
 ### C. Places and lines
 
-**Built 2026-12-30, not yet run.** A planned step may carry a `place` name; steps with the same name are lines. The planner is told it may name places (`PLACE_INSTRUCTION`, `orchestration/Places.kt`). Whatever waits on one line waits on all of them, so the place waits for every line still working. A line that fails for good is set aside while another line of its place is not lost; losing the last one ends the swarm as any failed step does. A step that writes to a repository or needs your approval is never a line. Lines of one place do not split a consumer's meal. A step you build by hand has no place. The table says what it was before.
+**Built 2026-12-30, not yet run.** A planned step may carry a `place` name; steps with the same name are lines. The planner is told it may name places (`PLACE_INSTRUCTION`, `orchestration/Places.kt`). Whatever waits on one line waits on all of them, so the place waits for every line still working. A line that fails for good is set aside while another line of its place is not lost; losing the last one ends the swarm as any failed step does. A step that writes to a repository or needs your approval is never a line. Lines of one place do not split what a consumer gives. A step you build by hand has no place. The table says what it was before.
 
 | Today | Change |
 |---|---|
@@ -493,8 +493,8 @@ The original text stays in the session's record and is banked whole. A fallen cl
 
 | Today | Change |
 |---|---|
-| A creature is fed when a consumer *completes* with its output, and more when a reviewer approves (`K/Trophic.kt`) | Fed by being taken up. Approval is not food |
-| Built with stage 3: one producer's lines to one place are each fed as the only producer; separate producers that feed one consumer still split a meal (`trophicEvidence`) | Nothing more asked |
+| A creature gains Resonance when a consumer *completes* with its output, and more when a reviewer approves (`K/Resonance.kt`) | Resonance comes from being taken up. Approval is not that |
+| Built with stage 3: one producer's lines to one place are each credited as the only producer; separate producers that feed one consumer still split it (`resonanceEvidence`) | Nothing more asked |
 | The world draws a strand thicker when earlier runs crossed it (`synapseStrength`, `K/TissueLife.kt`). That follows delivery, not outcome, and changes only the drawing | Thicken what carried an arrival |
 
 ### F. Inbreeding
@@ -505,7 +505,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 | Unlike parents breed freely, and the pair that did the most work is used (`hatchFromRun` in `K/Hatchery.kt`). How alike they are does not choose the pair. | Unchanged |
 | Built 2026-12-31: the generator's 2% reaches every birth, and the child's own Echo adds up to 6% more. The match of two parents is the share of genes in common, and above 60% it gives the child more Echo (`evolution.match`, `inbreedingEcho`). The changes are one tool fewer, or, for a clone, another model; a child with neither to change cannot mutate | A gene every child has that can mutate |
 | Built 2026-12-31: no output is held for Echo. A completed swarm's confidence is lowered by it. Where a swarm fell short (doubted, or judged poor by you), the queen's planning packet names the places that rested on one model repeated, to look at first | Nothing more asked |
-| Built 2026-12-31: a starved creature goes dormant where the switch is on (`trophic.prune`), and wakes when what starved it is taken back | Nothing to build: the roles are one roster shared by every hive, so a dormant creature is already there in all of them, and wakes for all of them |
+| Built 2026-12-31: a silent creature goes dormant where the switch is on (`resonance.prune`), and wakes when what silenced it is taken back | Nothing to build: the roles are one roster shared by every hive, so a dormant creature is already there in all of them, and wakes for all of them |
 
 **The owner's rule (2026-12-30):** parents with more than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations.
 
@@ -604,7 +604,7 @@ Then take the winners, remove each false claim, and run the rest again. If the a
 
 If built, these documented rules change. Until then they stand.
 
-- [`Node-Creature-Genome.md`](Node-Creature-Genome.md): producers splitting a consumer's meal; a child being given its parents' joined instructions; Echo's rates.
+- [`Node-Creature-Genome.md`](Node-Creature-Genome.md): producers splitting what a consumer gives; a child being given its parents' joined instructions; Echo's rates.
 - [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md): the binding rule gains the clause about the dish.
 - [`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md): its "one end point scores a whole run" becomes the first score and not the last.
 - [`architecture/COLLECTIVE_COGNITION.md`](architecture/COLLECTIVE_COGNITION.md): not replaced. This is one way to build what it describes.

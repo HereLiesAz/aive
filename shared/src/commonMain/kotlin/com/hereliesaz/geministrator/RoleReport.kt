@@ -10,7 +10,7 @@ import com.hereliesaz.geministrator.domain.RoleDefinitionId
  * many times the creature has heard itself; nothing here explains it or acts on it.
  */
 internal fun roleReport(
-    role: RoleDefinition, echoHundredths: Int?, trophicHundredths: Int?, traits: OperationalTraits?, synapseCapacity: Int?,
+    role: RoleDefinition, echoHundredths: Int?, resonanceHundredths: Int?, traits: OperationalTraits?, synapseCapacity: Int?,
 ): String = buildString {
     append(role.name).append(" [").append(role.id.value).append(']')
     role.description.takeIf { it.isNotBlank() }?.let { append(": ").append(it.trim()) }
@@ -21,7 +21,7 @@ internal fun roleReport(
         role.preferredProviderId?.let { "prefers source ${it.value}" },
         role.parents.takeIf { it.isNotEmpty() }?.let { "born of ${it.size} parent${if (it.size == 1) "" else "s"}" },
         echoHundredths?.let { "Echo ${it / 100}" },
-        trophicHundredths?.let { "trophic reserve ${it / 100} (${trophicStateOf(it).name.lowercase()})" },
+        resonanceHundredths?.let { "resonance ${it / 100} (${resonanceStateOf(it).name.lowercase()})" },
         traits?.tier?.let { "tier ${it.name}" },
         traits?.tolerance?.let { "tolerance ${it.name}" },
         traits?.resilience?.let { "resilience ${it.name}" },
@@ -33,9 +33,9 @@ internal fun roleReport(
 
 /** One report per role, from the numbers the settled runs gave each. A role no run has reported on shows only what it is made of. */
 internal fun roleReports(
-    roles: Collection<RoleDefinition>, echo: Map<RoleDefinitionId, Int>, trophic: Map<RoleDefinitionId, Int>,
+    roles: Collection<RoleDefinition>, echo: Map<RoleDefinitionId, Int>, resonance: Map<RoleDefinitionId, Int>,
     traits: Map<RoleDefinitionId, OperationalTraits>,
 ): Map<RoleDefinitionId, String> {
     val capacity = synapseCapacities(roles)
-    return roles.associate { it.id to roleReport(it, echo[it.id], trophic[it.id], traits[it.id], capacity[it.id]) }
+    return roles.associate { it.id to roleReport(it, echo[it.id], resonance[it.id], traits[it.id], capacity[it.id]) }
 }

@@ -4,6 +4,12 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Resonance (2027-01-01)
+
+- **Changed** what a creature gains when others take up its work is now called **Resonance**, opposite Echo, and nothing about it is named after food. Its states are Resonant, Faint, Fading and Silent; a role that falls silent can be switched off (Evolve › Decisions › Silent roles).
+- **Changed** nothing kept under the old names is carried over: that switch starts off again, and an agent queen's changes to the old values no longer apply.
+- **Changed** the core's interface is version 76.
+
 ## An agent queen sets the rest of the numbers (2027-01-01)
 
 - **Fixed** the queen can no longer wipe anything: she cannot set a creature's Echo or reserve or change how Echo is counted, and a creature she makes begins with its parent's Echo.

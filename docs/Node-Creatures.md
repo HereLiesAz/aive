@@ -85,7 +85,7 @@ The creature is the Offer for everything about its task (Conveyance §4: one ele
 
 A running hive is never reshaped. Under **Its place in the hive** the card has Connect, Bud, Release and, for a step that is a hive, Open the hive inside: each opens the hive editor on a copy with that creature chosen ([Places](Keepers-Room.md#places)). The editor also plays a hive's order through without calling a provider (**Rehearse**, `Rehearsal.kt`).
 
-The card's Capabilities are real measures only (Integrity, Echo, Reserve, Budget left, each drawn only when the run measured it), then the role's Authority, Needs, Tools and Prefers lines. The Steps tab shows attempts, tokens and artifacts.
+The card's Capabilities are real measures only (Integrity, Echo, Resonance, Budget left, each drawn only when the run measured it), then the role's Authority, Needs, Tools and Prefers lines. The Steps tab shows attempts, tokens and artifacts.
 
 ## The creatures that are not neurons
 

@@ -151,9 +151,9 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.resources.affordance_on
 import com.hereliesaz.geministrator.resources.affordance_off
-import com.hereliesaz.geministrator.resources.places_starved_roles
-import com.hereliesaz.geministrator.resources.places_starved_roles_switch
-import com.hereliesaz.geministrator.resources.places_starved_roles_note
+import com.hereliesaz.geministrator.resources.places_silent_roles
+import com.hereliesaz.geministrator.resources.places_silent_roles_switch
+import com.hereliesaz.geministrator.resources.places_silent_roles_note
 import com.hereliesaz.geministrator.resources.run_confidence
 import com.hereliesaz.geministrator.resources.confidence_checked
 import com.hereliesaz.geministrator.resources.run_doubted
@@ -206,7 +206,7 @@ internal class WorldPlaceActions(
     /** The newest observed peer-note events (read about every few seconds for the creature card); empty where none are served. */
     val peerEvents: suspend () -> List<com.hereliesaz.geministrator.workflow.CognitiveEvent> = { emptyList() },
     /** Whether a hatched role nobody's work uses is switched off when a swarm ends; null where it cannot be set. */
-    val pruneStarved: MutableState<Boolean>? = null,
+    val pruneSilent: MutableState<Boolean>? = null,
     /** The keeper's verdict on an earlier run, given from Past hives; null where none is kept. */
     val verdict: RunVerdictActions? = null,
     /** The disputes being settled at this moment; null where none are served. */
@@ -956,14 +956,14 @@ private fun EvolvePanel(
                     }
                 }
             }.takeIf { children.isNotEmpty() || proposals.isNotEmpty() || openScreen.value == "evolve-open-waiting" }
-            val starved = actions.pruneStarved?.let { setting ->
-                MenuScreen(stringResource(Res.string.places_starved_roles), stringResource(if (setting.value) Res.string.affordance_on else Res.string.affordance_off), "evolve-open-starved") {
-                    val name = stringResource(Res.string.places_starved_roles_switch)
+            val silent = actions.pruneSilent?.let { setting ->
+                MenuScreen(stringResource(Res.string.places_silent_roles), stringResource(if (setting.value) Res.string.affordance_on else Res.string.affordance_off), "evolve-open-silent") {
+                    val name = stringResource(Res.string.places_silent_roles_switch)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
-                        HudSwitch(setting.value, { setting.value = it }, name, tag = "evolve-prune-starved")
+                        HudSwitch(setting.value, { setting.value = it }, name, tag = "evolve-prune-silent")
                     }
-                    Text(stringResource(Res.string.places_starved_roles_note), style = deviceDim)
+                    Text(stringResource(Res.string.places_silent_roles_note), style = deviceDim)
                 }
             }
             val standing = actions.standing?.let { store ->
@@ -971,7 +971,7 @@ private fun EvolvePanel(
                     StandingApprovals(store) { sourceNameOf(it) }
                 }
             }
-            SubScreens(listOfNotNull(queue, standing, score, starved), openTag = openScreen)
+            SubScreens(listOfNotNull(queue, standing, score, silent), openTag = openScreen)
         })
     }
 }
