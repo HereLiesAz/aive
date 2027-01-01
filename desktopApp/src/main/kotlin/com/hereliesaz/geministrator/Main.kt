@@ -172,6 +172,17 @@ fun main() {
             ?.also { computeNodeSignerCache = it }
     }
     val httpClient = HttpClient(CIO)
+    // Signing in to a Source's own account in the browser; Hugging Face and Pollinations need the public client ids the build was given.
+    val sourceAccountSignIn = BrowserSourceAccountSignIn(
+        openRouter = OpenRouterAccountAuthorization(httpClient),
+        device = ProviderDeviceAuthorization(
+            client = httpClient,
+            clientIds = mapOf(
+                ProviderCatalog.HUGGING_FACE_ID to System.getProperty("aive.huggingfaceOAuthClientId").orEmpty(),
+                ProviderCatalog.POLLINATIONS_ID to System.getProperty("aive.pollinationsOAuthClientId").orEmpty(),
+            ),
+        ),
+    )
     // Models and updates are gigabytes: their own client, with no limit on how long a whole file may take.
     val downloadClient = desktopDownloadClient()
     // Spreadsheet and SQLite role surfaces (docs/architecture/ROLE_EXECUTION_SOURCES.md): resolved for a role's
@@ -869,6 +880,7 @@ fun main() {
                         com.hereliesaz.geministrator.chat.LocalChatBotHost provides chatBots,
                     ) {
                     App(
+                        sourceAccountSignIn = sourceAccountSignIn,
                         platformNotes = listOfNotNull(update?.let(updates::note)),
                         updateSettled = updateChecked,
                         entire = desktopEntire,

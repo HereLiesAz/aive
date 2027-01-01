@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Account sign-in on desktop (2027-01-01)
+
+- **Added** on a Source's page: account sign-in on desktop, as on Android. OpenRouter now; Hugging Face and Pollinations once their public client ids are in `gradle.properties`.
+- **Fixed** two of the queen's messages that sent you to the "Keeper's room": they name Evolve.
+
 ## Desktop: sign-in with Google, and the torn window (2027-01-01)
 
 - **Fixed** a site sign-in refused with "This browser or app may not be secure": the window is now a plain one. Close it once you are signed in.

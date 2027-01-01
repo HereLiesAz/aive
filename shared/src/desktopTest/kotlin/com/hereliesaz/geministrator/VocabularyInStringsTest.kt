@@ -23,9 +23,7 @@ class VocabularyInStringsTest {
      * something else (an external product's own term, a protocol field the person must type, a place's own name), and say why.
      */
     private val allowed: Map<String, String> = mapOf(
-        "queen_say_suggest_raise_allowance" to "names the Keeper's room, a place whose name the owner has not yet changed (docs/Keepers-Room.md, PlacePointersLinkedTest)",
         "repo_service_github_id_description" to "names GitHub's own token scope, `workflow`, which the person must tick when they make the token",
-        "queen_say_suggest_nanny_template" to "names the Keeper's room, a place whose name the owner has not yet changed (docs/Keepers-Room.md, PlacePointersLinkedTest)",
         "bench_workflow" to "names a GitHub Actions workflow file, GitHub's own term",
         "entire_clone_hint" to "shows the shape of an Entire address, /et/project/repo, which is Entire's own",
         "entire_clone_shape" to "shows the shape of an Entire address, /et/project/repo, which is Entire's own",
