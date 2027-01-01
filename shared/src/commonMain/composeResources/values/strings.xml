@@ -60,6 +60,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="mcp_consent_deny">Deny</string>
     <string name="command_consent_title">%1$s wants to run a command</string>
     <string name="command_consent_where">In %1$s</string>
+    <string name="command_consent_hive">Hive: %1$s</string>
     <string name="command_consent_note">It runs as you: it can read and change whatever you can. What it prints goes to the agent.</string>
     <string name="command_consent_once">Run it</string>
     <string name="command_consent_role">All from %1$s, this hive</string>

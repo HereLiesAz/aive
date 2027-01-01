@@ -314,6 +314,7 @@ class HallMonitorGovernanceService(
                 roleId = role.id,
                 parentWorkflowRunIds = run.parentWorkflowRunIds,
                 repositoryId = memoryRepositoryKey(project.repository),
+                projectName = project.name,
             ),
         )
 

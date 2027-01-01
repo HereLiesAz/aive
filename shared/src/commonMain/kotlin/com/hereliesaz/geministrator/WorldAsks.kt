@@ -139,6 +139,7 @@ private fun CommandAsk(gate: PromptingCommandGate?) {
         HudCaption(stringResource(Res.string.command_consent_title, current.roleName))
         // A long command scrolls inside the card, so the answers always stay on screen and none of it is cut.
         Column(Modifier.heightIn(max = 240.dp).scrollWithArrows(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (current.hiveName.isNotEmpty()) Text(stringResource(Res.string.command_consent_hive, current.hiveName), style = askText)
             Text(stringResource(Res.string.command_consent_where, current.folder), style = askText)
             Text(current.command, style = askText.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.testTag("command-consent-text"))
             Text(stringResource(Res.string.command_consent_note), style = askText)

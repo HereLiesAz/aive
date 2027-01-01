@@ -192,6 +192,7 @@ internal fun buildProviderTaskRequest(
             taskName = if (redaction.redactObjective) null else task.name,
             repositoryId = memoryRepositoryKey(project.repository),
             roleName = role.keeperName(),
+            projectName = project.name,
         ),
     )
 }

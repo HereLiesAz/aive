@@ -86,6 +86,8 @@ data class AgentOrchestrationContext(
     val repositoryId: String? = null,
     /** The role's name as the keeper sees it, shown when a command of this task waits for a yes. */
     val roleName: String? = null,
+    /** The hive's name as the keeper sees it, shown when a command of this task waits for a yes. */
+    val projectName: String? = null,
 )
 
 data class AgentTaskRequest(

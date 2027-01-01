@@ -12,7 +12,7 @@ You see the command whole, who asks, and the folder it would run in. Characters 
 | Run it | This one command. |
 | All from that role, this hive | This command and every later one from that role in that hive. Never offered for an Antagonist. |
 
-A question left ten minutes is refused. A role's blanket yes lives in memory: quitting the app takes it back, and so does archiving the hive.
+The question names the hive, the role, the folder and the command, and an answer counts only for the question it was given to. A question left ten minutes is refused. A role's blanket yes lives in memory: quitting the app takes it back, and so does archiving the hive.
 
 ## Who can ask
 

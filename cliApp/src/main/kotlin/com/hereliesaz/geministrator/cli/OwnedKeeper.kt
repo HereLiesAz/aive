@@ -177,8 +177,9 @@ internal class OwnedKeeper(
 
     /** An agent's command as the terminal shows it: all of it, which the screen wraps and asks you to read to the end. */
     private fun commandQuestion(request: CommandRequest): JsonObject {
-        val lines = listOf(
+        val lines = listOfNotNull(
             "${request.roleName} asks to run a command.",
+            request.hiveName.takeIf { it.isNotEmpty() }?.let { "Hive: $it" },
             "In ${request.folder}",
             "It runs as you: it can read and change whatever you can. What it prints goes to the agent.",
             "",
@@ -189,7 +190,7 @@ internal class OwnedKeeper(
                 "title" to JsonPrimitive("A command from ${request.roleName}"),
                 "lines" to JsonArray(lines.map { JsonPrimitive(it) }),
                 "keys" to JsonPrimitive(keys),
-                "stamp" to JsonPrimitive(stamp(lines)),
+                "stamp" to JsonPrimitive(stamp(lines + request.serial.toString())),
             ),
         )
     }
