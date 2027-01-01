@@ -1,4 +1,4 @@
-package com.hereliesaz.aive
+package com.hereliesaz.geministrator
 
 import io.ktor.client.HttpClient
 import io.ktor.client.request.forms.FormDataContent
@@ -16,16 +16,16 @@ import kotlinx.serialization.json.contentOrNull
 /**
  * Public-client device authorization. No Google credentials are handled here: the provider
  * owns its browser login and any Google identity federation. Credentials never enter workflow
- * persistence and are saved by AndroidProviderCredentialStore only after user authorization.
+ * persistence and are saved to the protected store only after user authorization.
  *
  * Aive's app-owned public client IDs must be configured at build time. Never substitute
  * another application's client ID or a user's personal API key for one.
  */
-internal class AndroidProviderDeviceAuthorization(
+class ProviderDeviceAuthorization(
     private val client: HttpClient,
     private val clientIds: Map<String, String>,
 ) {
-    internal data class Challenge(val verificationUrl: String, val userCode: String)
+    data class Challenge(val verificationUrl: String, val userCode: String)
     private data class Session(val deviceCode: String, val clientId: String, val tokenUrl: String)
     private val sessions = mutableMapOf<String, Session>()
     private val json = Json { ignoreUnknownKeys = true }

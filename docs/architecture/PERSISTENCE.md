@@ -81,7 +81,7 @@ An application ID defines the sandbox: change it and Android installs a differen
 
 Saved secrets are written to the credential store before the UI says they are saved. Unsaved password or token text is never copied into settings.
 
-Sources take keys. On Android a Source's page also offers its account sign-in (`SourceAccountSignIn`): OpenRouter's PKCE flow (`AndroidOpenRouterAccountAuthorization`), and a device-code flow for Hugging Face and Pollinations (`AndroidProviderDeviceAuthorization`). The last two are offered only in a build given the public client IDs `aive.huggingfaceOAuthClientId` and `aive.pollinationsOAuthClientId` as Gradle properties. Both store only the resulting credential, under the same Source as a typed key, and never a verifier or a code. The store keeps no expiry, so an expired token needs a new sign-in.
+Sources take keys. On Android and desktop a Source's page also offers its account sign-in (`BrowserSourceAccountSignIn`): OpenRouter's PKCE flow (`OpenRouterAccountAuthorization`), and a device-code flow for Hugging Face and Pollinations (`ProviderDeviceAuthorization`). The last two are offered only in a build given the public client IDs `aive.huggingfaceOAuthClientId` and `aive.pollinationsOAuthClientId` as Gradle properties. Both store only the resulting credential, under the same Source as a typed key, and never a verifier or a code. The store keeps no expiry, so an expired token needs a new sign-in.
 
 ## Model downloads
 

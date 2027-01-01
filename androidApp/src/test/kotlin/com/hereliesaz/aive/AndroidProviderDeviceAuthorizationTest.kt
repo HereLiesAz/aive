@@ -1,5 +1,6 @@
 package com.hereliesaz.aive
 
+import com.hereliesaz.geministrator.ProviderDeviceAuthorization
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -43,7 +44,7 @@ class AndroidProviderDeviceAuthorizationTest {
             }
             respond(response, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
         })
-        val auth = AndroidProviderDeviceAuthorization(client, mapOf("huggingface" to "public-client"))
+        val auth = ProviderDeviceAuthorization(client, mapOf("huggingface" to "public-client"))
         assertTrue(auth.configured("huggingface"))
         val challenge = auth.begin("huggingface")
         assertEquals("https://huggingface.co/activate", challenge.verificationUrl)
@@ -73,7 +74,7 @@ class AndroidProviderDeviceAuthorizationTest {
             }
             respond(content, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
         })
-        val auth = AndroidProviderDeviceAuthorization(client, mapOf("pollinations" to "pk_public"))
+        val auth = ProviderDeviceAuthorization(client, mapOf("pollinations" to "pk_public"))
         assertTrue(auth.configured("pollinations"))
         assertFalse(auth.configured("huggingface"))
         assertEquals("WXYZ-9876", auth.begin("pollinations").userCode)
@@ -88,7 +89,7 @@ class AndroidProviderDeviceAuthorizationTest {
     @Test
     fun unregisteredProviderCannotSendAnyAuthorizationRequest() = runBlocking {
         val client = trackedClient(MockEngine { error("Must never send a request") })
-        val auth = AndroidProviderDeviceAuthorization(client, emptyMap())
+        val auth = ProviderDeviceAuthorization(client, emptyMap())
         try {
             auth.begin("huggingface")
             error("Unregistered app was authorized")

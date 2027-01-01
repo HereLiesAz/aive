@@ -1,5 +1,6 @@
 package com.hereliesaz.aive
 
+import com.hereliesaz.geministrator.OpenRouterAccountAuthorization
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -38,7 +39,7 @@ class AndroidOpenRouterAccountAuthorizationTest {
             respond("""{"key":"sk-or-v1-test"}""", HttpStatusCode.OK,
                 headersOf(HttpHeaders.ContentType, "application/json"))
         })
-        val auth = AndroidOpenRouterAccountAuthorization(client)
+        val auth = OpenRouterAccountAuthorization(client)
         val first = auth.begin()
         val second = auth.begin()
         assertTrue(first.startsWith("https://openrouter.ai/auth?"))
@@ -64,7 +65,7 @@ class AndroidOpenRouterAccountAuthorizationTest {
             requests += 1
             respond("{}", HttpStatusCode.Forbidden)
         })
-        val auth = AndroidOpenRouterAccountAuthorization(client)
+        val auth = OpenRouterAccountAuthorization(client)
         auth.begin()
         try {
             auth.exchange("expired")

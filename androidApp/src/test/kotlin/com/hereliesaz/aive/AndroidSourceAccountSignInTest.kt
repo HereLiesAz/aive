@@ -1,5 +1,8 @@
 package com.hereliesaz.aive
 
+import com.hereliesaz.geministrator.OpenRouterAccountAuthorization
+import com.hereliesaz.geministrator.ProviderDeviceAuthorization
+import com.hereliesaz.geministrator.BrowserSourceAccountSignIn
 import com.hereliesaz.geministrator.ProviderCatalog
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -28,7 +31,7 @@ class AndroidSourceAccountSignInTest {
     )
 
     private fun signIn(ids: Map<String, String>) =
-        AndroidSourceAccountSignIn(AndroidOpenRouterAccountAuthorization(client), AndroidProviderDeviceAuthorization(client, ids))
+        BrowserSourceAccountSignIn(OpenRouterAccountAuthorization(client), ProviderDeviceAuthorization(client, ids))
 
     @After
     fun close() = client.close()
