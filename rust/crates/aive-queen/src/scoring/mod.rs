@@ -9,7 +9,7 @@
 //!
 //! The app keeps the ledger and its lock. Lengths are counted in UTF-16 units.
 
-mod choices;
+pub(crate) mod choices;
 mod ledger;
 mod lines;
 mod run;

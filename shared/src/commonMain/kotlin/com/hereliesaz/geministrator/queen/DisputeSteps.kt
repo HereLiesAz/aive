@@ -156,6 +156,8 @@ internal data class DisputeCaseCall(
     /** What [DisputeEffect.Findings] or [DisputeEffect.ReadTest] gave. */
     val lines: List<String>,
     val dissent: List<Dissent>,
+    /** The rounds agreement waits for, when an agent queen has set another number than the rules use. */
+    val minimumRounds: Int? = null,
 )
 
 internal fun disputeCaseStep(call: DisputeCaseCall): DisputeStep = askQueenRules("dispute.case", call)

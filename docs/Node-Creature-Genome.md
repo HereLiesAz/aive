@@ -38,6 +38,8 @@ Every dependency in a workflow is a synapse: one creature's task reads another's
 
 ## Echo: feedback from the self
 
+The numbers in this document for Echo, kinship, integrity and birth are the ones the rules start with; an agent queen may set others ([her values](architecture/REWARD_LEARNING.md#her-authority-as-built)).
+
 Echo (0 to 100) is how much of what a creature hears is itself. It builds from a creature's own output and a near-clone's, and falls only through challenge from something different: comfort does not lower it, being contradicted does. The rate for each delivered artifact is in [Cumulative delivery-based Echo](Ecology-and-the-Swarm.md#cumulative-delivery-based-echo).
 
 The higher a child's own Echo at birth, the likelier it is to mutate, up to Echo 60 ([mutation](#tool-and-model-source-mutation)). On top of that:

@@ -226,7 +226,11 @@ internal suspend fun ApplicationRuntime.authoritySituation(runId: WorkflowRunId)
             )
         },
         sources = providerRegistry.providerIds.map { it.value }.sorted(),
-        values = EcologyValueBook.now().named(),
+        // The dispute rounds stand at the keeper's adopted number until she sets her own.
+        values = EcologyValueBook.now().let { values ->
+            values.named() + (EcologyValues.DISPUTE_ROUNDS_NAME to
+                (values.disputeRounds ?: providerRegistry.decisionRules.rules().disputeRounds))
+        },
     )
 }
 

@@ -76,8 +76,9 @@ internal suspend fun ApplicationRuntime.raiseDispute(
             memory.configuredVoice(model, roleId, conversationId, roles)
         }
         val dissentLog = providerRegistry.dissentStore.load(caseKey)
-        // The most rounds a dispute takes before the keeper has it; an adopted proposal may have changed it.
-        val rounds = providerRegistry.decisionRules.rules().disputeRounds
+        // The most rounds a dispute takes before the keeper has it; an adopted proposal or an agent queen may have changed it.
+        val values = sourceRun?.let { EcologyValueBook.at(it.createdAtEpochMillis) } ?: EcologyValueBook.now()
+        val rounds = values.disputeRounds ?: providerRegistry.decisionRules.rules().disputeRounds
         // Rotation: the party who has facilitated least leads this dispute; the choice is kept so the next one differs.
         val priorFacilitations = providerRegistry.facilitationStore.counts()
         val voiced = parties.map { it.id }.filter { it in voicesWithMemory }
@@ -90,7 +91,7 @@ internal suspend fun ApplicationRuntime.raiseDispute(
             val step = disputeCaseStep(
                 DisputeCaseCall(
                     runId, caseKey, dispute, parties, queenWithMemory != null, voiced, investigated, rounds,
-                    priorFacilitations, testFacts != null, state, text, lines, dissentLog.all,
+                    priorFacilitations, testFacts != null, state, text, lines, dissentLog.all, values.disputeMinimumRounds,
                 ),
             )
             state = step.state

@@ -73,7 +73,7 @@ internal fun hatchFromRun(
     return mutateHatchedGenome(run, grown, EchoBirthSeed(run.id, ids, echo, kinships, matches, EcologyValueBook.at(run.createdAtEpochMillis)), reports, configuredModels)
 }
 
-/** A child has at most this many parents, the same bound a pollinated child has. */
+/** A child has at most this many parents unless an agent queen sets another number, as a pollinated child has. */
 internal const val MAX_HATCH_PARENTS = 8
 
 /**
@@ -93,8 +93,9 @@ internal enum class ExtraLocus { Capabilities, Surfaces, Source }
 internal fun withExtraParents(run: WorkflowRun, child: RoleDefinition, extras: List<RoleDefinition>): RoleDefinition {
     val tasks = run.definitionSnapshot?.tasks?.associateBy { it.id }.orEmpty()
     var grown = child
+    val most = EcologyValueBook.at(run.createdAtEpochMillis).hatchParents
     for (extra in extras) {
-        if (grown.parents.size >= MAX_HATCH_PARENTS) break
+        if (grown.parents.size >= most) break
         if (!heritable(extra)) continue
         val needed = run.taskRuns.values.filter { it.assignedRoleId == extra.id && it.status == TaskRunStatus.Completed && it.byAgent }
             .mapNotNull { tasks[it.taskDefinitionId]?.requiredRoleAuthority }
@@ -190,7 +191,7 @@ internal fun hatchKinships(
         contributors.drop(i + 1).mapNotNull { b ->
             val x = profiles[a.id] ?: return@mapNotNull null
             val y = profiles[b.id] ?: return@mapNotNull null
-            configurationKinship(a, x.first, b, y.first, x.second, y.second)
+            configurationKinship(a, x.first, b, y.first, x.second, y.second, EcologyValueBook.at(run.createdAtEpochMillis))
                 ?.let { setOf(a.id, b.id) to it }
         }
     }.toMap()
@@ -238,11 +239,14 @@ internal fun hatchMatches(
 }
 
 @Serializable
-private data class MutationAsk(val echo: Int, val chance: Int?, val echoThatAdds: Int?)
+private data class MutationAsk(val echo: Int, val chance: Int?, val echoThatAdds: Int?, val echoPercent: Int?)
 
 /** The chance of a mutation, in hundredths of a percent: the generator's amount, and what the child's own [echo] adds (`evolution.mutationChance`). */
 internal fun mutationChance(echo: Int, values: EcologyValues = EcologyValues()): Int =
-    askQueenRules("evolution.mutationChance", MutationAsk(echo, values.mutationChance, values.echoThatAdds))
+    askQueenRules(
+        "evolution.mutationChance",
+        MutationAsk(echo, values.mutationChance, values.echoThatAdds, values.mutationEchoPercent),
+    )
 
 /** Each functional locus has its own stable, independently keyed draw. */
 private fun mutationDraw(run: WorkflowRun, echo: Int, locus: String): Boolean {

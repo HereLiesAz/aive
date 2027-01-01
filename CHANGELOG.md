@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## An agent queen sets more of the rules' numbers (2027-01-01)
+
+- **Added** values she may set: Echo, kinship and integrity, births, the life signals, disputes, retry waits, what you are warned of, who is asked for help, and how often a new Source is tried. Every one starts where it was.
+- **Fixed** two values she could already set that did not apply everywhere: the starting reserve when the better-fed creature is picked, and Echo for reading its own memory.
+
 ## Shared reports are public issues (2027-01-01)
 
 - **Changed** what Share with the maintainer sends is posted as a public issue on GitHub, and the switch says so. If you had it on, it is off now.

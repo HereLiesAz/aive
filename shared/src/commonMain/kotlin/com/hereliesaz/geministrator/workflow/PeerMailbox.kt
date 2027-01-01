@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.EcologyValueBook
+import com.hereliesaz.geministrator.PEER_MAX_PENDING
 import com.hereliesaz.geministrator.Sha256
 import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.persistence.ChunkedStringSettings
@@ -143,7 +145,8 @@ internal class PeerMailbox(settings: Settings, retentionMillis: Long = DEFAULT_R
         const val MAX_GRANTS = 64
         const val LIMIT = 128
         const val PER_SENDER = 4
-        const val MAX_PENDING_PER_ROLE = 4
+        /** What stands unless an agent queen sets another number. */
+        const val MAX_PENDING_PER_ROLE = PEER_MAX_PENDING
         const val MAX_INVITEES = 3
     }
 
@@ -194,11 +197,15 @@ internal class PeerMailbox(settings: Settings, retentionMillis: Long = DEFAULT_R
      * at most [MAX_WAKE_ROLES] roles are kept (oldest activity dropped first).
      */
     suspend fun admitWake(roleKey: String, nowMillis: Long): Boolean = mutex.withLock {
+        val values = EcologyValueBook.now()
+        val window = values.peerWakeWindowMinutes * 60_000L
         val all = store.getStringOrNull(WAKES)?.let { json.decodeFromString<Map<String, List<Long>>>(it) }.orEmpty()
-            .mapValues { (_, v) -> v.filter { nowMillis - it in 0 until PeerWakePolicy.WINDOW_MILLIS } }
+            .mapValues { (_, v) -> v.filter { nowMillis - it in 0 until window } }
             .filterValues { it.isNotEmpty() }
         val times = all[roleKey].orEmpty()
-        val ok = PeerWakePolicy.mayWake(times, nowMillis)
+        val ok = PeerWakePolicy.mayWake(
+            times, nowMillis, values.peerWakes, window, values.peerWakeCooldownSeconds * 1000L,
+        )
         val next = if (ok) all + (roleKey to (times + nowMillis)) else all
         val bounded = if (next.size <= MAX_WAKE_ROLES) next
             else next.entries.sortedByDescending { it.value.max() }.take(MAX_WAKE_ROLES).associate { it.key to it.value }
@@ -431,7 +438,7 @@ internal class PeerMailbox(settings: Settings, retentionMillis: Long = DEFAULT_R
                     (recruitmentKey != null && it.recruitmentKey == recruitmentKey) } || entries.count {
                     it.project == mail.project && it.destinationRun == mail.destinationRun && it.provider == provider &&
                         it.recipientRole == mail.recipientRole && it.delivery in setOf(PeerDelivery.Queued, PeerDelivery.Claimed)
-                } >= MAX_PENDING_PER_ROLE) return@withLock false
+                } >= EcologyValueBook.now().peerMaxPending) return@withLock false
             save(entries + mail)
             true
         }

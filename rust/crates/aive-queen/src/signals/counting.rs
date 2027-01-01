@@ -154,7 +154,13 @@ pub(super) fn working(task: &TaskRun) -> bool {
 }
 
 /// The share of a role's budget at which she says it is running low.
-const BUDGET_BURN_PERCENT: i64 = 80;
+pub(crate) const BUDGET_BURN_PERCENT: i64 = 80;
+
+/// The failed attempts of one step from which she says it keeps failing.
+pub(crate) const FAILED_ATTEMPTS: i64 = 2;
+
+/// The steps blocked for one reason from which she says one fix may free them all.
+pub(crate) const BLOCKED_STEPS: i64 = 2;
 
 /// Attempts that failed: those that were not a failover or a spend hold, less the one still under way.
 fn failed_attempts(task: &TaskRun) -> i64 {
@@ -213,7 +219,7 @@ pub(super) fn signals(
             continue;
         }
         let failed = failed_attempts(task);
-        if failed >= 2 {
+        if failed >= swarm.limits.failed_attempts.unwrap_or(FAILED_ATTEMPTS) {
             found.push(Signal::RepeatedFailure {
                 task_id: step.id.clone(),
                 failed_attempts: failed,
@@ -234,7 +240,7 @@ pub(super) fn signals(
         };
         if budget > 0 && burned.insert(role.id.as_str()) {
             let percent = i64::from((swarm.spent_by(&role.id).wrapping_mul(100) / budget) as i32);
-            if percent >= BUDGET_BURN_PERCENT {
+            if percent >= swarm.limits.budget_percent.unwrap_or(BUDGET_BURN_PERCENT) {
                 found.push(Signal::BudgetBurn {
                     task_id: step.id.clone(),
                     role_name: role.name.clone(),
@@ -262,7 +268,7 @@ pub(super) fn signals(
     found
 }
 
-/// The same reason blocking two or more steps: one fix may free them all.
+/// The same reason blocking two or more steps (or the number set): one fix may free them all.
 fn repeated_block(swarm: &Swarm) -> Option<Signal> {
     // By reason, in the order each was first met.
     let mut reasons: Vec<(&str, &str, i64)> = Vec::new();
@@ -280,7 +286,9 @@ fn repeated_block(swarm: &Swarm) -> Option<Signal> {
     }
     reasons
         .into_iter()
-        .find(|(code, _, steps)| !blank(code) && *steps >= 2)
+        .find(|(code, _, steps)| {
+            !blank(code) && *steps >= swarm.limits.blocked_steps.unwrap_or(BLOCKED_STEPS)
+        })
         .map(|(code, first, steps)| Signal::RepeatedBlock {
             task_id: first.to_owned(),
             code: code.to_owned(),
@@ -288,8 +296,8 @@ fn repeated_block(swarm: &Swarm) -> Option<Signal> {
         })
 }
 
-const COST_PACE_PERCENT: i64 = 70;
-const COST_PACE_STEPS_LEFT_PERCENT: usize = 40;
+pub(crate) const COST_PACE_PERCENT: i64 = 70;
+pub(crate) const COST_PACE_STEPS_LEFT_PERCENT: i64 = 40;
 
 /// The run's known cost is close to its allowance while many steps are still to do. None once it is reached (the stop
 /// speaks then).
@@ -313,7 +321,13 @@ pub(super) fn cost_pace(swarm: &Swarm, cap: &Cap) -> Option<Signal> {
             )
         })
         .count();
-    if percent < COST_PACE_PERCENT || left * 100 < total * COST_PACE_STEPS_LEFT_PERCENT {
+    let pace = swarm.limits.cost_pace_percent.unwrap_or(COST_PACE_PERCENT);
+    let steps_left = swarm
+        .limits
+        .steps_left_percent
+        .unwrap_or(COST_PACE_STEPS_LEFT_PERCENT);
+    let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX / 100);
+    if percent < pace || count(left) * 100 < count(total) * steps_left {
         return None;
     }
     Some(Signal::CostPace {

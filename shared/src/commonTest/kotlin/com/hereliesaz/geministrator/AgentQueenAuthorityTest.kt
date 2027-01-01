@@ -1,5 +1,9 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.BuiltInRoles
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.persistence.InMemorySettings
 import com.hereliesaz.geministrator.queen.AuthorityBook
 import com.hereliesaz.geministrator.queen.AuthorityCreature
@@ -96,5 +100,61 @@ class AgentQueenAuthorityTest {
     fun inbreedingFollowsTheValues() {
         assertEquals(3_000, inbreedingEcho(80))
         assertEquals(0, inbreedingEcho(80, EcologyValues(mapOf(EcologyValues.KINSHIP_NAME to 90))))
+    }
+
+    @Test
+    fun theBetterFedFollowsTheStartingReserveSheSet() {
+        val engineer = BuiltInRoles.ImplementationEngineer
+        val qa = BuiltInRoles.QaEngineer
+        // A creature never seen stands at the starting reserve: 6000 beats 5000, and loses to 7000.
+        assertEquals(qa.id, bestFed(listOf(engineer, qa), mapOf(qa.id to 6_000)))
+        AuthorityBook(InMemorySettings()).setValue(EcologyValues.TROPHIC_START_NAME, 7_000, atEpochMillis = 0)
+        assertEquals(engineer.id, bestFed(listOf(engineer, qa), mapOf(qa.id to 6_000)))
+    }
+
+    @Test
+    fun everyValueTheAppHoldsIsOneSheMaySet() {
+        val prompt = authorityPrompt(situation)
+        EcologyValues().named().forEach { (name, value) -> assertTrue("$name = $value (" in prompt, name) }
+    }
+
+    @Test
+    fun echoAndKinshipFollowTheValues() {
+        assertEquals(EchoState.Grounded, echoStateOf(2_999))
+        assertEquals(EchoState.SelfAbsorbed, echoStateOf(3_000))
+        assertEquals(EchoState.Fevered, echoStateOf(6_000))
+        assertEquals(EchoState.Insane, echoStateOf(8_500))
+        val sooner = EcologyValues(mapOf(EcologyValues.ECHO_SEPTIC_NAME to 7_000))
+        assertEquals(EchoState.Insane, echoStateOf(7_000, sooner))
+
+        val a = WorkflowRunId("source")
+        val one = RoleDefinitionId("one")
+        val two = RoleDefinitionId("two")
+        val alike = mapOf(setOf(one, two) to 60)
+        val seed = EchoBirthSeed(a, setOf(one, two), mapOf(one to 1_000, two to 3_000), alike, alike)
+        assertEquals(500, seed.inherited(listOf(one, two)))
+        val half = seed.copy(values = EcologyValues(mapOf(EcologyValues.INHERIT_SHARE_NAME to 50)))
+        assertEquals(1_000, half.inherited(listOf(one, two)))
+    }
+
+    @Test
+    fun aPollenBlockOfOneAlwaysFollowsTheReviewer() {
+        val parents = listOf(RoleDefinitionId("qa"), RoleDefinitionId("engineer"))
+        (1..7).forEach {
+            val p = Pollination(WorkflowDefinitionId("w"), parents.first(), it, parents, WorkflowRunId("r$it"), block = 1)
+            assertTrue(followsReviewer(p))
+        }
+    }
+
+    @Test
+    fun aValueSetLaterLeavesEarlierSwarmsAsTheyWere() {
+        val book = AuthorityBook(InMemorySettings())
+        book.setValue(EcologyValues.PEER_MAX_PENDING_NAME, 9, atEpochMillis = 1_000)
+        book.setValue(EcologyValues.RETRY_BASE_NAME, 100, atEpochMillis = 2_000)
+
+        assertEquals(PEER_MAX_PENDING, EcologyValueBook.at(999).peerMaxPending)
+        assertEquals(null, EcologyValueBook.at(1_999).retryBaseMillis)
+        assertEquals(9, EcologyValueBook.at(2_000).peerMaxPending)
+        assertEquals(100, EcologyValueBook.at(2_000).retryBaseMillis)
     }
 }

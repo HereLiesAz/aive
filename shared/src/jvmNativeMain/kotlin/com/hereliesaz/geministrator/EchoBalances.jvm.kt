@@ -2,12 +2,13 @@ package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import uniffi.aive_ffi.EchoKind
+import uniffi.aive_ffi.EchoLimits
 import uniffi.aive_ffi.EchoStepRecord
 import uniffi.aive_ffi.RoleBalance
 import uniffi.aive_ffi.advanceEchoBalances
 
 internal actual fun applyEchoSteps(
-    balances: Map<RoleDefinitionId, Int>, steps: List<EchoStep>,
+    balances: Map<RoleDefinitionId, Int>, steps: List<EchoStep>, values: EcologyValues,
 ): Map<RoleDefinitionId, Int> {
     NativeCore.require()
     val result = try {
@@ -24,6 +25,7 @@ internal actual fun applyEchoSteps(
                     source = step.source?.value,
                 )
             },
+            EchoLimits(fevered = values.echoFevered, septic = values.echoSeptic, contagion = values.echoContagion),
         )
     } catch (refused: uniffi.aive_ffi.FfiException) {
         throw NativeCoreUnavailable("the native core refused the call: ${refused.message}", refused)

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.EcologyValueBook
 import com.hereliesaz.geministrator.NativeCore
 import com.hereliesaz.geministrator.domain.EscalationPolicy
 import com.hereliesaz.geministrator.domain.RetryReason
@@ -69,6 +70,8 @@ internal actual fun failureStep(
             allowRetry = allowRetry,
             allowReassign = allowReassign,
             nowEpochMillis = nowEpochMillis,
+            retryBaseMillis = EcologyValueBook.at(run.createdAtEpochMillis).retryBaseMillis?.toLong(),
+            retryMaxMillis = EcologyValueBook.at(run.createdAtEpochMillis).retryMaxMillis?.toLong(),
             // The run's tasks in the run's order, then the definition's tasks with no run: they still carry the chain.
             tasks = run.taskRuns.map { (id, other) ->
                 val defined = definition.tasks.firstOrNull { it.id == id }
