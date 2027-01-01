@@ -236,3 +236,7 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [x] The owner: bundle the documentation at build, agents read it without permission, told where with their tools. `AppDocs.kt`, `bundleAiveDocs`.
 - [ ] Not told: phone CLIs (their runtime cannot see the app's files) and API models that have no other tools (a tool of their own would end live thinking).
 - [ ] Tests written, not run; Gradle and Kotlin not built; `--add-dir` / `--include-directories` not tried.
+
+## GitHub sign-in (2027-01-01)
+- [x] The owner: nothing happens after entering the code. One failed poll ended the wait; it now carries on. `GitHubDeviceLogin.await`.
+- [ ] Not built, tested or tried on a phone.

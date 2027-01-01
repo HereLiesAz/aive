@@ -11,6 +11,7 @@ import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.model_choice_opencode
 import com.hereliesaz.geministrator.resources.model_choice_opencode_note
 import com.hereliesaz.geministrator.resources.repo_github_failed
+import com.hereliesaz.geministrator.resources.repo_github_come_back
 import com.hereliesaz.geministrator.resources.repo_github_open
 import com.hereliesaz.geministrator.resources.repo_github_sign_in
 import com.hereliesaz.geministrator.resources.repo_keep_failed
@@ -239,6 +240,7 @@ private fun GitHubSignIn(login: GitHubDeviceLogin, save: (String) -> Unit) {
             clipboard.setText(AnnotatedString(code.userCode))
             runCatching { links.openUri(code.verificationUrl) }
         }, glyph = HudGlyph.Link, tag = "repo-github-open")
+        Text(stringResource(Res.string.repo_github_come_back), style = hudCaps(9))
     } else if (!waiting) {
         HudAction(stringResource(Res.string.repo_github_sign_in), {
             waiting = true
