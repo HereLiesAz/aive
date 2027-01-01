@@ -56,14 +56,15 @@ private fun WorkflowEvent.askChangedSteps(all: List<TaskDefinitionId>): List<Tas
 }
 
 /**
- * The fossils of the real swarms in [persistence], oldest first, with your verdicts from [scores]. Practice is not the wild:
- * training swarms and dispute tests are left out.
+ * The fossils of the real swarms in [records], oldest first, with your verdicts from [scores]. Practice is not the wild:
+ * training swarms and dispute tests are left out. A swarm held by more than one record is read from the first that has it.
  */
-suspend fun wildFossils(persistence: WorkflowPersistence, scores: QueenScoreState): List<Fossil> {
-    val stored = persistence.projects.all().flatMap { persistence.runs.byProject(it.id) }
-        .distinctBy { it.id }
-        .sortedBy { it.createdAtEpochMillis }
-    val runs = stored.mapNotNull { run ->
+suspend fun wildFossils(records: List<WorkflowPersistence>, scores: QueenScoreState): List<Fossil> {
+    val stored = records
+        .flatMap { record -> record.projects.all().flatMap { record.runs.byProject(it.id) }.map { record to it } }
+        .distinctBy { it.second.id }
+        .sortedBy { it.second.createdAtEpochMillis }
+    val runs = stored.mapNotNull { (persistence, run) ->
         if (run.id.value.startsWith("dispute-test-run-")) return@mapNotNull null
         val definition = persistence.definitionFor(run) ?: return@mapNotNull null
         if (trainingRunInfo(definition) != null) return@mapNotNull null

@@ -247,3 +247,14 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [ ] Releases: confirm one carries the three archives.
 - [ ] npm: publish `@hereliesaz/aive` (the owner's npm account).
 - [ ] Nothing built or run: the Gradle task, the installers, the npm launcher and its tests.
+
+## The rest of the roadmap's buildable lines (2027-01-01)
+- [x] Phone command-line agents get a copy of the documentation and are told where.
+- [x] Runs record what an agent says changed its mind (`MindChanged`); the Nanny's role text is no longer a character.
+- [x] Descent ledger: parents and shared genes, once at birth. Nothing shows it (a view needs agreement).
+- [x] `--wild` reads the headless engine's record too.
+- [ ] The queen's remaining values (separate copy, then merged here).
+
+### Review
+- Rust lints clean. Tests written, not run; Kotlin not compiled.
+- Not built: lines whose record, design or decision is missing. They go to Az as one list.

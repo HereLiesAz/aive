@@ -218,9 +218,13 @@ internal class TextEvalAgent(override val id: String, private val api: TextGener
     }
 }
 
-/** The fossils in this computer's record: the desktop app's swarms, and your verdicts on them. */
+/** The fossils in this computer's records: the desktop app's swarms and the headless engine's, and your verdicts on them. */
 private fun fossilsHere(): List<Fossil> {
-    val record = File(System.getProperty("user.home"), ".aive/workflows.db")
-    require(record.isFile) { "There is no record of swarms here: ${record.path}" }
-    return runBlocking { wildFossils(desktopSqlWorkflowPersistence(record), SettingsQueenScoreStore().state()) }
+    val records = listOf(
+        File(System.getProperty("user.home"), ".aive/workflows.db"),
+        File(HeadlessEngine.defaultDirectory(), "workflows.db"),
+    )
+    val here = records.filter { it.isFile }
+    require(here.isNotEmpty()) { "There is no record of swarms here: ${records.joinToString { it.path }}" }
+    return runBlocking { wildFossils(here.map { desktopSqlWorkflowPersistence(it) }, SettingsQueenScoreStore().state()) }
 }

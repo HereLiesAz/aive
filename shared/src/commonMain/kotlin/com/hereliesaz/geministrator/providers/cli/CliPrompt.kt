@@ -116,9 +116,14 @@ object CliPrompt {
      * one escaped line each ([safeLabel]), so a label cannot end its own header and begin a fake section. [given] is
      * named, never written out.
      */
-    fun build(request: AgentTaskRequest, approvedPlan: String?, place: CliRunPlace, given: GivenSecrets = GivenSecrets.None): String = buildString {
-        // A phone CLI runs in a runtime that cannot see the app's files.
-        val docs = AppDocs.location.takeIf { place == CliRunPlace.Computer }
+    fun build(
+        request: AgentTaskRequest,
+        approvedPlan: String?,
+        place: CliRunPlace,
+        given: GivenSecrets = GivenSecrets.None,
+        // A phone CLI runs in a runtime that cannot see the app's files: its host passes where it put a copy.
+        docs: String? = AppDocs.location.takeIf { place == CliRunPlace.Computer },
+    ): String = buildString {
         if (approvedPlan == null) {
             appendLine("You are working in an empty scratch folder: the current directory. There is no repository. Answer in text; do not create files or run commands.")
         } else {

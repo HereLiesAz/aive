@@ -3938,11 +3938,37 @@ class ApplicationRuntime private constructor(
     ): List<RoleDefinition> {
         var history = PollenHistory(workflow)
         val roles = mutableMapOf<RoleDefinitionId, RoleDefinition>()
+        val settled = mutableMapOf<String, Long>()
         for (run in settledRunsBefore(null).filter { it.workflowDefinitionId == workflow }) {
             run.roleSnapshot.forEach { roles[it.id] = it }
             history = history.advance(run, usageReports(run))
+            settled[run.id.value] = run.updatedAtEpochMillis
         }
-        return history.pollinations.mapNotNull { pollinatedChild(it, roles)?.withInheritedAnatomy(roles) }
+        val children = history.pollinations.mapNotNull { pollinatedChild(it, roles)?.withInheritedAnatomy(roles) }
+        recordDescent(children.map { descentOf(it, emptyList(), settled[it.hatchedFromRunId] ?: 0L) })
+        return children
+    }
+
+    private fun descentOf(
+        child: RoleDefinition, pairs: List<com.hereliesaz.geministrator.workflow.improvement.DescentPair>, bornAt: Long,
+    ): com.hereliesaz.geministrator.workflow.improvement.Descent {
+        val parents = child.parents.map { it.value }
+        return com.hereliesaz.geministrator.workflow.improvement.Descent(
+            child.id.value, parents, pairs.filter { it.a in parents && it.b in parents }, child.hatchedFromRunId, bornAt,
+        )
+    }
+
+    /** Who each new creature descends from, kept once (Descent.kt). Best effort: a birth never fails for it. */
+    private suspend fun recordDescent(births: List<com.hereliesaz.geministrator.workflow.improvement.Descent>) {
+        val store = queenScoreStore ?: return
+        if (births.isEmpty()) return
+        try {
+            store.append { com.hereliesaz.geministrator.workflow.improvement.QueenScoreBatch(births = births) }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Exception) {
+            appLog("Hatching", "Descent not recorded: ${failure::class.simpleName}")
+        }
     }
 
     /**
@@ -3995,8 +4021,12 @@ class ApplicationRuntime private constructor(
         val configuredModels = providerRegistry.providerIds.mapNotNull { id ->
             providerRegistry.provider(id)?.configuredModelId?.takeIf { it.isNotBlank() }?.let { id to it }
         }.toMap()
-        return hatchFromRun(run, roles, echo, reports, configuredModels)
+        val child = hatchFromRun(run, roles, echo, reports, configuredModels)
             ?.withInheritedAnatomy((roles + run.roleSnapshot).associateBy(RoleDefinition::id))
+            ?: return null
+        val shared = if (run.roleSnapshot.isEmpty()) emptyList() else hatchShared(run, hatchContributors(run, roles), reports)
+        recordDescent(listOf(descentOf(child, shared, run.updatedAtEpochMillis)))
+        return child
     }
 
     /** Each role's Echo, in hundredths, as [run] left it: what it began with, and what it heard in the run. */

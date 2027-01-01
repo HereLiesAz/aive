@@ -6,6 +6,7 @@ import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.events.MindChanged
 import com.hereliesaz.geministrator.events.AgentAssigned
 import com.hereliesaz.geministrator.events.ApprovalDecisionReceived
 import com.hereliesaz.geministrator.events.ApprovalRequired
@@ -385,7 +386,7 @@ fun WorkflowEvent.toRemoteRunEvent(
         is ExecutorAssigned -> null
         // Not part of the remote event contract (docs: remote events); clients read them from the run.
         is ExternalRunCancelFailed, is TaskRerunRequested, is PolicyDecisionRecorded, is UiEventRecorded, is RunForked,
-        is ProviderResponseRecorded, is ResponseRecordMismatch -> null
+        is ProviderResponseRecorded, is ResponseRecordMismatch, is MindChanged -> null
         is AgentAssigned -> task(taskDefinitionId, "assigned", status = null, roleId = roleId.value)
         is TaskStarted -> task(taskDefinitionId, "started", TaskRunStatus.Running, attempt = attempt)
         is ApprovalRequired -> {

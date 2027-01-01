@@ -8,7 +8,7 @@
 //! here between calls.
 
 pub(crate) mod cultures;
-mod experiment;
+pub(crate) mod experiment;
 mod harness;
 mod metrics;
 pub(crate) mod tasks;

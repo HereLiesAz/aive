@@ -6,6 +6,7 @@ import com.hereliesaz.geministrator.domain.ArtifactRef
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
@@ -126,6 +127,19 @@ data class TaskEscalated(
 data class TaskCompleted(
     override val workflowRunId: WorkflowRunId,
     val taskDefinitionId: TaskDefinitionId,
+    override val occurredAtEpochMillis: Long,
+) : WorkflowEvent
+
+/**
+ * A step's answer says something said to it changed its mind, by its own mark (docs/Procedural-Ecosystem.md, section 6D):
+ * [artifactId], handed in by [saidByTaskDefinitionId]. The agent's own word, recorded and never scored.
+ */
+@Serializable
+data class MindChanged(
+    override val workflowRunId: WorkflowRunId,
+    val taskDefinitionId: TaskDefinitionId,
+    val saidByTaskDefinitionId: TaskDefinitionId,
+    val artifactId: ArtifactId,
     override val occurredAtEpochMillis: Long,
 ) : WorkflowEvent
 

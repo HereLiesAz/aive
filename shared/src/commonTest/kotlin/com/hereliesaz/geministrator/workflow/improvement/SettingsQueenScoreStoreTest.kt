@@ -49,6 +49,15 @@ class SettingsQueenScoreStoreTest {
     }
 
     @Test
+    fun whoACreatureDescendsFromIsKeptOnceAsItWasAtBirth() = runTest {
+        val settings = MapSettings()
+        val born = Descent("hatch-r1", listOf("a", "b"), listOf(DescentPair("a", "b", 75, listOf("model:m"))), "r1", 1L)
+        SettingsQueenScoreStore(settings).append { QueenScoreBatch(births = listOf(born, born)) }
+        SettingsQueenScoreStore(settings).append { QueenScoreBatch(births = listOf(born.copy(pairs = emptyList()))) }
+        assertEquals(listOf(born), SettingsQueenScoreStore(settings).state().descent)
+    }
+
+    @Test
     fun aResultsConfidenceIsWhatEchoLeavesAndIsKeptOnceForAnEnding() = runTest {
         assertEquals(70, confidenceFromEcho(listOf(2_000, 4_000)))
         assertEquals(100, confidenceFromEcho(listOf(0)))
