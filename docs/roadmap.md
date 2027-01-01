@@ -27,7 +27,8 @@ New controls need the keeper's agreement first.
 
 ## 4. Providers, agents and integrations
 - **Owner.** Finish the Claude connector. It is deployed with its secrets and nobody has signed in to it yet: check the Google consent screen is **In production**, sign in once, then submit it to the directory ([steps](../connector/README.md)).
-- **Ruled 2027-01-01.** Google sign-in in the app, for both: backup and sync to the keeper's Google Drive, and Gemini through their account.
+- **Owner.** [Google sign-in and Drive](Google-Drive.md) backup and sync are built; no build offers them until you make the Google Cloud clients and give the build their ids and the Desktop secret ([steps](Google-Drive.md#setting-it-up-whoever-builds-the-app)). Then: compile, and try it between a computer and a phone.
+- **Watch.** Gemini through the keeper's Google account (ruled 2027-01-01) is not built: Google bills such calls to a Cloud project, not to the keeper's Gemini plan ([why](Google-Drive.md#using-gemini-through-your-google-account)). Look again if Google opens plan sign-in to other apps.
 - **Partly.** Role kits and plugins ([local agents](Local-CLI-Agents.md)). No kit or plugin, nor a script one brings, has been loaded in a real vendor CLI, and the phone's plugin fetch has not been run on a device.
 - **Owner.** ChatGPT can use the plugin through `aive-mcp --http` on a public https address of your own, with a token you set ([how](MCP.md#a-public-address-for-chatgpt)). Its sign-in was built from OpenAI's documentation and not tried against ChatGPT.
 - **Owner.** Google Play's version has neither Remote access nor the agent server until the `specialUse` foreground service is declared in the Console, with a video.

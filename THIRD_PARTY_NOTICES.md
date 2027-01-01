@@ -199,6 +199,10 @@ Gradle dependencies (Kotlin and kotlinx libraries, Compose Multiplatform, Ktor, 
 DJL Hugging Face tokenizers, Apache Commons Compress, Bouncy Castle, multiplatform-settings, cryptography-kotlin,
 kmp-zip, AndroidX) are used under their own licenses, as published with each artifact.
 
+The Android app also links Google Play services' sign-in library (`com.google.android.gms:play-services-auth` and what it pulls in), for
+[Google Drive](docs/Google-Drive.md). It is not open source: Google publishes it under the Android Software Development Kit License
+(<https://developer.android.com/studio/terms.html>).
+
 The MCP script sandbox (desktop and Android) uses quickjs4j and Endive (`run.endive`), both Apache-2.0; quickjs4j carries
 QuickJS (MIT) compiled to WebAssembly with Javy (Apache-2.0). The Android APK leaves out the Endive jars' `THIRD-PARTY.txt`
 files, which list those jars' own dependencies on each other (Apache-2.0).

@@ -22,6 +22,13 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - **Changed** Swarm › Antagonist offers two choices in place of three numbers. How often: High (one Antagonist to every 5 creatures, the default), Medium (6) or Low (7). Attempts each: Standard (2, the default) or Aggressive (3). What you had set before reads as the default.
 - **Removed** the setting for takeovers each. It is one.
 - **Changed** what the Antagonist and the queen are told about a takeover now states your attempts: "twice", or "thrice" with Aggressive. Nothing else in it changed.
+
+## Google Drive (2027-01-01)
+
+- **Added** Settings › Repositories › Google Drive: sign in with Google, and Settings › Memory can back up to the app's hidden folder in your Drive and restore from it. Memory sync can run through it too, on its switch. The app asks for that folder only. It shows in builds that are given a Google client id; none is yet ([setup](docs/Google-Drive.md)).
+- **Changed** restoring from Drive brings in every device's backup that your passphrase opens.
+- **Not built** Gemini through your Google account: Google would bill it to a Cloud project, not to your Gemini plan.
+
 - **Changed** the core's interface is version 81. Tests not run, Kotlin not compiled.
 
 ## A guest scorer (2027-01-01)

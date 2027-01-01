@@ -235,6 +235,8 @@ android {
         // retain manual-token login and do not advertise a broken sign-in button.
         resValue("string", "aive_huggingface_oauth_client_id", providers.gradleProperty("aive.huggingfaceOAuthClientId").orElse("").get())
         resValue("string", "aive_pollinations_oauth_client_id", providers.gradleProperty("aive.pollinationsOAuthClientId").orElse("").get())
+        // Switches Google sign-in on. Google identifies the app by package name and signing certificate, not by sending this.
+        resValue("string", "aive_google_oauth_android_client_id", providers.gradleProperty("aive.googleOAuthAndroidClientId").orElse("").get())
         versionCode = providers.gradleProperty("app.versionCode").get().toInt()
         versionName = providers.gradleProperty("app.versionName").get()
         // aive-ffi (the native core the app cannot run without) has no 32-bit build, and LiteRT-LM ships arm64-v8a and x86_64 only.
@@ -355,6 +357,8 @@ dependencies {
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.javascriptengine)
     implementation(libs.androidx.work.runtime)
+    // Google sign-in (AuthorizationClient), for backups and sync in the user's Google Drive.
+    implementation(libs.play.services.auth)
     implementation("androidx.core:core:1.20.0")
     implementation("com.github.HereLiesAz.AzNavRail:aznavrail-updates-compat:7052fedf07d3235b74c4848ab5284031393c6d5b")
     add("playImplementation", "com.github.HereLiesAz.AzNavRail:aznavrail-updates-play-compat:7052fedf07d3235b74c4848ab5284031393c6d5b")

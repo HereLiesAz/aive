@@ -46,10 +46,13 @@ internal class MemoryKeeperActions(
 /** One line of feedback, kept as a string resource and its numbers so it is worded when drawn. */
 private class Said(val res: StringResource, val args: List<Any> = emptyList())
 
+/** Where a restore reads from. */
+private enum class RestoreFrom { File, Repository, Drive }
+
 /** What waits for the keeper's yes. */
 private sealed interface Pending {
-    /** A restore from a file, or with [fromRepository] from the keeper's private repository. */
-    data class Restore(val fromRepository: Boolean) : Pending
+    /** A restore: from a file, the keeper's private repository or their Google Drive. */
+    data class Restore(val from: RestoreFrom) : Pending
 }
 
 private val sectionTitle: TextStyle
@@ -74,6 +77,8 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
                 work()?.let { backup to it }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (failure: GoogleSignedOutException) {
+                backup to Said(Res.string.repo_google_signed_out)
             } catch (failure: Exception) {
                 backup to Said(Res.string.memctl_failed)
             } finally {
@@ -147,7 +152,7 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
                         MemoryBackup.backUp(keeper.controller, LocalFileMemoryBackupDestination(files), passphrase, keeper.now()).said()
                     }
                 }, tag = "memory-backup")
-                HudAction(stringResource(Res.string.memctl_restore), { pending = Pending.Restore(fromRepository = false) }, tag = "memory-restore")
+                HudAction(stringResource(Res.string.memctl_restore), { pending = Pending.Restore(RestoreFrom.File) }, tag = "memory-restore")
                 if (PrivateRepositoryKeeper.repository != null) {
                     HudAction(stringResource(Res.string.memctl_backup_github), {
                         launchWork(backup = true) {
@@ -155,7 +160,17 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
                             MemoryBackup.backUp(keeper.controller, GitHubMemoryBackupDestination(repository), passphrase, keeper.now()).said()
                         }
                     }, tag = "memory-backup-github")
-                    HudAction(stringResource(Res.string.memctl_restore_github), { pending = Pending.Restore(fromRepository = true) }, tag = "memory-restore-github")
+                    HudAction(stringResource(Res.string.memctl_restore_github), { pending = Pending.Restore(RestoreFrom.Repository) }, tag = "memory-restore-github")
+                }
+                if (GoogleDriveKeeper.drive != null) {
+                    HudAction(stringResource(Res.string.memctl_backup_google), {
+                        launchWork(backup = true) {
+                            val drive = GoogleDriveKeeper.drive ?: return@launchWork Said(Res.string.memctl_backup_unavailable)
+                            val destination = GoogleDriveMemoryBackupDestination(drive, GoogleDriveKeeper.device())
+                            MemoryBackup.backUp(keeper.controller, destination, passphrase, keeper.now()).said()
+                        }
+                    }, tag = "memory-backup-google")
+                    HudAction(stringResource(Res.string.memctl_restore_google), { pending = Pending.Restore(RestoreFrom.Drive) }, tag = "memory-restore-google")
                 }
             }
             // The one question that waits for a yes, under the button that asked it: restoring (which only adds).
@@ -167,10 +182,10 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
                     onYes = {
                         pending = null
                         launchWork(backup = true) {
-                            val from = if (asked.fromRepository) {
-                                PrivateRepositoryKeeper.repository?.let(::GitHubMemoryBackupDestination)
-                            } else {
-                                keeper.files?.let(::LocalFileMemoryBackupDestination)
+                            val from = when (asked.from) {
+                                RestoreFrom.File -> keeper.files?.let(::LocalFileMemoryBackupDestination)
+                                RestoreFrom.Repository -> PrivateRepositoryKeeper.repository?.let(::GitHubMemoryBackupDestination)
+                                RestoreFrom.Drive -> GoogleDriveKeeper.drive?.let { GoogleDriveMemoryBackupDestination(it, GoogleDriveKeeper.device()) }
                             } ?: return@launchWork Said(Res.string.memctl_backup_unavailable)
                             MemoryBackup.restore(keeper.controller, from, passphrase).said()
                         }
@@ -249,7 +264,9 @@ private fun MemoryBackupOutcome.said(): Said = when (this) {
     is MemoryBackupOutcome.Saved ->
         if (unreadable == 0) Said(Res.string.memctl_backup_saved, listOf(where, banks))
         else Said(Res.string.memctl_backup_saved_partial, listOf(where, banks, unreadable))
-    is MemoryBackupOutcome.Restored -> Said(Res.string.memctl_restore_done, listOf(banks))
+    is MemoryBackupOutcome.Restored ->
+        if (unopened == 0) Said(Res.string.memctl_restore_done, listOf(banks))
+        else Said(Res.string.memctl_restore_partial, listOf(banks, unopened))
     is MemoryBackupOutcome.Failed -> Said(failure.words())
 }
 

@@ -30,6 +30,12 @@ object RepositoryServiceCatalog {
     const val GITHUB_ID = "github"
     const val GITLAB_ID = "gitlab"
 
+    /**
+     * What the Google sign-in keeps (GoogleSignIn.kt), in the same protected store as these services' tokens. It is not one of [entries]:
+     * no agent is given it, it is not typed in by hand and it does not go into a setup file.
+     */
+    const val GOOGLE_ID = "google"
+
     val entries: List<RepositoryServiceCatalogEntry> = listOf(
         RepositoryServiceCatalogEntry(
             id = GITHUB_ID,
@@ -52,4 +58,7 @@ object RepositoryServiceCatalog {
     )
 
     fun entry(id: String): RepositoryServiceCatalogEntry? = entries.firstOrNull { it.id == id }
+
+    /** Whether the platform's repository credential store keeps something under [id]. */
+    fun keeps(id: String): Boolean = id == GOOGLE_ID || entry(id) != null
 }

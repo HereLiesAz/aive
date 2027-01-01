@@ -27,14 +27,28 @@ import com.hereliesaz.geministrator.resources.repo_sync_passphrase_label
 import com.hereliesaz.geministrator.resources.repo_sync_sent
 import com.hereliesaz.geministrator.resources.repo_sync_title
 import com.hereliesaz.geministrator.resources.repo_sync_unreadable
+import com.hereliesaz.geministrator.resources.repo_google_cancel
+import com.hereliesaz.geministrator.resources.repo_google_confirm_disconnect
+import com.hereliesaz.geministrator.resources.repo_google_failed
+import com.hereliesaz.geministrator.resources.repo_google_lead
+import com.hereliesaz.geministrator.resources.repo_google_sign_in
+import com.hereliesaz.geministrator.resources.repo_google_sync_current
+import com.hereliesaz.geministrator.resources.repo_google_sync_lead
+import com.hereliesaz.geministrator.resources.repo_google_sync_sent
+import com.hereliesaz.geministrator.resources.repo_google_sync_title
+import com.hereliesaz.geministrator.resources.repo_google_title
+import com.hereliesaz.geministrator.resources.repo_google_waiting
 import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.memory.MemorySync
+import com.hereliesaz.geministrator.memory.MemorySyncFile
 import com.hereliesaz.geministrator.memory.MemorySyncOutcome
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import com.hereliesaz.geministrator.domain.RepositorySource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
@@ -64,6 +78,15 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** The Google Drive connection; there is none where the platform or this build of it cannot sign in with Google. */
+internal class GoogleActions(
+    val signIn: GoogleSignIn,
+    /** What signing in returned, as the credential store holds it; null while signed out. */
+    val kept: String?,
+    /** Keeps what signing in returned, or with null deletes it. */
+    val keep: (String?) -> Unit,
+)
+
 /**
  * The services that act on a repository for the swarm (branches, merge requests, Actions): a token the keeper makes with the service and
  * pastes here, kept by the platform's credential store. A service is listed only where the platform offers it and can keep a token.
@@ -77,6 +100,8 @@ internal class RepositoryActions(
     val githubLogin: GitHubDeviceLogin? = null,
     /** The kept GitHub token, to ask whose it is; null when none is kept. */
     val githubToken: String? = null,
+    /** Google Drive, listed after the services: a place for backups and synced memory, not for repositories. */
+    val google: GoogleActions? = null,
 ) {
     val services: List<RepositoryServiceCatalogEntry> = RepositoryServiceCatalog.entries.filter { entry ->
         when (entry.id) {
@@ -91,6 +116,7 @@ internal class RepositoryActions(
 internal fun RepositoriesSection(repositories: RepositoryActions, memory: MemoryLayerController? = null) {
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         repositories.services.forEach { service -> ServiceRow(service, service.id in repositories.connected, repositories, memory) }
+        repositories.google?.let { GoogleDriveRow(it, memory) }
     }
 }
 
@@ -164,24 +190,112 @@ private fun PrivateRepositoryRow(memory: MemoryLayerController?) {
         HudSwitch(PrivateRepositoryKeeper.on, { PrivateRepositoryKeeper.on = it }, name, tag = "repo-keep")
     }
     PrivateRepositoryKeeper.problem?.let { Text(stringResource(Res.string.repo_keep_failed, it), style = hudCaps(9)) }
-    if (PrivateRepositoryKeeper.on && memory != null) MemorySyncRows(memory)
+    if (PrivateRepositoryKeeper.on && memory != null) {
+        MemorySyncRows(
+            memory,
+            SyncPlace(
+                title = Res.string.repo_sync_title,
+                lead = Res.string.repo_sync_lead,
+                sent = Res.string.repo_sync_sent,
+                current = Res.string.repo_sync_current,
+                tag = "repo-sync",
+                on = PrivateRepositoryKeeper.sync,
+                turn = { PrivateRepositoryKeeper.sync = it },
+                file = PrivateRepositoryKeeper.repository?.let(::GitHubMemorySyncFile),
+            ),
+        )
+    }
 }
 
+/** Signing in with Google and, signed in, memory sync through Drive. Backing up to Drive is beside the other backups, under Memory. */
+@Composable
+private fun GoogleDriveRow(google: GoogleActions, memory: MemoryLayerController?) {
+    val dim = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)
+    val links = LocalUriHandler.current
+    val scope = rememberLoggedScope()
+    var waiting by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf<Job?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val tokenNotKept = stringResource(Res.string.repo_token_not_kept)
+    val name = stringResource(Res.string.repo_google_title)
+    val connected = google.kept != null
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row {
+            Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
+            if (connected) Text(stringResource(Res.string.repo_connected), style = hudCaps(10))
+        }
+        Text(stringResource(Res.string.repo_google_lead), style = dim)
+        if (connected) {
+            if (memory != null) {
+                MemorySyncRows(
+                    memory,
+                    SyncPlace(
+                        title = Res.string.repo_google_sync_title,
+                        lead = Res.string.repo_google_sync_lead,
+                        sent = Res.string.repo_google_sync_sent,
+                        current = Res.string.repo_google_sync_current,
+                        tag = "repo-google-sync",
+                        on = GoogleDriveKeeper.sync,
+                        turn = { GoogleDriveKeeper.sync = it },
+                        file = GoogleDriveKeeper.drive?.let { GoogleDriveMemorySyncFile(it, GoogleDriveKeeper.device()) },
+                    ),
+                )
+            }
+            ConfirmAction(stringResource(Res.string.repo_disconnect), stringResource(Res.string.repo_google_confirm_disconnect), "repo-google-disconnect") {
+                google.keep(null)
+            }
+        } else if (!waiting) {
+            HudAction(stringResource(Res.string.repo_google_sign_in), {
+                waiting = true
+                problem = null
+                attempt = scope.launch {
+                    try {
+                        val kept = google.signIn.signIn { links.openUri(it) }
+                        runCatching { google.keep(kept) }.onFailure { problem = tokenNotKept }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failed: Exception) {
+                        problem = failed.message.orEmpty()
+                    } finally {
+                        waiting = false
+                    }
+                }
+            }, glyph = HudGlyph.Check, tag = "repo-google-sign-in")
+        } else {
+            Text(stringResource(Res.string.repo_google_waiting), style = hudCaps(9))
+            HudAction(stringResource(Res.string.repo_google_cancel), { attempt?.cancel() }, tag = "repo-google-cancel")
+        }
+        problem?.let { Text(stringResource(Res.string.repo_google_failed, it), style = hudCaps(9)) }
+    }
+}
+
+/** One place synced memory can go through, with its words and its switch. [file] is null while the place cannot be reached. */
+private class SyncPlace(
+    val title: StringResource,
+    val lead: StringResource,
+    val sent: StringResource,
+    val current: StringResource,
+    val tag: String,
+    val on: Boolean,
+    val turn: (Boolean) -> Unit,
+    val file: MemorySyncFile?,
+)
+
 /**
- * Memory sync through the private repository (memory/MemorySync.kt): its switch and, switched on, the passphrase and the one action.
+ * Memory sync through [place] (memory/MemorySync.kt): its switch and, switched on, the passphrase and the one action.
  * The passphrase is held only while this screen is up.
  */
 @Composable
-private fun MemorySyncRows(memory: MemoryLayerController) {
-    val name = stringResource(Res.string.repo_sync_title)
+private fun MemorySyncRows(memory: MemoryLayerController, place: SyncPlace) {
+    val name = stringResource(place.title)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk))
-            Text(stringResource(Res.string.repo_sync_lead), style = hudCaps(9))
+            Text(stringResource(place.lead), style = hudCaps(9))
         }
-        HudSwitch(PrivateRepositoryKeeper.sync, { PrivateRepositoryKeeper.sync = it }, name, tag = "repo-sync")
+        HudSwitch(place.on, place.turn, name, tag = place.tag)
     }
-    if (!PrivateRepositoryKeeper.sync) return
+    if (!place.on) return
     val scope = rememberLoggedScope()
     var passphrase by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -191,8 +305,8 @@ private fun MemorySyncRows(memory: MemoryLayerController) {
         passphrase, { passphrase = it }, stringResource(Res.string.memctl_backup_passphrase_hint),
         stringResource(Res.string.repo_sync_passphrase_label), hidden = true,
     )
-    val repository = PrivateRepositoryKeeper.repository
-    if (passphrase.isNotEmpty() && repository != null) {
+    val file = place.file
+    if (passphrase.isNotEmpty() && file != null) {
         HudAction(stringResource(Res.string.repo_sync_now), {
             if (!busy) {
                 busy = true
@@ -200,7 +314,7 @@ private fun MemorySyncRows(memory: MemoryLayerController) {
                 problem = null
                 scope.launch {
                     try {
-                        outcome = MemorySync.sync(memory, GitHubMemorySyncFile(repository), passphrase, currentEpochMillis())
+                        outcome = MemorySync.sync(memory, file, passphrase, currentEpochMillis())
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failed: Exception) {
@@ -210,12 +324,12 @@ private fun MemorySyncRows(memory: MemoryLayerController) {
                     }
                 }
             }
-        }, enabled = !busy, tag = "repo-sync-now")
+        }, enabled = !busy, tag = "${place.tag}-now")
     }
     when (val done = outcome) {
         null -> Unit
         is MemorySyncOutcome.Synced -> {
-            Text(stringResource(if (done.sent) Res.string.repo_sync_sent else Res.string.repo_sync_current), style = hudCaps(9))
+            Text(stringResource(if (done.sent) place.sent else place.current), style = hudCaps(9))
             if (done.unreadable > 0) Text(stringResource(Res.string.repo_sync_unreadable, done.unreadable), style = hudCaps(9))
         }
         is MemorySyncOutcome.Failed -> Text(stringResource(done.failure.words()), style = hudCaps(9))

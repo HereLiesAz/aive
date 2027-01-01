@@ -46,6 +46,17 @@ class DesktopRepositoryCredentialStoreTest {
     }
 
     @Test
+    fun theGoogleSignInIsKeptThereButIsNotOneOfTheServices() = withStore { store, _ ->
+        store.write(RepositoryServiceCatalog.GOOGLE_ID, "kept")
+
+        assertEquals("kept", store.read(RepositoryServiceCatalog.GOOGLE_ID))
+        // What the services are given, and what a setup file takes, does not have it.
+        assertTrue(store.readAll().isEmpty())
+        store.clear(RepositoryServiceCatalog.GOOGLE_ID)
+        assertNull(store.read(RepositoryServiceCatalog.GOOGLE_ID))
+    }
+
+    @Test
     fun anUnknownServiceOrABlankCredentialIsRefused() = withStore { store, _ ->
         assertFailsWith<IllegalArgumentException> { store.write("not-a-service", "token") }
         assertFailsWith<IllegalArgumentException> { store.write(service, "   ") }

@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod generation;
+pub mod google;
 pub mod injection;
 pub mod pacing;
 pub mod reasoning;

@@ -24,7 +24,7 @@ class DesktopRepositoryCredentialStore(
     }
 
     fun write(serviceId: String, credential: String) {
-        require(RepositoryServiceCatalog.entry(serviceId) != null) { "Unknown repository service $serviceId" }
+        require(RepositoryServiceCatalog.keeps(serviceId)) { "Unknown repository service $serviceId" }
         require(CredentialTool.isSafeAccountId(serviceId)) { "Unsupported repository service id $serviceId" }
         val clean = credential.trim()
         require(clean.isNotEmpty()) { "Repository credential is required" }

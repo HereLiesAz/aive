@@ -41,6 +41,7 @@
     <string name="memctl_backup_saved_partial">Saved to %1$s, with the memory of %2$d swarms. The backup is not whole: the memory of %3$d swarms could not be read and is left out.</string>
     <string name="memctl_backup_cancelled">Nothing was saved or read.</string>
     <string name="memctl_restore_done">Added what was new for %1$d swarms.</string>
+    <string name="memctl_restore_partial">Added what was new for %1$d swarms. %2$d saved copies did not open with this passphrase and were left out.</string>
     <string name="memctl_backup_not_a_backup">That is not a memory backup, or it does not hold together. Nothing was changed.</string>
     <string name="memctl_backup_newer">That backup is from a newer version of the app.</string>
     <string name="memctl_backup_wrong_passphrase">Wrong passphrase, or the file is damaged. Nothing was changed.</string>
@@ -48,7 +49,9 @@
     <string name="memctl_backup_unavailable">This device has no way to save or open a backup file.</string>
     <string name="memctl_backup_github">Back up to your private repository</string>
     <string name="memctl_restore_github">Restore from your private repository</string>
-    <string name="memctl_backup_clouds">Saving to Google Drive, Dropbox or a server of your own is not built yet. Save the file anywhere you like.</string>
+    <string name="memctl_backup_google">Back up to Google Drive</string>
+    <string name="memctl_restore_google">Restore from Google Drive</string>
+    <string name="memctl_backup_clouds">Saving to Dropbox or a server of your own is not built yet. Save the file anywhere you like.</string>
 
     <string name="setup_memory_hosted_consent">This file would send the work of memory stages (%1$s) to a hosted source, so what is remembered would leave this device in prompts. Nothing has been changed yet.</string>
     <string name="setup_memory_hosted_allow">Bring it in</string>
