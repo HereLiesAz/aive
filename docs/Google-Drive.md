@@ -98,7 +98,7 @@ Then give the build these Gradle properties:
 | Property | Value | Where |
 |---|---|---|
 | `aive.googleOAuthDesktopClientId` | the Desktop client's id (public) | `gradle.properties` |
-| `aive.googleOAuthDesktopClientSecret` | the Desktop client's secret | **outside the repository**: `~/.gradle/gradle.properties`; the release build takes it from the repository secret `GOOGLE_DESKTOP_CLIENT_SECRET` (one saved in an environment does not reach it) |
+| `aive.googleOAuthDesktopClientSecret` | the Desktop client's secret | **outside the repository**: `~/.gradle/gradle.properties`; the release build takes it from the secret `GOOGLE_DESKTOP_CLIENT_SECRET` of the `aive` environment |
 | `aive.googleOAuthAndroidClientId` | an Android client's id (public) | `gradle.properties` |
 
 The Android id is never sent: Google knows the app by package name and certificate. Its presence is what offers the option. The desktop

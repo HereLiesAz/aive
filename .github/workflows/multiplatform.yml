@@ -475,6 +475,8 @@ jobs:
     needs: version
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
+    # Where the keeper keeps Google's desktop secret.
+    environment: aive
     env:
       # The toolchain the shipped native libraries are built with; it overrides rust/rust-toolchain.toml's "stable".
       RUSTUP_TOOLCHAIN: "1.101.0"

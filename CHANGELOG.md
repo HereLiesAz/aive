@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The installers read the `aive` environment (2027-01-01)
+
+- **Fixed** Google's desktop secret, kept in the `aive` environment, did not reach the installers.
+
 ## The command question (2027-01-01)
 
 - **Fixed** it did not say which hive "all from this role, this hive" meant. It names the hive now.
