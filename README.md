@@ -22,6 +22,8 @@ The literal work of your models and agents is mirrored in a microscopic 3D ecosy
 
 Available for Android, Linux, macOS and Windows: [releases](https://github.com/HereLiesAz/aive/releases).
 
+[![Made with pollinations.ai](https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg)](https://pollinations.ai/?ref=badge)
+
 ---
 
 ## Documentation
