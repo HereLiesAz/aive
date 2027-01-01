@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## A habit journal from before 20 December opens again (2027-01-01)
+
+- **Fixed** "no such column: operation" on the swarm's card: such a journal now gains the column before the schema indexes it.
+
 ## Standalone terminal install (2027-01-01)
 
 - **Added** `./gradlew :cliApp:standaloneCli`: one archive holding `aive`, `aive-cli` and their own Java runtime.

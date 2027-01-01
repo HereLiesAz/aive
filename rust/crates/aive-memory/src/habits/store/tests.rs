@@ -843,3 +843,14 @@ fn adding_what_is_missing_writes_only_that_and_reads_no_other_row() {
     let foreign = trs(vec![trace_of("other", "task", 1)]);
     assert!(bank.add_missing(&foreign).is_err());
 }
+
+#[test]
+fn a_journal_made_before_the_operation_column_opens() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE procedure_trace (receipt_key TEXT NOT NULL PRIMARY KEY, body TEXT NOT NULL)",
+    )
+    .unwrap();
+    let store = SqlProcedureStore::open("root", conn).unwrap();
+    assert!(store.traces_for("shell:x").unwrap().is_empty());
+}
