@@ -661,7 +661,7 @@ internal fun SpatialWorld(
                         })
                         // The queen's card: her options, where she was selected (idle or live).
                         if (queenSelection.open && queenOptions != null) add(DesktopSlot("queen", ColumnSide.Right) {
-                            QueenCard(queenOptions, onClose = { queenSelection.open = false }, modifier = Modifier.fillMaxWidth())
+                            QueenCard(queenOptions, onClose = { queenSelection.open = false }, modifier = Modifier.fillMaxWidth(), mood = queenMood(liveWorkflow?.queen.orEmpty()))
                         })
                     }
                     DesktopSideColumns(
@@ -686,7 +686,7 @@ internal fun SpatialWorld(
                 val queenOptions = settings?.queen
                 if (queenSelection.open && queenOptions != null) {
                     // On a desktop window it stands in the right column with the other dialogs (above), not over the chat.
-                    if (!isDesktopApp()) PresentDialog(DialogId.Queen, { queenSelection.open = false }) { QueenCard(queenOptions, onClose = { queenSelection.open = false }) }
+                    if (!isDesktopApp()) PresentDialog(DialogId.Queen, { queenSelection.open = false }) { QueenCard(queenOptions, onClose = { queenSelection.open = false }, mood = queenMood(liveWorkflow?.queen.orEmpty())) }
                 }
                 // The dock stands below the HUD's top band (belowHudBand) and above the prompts.
                 if (!isDesktopApp()) DialogDock(

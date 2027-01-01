@@ -264,4 +264,5 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [ ] Tests written, not run; Kotlin not compiled; not seen on screen.
 
 ## Mood tint (2027-01-01)
-- [ ] The owner: a very subtle tint on each role's window for that role's state, and on the chat for something else. Mapping to be agreed. `docs/BRANDING.md` and `docs/UI-Conventions.md` change with it.
+- [x] The owner: a very subtle tint on each role's window for that role's state, and on the chat for the whole swarm. Cards: only what needs knowing at once. Chat: the hive's Echo, half from the creatures and half from how few Sources can answer. Creature Echo scores are unchanged. `MoodTint.kt`, `dialogSurface(wash)`, `signals.hiveEcho`.
+- [ ] Tests written, not run; not seen on screen.

@@ -25,6 +25,8 @@ data class LiveWorkflowPresentation(
     val roles: Collection<RoleDefinition>,
     /** What the queen says about this run in Messages: derived on every publish, never stored. */
     val queen: List<com.hereliesaz.geministrator.queen.QueenNote> = emptyList(),
+    /** How many different Sources can answer this swarm now; null until counted. */
+    val reachableSources: Int? = null,
 )
 
 internal data class WorkflowMindMapProjection(

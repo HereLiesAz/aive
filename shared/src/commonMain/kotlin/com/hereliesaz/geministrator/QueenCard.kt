@@ -38,9 +38,9 @@ internal val LocalQueenSelection = compositionLocalOf<QueenSelection?> { null }
  * the chat's own controls and are not repeated here.)
  */
 @Composable
-internal fun QueenCard(queen: QueenActions, onClose: () -> Unit, modifier: Modifier = Modifier) {
+internal fun QueenCard(queen: QueenActions, onClose: () -> Unit, modifier: Modifier = Modifier, mood: Mood? = null) {
     CompositionLocalProvider(LocalBackSurface provides BackSurface.Queen) {
-    DialogFrame(stringResource(Res.string.queen_card_name), modifier, onClose = onClose) {
+    DialogFrame(stringResource(Res.string.queen_card_name), modifier, onClose = onClose, wash = moodWash(mood)) {
         SubScreens(
             listOf(
                 MenuScreen(stringResource(Res.string.queen_card_about_title), stringResource(Res.string.queen_card_about_lead), "queen-page-about") {

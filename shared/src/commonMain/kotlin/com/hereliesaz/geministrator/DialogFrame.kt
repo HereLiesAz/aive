@@ -55,12 +55,14 @@ internal val LocalWheelKept = compositionLocalOf { false }
 /**
  * The dialog's surface: glass, the one outline, square. Everything that is a dialog or a card over the world wears this and no other
  * background or edge. Inside another surface ([LocalInsideSurface]) it keeps neither glass nor edge, only a separation line along its top.
+ * [wash] is a mood ring's faint colour over the glass ([Mood]); transparent for every other surface.
  */
 @Composable
-internal fun Modifier.dialogSurface(): Modifier =
-    if (LocalInsideSurface.current) this.drawBehind {
+internal fun Modifier.dialogSurface(wash: Color = Color.Transparent): Modifier =
+    (if (LocalInsideSurface.current) this.drawBehind {
         drawLine(DialogOutline, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = DialogOutlineWidth.toPx())
-    } else (if (LocalWheelKept.current) this else this.keepWheelFromWorld()).frosted(RectangleShape).border(DialogOutlineWidth, DialogOutline, RectangleShape)
+    } else (if (LocalWheelKept.current) this else this.keepWheelFromWorld()).frosted(RectangleShape).border(DialogOutlineWidth, DialogOutline, RectangleShape))
+        .drawBehind { if (wash.alpha > 0f) drawRect(wash) }
 
 /**
  * A dialog: the surface, a fixed header ([onBack] when a parent page stands behind this one, [title], [actions], then [onClose]) and a body that scrolls as one
@@ -74,6 +76,7 @@ internal fun DialogFrame(
     onBack: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    wash: Color = Color.Transparent,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val closeLabel = stringResource(Res.string.settings_close_named, title)
@@ -82,7 +85,7 @@ internal fun DialogFrame(
     val page = pages.top
     // Each screen starts at its own top.
     val scroll = remember(page, title) { ScrollState(0) }
-    Column(modifier.fillMaxWidth().sheetHeight().dialogSurface()) {
+    Column(modifier.fillMaxWidth().sheetHeight().dialogSurface(wash)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = DIALOG_PAD, vertical = DIALOG_HEADER_PAD), verticalAlignment = Alignment.CenterVertically) {
             if (page != null) HudBackButton(page.back, tag = page.tag) else if (onBack != null) HudBackButton(onBack, tag = "dialog-back")
             Text(page?.title ?: title, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), modifier = Modifier.weight(1f))

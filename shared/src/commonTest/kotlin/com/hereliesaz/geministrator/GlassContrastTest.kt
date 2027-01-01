@@ -37,6 +37,16 @@ class GlassContrastTest {
     }
 
     @Test
+    fun aMoodRingsWashLeavesInkAndDimReadableOnTheDarkest() {
+        val washes = Mood.entries.map { it.wash } + EchoHue.copy(alpha = CHAT_WASH)
+        for (mood in washes) for (name in listOf("black", "deep water", "dark teal")) {
+            val washed = mood.compositeOver(surface(FrostTint, backdrops.first { it.first == name }.second))
+            assertTrue(contrastRatio(HudInk, washed) >= AZPHALT_MIN_TEXT_CONTRAST, "ink over $name washed $mood")
+            assertTrue(contrastRatio(HudDim, washed) >= AZPHALT_MIN_TEXT_CONTRAST, "dim over $name washed $mood")
+        }
+    }
+
+    @Test
     fun theGlassStaysTranslucentAndDark() {
         // Translucent: the world shows through, in both cases. Never an opaque or near-opaque block.
         assertTrue(FrostTint.alpha in .1f..0.3f, "the sampled tint is a faint tint")

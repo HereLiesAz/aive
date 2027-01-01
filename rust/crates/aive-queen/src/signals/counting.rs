@@ -447,6 +447,30 @@ pub(crate) struct Watching {
     signals: Vec<Signal>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HiveEchoing {
+    /// Each creature's cumulative Echo, in hundredths.
+    readings: Vec<i64>,
+    /// How many different Sources can answer now.
+    sources: i64,
+    /// The Echo at which a creature is septic, in hundredths.
+    septic: i64,
+}
+
+/// The whole hive's Echo, `0..=100`: half is how far its creatures have come to the septic line on average, half is how
+/// few Sources can answer it (one Source or none: all of that half; two: half of it).
+pub(crate) fn hive_echo(ask: &HiveEchoing) -> i64 {
+    let own = if ask.readings.is_empty() || ask.septic <= 0 {
+        0
+    } else {
+        (ask.readings.iter().sum::<i64>() / ask.readings.len() as i64 * 100 / ask.septic)
+            .clamp(0, 100)
+    };
+    let narrow = 100 / ask.sources.max(1);
+    (own + narrow) / 2
+}
+
 pub(crate) fn watch_of(ask: &Watching) -> Option<Note> {
     watch(&ask.swarm, &ask.signals)
 }
@@ -840,5 +864,23 @@ mod tests {
         assert_eq!(notes[1].voice, "WatchTimedOut");
         slow.run.task_runs[1].status = "Escalated".to_owned();
         assert_eq!(slow_notes(&slow).len(), 1);
+    }
+
+    #[test]
+    fn the_hive_echoes_more_the_fewer_sources_can_answer_it() {
+        let echo = |readings: &[i64], sources: i64| {
+            hive_echo(&HiveEchoing {
+                readings: readings.to_vec(),
+                sources,
+                septic: 8_500,
+            })
+        };
+        assert_eq!(echo(&[], 1), 50);
+        assert_eq!(echo(&[], 2), 25);
+        assert_eq!(echo(&[], 10), 5);
+        assert_eq!(echo(&[], 0), 50);
+        assert_eq!(echo(&[8_500], 1), 100);
+        assert_eq!(echo(&[10_000, 10_000], 5), 60);
+        assert_eq!(echo(&[0, 8_500], 4), 37);
     }
 }
