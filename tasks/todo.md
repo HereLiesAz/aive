@@ -243,6 +243,7 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 
 ## Standalone terminal install (2027-01-01)
 - [x] The owner: a standalone CLI installer, npm if possible. `:cliApp:standaloneCli`, `scripts/install-cli.*`, `cliApp/npm`.
-- [ ] Releases: build the archive per platform and attach it. Needs the release workflow changed: the owner's yes.
+- [x] Releases: build the archive per platform and attach it (the owner said yes). A failure to build it leaves the installers and the release alone.
+- [ ] Releases: confirm one carries the three archives.
 - [ ] npm: publish `@hereliesaz/aive` (the owner's npm account).
 - [ ] Nothing built or run: the Gradle task, the installers, the npm launcher and its tests.
