@@ -1618,13 +1618,13 @@
     <string name="settings_section_antagonist">Antagonist</string>
     <string name="sectionlead_antagonist">How often there is one, and how many attempts each has</string>
     <string name="antagonist_frequency">How often</string>
-    <string name="antagonist_frequency_high">High: one to every %1$s creatures</string>
-    <string name="antagonist_frequency_medium">Medium: one to every %1$s creatures</string>
-    <string name="antagonist_frequency_low">Low: one to every %1$s creatures</string>
-    <string name="antagonist_frequency_what">A swarm has one Antagonist for that many creatures, or part of that many, and always at least one. More of them means more calls to their model.</string>
+    <string name="antagonist_frequency_high">High</string>
+    <string name="antagonist_frequency_medium">Medium</string>
+    <string name="antagonist_frequency_low">Low</string>
+    <string name="antagonist_frequency_what">A swarm always has at least one Antagonist. The more often, the more calls to their model.</string>
     <string name="antagonist_attempts">Attempts each</string>
-    <string name="antagonist_attempts_standard">Standard: %1$s attempts</string>
-    <string name="antagonist_attempts_aggressive">Aggressive: %1$s attempts</string>
+    <string name="antagonist_attempts_standard">Standard</string>
+    <string name="antagonist_attempts_aggressive">Aggressive</string>
     <string name="antagonist_attempts_what">The most times one Antagonist may put its case in a swarm. Each may take over one role, and no more.</string>
     <string name="antagonist_when">A change applies to swarms already under way as well as new ones.</string>
 </resources>

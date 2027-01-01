@@ -135,7 +135,6 @@ Each line gives the question, then what happens until it is answered.
 - Will someone review the [Terms of Service](TERMS_OF_SERVICE.md)? Nobody has.
 - What counts as a stalled handoff? The card appears after three round trips of notes between two specialists while neither finishes a task or settles the matter ([Memory Web](Memory-Web.md)). Three is a guess.
 - Force a Hall Monitor pause by hand? It opens by itself after the Antagonist's review, and has no button on purpose.
-- With Aggressive, should the Antagonist's takeover rules read "thrice" or "three times"? They say "twice" with Standard, and only that word changes: "thrice" until answered.
 - Should a hostile result from the prompt-injection scan hold a task, should tool results be scanned, and should there be a switch? It labels and warns.
 - Should a failed exit code raise `StalledExecution`?
 - Self-improvement ([list](architecture/SELF_IMPROVEMENT.md), section 6): evidence of quality or only counts, how large a weekly sample, which kinds of proposal can be applied, whether a role change is global, and how deep the no-change check goes.

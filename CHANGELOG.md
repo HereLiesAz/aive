@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The Antagonist's choices, by name (2027-01-01)
+
+- **Changed** Swarm › Antagonist shows High, Medium, Low and Standard, Aggressive, without the numbers behind them. Kotlin not compiled.
+
 ## Looked at on a screen (2027-01-01)
 
 - The owner reports the on-screen checks done: Windows drawing, the world against the art references, large fonts and reduced motion.

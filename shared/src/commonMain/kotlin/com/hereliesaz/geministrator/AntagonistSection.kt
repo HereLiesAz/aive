@@ -15,8 +15,6 @@ import androidx.compose.ui.unit.dp
 import com.hereliesaz.geministrator.queen.AntagonistAttempts
 import com.hereliesaz.geministrator.queen.AntagonistChoices
 import com.hereliesaz.geministrator.queen.AntagonistFrequency
-import com.hereliesaz.geministrator.queen.antagonistCasesNatively
-import com.hereliesaz.geministrator.queen.antagonistCreaturesPerNatively
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.antagonist_attempts
 import com.hereliesaz.geministrator.resources.antagonist_attempts_aggressive
@@ -50,7 +48,7 @@ internal fun AntagonistSection(antagonist: AntagonistActions) {
                     AntagonistFrequency.Low -> Res.string.antagonist_frequency_low
                 }
                 ChoiceRow(
-                    stringResource(label, antagonistCreaturesPerNatively(frequency).toString()), chosen.frequency == frequency,
+                    stringResource(label), chosen.frequency == frequency,
                     { choose(chosen.copy(frequency = frequency)) }, tag = "antagonist-frequency-${frequency.name}",
                 )
             }
@@ -64,7 +62,7 @@ internal fun AntagonistSection(antagonist: AntagonistActions) {
                     AntagonistAttempts.Aggressive -> Res.string.antagonist_attempts_aggressive
                 }
                 ChoiceRow(
-                    stringResource(label, antagonistCasesNatively(attempts).toString()), chosen.attempts == attempts,
+                    stringResource(label), chosen.attempts == attempts,
                     { choose(chosen.copy(attempts = attempts)) }, tag = "antagonist-attempts-${attempts.name}",
                 )
             }
