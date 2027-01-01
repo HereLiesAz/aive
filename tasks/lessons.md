@@ -168,3 +168,7 @@ The owner: "No, KEEP antagonist's initial prompt as I explicitly wrote it". A de
 ## A feature merge says `feat:` (2027-01-01)
 
 The owner: "The version should definitely be beyond 0.105 by now". The central version contract raises MINOR only for a commit message with `feat:`, `[minor]` or `version-impact: minor`; no merge since 0.105.0 carried one, so every feature counted as a patch. Rule: a squash title for a merge that adds something begins `feat: `.
+
+## Standing instructions are not memory (2027-01-01)
+
+The owner: "I want you to change it so standing instructions aren't included", and of an agent quoting them, "those are fine. They're part of the conversation." Rule: memory does not bank the instructions attached to a session; whatever is said in the session is banked as said. Do not build editing of chat text.

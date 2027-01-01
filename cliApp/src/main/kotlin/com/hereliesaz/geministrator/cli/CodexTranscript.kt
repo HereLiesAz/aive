@@ -21,7 +21,6 @@ internal object CodexTranscript : HostTranscript {
         val results = HashMap<String, JsonObject>()
         items.filter(::isResult).forEach { item -> item.word("call_id")?.let { results[it] = item } }
         val called = items.filter(::isCall).mapNotNullTo(HashSet()) { it.word("call_id") }
-        val said = own.flatMapTo(HashSet<String>()) { usersTexts(it) }
 
         val record = ChatRecord("codex")
         for (line in own) {
@@ -31,7 +30,7 @@ internal object CodexTranscript : HostTranscript {
                 "event_msg" -> record.user(usersTexts(line).joinToString("\n"))
                 "compacted" -> record.summary(item.word("message"))
                 "response_item" -> when {
-                    item.word("type") == "message" -> message(record, item, said)
+                    item.word("type") == "message" -> message(record, item)
                     // The task a parent gives its subagent is what a user's prompt is to a session.
                     item.word("type") == "agent_message" -> words(item).let { if (meta?.word("parent_thread_id") != null && !record.hasPrompt) record.user(it) else record.agent(it) }
                     item.word("type") == "reasoning" -> record.thinking((item.objects("summary") + item.objects("content")).mapNotNull { it.word("text") }.joinToString("\n\n"))
@@ -48,14 +47,13 @@ internal object CodexTranscript : HostTranscript {
 
     override fun forkedFrom(line: JsonObject): String? = line.takeIf { it.word("type") == "session_meta" }?.payload()?.word("forked_from_id")
 
-    private fun message(record: ChatRecord, item: JsonObject, said: Set<String>) {
+    /**
+     * What the model answered, and what memory added to a prompt. The rest of what it was sent is the user's words, banked from their
+     * event, and Codex's own instructions, which are not banked.
+     */
+    private fun message(record: ChatRecord, item: JsonObject) {
         val words = words(item)
-        when {
-            item.word("role") == "assistant" -> record.agent(words)
-            record.recollection(words) -> Unit
-            item.objects("content").any { it.word("text") in said } -> Unit
-            else -> record.note(words)
-        }
+        if (item.word("role") == "assistant") record.agent(words) else record.recollection(words)
     }
 
     /** What the user wrote, from the event Codex keeps for it: one shape in a file of whole turns, another in a file read in pages. */

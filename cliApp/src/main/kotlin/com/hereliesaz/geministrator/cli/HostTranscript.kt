@@ -49,8 +49,8 @@ internal class TranscriptChat(val prompt: String?, val parts: List<MemorySession
 
 /**
  * Reads a host's own record of a session: one JSON object a line, only ever added to. What was said, thought and done becomes chat parts
- * under the labels the app gives them; the host's own bookkeeping lines are left out of the bank (the archived copy of the transcript has
- * every line). The format is the host's and is not promised, so a line a reader does not know is skipped, never an error.
+ * under the labels the app gives them; the host's own bookkeeping lines and instructions are left out of the bank (the archived copy of the
+ * transcript has every line). The format is the host's and is not promised, so a line a reader does not know is skipped, never an error.
  */
 internal interface HostTranscript {
     fun read(text: String): TranscriptChat
@@ -74,7 +74,6 @@ internal class ChatRecord(private val tools: String) {
     fun user(said: String?) = add(MemorySourceKind.Message, PROMPT, said?.takeUnless(MemoryRemindMeCommand::isOnly))
     fun agent(said: String?) = add(MemorySourceKind.Message, "Agent message", said?.takeUnless(MemoryRemindMeCommand::isOnly))
     fun thinking(thought: String?) = add(MemorySourceKind.Message, "Agent thinking", thought)
-    fun note(said: String?) = add(MemorySourceKind.PromptContext, "Host note", said)
     fun summary(said: String?) = add(MemorySourceKind.Message, "Summary of the session so far", said)
 
     /** What came back from a call that was banked with an earlier piece of the session. */

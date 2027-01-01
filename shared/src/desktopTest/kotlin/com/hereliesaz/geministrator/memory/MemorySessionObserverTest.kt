@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
 import com.hereliesaz.geministrator.domain.TaskRunId
+import com.hereliesaz.geministrator.providers.AcceptanceCriterion
 import com.hereliesaz.geministrator.providers.AgentEvent
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
@@ -24,18 +25,18 @@ class MemorySessionObserverTest {
         return Triple(store, QueuedMemorySessionObserver(MemoryConsolidationQueue(store), nowEpochMillis = { 5L }), handle)
     }
 
-    private fun request(instructions: String = "Implement the change.") = AgentTaskRequest(
+    private fun request(criterion: String = "The build passes.") = AgentTaskRequest(
         taskRunId = TaskRunId("task"),
         objective = "Fix the build",
-        roleInstructions = instructions,
-        acceptanceCriteria = emptyList(),
+        roleInstructions = "Standing role text.",
+        acceptanceCriteria = listOf(AcceptanceCriterion(criterion)),
     )
 
     private suspend fun bankedText(store: MemoryStore): String =
         store.read().episodes.flatMap { e -> e.chunks.map { it.text } + e.userPrompt }.joinToString("\n")
 
     @Test
-    fun roleInstructionsAndMessagesAreBankedAsSuppliedWithoutScrubbing() = runBlocking {
+    fun criteriaAndMessagesAreBankedAsSuppliedWithoutScrubbing() = runBlocking {
         val (store, observer, handle) = fixture()
         observer.onSessionStarted(handle, request("Use token=$key when calling the API."))
         observer.onSessionEvent(handle, AgentEvent.Message(handle.providerRunId, "I used Authorization: Bearer $key"))
@@ -58,6 +59,33 @@ class MemorySessionObserverTest {
         val text = bankedText(store)
         assertTrue("sneaky agent finding" in text, text)
         assertFalse("#gateway" in text, text)
+    }
+
+    @Test
+    fun standingInstructionsAreNotBanked() = runBlocking {
+        val (store, observer, handle) = fixture()
+        observer.onSessionStarted(
+            handle,
+            request().copy(
+                promptContext = PromptContext(
+                    stablePrefix = listOf(
+                        PromptContextBlock("Workflow objective", "Ship the release"),
+                        PromptContextBlock("Role", "Standing role block."),
+                        PromptContextBlock("Peer consultation", "Standing peer rules."),
+                    ),
+                    dynamicContext = listOf(
+                        PromptContextBlock(MEMORY_PROTOCOL_PROMPT_LABEL, MEMORY_PROTOCOL),
+                        PromptContextBlock("Task", "Fix the build now"),
+                    ),
+                ),
+            ),
+        )
+        observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
+
+        val text = bankedText(store)
+        listOf("Ship the release", "Fix the build", "The build passes.", "Fix the build now").forEach { assertTrue(it in text, text) }
+        assertFalse("Standing" in text, text)
+        assertFalse(MEMORY_PROTOCOL.take(40) in text, text)
     }
 
     private suspend fun recollections(store: MemoryStore): List<MemorySourceChunk> =
@@ -188,7 +216,7 @@ class MemorySessionObserverTest {
         val runId = handle.providerRunId.value
 
         journaling.onSessionStarted(handle, request())
-        assertEquals(listOf("Implement the change."), fakeJournal.entries.getValue(runId).parts.map { it.text })
+        assertEquals(listOf("The build passes."), fakeJournal.entries.getValue(runId).parts.map { it.text })
         journaling.onSessionEvent(handle, AgentEvent.Message(handle.providerRunId, "alpha finding with Authorization: Bearer $key"))
         val held = fakeJournal.entries.getValue(runId)
         assertEquals(2, held.parts.size)
@@ -282,7 +310,7 @@ class MemorySessionObserverTest {
         assertEquals(pieces[2], shardTexts[1].first())
         assertEquals(pieces[1], shardTexts[0].last())
         assertEquals(listOf(pieces[4]), tailTexts)
-        assertEquals(listOf("Implement the change.") + pieces, shardTexts.flatten() + tailTexts)
+        assertEquals(listOf("The build passes.") + pieces, shardTexts.flatten() + tailTexts)
 
         observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
         val episodes = store.read().episodes
@@ -306,12 +334,11 @@ class MemorySessionObserverTest {
         val repeated = AgentTaskRequest(
             taskRunId = TaskRunId("task"),
             objective = "Fix the build",
-            roleInstructions = "Work with the swarm.\n\nImplement the change.",
+            roleInstructions = "",
             acceptanceCriteria = emptyList(),
             promptContext = PromptContext(
                 stablePrefix = listOf(
                     PromptContextBlock("Workflow objective", "Ship the release"),
-                    PromptContextBlock("Assigned role", "Implement the change."),
                 ),
                 dynamicContext = listOf(PromptContextBlock("Task", "Fix the build"), PromptContextBlock("Attempt", "1")),
             ),
@@ -319,7 +346,7 @@ class MemorySessionObserverTest {
         observer.onSessionStarted(handle, repeated)
         observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
         val chunks = store.read().episodes.single().chunks.map { it.text }
-        listOf("Ship the release", "Fix the build", "Implement the change.").forEach { said ->
+        listOf("Ship the release", "Fix the build").forEach { said ->
             assertEquals(1, chunks.count { said in it }, "$said in $chunks")
         }
         assertTrue("1" in chunks)
@@ -339,7 +366,7 @@ class MemorySessionObserverTest {
         val (_, observer, handle) = fixture()
         val held = FakeJournal()
         observer.journal = held
-        observer.onSessionStarted(handle, request(instructions = ""))
+        observer.onSessionStarted(handle, request().copy(acceptanceCriteria = emptyList()))
         assertEquals("Fix the build", held.entries.getValue("run").userPrompt)
     }
 
