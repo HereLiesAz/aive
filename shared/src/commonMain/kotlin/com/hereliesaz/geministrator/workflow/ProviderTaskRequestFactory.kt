@@ -10,6 +10,7 @@ import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.promptInstructions
 import com.hereliesaz.geministrator.domain.effectiveAllowedTools
+import com.hereliesaz.geministrator.domain.keeperName
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
@@ -190,6 +191,7 @@ internal fun buildProviderTaskRequest(
             parentWorkflowRunIds = run.parentWorkflowRunIds,
             taskName = if (redaction.redactObjective) null else task.name,
             repositoryId = memoryRepositoryKey(project.repository),
+            roleName = role.keeperName(),
         ),
     )
 }

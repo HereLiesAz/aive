@@ -53,6 +53,11 @@ data class CliRunRequest(
     val commitSubject: String = "Aive CLI agent",
     /** Where the runtime sees a copy of the app's documentation, or null. A CLI with a flag for a second folder is let read it. */
     val docsPath: String? = null,
+    /**
+     * The app's command tool for this run, for a CLI that takes it ([CliAgentSpec.commandClient]). Its token is in the script:
+     * it opens only this device's loopback, and ends with the run.
+     */
+    val commandTool: CliCommandEndpoint? = null,
 )
 
 /**
@@ -79,6 +84,7 @@ object CliRunScript {
     private const val TERMUX_VERSION = "0.118.3"
 
     /** APT archives live in the guest app cache, outside usr; list state stays inside usr. */
+    private const val COMMAND_CONFIG_FILE = "command-tool.json"
     private const val APT_ARCHIVES = "/data/data/com.termux/cache/apt/archives"
     private const val APT_LISTS = "$RUNTIME_PREFIX/var/lib/apt/lists"
 
@@ -169,6 +175,7 @@ object CliRunScript {
         val fixed = spec.fixedArguments(request.mode, tree) + (if (request.signedIn) CliPhoneSignIn.of(spec)?.arguments.orEmpty() else emptyList()) +
             spec.readAccess(request.docsPath)
         CliAgentSpecs.violation(fixed)?.let { return CliRunBuild.Refused("${spec.displayName} was not started: its command line contains $it, which the app never passes.") }
+        val wired = request.commandTool?.let { spec.withCommandTool(fixed, it.url, it.token, "$folder/$COMMAND_CONFIG_FILE") }
 
         val stdin = spec.promptChannel == CliPromptChannel.Stdin
         val limit = if (stdin) MAX_PROMPT_CHARS else minOf(MAX_PROMPT_CHARS, CliAgentSpec.MAX_ARGUMENT_PROMPT_CHARS)
@@ -204,7 +211,10 @@ object CliRunScript {
         assign("DNAME", spec.displayName)
         assign("HINT", hint)
         array("BINS", binaries)
-        array("ARGS", fixed)
+        array("ARGS", wired?.arguments ?: fixed)
+        assign("CMDTOOL", if (wired != null) "1" else "0")
+        assign("CMDCFG", wired?.configFile.orEmpty())
+        array("CMDENV", wired?.environment.orEmpty().map { (name, value) -> "$name=$value" })
         array("ENVNAMES", environmentNames)
         assign("SECRETPREFIX", SECRET_VARIABLE_PREFIX)
         array("SECRETNAMES", request.secretNames.toList())
@@ -215,6 +225,21 @@ object CliRunScript {
         val script = header.toString() + BODY.replace('§', '$')
         if (script.encodeToByteArray().size > MAX_SCRIPT_BYTES) return CliRunBuild.Refused("The prompt is too large to hand to the runtime.")
         return CliRunBuild.Ready(script, promptTruncated = clean.length > limit)
+    }
+
+    /**
+     * The script that runs one allowed command in [folder], made if need be. APT is pointed at the cache and list folders
+     * an install uses, so that `apt-get` works as the command writes it.
+     */
+    fun commandScript(folder: String, command: String, timeoutSeconds: Int): String = buildString {
+        val apt = "$RUNTIME_HOME/.aive-apt.conf"
+        append("export DEBIAN_FRONTEND=noninteractive\n")
+        append("mkdir -p -- ").append(PosixShell.quote("$APT_ARCHIVES/partial")).append(' ').append(PosixShell.quote("$APT_LISTS/partial")).append("\n")
+        append("printf '%s\\n' ").append(PosixShell.quote("Dir::Cache::archives \"$APT_ARCHIVES/\";")).append(' ')
+        append(PosixShell.quote("Dir::State::lists \"$APT_LISTS/\";")).append(" > ").append(PosixShell.quote(apt)).append("\n")
+        append("export APT_CONFIG=").append(PosixShell.quote(apt)).append("\n")
+        append("mkdir -p -- ").append(PosixShell.quote(folder)).append(" && cd -- ").append(PosixShell.quote(folder)).append(" || exit 125\n")
+        append("exec timeout -k 10 ").append(timeoutSeconds).append(" bash -c ").append(PosixShell.quote(command)).append(" </dev/null\n")
     }
 
     /** A script that reports, for each of [names], where the runtime finds it (`command -v`). Names are plain program names. */
@@ -405,6 +430,12 @@ for v in "§{SECRETNAMES[@]}"; do
   w="§SECRETPREFIX§v"
   if [ -n "§{!w:-}" ]; then E+=("§v=§{!w}"); fi
 done
+if [ "§CMDTOOL" = 1 ]; then
+  if [ -n "§CMDCFG" ]; then printf '%s' "§CMDCFG" > "§RUN/$COMMAND_CONFIG_FILE" || fin failed "Could not write the command tool's settings."; fi
+  for v in "§{CMDENV[@]}"; do E+=("§v"); done
+  # The tool is on this device: no proxy stands between the CLI and it.
+  E+=("NO_PROXY=§{NO_PROXY:+§NO_PROXY,}127.0.0.1,localhost")
+fi
 ARGV=("§{ARGS[@]}")
 if [ "§STDINPROMPT" = 1 ]; then INFILE="§RUN/prompt"; else INFILE=/dev/null; ARGV+=("§(cat "§RUN/prompt")"); fi
 cd "§TREE" || fin failed "Could not enter the work folder."

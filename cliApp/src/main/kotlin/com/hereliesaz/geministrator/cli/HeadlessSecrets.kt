@@ -3,6 +3,9 @@ package com.hereliesaz.geministrator.cli
 import com.hereliesaz.geministrator.DesktopMcpCredentialStore
 import com.hereliesaz.geministrator.ProviderCatalog
 import com.hereliesaz.geministrator.a2a.A2aAgentConnections
+import com.hereliesaz.geministrator.commands.CommandDecision
+import com.hereliesaz.geministrator.commands.CommandGate
+import com.hereliesaz.geministrator.commands.CommandRequest
 import com.hereliesaz.geministrator.mcp.AgentSecrets
 import com.hereliesaz.geministrator.mcp.KeptSecrets
 import com.hereliesaz.geministrator.mcp.McpConsentDecision
@@ -14,6 +17,8 @@ import com.hereliesaz.geministrator.providers.cli.CliAgentSpecs
 import java.io.Console
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** The keeper's secrets as the command line uses them: the same store and protected values as the desktop app (docs/architecture/MCP_HOST.md, "Secrets"). */
@@ -50,6 +55,29 @@ internal class TerminalConsentGate(private val console: KeeperConsole, private v
 
     /** One line with no control characters, so nothing in it can move the cursor or hide the question. */
     private fun plain(text: String) = text.map { if (it.isISOControl()) ' ' else it }.joinToString("").trim()
+}
+
+/** The question whether an agent's command may run, asked at the terminal. Anything but YES, or ALL where offered, refuses. */
+internal class TerminalCommandGate(private val console: KeeperConsole, private val output: Appendable) : CommandGate {
+    private val one = Mutex()
+
+    override suspend fun decide(request: CommandRequest): CommandDecision = one.withLock {
+        withContext(Dispatchers.IO) {
+            output.append("${plain(request.roleName)} asks to run a command in ${plain(request.folder)}:\n")
+            // Line by line, indented; what could hide part of it was already written out by the core.
+            request.command.split('\n').forEach { output.append("  ").append(plain(it)).append('\n') }
+            output.append("It runs as you, and what it prints goes to the agent.\n")
+            val all = if (request.mayAllowRole) " ALL for every command from this role in this hive," else ""
+            when (console.readLine("Type YES to run it once,$all or press Enter to refuse: ")?.trim()) {
+                "YES" -> CommandDecision.Once
+                "ALL" -> if (request.mayAllowRole) CommandDecision.RoleForHive else CommandDecision.Deny
+                else -> CommandDecision.Deny
+            }
+        }
+    }
+
+    /** No control character reaches the terminal; a tab stays a space, so nothing is joined that was apart. */
+    private fun plain(text: String) = text.map { if (it.isISOControl()) ' ' else it }.joinToString("")
 }
 
 /** A terminal that can also read a line without showing it. */

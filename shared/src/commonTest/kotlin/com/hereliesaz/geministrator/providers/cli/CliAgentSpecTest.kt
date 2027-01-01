@@ -54,6 +54,8 @@ class CliAgentSpecTest {
         assertEquals("read-only", read[read.indexOf("--sandbox") + 1])
         assertEquals("/w", edit[edit.indexOf("-C") + 1])
         assertEquals("-", edit.last(), "the prompt comes from stdin")
+        // Its own shell is off in both modes: a command goes through the app, which asks.
+        listOf(edit, read).forEach { assertEquals("shell_tool", it[it.indexOf("--disable") + 1]) }
         assertEquals(listOf("cli-codex"), CliAgentSpecs.all.filter { AgentCapability.ShellExecution in it.capabilities }.map { it.id })
     }
 

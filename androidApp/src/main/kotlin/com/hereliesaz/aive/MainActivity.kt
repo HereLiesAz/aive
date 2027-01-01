@@ -125,6 +125,10 @@ class MainActivity : ComponentActivity() {
             settings = com.hereliesaz.geministrator.mcp.CodeExecutionSettings(),
         )
     }
+    /** The agents' tools, with the command tool beside them where this phone has somewhere to run one. */
+    private val agentTools: com.hereliesaz.geministrator.mcp.McpToolSource by lazy {
+        AndroidProcessLinux.of(this).commandBridge?.let { com.hereliesaz.geministrator.commands.CommandToolSource(codeExecution, it) } ?: codeExecution
+    }
     /** Local Git folders, imported into app storage and worked on through JGit. */
     private val localRepositories by lazy { AndroidLocalRepositoryStore(applicationContext) }
     private val azphaltHost by lazy { AndroidAzphaltHost(this, repositoryHttpClient, mcpHost) }
@@ -426,12 +430,12 @@ class MainActivity : ComponentActivity() {
                         repositoryCredentials = repositoryCredentials,
                         repositoryHttpClient = repositoryHttpClient,
                         installedGeminiApi = installedGeminiApi,
-                        mcpTools = codeExecution,
+                        mcpTools = agentTools,
                         secrets = agentSecrets,
                     ) + listOfNotNull(
                         // Small text tasks on the memory clerks' installed model, when the keeper turns it on.
                         onDeviceTextProviderOrNull(onDeviceSmallTasksEnabled, memoryRuntime.onDeviceTextGenerator),
-                    ) + androidCliProviders(linux, repositoryCredentials, agentSecrets)
+                    ) + androidCliProviders(linux, repositoryCredentials, agentSecrets, linux.commandServer)
                 }
                 // Hosted memory stages use whichever provider each stage names, with current credentials.
                 LaunchedEffect(credentials) {
@@ -606,6 +610,7 @@ class MainActivity : ComponentActivity() {
                         mcpHost = mcpHost,
                         codeExecution = codeExecution,
                         mcpConsent = mcpConsent,
+                        commandGate = linux.commandGate,
                         mcpElicitation = mcpElicitation,
                         providers = providers,
                         executorIntegrations = executorIntegrations,

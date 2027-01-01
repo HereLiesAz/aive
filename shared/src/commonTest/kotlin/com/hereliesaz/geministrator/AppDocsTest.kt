@@ -46,10 +46,10 @@ class AppDocsTest {
         assertFalse("Blood" in CliPrompt.build(request, "plan", CliRunPlace.Computer))
 
         AppDocs.installed("/d", mapOf(AppDocs.BLOOD_GUIDE to "guide"))
-        val inRepository = CliPrompt.build(request, "plan", CliRunPlace.Computer)
+        val inRepository = CliPrompt.build(request, "plan", CliRunPlace.Computer, commands = true)
         assertTrue("/d/${AppDocs.BLOOD_GUIDE}" in inRepository)
         assertTrue("do not install it" in inRepository)
-        val inScratchFolder = CliPrompt.build(request, null, CliRunPlace.Computer)
+        val inScratchFolder = CliPrompt.build(request, null, CliRunPlace.Computer, commands = true)
         assertTrue("/d/${AppDocs.BLOOD_GUIDE}" in inScratchFolder)
         assertFalse("`blood`" in inScratchFolder)
     }

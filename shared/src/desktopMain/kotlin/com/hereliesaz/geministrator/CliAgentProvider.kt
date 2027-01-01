@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.commands.CommandMcpServer
+import com.hereliesaz.geministrator.commands.CommandMcpSession
+import com.hereliesaz.geministrator.commands.commandCaller
 import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
@@ -33,6 +36,7 @@ import com.hereliesaz.geministrator.providers.cli.CliRunPlace
 import com.hereliesaz.geministrator.providers.cli.OneRunKit
 import com.hereliesaz.geministrator.providers.cli.OneRunKits
 import com.hereliesaz.geministrator.providers.cli.RoleKit
+import com.hereliesaz.geministrator.providers.cli.withCommandTool
 import com.hereliesaz.geministrator.workflow.approvedEnginePlan
 import java.io.File
 import java.nio.file.Files
@@ -77,6 +81,8 @@ internal class CliAgentProvider(
     private val roleLookup: suspend (com.hereliesaz.geministrator.domain.RoleDefinitionId) -> com.hereliesaz.geministrator.domain.RoleDefinition? = { RoleKitSource.lookup(it) },
     /** The keeper's secrets this CLI may be given when its task names one ([AgentSecrets]); null gives none. */
     private val secrets: AgentSecrets? = null,
+    /** The app's command tool, for a CLI that can be given it ([CliAgentSpec.commandClient]); null where nobody can be asked. */
+    private val commands: CommandMcpServer? = null,
 ) : AgentProvider {
     override val id: AgentProviderId = AgentProviderId(spec.id)
     override val workKind: com.hereliesaz.geministrator.workflow.WorkKind get() = com.hereliesaz.geministrator.workflow.WorkKind.CliAgent
@@ -180,6 +186,7 @@ internal class CliAgentProvider(
         val branch = "aive/cli-${if (specialist.isEmpty()) "" else "$specialist-"}${request.taskRunId.value.filter { it.isLetterOrDigit() || it == '-' }.take(40)}-${UUID.randomUUID().toString().take(8)}"
         val worktree = File(Files.createTempDirectory(tempRoot.toPath(), "aive-cli-").toFile(), "tree")
         var committed = false
+        var commandRun: CommandMcpSession? = null
         try {
             send(AgentEvent.Progress(runId, "Preparing an isolated worktree on $branch, from ${base.take(10)}"))
             val added = git(root, "worktree", "add", "-b", branch, worktree.absolutePath, base)
@@ -220,19 +227,25 @@ internal class CliAgentProvider(
                 if (it.skipped.isNotEmpty()) send(AgentEvent.Progress(runId, "Role kit skipped: ${it.skipped.joinToString("; ")}"))
             }
             val given = secrets?.forRun(holder, request) ?: GivenSecrets.None
-            val prompt = CliPrompt.build(request, plan, CliRunPlace.Computer, given).take(CliAgentSpec.MAX_STDIN_PROMPT_CHARS)
+            // The run's own token, and any config file, go beside the worktree and not in it, and end with the run.
+            val commandSession = openCommands(request, worktree.absolutePath)
+            val configFile = File(worktree.parentFile, COMMAND_CONFIG_FILE)
+            commandRun = commandSession
+            val prompt = CliPrompt.build(request, plan, CliRunPlace.Computer, given, commands = commandSession != null).take(CliAgentSpec.MAX_STDIN_PROMPT_CHARS)
             val reader = CliOutputReader(spec.outputFormat, nativeCodexActions = true)
-            val arguments = spec.arguments(mode, worktree.absolutePath, prompt) + spec.readAccess(AppDocs.location)
+            val plain = spec.arguments(mode, worktree.absolutePath, prompt) + spec.readAccess(AppDocs.location)
             CliAgentSpecs.violation(spec.fixedArguments(mode, worktree.absolutePath))?.let { return@channelFlow fail("${spec.displayName} was not started: its command line contains $it, which the app never passes.") }
+            val wired = commandSession?.let { spec.withCommandTool(plain, it.url, it.token, configFile.absolutePath) }
+            wired?.configFile?.let { configFile.writeText(it) }
             val command = try {
-                CliLocator.commandFor(program, arguments)
+                CliLocator.commandFor(program, wired?.arguments ?: plain, wired?.appWritten.orEmpty())
             } catch (refused: IllegalArgumentException) {
                 return@channelFlow fail("${spec.displayName} was not started: ${refused.message}")
             }
             send(AgentEvent.Progress(runId, "Running ${spec.displayName} (${if (mode == CliRunMode.EditFiles) "may edit files" else "read only"})"))
             val started = System.currentTimeMillis()
             val result = try { runner.run(
-                command = command, directory = worktree, environment = cliEnvironment(given),
+                command = command, directory = worktree, environment = cliEnvironment(given) + wired?.environment.orEmpty(),
                 stdin = if (spec.promptChannel == CliPromptChannel.Stdin) prompt else null, timeoutMillis = timeoutMillis,
             ) { line ->
                 reader.read(line).forEach { event ->
@@ -244,7 +257,11 @@ internal class CliAgentProvider(
                         is CliEvent.Final -> Unit
                     }
                 }
-            } } finally { once?.second?.remove(); kit?.remove() } // the kit is out of the worktree before anything is looked at or committed
+            } } finally {
+                // No command runs once the CLI has ended, whatever is still waiting for an answer.
+                commandSession?.close()
+                once?.second?.remove(); kit?.remove() // the kit is out of the worktree before anything is looked at or committed
+            }
             when {
                 result.startFailure != null -> return@channelFlow fail("Could not start ${spec.displayName}: ${result.startFailure}")
                 result.timedOut -> return@channelFlow fail("${spec.displayName} timed out and was stopped after ${timeoutMillis / 60_000} minutes.")
@@ -312,6 +329,7 @@ internal class CliAgentProvider(
             send(AgentEvent.Completed(runId))
         } finally {
             // Whatever happened, the worktree goes; the branch stays only when it holds a commit to review.
+            commandRun?.close()
             withContext(NonCancellable) {
                 runCatching { git(root, "worktree", "remove", "--force", worktree.absolutePath) }
                 runCatching { worktree.parentFile?.deleteRecursively() }
@@ -333,21 +351,28 @@ internal class CliAgentProvider(
         val program = locate() ?: return fail("${spec.displayName} is not installed on this computer (looked for ${spec.binaries.joinToString()}).")
         if (!settings.enabled(spec.id)) return fail("${spec.displayName} is off. Turn it on in Evolve › Local agents.")
         val folder = Files.createTempDirectory(tempRoot.toPath(), "aive-cli-scratch-").toFile()
+        var commandSession: CommandMcpSession? = null
+        var configFile: File? = null
         try {
             val given = secrets?.forRun(holder, request) ?: GivenSecrets.None
-            val prompt = CliPrompt.build(request, null, CliRunPlace.Computer, given).take(CliAgentSpec.MAX_STDIN_PROMPT_CHARS)
+            commandSession = openCommands(request, folder.absolutePath)
+            val prompt = CliPrompt.build(request, null, CliRunPlace.Computer, given, commands = commandSession != null).take(CliAgentSpec.MAX_STDIN_PROMPT_CHARS)
             val reader = CliOutputReader(spec.outputFormat, nativeCodexActions = true)
-            val arguments = spec.arguments(CliRunMode.ReadOnly, folder.absolutePath, prompt) + spec.readAccess(AppDocs.location)
+            val plain = spec.arguments(CliRunMode.ReadOnly, folder.absolutePath, prompt) + spec.readAccess(AppDocs.location)
             CliAgentSpecs.violation(spec.fixedArguments(CliRunMode.ReadOnly, folder.absolutePath))?.let { return fail("${spec.displayName} was not started: its command line contains $it, which the app never passes.") }
+            // Beside the scratch folder, not in it.
+            configFile = File(tempRoot, "${folder.name}-$COMMAND_CONFIG_FILE")
+            val wired = commandSession?.let { spec.withCommandTool(plain, it.url, it.token, configFile.absolutePath) }
+            wired?.configFile?.let { configFile.writeText(it) }
             val command = try {
-                CliLocator.commandFor(program, arguments)
+                CliLocator.commandFor(program, wired?.arguments ?: plain, wired?.appWritten.orEmpty())
             } catch (refused: IllegalArgumentException) {
                 return fail("${spec.displayName} was not started: ${refused.message}")
             }
             send(AgentEvent.Progress(runId, "Running ${spec.displayName} (read only, in an empty folder)"))
             val started = System.currentTimeMillis()
             val result = runner.run(
-                command = command, directory = folder, environment = cliEnvironment(given),
+                command = command, directory = folder, environment = cliEnvironment(given) + wired?.environment.orEmpty(),
                 stdin = if (spec.promptChannel == CliPromptChannel.Stdin) prompt else null, timeoutMillis = timeoutMillis,
             ) { line ->
                 reader.read(line).forEach { event ->
@@ -380,11 +405,20 @@ internal class CliAgentProvider(
             }
             send(AgentEvent.Completed(runId))
         } finally {
+            commandSession?.close()
             withContext(NonCancellable) {
+                runCatching { configFile?.delete() }
                 runCatching { folder.deleteRecursively() }
                 mutex.withLock { sessions.remove(runId) }
             }
         }
+    }
+
+    /** This run's way to the command tool, or null: a CLI that takes none, nobody to ask, or a plan not yet approved. */
+    private fun openCommands(request: AgentTaskRequest, folder: String): CommandMcpSession? {
+        if (spec.commandClient == null) return null
+        val caller = request.commandCaller() ?: return null
+        return commands?.open(caller, folder)
     }
 
     /** The environment a CLI gets: the basics, how it finds its own login, a proxy and certificates if set; no API key unless the keeper chose. */
@@ -426,6 +460,8 @@ internal class CliAgentProvider(
     }
 
     companion object {
+        private const val COMMAND_CONFIG_FILE = "aive-command-tool.json"
+
         private val noHooksDirs = mutableMapOf<String, File>()
 
         /**
@@ -462,8 +498,10 @@ fun configuredCliProviders(
     settings: CliAgentSettings = CliAgentSettings(),
     locate: (CliAgentSpec) -> File? = { CliLocator.locate(it) },
     secrets: AgentSecrets? = null,
+    commands: CommandMcpServer? = null,
 ): List<AgentProvider> =
-    CliAgentSpecs.all.filter { settings.enabled(it.id) && locate(it) != null }.map { spec -> CliAgentProvider(spec, settings, locate = { locate(spec) }, secrets = secrets) }
+    CliAgentSpecs.all.filter { settings.enabled(it.id) && locate(it) != null }
+        .map { spec -> CliAgentProvider(spec, settings, locate = { locate(spec) }, secrets = secrets, commands = commands) }
 
 /**
  * The full id of the commit a step's worktree is made from: [upstream] when the step builds on finished work, else HEAD. Null when there

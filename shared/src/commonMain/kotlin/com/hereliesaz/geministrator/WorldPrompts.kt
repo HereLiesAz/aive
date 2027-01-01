@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.command_waiting
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.Flow
 import com.hereliesaz.geministrator.resources.hive_attach_photos
@@ -202,11 +203,13 @@ internal fun WorldPrompts(
     val mailbox = LocalWorldMailbox.current
     val consentWaiting by (asks?.mcpConsent?.pending ?: NoPendingConsent).collectAsState()
     val elicitationWaiting by (asks?.mcpElicitation?.pending ?: NoPendingElicitation).collectAsState()
+    val commandWaiting by (asks?.commands?.pending ?: NoPendingCommand).collectAsState()
     val queenAsking = liveWorkflow?.queen.orEmpty().filter { it.takeover != null || it.suggestion != null }.map { queenTitle(it) }
     val asking = asks?.platform.orEmpty().map { it.title } +
         listOfNotNull(
             consentWaiting?.let { stringResource(Res.string.prompts_let_agents_use, it.serverName) },
             elicitationWaiting?.let { stringResource(Res.string.prompts_mcp_question) },
+            commandWaiting?.let { stringResource(Res.string.command_waiting, it.roleName) },
         ) +
         agentQuestionsOf(liveWorkflow, asks?.background.orEmpty()).map { stringResource(Res.string.prompts_agent_asks, it.who.ifBlank { stringResource(Res.string.prompts_an_agent) }) } +
         listOfNotNull(plan?.let { stringResource(Res.string.prompts_plan_reviewed) }) + queenAsking

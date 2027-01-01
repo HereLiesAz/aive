@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.cli
 
+import com.hereliesaz.geministrator.commands.CommandGate
 import java.io.File
 import com.hereliesaz.geministrator.TerminalPassphrase
 import com.hereliesaz.geministrator.DesktopControlApi
@@ -173,13 +174,16 @@ private fun keeperConsole(): KeeperConsole? =
 private fun terminalConsent(console: KeeperConsole?): McpConsentGate =
     console?.let { TerminalConsentGate(it, System.out) } ?: McpConsentGate.DenyUnasked
 
+/** Asks at the terminal, where there is one, whether an agent's command may run. */
+private fun terminalCommands(console: KeeperConsole?): CommandGate? = console?.let { TerminalCommandGate(it, System.out) }
+
 private suspend fun runOnce(args: List<String>): Int {
     val options = HeadlessRunArguments.parse(args)
     if (options.hiveId == null && keeperConsole() == null) {
         throw IllegalStateException("Planning a new workflow requires a local interactive keeper terminal")
     }
     val console = keeperConsole()
-    HeadlessEngine.open(consent = terminalConsent(console), appStart = true).use { engine ->
+    HeadlessEngine.open(consent = terminalConsent(console), commands = terminalCommands(console), appStart = true).use { engine ->
         val runner = HeadlessForeground(engine, console, System.out)
         runner.launch(options)
         return runner.follow()
@@ -188,7 +192,7 @@ private suspend fun runOnce(args: List<String>): Int {
 
 private suspend fun resume(): Int {
     val console = keeperConsole()
-    return HeadlessEngine.open(consent = terminalConsent(console), appStart = true).use { engine ->
+    return HeadlessEngine.open(consent = terminalConsent(console), commands = terminalCommands(console), appStart = true).use { engine ->
         HeadlessForeground(engine, console, System.out).follow()
     }
 }
@@ -200,6 +204,7 @@ private suspend fun serve(
 ): Int = HeadlessEngine.open(
     poolSettings = if (owner?.lookOnly == true) null else HeadlessPoolSettings.fromEnvironment(System.getenv()),
     consent = questions ?: McpConsentGate.DenyUnasked,
+    commands = questions,
     appStart = true,
     lookOnly = owner?.lookOnly == true,
     storedPool = owner?.lookOnly != true,

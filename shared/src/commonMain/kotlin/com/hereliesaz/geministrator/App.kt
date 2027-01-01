@@ -220,6 +220,8 @@ fun App(
     /** The MCP host and its approval gate (docs/architecture/MCP_HOST.md); null where there is none. */
     mcpHost: com.hereliesaz.geministrator.mcp.McpHost? = null,
     mcpConsent: com.hereliesaz.geministrator.mcp.PromptingMcpConsentGate? = null,
+    /** Where an agent's command waits to be allowed; null where none can run. */
+    commandGate: com.hereliesaz.geministrator.commands.PromptingCommandGate? = null,
     /** The script sandbox over [mcpHost], where the platform has one (desktop); its opt-in is in Connections. */
     codeExecution: com.hereliesaz.geministrator.mcp.CodeExecutionToolSource? = null,
     /** Where MCP servers' requests for input are shown; null where no keeper can be asked. */
@@ -1243,6 +1245,7 @@ fun App(
                         platformNotes = platformNotes,
                         updateSettled = updateSettled,
                         background = background,
+                        commands = commandGate,
                         answerQuestion = { runId, taskId, questionKey, answer ->
                             val activeRuntime = runtime
                             if (activeRuntime == null) getString(Res.string.app_not_ready)

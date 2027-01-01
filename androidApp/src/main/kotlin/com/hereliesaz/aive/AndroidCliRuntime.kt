@@ -347,6 +347,12 @@ internal class AndroidCliRuntime(
     suspend fun runScript(script: String, timeoutMillis: Long, extraEnvironment: Map<String, String> = emptyMap(), onLine: ((String) -> Unit)? = null): RuntimeExecResult =
         gate.run { execScript(script, timeoutMillis, extraEnvironment, onLine) }
 
+    /**
+     * As [runScript], for one command the keeper allowed. It takes no run's place: the agent that asked for it may be
+     * running in the runtime itself, and waiting for it.
+     */
+    suspend fun commandScript(script: String, timeoutMillis: Long): RuntimeExecResult = execScript(script, timeoutMillis, emptyMap(), null)
+
     /** As [runScript], for a script that installs: one install at a time. */
     suspend fun installScript(script: String, timeoutMillis: Long, onLine: ((String) -> Unit)? = null): RuntimeExecResult =
         gate.install { execScript(script, timeoutMillis, emptyMap(), onLine) }

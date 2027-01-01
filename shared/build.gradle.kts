@@ -260,6 +260,9 @@ val bundleAiveDocs = tasks.register("bundleAiveDocs") {
     val legal = listOf("LICENSE", "NOTICE", "LICENSING", "THIRD_PARTY_NOTICES.md").map { rootProject.layout.projectDirectory.file(it).asFile }
     inputs.files(legal).withPropertyName("legalFiles").withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.dir(rootDir)
+    // A build that had to leave Blood's guide out is not up to date: the next one tries again.
+    val guide = rootDir.map { it.asFile.resolve("files/aive-docs/blood/GUIDE.md") }
+    outputs.upToDateWhen { offline || guide.get().isFile }
     doLast {
         val root = rootDir.get().asFile
         root.deleteRecursively()

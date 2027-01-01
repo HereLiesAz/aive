@@ -818,6 +818,14 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_bank_read(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_command_is_allowed(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_command_refusal(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_command_role_may_be_allowed(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_command_shown(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_clerk(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_contrast(
@@ -1442,6 +1450,14 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_bank_read(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_command_is_allowed(`grants`: RustBuffer.ByValue,`hive`: RustBuffer.ByValue,`role`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aive_ffi_fn_func_command_refusal(`command`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_command_role_may_be_allowed(`role`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aive_ffi_fn_func_command_shown(`command`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_clerk(`role`: RustBuffer.ByValue,`packet`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_contrast(`path`: RustBuffer.ByValue,`episodeId`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
@@ -1839,6 +1855,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_bank_read() and 0xFFFF) != 39687) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_command_is_allowed() and 0xFFFF) != 33962) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_command_refusal() and 0xFFFF) != 47381) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_command_role_may_be_allowed() and 0xFFFF) != 26332) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_command_shown() and 0xFFFF) != 57032) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_clerk() and 0xFFFF) != 18917) {
@@ -9429,6 +9457,47 @@ public object FfiConverterTypeCodexCallRecord: FfiConverterRustBuffer<CodexCallR
             FfiConverterString.write(value.`args`, buf)
             FfiConverterString.write(value.`result`, buf)
             FfiConverterBoolean.write(value.`isError`, buf)
+    }
+}
+
+
+
+/**
+ * A person's yes to every later command of one role in one hive.
+ */
+data class CommandGrant (
+    var `hive`: kotlin.String
+    , 
+    var `role`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCommandGrant: FfiConverterRustBuffer<CommandGrant> {
+    override fun read(buf: ByteBuffer): CommandGrant {
+        return CommandGrant(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CommandGrant) = (
+            FfiConverterString.allocationSize(value.`hive`) +
+            FfiConverterString.allocationSize(value.`role`)
+    )
+
+    override fun write(value: CommandGrant, buf: ByteBuffer) {
+            FfiConverterString.write(value.`hive`, buf)
+            FfiConverterString.write(value.`role`, buf)
     }
 }
 
@@ -26801,6 +26870,34 @@ public object FfiConverterSequenceTypeClerkItem: FfiConverterRustBuffer<List<Cle
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCommandGrant: FfiConverterRustBuffer<List<CommandGrant>> {
+    override fun read(buf: ByteBuffer): List<CommandGrant> {
+        val len = buf.getInt()
+        return List<CommandGrant>(len) {
+            FfiConverterTypeCommandGrant.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CommandGrant>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCommandGrant.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CommandGrant>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCommandGrant.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeDownstreamTask: FfiConverterRustBuffer<List<DownstreamTask>> {
     override fun read(buf: ByteBuffer): List<DownstreamTask> {
         val len = buf.getInt()
@@ -29923,6 +30020,64 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterString.lower(`path`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether `role`'s next command in `hive` runs without being asked about.
+         */ fun `commandIsAllowed`(`grants`: List<CommandGrant>, `hive`: kotlin.String, `role`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_command_is_allowed(
+    
+        
+        FfiConverterSequenceTypeCommandGrant.lower(`grants`),
+        FfiConverterString.lower(`hive`),
+        FfiConverterString.lower(`role`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Why `command` cannot be asked for at all, or null when it can.
+         */ fun `commandRefusal`(`command`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_command_refusal(
+    
+        
+        FfiConverterString.lower(`command`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether one yes may ever cover all of `role`'s commands.
+         */ fun `commandRoleMayBeAllowed`(`role`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_command_role_may_be_allowed(
+    
+        
+        FfiConverterString.lower(`role`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `command` with everything that could hide or reorder part of it written out.
+         */ fun `commandShown`(`command`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_command_shown(
+    
+        
+        FfiConverterString.lower(`command`),_status)
 }
     )
     }

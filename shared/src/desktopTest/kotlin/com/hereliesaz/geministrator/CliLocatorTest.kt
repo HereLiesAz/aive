@@ -27,6 +27,16 @@ class CliLocatorTest {
     }
 
     @Test
+    fun aSettingTheAppWroteItselfReachesAShimAndNothingElseDoes() {
+        val url = "mcp_servers.aive.url=http://127.0.0.1:5000/mcp"
+        assertEquals(listOf(shim.absolutePath, "-c", url), CliLocator.commandFor(shim, listOf("-c", url), appWritten = setOf(url)))
+        // Not named as the app's own, or holding anything cmd.exe would act on, it is refused as before.
+        assertFailsWith<IllegalArgumentException> { CliLocator.commandFor(shim, listOf("-c", url)) }
+        val bad = "mcp_servers.aive.url=http://127.0.0.1:5000/mcp&calc"
+        assertFailsWith<IllegalArgumentException> { CliLocator.commandFor(shim, listOf("-c", bad), appWritten = setOf(bad)) }
+    }
+
+    @Test
     fun aRealProgramTakesItsArgumentsAsTheyAre() {
         val program = File("/usr/bin/claude")
         val odd = listOf("-p", "a&b|c%d", "\"x\"")

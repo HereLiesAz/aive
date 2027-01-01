@@ -100,6 +100,8 @@ class VocabularyInStringsTest {
             "store_menu_device",
             "store_device_none",
             "plugin_approve",
+            "command_consent_title",
+            "command_consent_note",
         )) put(key, "verb: something runs on a host or model, or a person runs it (execute, operate), not one execution")
         for (key in listOf(
             "lineage_rerun_from_here",
@@ -109,6 +111,7 @@ class VocabularyInStringsTest {
             "settings_store_could_not_run",
             "card_rerun",
             "schedules_run_now",
+            "command_consent_once",
             "hive_edit_ready_tests",
         )) put(key, "the verb on an action (Run it, Run a cycle now, Run again, Run tests, Run a review, Run on this device)")
     }

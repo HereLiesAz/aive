@@ -7,6 +7,7 @@
 
 pub mod antagonist;
 pub mod arena;
+pub mod command_permit;
 pub mod frame;
 pub mod hash;
 pub mod hygiene;

@@ -140,6 +140,8 @@ pub struct Approval {
     stamp: String,
     /// Its line on Waiting, for a tool's question.
     title: String,
+    /// What the answer keys mean for this question, where they are not a tool's.
+    pub keys: String,
 }
 
 /// The Waiting row of a tool's question: one is held at a time.
@@ -464,6 +466,7 @@ impl Live {
                 .filter_map(|l| l.as_str().map(str::to_owned))
                 .collect(),
             stamp: s(waiting, "stamp").into(),
+            keys: s(waiting, "keys").into(),
             ..Approval::default()
         });
         if next == self.toolq {
@@ -1589,6 +1592,20 @@ mod tests {
         press(&mut app, &[Key::Enter]);
         give(&mut app, Tag::Consent, json!({ "waiting": null }));
         assert_eq!(app.mode, Mode::Browse);
+    }
+
+    #[test]
+    fn a_commands_question_says_what_its_own_keys_answer() {
+        let mut app = live();
+        app.approver = true;
+        let keys = "y run it once   n refuse";
+        give(
+            &mut app,
+            Tag::Consent,
+            json!({ "waiting": { "title": "A command", "lines": ["ls"], "keys": keys, "stamp": "c" } }),
+        );
+        press(&mut app, &[Key::Char('5'), Key::Down, Key::Enter]);
+        assert_eq!(app.approval.as_ref().map(|a| a.keys.as_str()), Some(keys));
     }
 
     #[test]

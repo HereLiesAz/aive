@@ -394,7 +394,13 @@ fn footer(fb: &mut FrameBuffer, app: &Live) {
     let keys = match (&app.mode, app.screen) {
         (Mode::Objective { .. }, _) => "Enter start   Esc cancel".to_owned(),
         (Mode::Request { id, .. }, _) if id == super::app::CONSENT => {
-            "j k Space scroll   y allow for this swarm   a always   n refuse   Esc back".to_owned()
+            let answers = app
+                .approval
+                .as_ref()
+                .map(|a| a.keys.as_str())
+                .filter(|keys| !keys.is_empty())
+                .unwrap_or("y allow for this swarm   a always   n refuse");
+            format!("j k Space scroll   {answers}   Esc back")
         }
         (Mode::Request { id, .. }, _) if !id.starts_with("desk:") => {
             "j k Space scroll   y approve   Esc back".to_owned()

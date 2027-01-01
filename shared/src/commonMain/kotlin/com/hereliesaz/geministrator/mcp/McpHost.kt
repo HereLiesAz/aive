@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator.mcp
 import com.hereliesaz.geministrator.AppDocs
 import io.ktor.client.HttpClient
 import com.hereliesaz.geministrator.providers.ActionGate
+import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -66,6 +67,12 @@ data class McpPackageServer(val name: String, val url: String, val bearerToken: 
 /** Where providers get a run's tools. Null, or no offers, means the run has none. */
 fun interface McpToolSource {
     suspend fun toolbox(runKey: String): McpToolbox?
+
+    /**
+     * [toolbox] with what this source gives a request whatever its step's tool list allows: the command tool
+     * ([com.hereliesaz.geministrator.commands.CommandToolSource]). It is added after the list has cut the rest down.
+     */
+    fun adding(toolbox: McpToolbox?, request: AgentTaskRequest): McpToolbox? = toolbox
 }
 
 /** Opens the transport for a configured server. */

@@ -278,3 +278,9 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [x] The owner: the reserve adds up across attempts too. It and the observed traits read every attempt (the score ledger already appends), so redo is hers again.
 - [x] The owner named it **Resonance** ("It goes along with echo"); states Resonant, Faint, Fading, Silent. Renamed in strings, prompts, Kotlin, Rust and docs.
 - [ ] Rust lints clean. Tests written, not run; Kotlin not compiled.
+
+## Commands, asked first (2027-01-01)
+- [x] The owner: "Yes, build it, user should be able to allow all commands from a role (always disallow antagonist) for the remainder of the hive, and use Termux's Blood." Read as: the Antagonist is never allowed blanket; its commands are still asked one at a time.
+- [x] `command_permit` (ABI 84), `CommandBridge`, loopback MCP server, model Sources, Claude Code, Codex (its shell off), desktop, phone, `aive`, `aive-cli`, the card.
+- [ ] Gemini CLI, Copilot and the others.
+- [ ] Rust lints clean. Tests written, not run; Kotlin not compiled; not run on a device.
