@@ -7,6 +7,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 ## A standalone `aive-cli` (2027-01-01)
 
 - **Changed** `aive-cli` now works with nothing else running: it attaches to an `aive serve` already running, else starts the engine from its own package and stops it on leaving (asking first while swarms are at work). The desktop app is reached with `--app`; `--serve` is gone. Not yet run against a real engine.
+- **Added** the terminal passphrase is set from inside `aive-cli`: offered while there is none, changed with `--set-passphrase`.
 
 ## Resonance (2027-01-01)
 

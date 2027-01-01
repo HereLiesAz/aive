@@ -141,14 +141,21 @@ pub fn run(o: &Options, profile: &Profile) -> i32 {
         return fail("the home folder could not be found");
     };
     let listing = o.headless || !term::is_tty();
+    if o.set_passphrase && (listing || !io::stdin().is_terminal()) {
+        return fail("--set-passphrase needs a terminal");
+    }
+    let launcher = (!o.app)
+        .then(|| {
+            let exe = std::env::current_exe().ok();
+            let path = std::env::var_os("PATH");
+            engine::launcher(exe.as_deref(), path.as_deref())
+        })
+        .flatten();
     // The engine started here, if one had to be: dropped, and so stopped, last.
     let mut own = None;
     let found = if o.app {
         ControlClient::find_keeper(crate::real_env, &home)
     } else {
-        let exe = std::env::current_exe().ok();
-        let path = std::env::var_os("PATH");
-        let launcher = engine::launcher(exe.as_deref(), path.as_deref());
         engine::connect(crate::real_env, &home, launcher.as_ref(), listing).map(
             |(client, engine)| {
                 own = engine;
@@ -160,6 +167,27 @@ pub fn run(o: &Options, profile: &Profile) -> i32 {
         Ok(c) => c,
         Err(m) => return fail(&m),
     };
+    // The engine's passphrase is set from here: at first run, or when asked to.
+    let first = !o.app && !listing && io::stdin().is_terminal() && !client.passphrase_set();
+    if first || o.set_passphrase {
+        let Some(engine) = launcher.as_ref() else {
+            return fail("the engine program `aive` was not found, so no passphrase can be set");
+        };
+        let set = match o.set_passphrase {
+            true => Ok(true),
+            false => unlock::wanted(&mut io::stdin().lock()),
+        }
+        .and_then(|yes| match yes {
+            true => unlock::set(engine),
+            false => Ok(false),
+        });
+        match set {
+            Ok(true) => {}
+            Ok(false) if o.set_passphrase => return fail("the passphrase was not set"),
+            Ok(false) => eprintln!("aive-cli: no passphrase set; you can look, and `aive-cli --set-passphrase` sets one"),
+            Err(e) => return fail(&format!("cannot set the passphrase: {e}")),
+        }
+    }
     // The keeper's own actions, and the engine's desk, open only with the passphrase,
     // typed here. A listing of the app asks for nothing that needs it.
     let mut keeper = false;

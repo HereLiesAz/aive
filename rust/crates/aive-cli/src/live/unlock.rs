@@ -1,9 +1,11 @@
-//! Asking for the terminal passphrase, before the screen is taken, without showing it.
+//! The terminal passphrase, before the screen is taken: set where there is none,
+//! then asked for without showing it.
 
+use super::engine::Launcher;
 use aive_runtime::mcp::{ControlClient, Unlock};
 use crossterm::event::{read, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
-use std::io::{self, Write};
+use std::io::{self, BufRead, Write};
 
 const TRIES: usize = 3;
 
@@ -59,6 +61,33 @@ fn read_hidden(prompt: &str) -> io::Result<Option<String>> {
     end
 }
 
+/// Asks whether to set one now; a yes unless the answer starts with `n`.
+pub fn wanted(input: &mut dyn BufRead) -> io::Result<bool> {
+    eprint!(
+        "No terminal passphrase yet. It opens what only you may do here: approving, \
+         answering other programs, pausing, judging.\nSet one now? (Y/n) "
+    );
+    io::stderr().flush()?;
+    let mut line = String::new();
+    let read = input.read_line(&mut line)?;
+    Ok(read > 0 && !line.trim_start().starts_with(['n', 'N']))
+}
+
+/// Has the engine's own command set the passphrase at this terminal, as
+/// `aive desk --set-passphrase` does. It says itself why it did not.
+pub fn set(engine: &Launcher) -> io::Result<bool> {
+    for _ in 0..TRIES {
+        if engine
+            .command(&["desk", "--set-passphrase"])
+            .status()?
+            .success()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Asks until the desk opens or the keeper passes (Enter on nothing, or three
 /// misses). `None` for Ctrl-C.
 pub fn ask(client: &mut ControlClient) -> io::Result<Option<bool>> {
@@ -96,6 +125,13 @@ mod tests {
         press(&mut line, KeyCode::Char('s'));
         assert_eq!(press(&mut line, KeyCode::Enter), Typed::Done);
         assert_eq!(line, "crows");
+    }
+
+    #[test]
+    fn one_is_offered_and_declined_only_by_a_no() {
+        let offered = |answer: &str| wanted(&mut answer.as_bytes()).unwrap();
+        assert!(offered("\n") && offered("y\n"));
+        assert!(!offered("n\n") && !offered(" No\n") && !offered(""));
     }
 
     #[test]

@@ -10,6 +10,7 @@ It can attach to the desktop app instead, plays a simulation, and
 ~~~sh
 aive-cli                                   # your hives and swarms; starts the engine
 aive-cli --app                             # the desktop app's, with its control API on
+aive-cli --set-passphrase                  # change the terminal passphrase, then go on
 aive-cli --headless                        # hives, swarms and what waits, once
 aive-cli --scenario hygiene_cascade        # the simulation
 aive-cli --scenario hygiene_cascade --seed 424242 --record run.aive-replay.jsonl
@@ -63,8 +64,9 @@ before the question was drawn counts for nothing. A new or drafted hive gets the
 queen, without whom it cannot start.
 
 `S`, `p`, `g`, `b`, `a`, `m`, `t` and the More screen's `e`, `o`, `n`, `c` are yours alone: they
-need your terminal passphrase, set with `aive desk --set-passphrase` (with
-`--app`, in the app under This device, Control API). `aive-cli` asks for it when it
+need your terminal passphrase. While none is set, `aive-cli` offers to set one
+as it starts, and `aive-cli --set-passphrase` changes it (with `--app`, it is set
+in the app under This device, Control API). `aive-cli` asks for it when it
 starts; Enter on nothing only looks. The key it makes from it is never given to
 connected agents and is kept nowhere. `aive serve` keeps
 no scores, caps, memory or MCP host, and says it cannot where asked; its

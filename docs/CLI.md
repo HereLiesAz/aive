@@ -2,7 +2,7 @@
 
 `aive` runs the **real shared workflow engine** without the desktop app. It owns provider sessions, the workflow coordinator, recovery, and a distinct durable SQLite state store. No GUI or desktop process is required.
 
-[`aive-cli`](../rust/crates/aive-cli/README.md) is the full-screen terminal program over that engine: type `aive-cli` and it starts the engine, and stops it when you leave. It attaches to an `aive serve` already running, and with `--app` to the desktop app.
+[`aive-cli`](../rust/crates/aive-cli/README.md) is the full-screen terminal program over that engine: type `aive-cli` and it starts the engine, and stops it when you leave. It attaches to an `aive serve` already running, and with `--app` to the desktop app. The first time, it offers to set your terminal passphrase.
 
 ## Install
 

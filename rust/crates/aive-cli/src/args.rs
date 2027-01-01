@@ -45,6 +45,8 @@ pub struct Options {
     pub fork: Option<String>,
     /// Attach to the desktop app instead of running the engine.
     pub app: bool,
+    /// Set or change the terminal passphrase, then go on.
+    pub set_passphrase: bool,
 }
 
 impl Default for Options {
@@ -64,6 +66,7 @@ impl Default for Options {
             rules: Rules::default(),
             fork: None,
             app: false,
+            set_passphrase: false,
         }
     }
 }
@@ -88,7 +91,8 @@ pub const HELP: &str = "\
 aive-cli - native terminal front end for The Aive swarm
 
 USAGE:
-  aive-cli [--app]    your hives and swarms. Nothing else need be running: the
+  aive-cli [--app | --set-passphrase]
+                      your hives and swarms. Nothing else need be running: the
                       engine is started here and stopped on leaving
   aive-cli [--scenario NAME] [--seed N] [--record FILE]   the simulation
   aive-cli --replay FILE [--verify] [--headless] [--from-tick N]
@@ -99,6 +103,8 @@ USAGE:
 OPTIONS:
   --app              with no simulation option: attach to the desktop app
                      (with its control API on) and start no engine
+  --set-passphrase   set or change the terminal passphrase first (offered by
+                     itself while none is set)
   --scenario NAME    synthetic scenario (default: hygiene_cascade)
   --seed N           PRNG seed (default: 424242)
   --record FILE      write an .aive-replay.jsonl journal while running
@@ -226,6 +232,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             "--replay" => o.replay = Some(value(args, &mut i, a)?.to_string()),
             "--verify" => o.verify = true,
             "--app" => o.app = true,
+            "--set-passphrase" => o.set_passphrase = true,
             "--headless" => o.headless = true,
             "--from-tick" => {
                 o.from_tick = Some(
@@ -275,8 +282,11 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     if o.verify && o.from_tick.is_some() {
         return Err("--verify cannot be combined with --from-tick".into());
     }
-    if simulation && o.app {
-        return Err("--app does not go with the simulation".into());
+    if simulation && (o.app || o.set_passphrase) {
+        return Err("--app and --set-passphrase do not go with the simulation".into());
+    }
+    if o.app && o.set_passphrase {
+        return Err("the desktop app sets its own passphrase (This device, Control API)".into());
     }
     Ok(if simulation {
         Command::Run(o)
@@ -302,6 +312,7 @@ mod tests {
         };
         assert!(o.app && o.headless);
         assert!(p("--app --seed 1").is_err());
+        assert!(p("--app --set-passphrase").is_err());
     }
 
     #[test]
