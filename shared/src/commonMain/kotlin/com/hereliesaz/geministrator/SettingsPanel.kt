@@ -196,7 +196,7 @@ internal fun SectionScreen(section: SettingsSection, settings: SettingsActions, 
     when (section) {
         SettingsSection.Sources -> settings.sources?.let { SourcesMenu(it, jump) }
         SettingsSection.Tools -> settings.tools?.let { ToolsSection(it) }
-        SettingsSection.Repositories -> settings.repositories?.let { RepositoriesSection(it) }
+        SettingsSection.Repositories -> settings.repositories?.let { RepositoriesSection(it, settings.memory?.keeper?.controller) }
         SettingsSection.Device -> settings.device?.let { DeviceSection(it) }
         SettingsSection.LocalAgents -> LocalAgentsSection()
         SettingsSection.Compute -> settings.compute?.let { ComputeSection(it) }

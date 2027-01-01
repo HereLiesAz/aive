@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Memory sync (2027-01-01)
+
+- **Added** **Sync memory** under the private repository (Settings › Repositories › GitHub), off until switched on: type a passphrase and press **Sync now** on each device, and each adds what the others remember. It only adds; keys and settings do not go; it does not run by itself. Not yet run.
+- **Changed** importing memory now also discards your own record when it comes back under an import id from a copy that held another version of it.
+
 ## Memory keeps the conversation, not the instructions (2027-01-01)
 
 - **Changed** Memory no longer banks the standing instructions a session is given: role and swarm instructions, how to ask and reach others, and the memory protocol. The plugin no longer banks the host's own instructions. What is said, thought and done is banked as before. Banks keep what they already hold.

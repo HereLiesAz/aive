@@ -250,12 +250,13 @@ private fun MemoryBackupOutcome.said(): Said = when (this) {
         if (unreadable == 0) Said(Res.string.memctl_backup_saved, listOf(where, banks))
         else Said(Res.string.memctl_backup_saved_partial, listOf(where, banks, unreadable))
     is MemoryBackupOutcome.Restored -> Said(Res.string.memctl_restore_done, listOf(banks))
-    is MemoryBackupOutcome.Failed -> Said(
-        when (failure) {
-            MemoryBackupFailure.UnsupportedVersion -> Res.string.memctl_backup_newer
-            MemoryBackupFailure.WrongPassphrase -> Res.string.memctl_backup_wrong_passphrase
-            MemoryBackupFailure.CryptoUnavailable -> Res.string.memctl_backup_no_crypto
-            MemoryBackupFailure.NotABackup, null -> Res.string.memctl_backup_not_a_backup
-        },
-    )
+    is MemoryBackupOutcome.Failed -> Said(failure.words())
+}
+
+/** The words for why sealed memory, a backup or the synced file, could not be used. */
+internal fun MemoryBackupFailure?.words(): StringResource = when (this) {
+    MemoryBackupFailure.UnsupportedVersion -> Res.string.memctl_backup_newer
+    MemoryBackupFailure.WrongPassphrase -> Res.string.memctl_backup_wrong_passphrase
+    MemoryBackupFailure.CryptoUnavailable -> Res.string.memctl_backup_no_crypto
+    MemoryBackupFailure.NotABackup, null -> Res.string.memctl_backup_not_a_backup
 }

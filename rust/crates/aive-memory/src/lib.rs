@@ -8,6 +8,7 @@ pub mod bank;
 pub mod bridge;
 pub mod consolidate;
 pub mod habits;
+pub mod imports;
 #[cfg(feature = "minilm")]
 pub(crate) mod ort_env;
 pub mod pin;

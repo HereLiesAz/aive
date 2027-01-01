@@ -25,6 +25,24 @@ use aive_memory::recall::{
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
+/// An id an import made, taken apart (`aive_memory::imports`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ImportedIdParts {
+    /// The content mark of the record as it came in.
+    pub mark: String,
+    /// The id it had where it came from.
+    pub base: String,
+}
+
+/// The mark and first id of `id`; `None` when no import made it. Pure.
+#[uniffi::export]
+pub fn imported_id_parts(id: String) -> Option<ImportedIdParts> {
+    aive_memory::imports::imported_id(&id).map(|parts| ImportedIdParts {
+        mark: parts.mark.to_string(),
+        base: parts.base.to_string(),
+    })
+}
+
 /// Which kind of node a recall returns (Kotlin `MemoryResolution`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum RecallResolution {
