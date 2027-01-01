@@ -412,7 +412,7 @@ private fun Workspace(model: HudModel, c: HudCommands) {
           PresentDialog(DialogId.Creature, { c.closeCard?.invoke() }) {
             // In the column the card is given a height and scrolls inside it; here the column scrolls, and a scroll inside it would be measured unbounded.
             Column(
-                Modifier.fillMaxWidth().dialogSurface().then(if (docked) Modifier.scrollWithArrows() else Modifier).padding(DIALOG_PAD),
+                Modifier.fillMaxWidth().dialogSurface(moodWash(card.facts.mood)).then(if (docked) Modifier.scrollWithArrows() else Modifier).padding(DIALOG_PAD),
             ) {
                 CardTitleRow(c) { Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 30.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Text(card.subtitle.uppercase(), style = capsStyle(10), modifier = Modifier.padding(top = 2.dp))
@@ -531,7 +531,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
             }
             if (wide) Column(
                 Modifier.align(Alignment.TopEnd).padding(top = hudBandBottom(true) + 12.dp, end = 24.dp, bottom = 96.dp).width(DialogWidths.SideCard)
-                    .dialogSurface().scrollWithArrows().padding(DIALOG_PAD),
+                    .dialogSurface(moodWash(card.facts.mood)).scrollWithArrows().padding(DIALOG_PAD),
             ) { body() } else CreatureCardSheet(card, c, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp), body)
         }
         if (wide) {

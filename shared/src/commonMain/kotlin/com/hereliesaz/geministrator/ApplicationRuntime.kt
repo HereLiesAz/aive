@@ -3638,7 +3638,10 @@ class ApplicationRuntime private constructor(
     }
 
     private fun presentationOf(project: Project, definition: WorkflowDefinition, run: WorkflowRun) =
-        LiveWorkflowPresentation(project = project, definition = definition, run = run, roles = roles, queen = queenNotesFor(definition, run))
+        LiveWorkflowPresentation(
+            project = project, definition = definition, run = run, roles = roles, queen = queenNotesFor(definition, run),
+            stalledForMinutes = queenStalled[run.id.value],
+        )
 
     private fun publishCurrent() {
         val snapshot = current

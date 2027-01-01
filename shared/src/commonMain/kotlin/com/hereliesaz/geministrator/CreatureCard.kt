@@ -146,6 +146,8 @@ internal data class CreatureCardFacts(
     val leftOut: Map<LeftOutKind, Int> = emptyMap(),
     /** It hatched from a swarm whose result is now judged poor. It works on as before. */
     val bornOfPoor: Boolean = false,
+    /** The trouble that tints its card; null where there is none. */
+    val mood: Mood? = null,
 )
 
 internal fun LeftOutKind.label(): org.jetbrains.compose.resources.StringResource = when (this) {
@@ -224,6 +226,7 @@ internal fun creatureCardFacts(
         measures, roleLines, stepLines, edit, collaboration, inDispute,
         sourceFever = readSourceFever(run, reports, usualPace)[taskId], leftOut = reportedLeftOut(run, reports)[taskId].orEmpty(),
         bornOfPoor = role?.hatchedFromRunId?.let { it in swarmMarks.keeperPoor } == true,
+        mood = creatureMood(taskRun, needs),
     )
 }
 
@@ -419,7 +422,7 @@ internal const val MAX_ASSIGN_CHARS = 4_000
  */
 @Composable
 internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier = Modifier, body: @Composable () -> Unit) {
-    Column(modifier.fillMaxWidth().sheetHeight().dialogSurface().scrollWithArrows().padding(DIALOG_PAD)) { body() }
+    Column(modifier.fillMaxWidth().sheetHeight().dialogSurface(moodWash(card.facts.mood)).scrollWithArrows().padding(DIALOG_PAD)) { body() }
 }
 
 @Composable

@@ -25,6 +25,8 @@ data class LiveWorkflowPresentation(
     val roles: Collection<RoleDefinition>,
     /** What the queen says about this run in Messages: derived on every publish, never stored. */
     val queen: List<com.hereliesaz.geministrator.queen.QueenNote> = emptyList(),
+    /** Whole minutes nothing in the swarm has moved, once that counts as a stall; null when it is not stalled. */
+    val stalledForMinutes: Int? = null,
 )
 
 internal data class WorkflowMindMapProjection(
