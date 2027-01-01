@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator.queen
 
+import com.hereliesaz.geministrator.EcologyValueBook
+import com.hereliesaz.geministrator.SUGGEST_COOLDOWN_MINUTES
+import com.hereliesaz.geministrator.SUGGEST_DISMISSED_DAYS
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
@@ -77,13 +80,13 @@ enum class QueenAction {
 /** The ledger row a suggestion note stands for, and whether accepting it asks first. */
 data class QueenSuggestionRef(val proposalId: String, val action: QueenAction, val confirm: Boolean)
 
-/** How often the queen suggests. The keeper's Quiet and Helpful levels set only how many may wait at once. */
+/** How often the queen suggests unless an agent queen sets other times. The keeper's Quiet and Helpful levels set only how many may wait at once. */
 object QueenPacing {
     /** Between one new suggestion and the next, in a run. */
-    const val COOLDOWN_MILLIS: Long = 15L * 60_000L
+    const val COOLDOWN_MILLIS: Long = SUGGEST_COOLDOWN_MINUTES * 60_000L
 
     /** A suggestion the keeper dismissed is not offered again, for the same step and action, for this long (any run). */
-    const val DISMISSED_MEMORY_MILLIS: Long = 14L * 24 * 3_600_000L
+    const val DISMISSED_MEMORY_MILLIS: Long = SUGGEST_DISMISSED_DAYS * 86_400_000L
 }
 
 /** The subject a run-wide suggestion (the allowance, resting) is filed under. */
@@ -242,6 +245,7 @@ internal fun queenNewProposals(
     level: QueenLevel,
     now: Long,
 ): List<ImprovementProposal> {
+    val values = EcologyValueBook.at(run.createdAtEpochMillis)
     val made = askQueenRules<SignalsPacing, SignalsProposed?>(
         "signals.newProposal",
         SignalsPacing(
@@ -251,8 +255,8 @@ internal fun queenNewProposals(
             rows = existing.map(::signalsRow),
             level = level.name,
             now = now,
-            cooldownMillis = QueenPacing.COOLDOWN_MILLIS,
-            dismissedMemoryMillis = QueenPacing.DISMISSED_MEMORY_MILLIS,
+            cooldownMillis = values.suggestCooldownMinutes * 60_000L,
+            dismissedMemoryMillis = values.suggestDismissedDays * 86_400_000L,
         ),
     ) ?: return emptyList()
     val candidate = candidates[made.index]

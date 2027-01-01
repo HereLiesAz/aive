@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{read, unknown, write};
 
-mod counting;
+pub(crate) mod counting;
 mod suggestions;
 mod update;
 
@@ -128,6 +128,18 @@ pub(crate) struct Swarm {
     run: Run,
     roles: Vec<Role>,
     spent: HashMap<String, i64>,
+    limits: Limits,
+}
+
+/// The warning thresholds an agent queen has set; each one unset stands at what the counting rules use.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct Limits {
+    budget_percent: Option<i64>,
+    cost_pace_percent: Option<i64>,
+    steps_left_percent: Option<i64>,
+    failed_attempts: Option<i64>,
+    blocked_steps: Option<i64>,
 }
 
 impl Run {
@@ -287,6 +299,7 @@ pub(crate) mod fixtures {
             run: run(task_runs),
             roles: vec![engineer(None)],
             spent: HashMap::new(),
+            limits: Limits::default(),
         }
     }
 }

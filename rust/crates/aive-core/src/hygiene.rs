@@ -179,10 +179,42 @@ pub(crate) fn utf16_cmp(x: &str, y: &str) -> std::cmp::Ordering {
     x.encode_utf16().cmp(y.encode_utf16())
 }
 
+/// The Echo, in hundredths, at which a creature is fevered and septic and what a
+/// septic producer adds to its readers. An agent queen may set these
+/// (`aive-queen`, `authority`); the defaults are the constants above.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EchoLimits {
+    /// From here a creature ignores criticism.
+    pub fevered: i32,
+    /// From here a producer's output carries contagion.
+    pub septic: i32,
+    /// What that contagion adds to a reader.
+    pub contagion: i32,
+}
+
+impl Default for EchoLimits {
+    fn default() -> Self {
+        Self {
+            fevered: ECHO_FEVERED,
+            septic: ECHO_SEPTIC,
+            contagion: ECHO_SEPTIC_CONTAGION,
+        }
+    }
+}
+
+/// [`advance_echo_with`] at the default limits.
+pub fn advance_echo(balances: &mut BTreeMap<u32, i32>, steps: &[EchoStep]) {
+    advance_echo_with(balances, steps, &EchoLimits::default());
+}
+
 /// Applies steps in `(time, a, b, kind)` order exactly as `EchoHistory.advance`
 /// does (`CreatureNeeds.kt:329-338`): a fevered role ignores criticism, a read of
 /// a septic producer adds contagion, and balances clamp to `0..=ECHO_MAX`.
-pub fn advance_echo(balances: &mut BTreeMap<u32, i32>, steps: &[EchoStep]) {
+pub fn advance_echo_with(
+    balances: &mut BTreeMap<u32, i32>,
+    steps: &[EchoStep],
+    limits: &EchoLimits,
+) {
     let mut order: Vec<&EchoStep> = steps.iter().collect();
     order.sort_by(|x, y| {
         x.time
@@ -193,17 +225,19 @@ pub fn advance_echo(balances: &mut BTreeMap<u32, i32>, steps: &[EchoStep]) {
     });
     for step in order {
         let current = balances.get(&step.role).copied().unwrap_or(0);
-        let delta =
-            if step.kind == EchoStepKind::Criticism && step.delta < 0 && current >= ECHO_FEVERED {
-                0
-            } else {
-                step.delta
-            };
+        let delta = if step.kind == EchoStepKind::Criticism
+            && step.delta < 0
+            && current >= limits.fevered
+        {
+            0
+        } else {
+            step.delta
+        };
         let mut value = current + delta;
         if step.kind == EchoStepKind::Read {
             if let Some(src) = step.source {
-                if src != step.role && balances.get(&src).copied().unwrap_or(0) >= ECHO_SEPTIC {
-                    value += ECHO_SEPTIC_CONTAGION;
+                if src != step.role && balances.get(&src).copied().unwrap_or(0) >= limits.septic {
+                    value += limits.contagion;
                 }
             }
         }

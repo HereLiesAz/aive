@@ -74,7 +74,23 @@ A queen is an agent queen when a model can speak for her and her creature (the o
 | Rewrite a creature's instructions, rename or describe it, move it to another Source, put it to sleep, wake it, make one from another | From the next swarm |
 | Set the values below | For swarms made after the change, so records already written are not reread |
 
-Values she may set: the trophic pot (`start`, `read`, `approval`, `barren`, `fed`, `hungry`), `mutation.chance`, `mutation.echoThatAdds`, `inbreeding.kinship`, `inbreeding.rate`, and Echo's `ownOutput`, `nearClone` and `strangerPerPoint`. Each has bounds.
+Values she may set, each with bounds. Each starts at the number the rule was written with, so nothing changes until she sets one (names and bounds: `authority.rs`; the app's defaults: `EcologyValues.kt`).
+
+| Area | Values |
+|---|---|
+| Trophic pot | `trophic.start`, `read`, `approval`, `barren`, `fed`, `hungry` |
+| Echo | `echo.ownOutput` (memory a creature wrote counts the same), `nearClone`, `strangerBelow`, `strangerFrom`, `strangerPerPoint`, `criticismBelow`, `criticismPerPoint`, `selfAbsorbed`, `fevered`, `septic`, `contagion` |
+| Kinship | `kinship.source`, `model`, `instructions`, `contract`, `nearClone` |
+| Integrity | `integrity.retry`, `failure`, `septic`, `synapse` |
+| Birth | `mutation.chance`, `echoThatAdds`, `echoPercent`; `inbreeding.kinship`, `rate`; `birth.inheritShare`, `hatchParents`, `pollenParents`, `pollenBlock` |
+| Life signals | `life.overdrivenProducers`, `lowBudgetPercent`, `feverRequests`, `feverSlowness`, `feverMinRecords`, `feverFailedTasks` |
+| Disputes | `dispute.rounds` (until she sets it, the rounds you adopted), `minimumRounds` |
+| Retry | `retry.baseMillis`, `maxMillis`: the wait after a Source's own failure |
+| What you are told | `warn.stallMinutes`, `budgetPercent`, `costPacePercent`, `costPaceStepsLeftPercent`, `failedAttempts`, `blockedSteps`; `suggest.cooldownMinutes`, `dismissedDays` |
+| Who is asked for help | `peer.weightRelevance`, `weightHistory`, `weightCapacity`, `exploreBudget`, `provenBudget`, `historyHalf`, `maxPending`, `wakes`, `wakeCooldownSeconds`, `wakeWindowMinutes` |
+| Choice by record | `choice.explorePercent`, `minResults` |
+
+A value read for a swarm is the one that stood when that swarm was made. Choices made outside any swarm's record (who is asked for help, which Source is picked by record, which creature is better fed) take the value as it stands.
 
 **Denied, in code.** A change with an operation or a field outside the set is refused whole.
 
@@ -91,7 +107,14 @@ Every change, made or refused, is kept with her reason and what it wrote over, s
 
 **Defaults, not ruled:** the turn's timing; the Antagonist out of her reach; the trophic value of an approval by a creature counted as ecology; values taking hold for later swarms; creature changes taking hold from the next swarm; a creature she makes not being hatched, so it does not starve.
 
-**Not yet hers:** the Antagonist's counts and takeover rules, memory consolidation's likeness threshold, the constants of Echo's effects, a creature's Echo and reserve directly, and the dish's mutation rate.
+**Not yet hers:**
+
+- The Antagonist's counts and takeover rules: refused.
+- Memory consolidation's likeness threshold and the other memory values; planning and training limits.
+- A creature's Echo and reserve directly.
+- How many steps of a swarm run at once: a setting of each swarm, not a value a rule reads, so it needs a change of its own kind.
+- The two timeouts after which a step comes to you: that is when you are asked.
+- The app's own retry after its own errors, the limit on one dispute model call, and the peer mailbox's queue sizes (all mail, per sender, invitees): the app's working, not the ecology's.
 
 ## The values and how they are tuned (`ScoreValues.kt`)
 

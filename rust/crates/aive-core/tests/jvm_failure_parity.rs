@@ -105,6 +105,7 @@ fn parse(line: &str) -> Input {
         allow_retry: f[5] == "1",
         allow_reassign: f[6] == "1",
         now_epoch_millis: f[10].parse().unwrap(),
+        waits: Default::default(),
         tasks,
     }
 }

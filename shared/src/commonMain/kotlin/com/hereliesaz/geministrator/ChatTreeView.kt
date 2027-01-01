@@ -32,8 +32,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.workflow.ArgumentKind
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.log_group_app
+import com.hereliesaz.geministrator.resources.log_argument_dispute
+import com.hereliesaz.geministrator.resources.log_argument_messages
+import com.hereliesaz.geministrator.resources.log_argument_ruling
+import com.hereliesaz.geministrator.resources.log_argument_takeover
 import com.hereliesaz.geministrator.resources.log_group_thought
 import com.hereliesaz.geministrator.resources.log_tree_close
 import com.hereliesaz.geministrator.resources.log_tree_open
@@ -90,7 +95,7 @@ internal fun ChatTreeView(log: WorldLog, lines: List<LogLine>, presentation: Liv
     }
 
     @Composable
-    fun EntryLine(line: LogLine, title: String) {
+    fun EntryLine(line: LogLine, title: String?) {
         Column(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(vertical = ChatSpacing.ENTRY_PADDING)) {
                 LogLineContent(line, wholeOpen == line, { wholeOpen = if (wholeOpen == line) null else line }, follow, hideSpeaker = title)
@@ -120,6 +125,17 @@ internal fun ChatTreeView(log: WorldLog, lines: List<LogLine>, presentation: Liv
             node.entries.forEachIndexed { n, entry ->
                 when (entry) {
                     is ChatEntry.One -> EntryLine(entry.line, node.title)
+                    is ChatEntry.Argument -> {
+                        // Shut until the keeper opens it; open, every turn is whole under its speaker's name.
+                        val aKey = "$key!${entry.argument.id}"
+                        val aOpen = isOpen(aKey)
+                        val word = argumentTitle(entry.argument)
+                        TreeRow(
+                            glyph = "", title = word, summary = null, millis = null, badge = entry.count, bold = false, lit = false, open = aOpen,
+                            label = stringResource(if (aOpen) Res.string.log_tree_close else Res.string.log_tree_open, word),
+                        ) { chosen[aKey] = !aOpen }
+                        if (aOpen) Column(Modifier.guide().padding(start = ChatMargins.INDENT)) { entry.lines.forEach { EntryLine(it, null) } }
+                    }
                     is ChatEntry.Group -> {
                         val gKey = "$key#$n"
                         val gOpen = isOpen(gKey)
@@ -137,6 +153,18 @@ internal fun ChatTreeView(log: WorldLog, lines: List<LogLine>, presentation: Liv
     }
 
     Column(modifier) { Level(shown) }
+}
+
+/** What an argument's row is called. */
+@Composable
+private fun argumentTitle(argument: LogArgument): String {
+    val names = argument.names.joinToString(", ")
+    return when (ArgumentKind.entries.firstOrNull { it.name == argument.kind }) {
+        ArgumentKind.Takeover -> stringResource(Res.string.log_argument_takeover, names)
+        ArgumentKind.Dispute -> stringResource(Res.string.log_argument_dispute, names)
+        ArgumentKind.Ruling -> stringResource(Res.string.log_argument_ruling, names)
+        ArgumentKind.Messages, null -> stringResource(Res.string.log_argument_messages, names)
+    }
 }
 
 /** The thin line down the left of a node's contents that joins what is under it to its row. */

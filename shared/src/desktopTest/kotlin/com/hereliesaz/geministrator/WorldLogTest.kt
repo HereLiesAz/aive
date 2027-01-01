@@ -155,6 +155,24 @@ class WorldLogSourcesTest {
     }
 
     @Test
+    fun anArgumentsTurnsAreLoggedOnceAndWholeUnderOneCreature() {
+        val feed = com.hereliesaz.geministrator.workflow.ArgumentFeed()
+        val words = "First paragraph.\n\n" + "long ".repeat(200).trim()
+        fun say(run: String, speaker: String, text: String, under: String?) = feed.say(
+            run, "takeover:0:s:1", com.hereliesaz.geministrator.workflow.ArgumentKind.Takeover, listOf("scout"), speaker, under, text,
+        )
+        say("r", "antagonist", words, null)
+        say("r", "orchestrator", "No.", null)
+        say("another-run", "antagonist", "Not this run's.", null)
+        val log = WorldLog()
+        log.argumentsSaid(feed.turns.value, presentation())
+        log.argumentsSaid(feed.turns.value, presentation())
+        assertEquals(listOf(words, "No."), log.lines.map { it.text })
+        assertEquals(listOf(LogVoice.Agent, LogVoice.Queen), log.lines.map { it.voice })
+        assertTrue(log.lines.all { it.committed && it.whole == null && it.argument?.id == "r/takeover:0:s:1" })
+    }
+
+    @Test
     fun runEventsAPersonNeedsJoinTheLogOnceAndBookkeepingDoesNot() {
         val run = com.hereliesaz.geministrator.domain.WorkflowRunId("r")
         val task = com.hereliesaz.geministrator.domain.TaskDefinitionId("t")

@@ -154,6 +154,13 @@ internal suspend fun ApplicationRuntime.driveTrainingRound(runId: String, first:
                             memory.configuredVoice(it, BuiltInRoles.Antagonist.id.value, conversationId, configuredRoles)
                         },
                         mayCall = wired?.mayCall ?: { true },
+                        said = { by, words ->
+                            com.hereliesaz.geministrator.workflow.ArgumentFeed.Shared.say(
+                                run.id.value, "ruling:${info.round}", com.hereliesaz.geministrator.workflow.ArgumentKind.Ruling,
+                                listOf(info.round.toString()),
+                                (if (by == "Nanny") HallMonitorRole.id else BuiltInRoles.Antagonist.id).value, null, words,
+                            )
+                        },
                     )
                 } finally {
                     memory.flushReplies()

@@ -46,7 +46,7 @@ pub mod signals;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 71;
+pub const ABI_VERSION: u32 = 72;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
@@ -198,6 +198,18 @@ fn ordered_time(millis: i64) -> u64 {
     (millis as u64) ^ (1 << 63)
 }
 
+/// The Echo thresholds in force for a run, in hundredths
+/// (`aive_core::hygiene::EchoLimits`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct EchoLimits {
+    /// From here a creature ignores criticism.
+    pub fevered: i32,
+    /// From here a producer's output carries contagion.
+    pub septic: i32,
+    /// What that contagion adds to a reader.
+    pub contagion: i32,
+}
+
 /// Applies one run's Echo steps to the starting balances and returns every
 /// balance afterwards: the starting roles first, in the order given, then roles
 /// that appear only in steps, in order of first appearance.
@@ -209,6 +221,7 @@ fn ordered_time(millis: i64) -> u64 {
 pub fn advance_echo_balances(
     balances: Vec<RoleBalance>,
     steps: Vec<EchoStepRecord>,
+    limits: EchoLimits,
 ) -> Result<Vec<RoleBalance>, FfiError> {
     let mut table = RoleTable::default();
     let mut state: BTreeMap<u32, i32> = BTreeMap::new();
@@ -237,7 +250,15 @@ pub fn advance_echo_balances(
             source,
         });
     }
-    hygiene::advance_echo(&mut state, &core_steps);
+    hygiene::advance_echo_with(
+        &mut state,
+        &core_steps,
+        &hygiene::EchoLimits {
+            fevered: limits.fevered,
+            septic: limits.septic,
+            contagion: limits.contagion,
+        },
+    );
     Ok(table
         .names
         .iter()
@@ -654,6 +675,14 @@ mod tests {
         assert!(refuse(vec![], vec![], vec![], 1).is_none());
     }
 
+    fn limits() -> EchoLimits {
+        EchoLimits {
+            fevered: hygiene::ECHO_FEVERED,
+            septic: hygiene::ECHO_SEPTIC,
+            contagion: hygiene::ECHO_SEPTIC_CONTAGION,
+        }
+    }
+
     #[test]
     fn abi_version_is_exported() {
         assert_eq!(abi_version(), ABI_VERSION);
@@ -675,6 +704,7 @@ mod tests {
                 ),
                 step(3, "t", "s", "qa", -500, EchoKind::Read, Some("engineer")),
             ],
+            limits(),
         )
         .unwrap();
         assert_eq!(out, vec![bal("engineer", 9_960), bal("qa", 0)]);
@@ -692,11 +722,31 @@ mod tests {
                 step(1, "a", "b", "fevered", -900, EchoKind::Criticism, None),
                 step(2, "a", "b", "reader", 40, EchoKind::Read, Some("septic")),
             ],
+            limits(),
         )
         .unwrap();
         assert_eq!(get(&out, "fevered"), Some(6_000));
         assert_eq!(get(&out, "reader"), Some(440));
         assert_eq!(get(&out, "septic"), Some(8_500));
+    }
+
+    #[test]
+    fn the_limits_in_force_are_the_ones_used() {
+        let out = advance_echo_balances(
+            vec![bal("held", 6_000), bal("giver", 5_000), bal("reader", 100)],
+            vec![
+                step(1, "a", "b", "held", -900, EchoKind::Criticism, None),
+                step(2, "a", "b", "reader", 40, EchoKind::Read, Some("giver")),
+            ],
+            EchoLimits {
+                fevered: 7_000,
+                septic: 5_000,
+                contagion: 100,
+            },
+        )
+        .unwrap();
+        assert_eq!(get(&out, "held"), Some(5_100));
+        assert_eq!(get(&out, "reader"), Some(240));
     }
 
     #[test]
@@ -708,6 +758,7 @@ mod tests {
                 step(3, "a", "b", "r", -2_000, EchoKind::Read, None),
                 step(-5, "a", "b", "r", -900, EchoKind::Criticism, None),
             ],
+            limits(),
         )
         .unwrap();
         // The criticism came first and was ignored (fevered at 6500); then the read took 2000.
@@ -726,6 +777,7 @@ mod tests {
                 step(1, wide, "b", "r", -2_000, EchoKind::Read, None),
                 step(1, emoji, "b", "r", -900, EchoKind::Criticism, None),
             ],
+            limits(),
         )
         .unwrap();
         assert_eq!(out, vec![bal("r", 4_500)]);
@@ -733,13 +785,17 @@ mod tests {
 
     #[test]
     fn duplicate_starting_role_is_refused() {
-        let err = advance_echo_balances(vec![bal("r", 1), bal("r", 2)], vec![]).unwrap_err();
+        let err =
+            advance_echo_balances(vec![bal("r", 1), bal("r", 2)], vec![], limits()).unwrap_err();
         assert_eq!(err, FfiError::DuplicateRole { role: "r".into() });
     }
 
     #[test]
     fn no_steps_returns_the_balances_unchanged() {
         let start = vec![bal("b", 7), bal("a", 3)];
-        assert_eq!(advance_echo_balances(start.clone(), vec![]).unwrap(), start);
+        assert_eq!(
+            advance_echo_balances(start.clone(), vec![], limits()).unwrap(),
+            start
+        );
     }
 }

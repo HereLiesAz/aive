@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.queen
 
 import com.hereliesaz.geministrator.CreatureTab
+import com.hereliesaz.geministrator.EcologyValueBook
 import com.hereliesaz.geministrator.creatureNeedsYou
 import com.hereliesaz.geministrator.domain.ApprovalPolicy
 import com.hereliesaz.geministrator.domain.RoleDefinition
@@ -85,12 +86,23 @@ internal data class SignalsRun(
 @Serializable
 internal data class SignalsRole(val id: String, val name: String, val label: String, val budget: Long?)
 
+/** The warning thresholds an agent queen has set; an absent one stands at what her Rust rules use. */
+@Serializable
+internal data class SignalsLimits(
+    val budgetPercent: Int? = null,
+    val costPacePercent: Int? = null,
+    val stepsLeftPercent: Int? = null,
+    val failedAttempts: Int? = null,
+    val blockedSteps: Int? = null,
+)
+
 @Serializable
 internal data class SignalsSwarm(
     val steps: List<SignalsStep>,
     val run: SignalsRun,
     val roles: List<SignalsRole>,
     val spent: Map<String, Long>,
+    val limits: SignalsLimits = SignalsLimits(),
 )
 
 internal fun signalsStep(task: TaskDefinition): SignalsStep = SignalsStep(
@@ -166,7 +178,15 @@ internal fun signalsSwarm(
     steps: List<SignalsStep> = definition.tasks.map(::signalsStep),
 ): SignalsSwarm {
     val named = (run.taskRuns.values.mapNotNull { it.assignedRoleId } + definition.tasks.mapNotNull { it.roleId }).toSet()
+    val values = EcologyValueBook.at(run.createdAtEpochMillis)
     return SignalsSwarm(
+        limits = SignalsLimits(
+            budgetPercent = values.warnBudgetPercent,
+            costPacePercent = values.warnCostPacePercent,
+            stepsLeftPercent = values.warnStepsLeftPercent,
+            failedAttempts = values.warnFailedAttempts,
+            blockedSteps = values.warnBlockedSteps,
+        ),
         steps = steps,
         run = signalsRun(definition, run),
         roles = roles.filter { it.id in named }

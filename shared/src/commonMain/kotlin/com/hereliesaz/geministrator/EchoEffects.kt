@@ -42,6 +42,7 @@ internal fun memoryEchoSteps(
     if (memoryAuthors.isEmpty()) return emptyList()
     val definition = run.definitionSnapshot ?: return emptyList()
     val tasks = definition.tasks.associateBy { it.id }
+    val values = EcologyValueBook.at(run.createdAtEpochMillis)
     return reportedMemoryReads(run, reports).mapNotNull { (taskId, nodes) ->
         val target = run.taskRuns[taskId] ?: return@mapNotNull null
         val task = tasks[taskId] ?: return@mapNotNull null
@@ -54,7 +55,7 @@ internal fun memoryEchoSteps(
                 event.providerId == target.assignedProviderId && event.providerRunId == target.providerRunId &&
                 event.tokensAvoided == 0L && event.deliveredMemoryAddresses != null
         }.minOfOrNull { it.occurredAtEpochMillis } ?: return@mapNotNull null
-        EchoStep(time, taskId.value, "memory", own.id, 60, EchoStepKind.Memory, null)
+        EchoStep(time, taskId.value, "memory", own.id, values.echoOwnOutput, EchoStepKind.Memory, null)
     }
 }
 
@@ -71,6 +72,7 @@ internal fun criticismEchoSteps(
     val definition = run.definitionSnapshot ?: return emptyList()
     val tasks = definition.tasks.associateBy { it.id }
     val deliveries = reportedArtifactDeliveries(run, reports)
+    val values = EcologyValueBook.at(run.createdAtEpochMillis)
     return definition.tasks.mapNotNull { review ->
         val reviewRun = run.taskRuns[review.id] ?: return@mapNotNull null
         if (!(reviewRun.executor ?: review.effectiveExecutor()).isAgent) return@mapNotNull null
@@ -90,8 +92,8 @@ internal fun criticismEchoSteps(
                 event.tokensAvoided == 0L && event.deliveredArtifactIds.orEmpty().any { it in criticism }
         }.minOfOrNull { it.occurredAtEpochMillis } ?: return@mapNotNull null
         val kinship = configurationKinship(producer, producerRun.assignedProviderId?.value, reviewer,
-            reviewRun.assignedProviderId?.value, models[producerId], models[review.id]) ?: return@mapNotNull null
-        val delta = -15 * max(0, 90 - kinship)
+            reviewRun.assignedProviderId?.value, models[producerId], models[review.id], values) ?: return@mapNotNull null
+        val delta = -values.criticismPerPoint * max(0, values.criticismBelow - kinship)
         if (delta == 0) return@mapNotNull null
         EchoStep(time, producerId.value, review.id.value, producer.id, delta, EchoStepKind.Criticism, null)
     }

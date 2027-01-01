@@ -193,6 +193,8 @@ internal fun WorldPrompts(
     // Their reasoning, steps and the notes they pass one another, and the app's own journal, join the log as they are recorded.
     val activity by com.hereliesaz.geministrator.workflow.SessionActivityFeeds.Shared.feeds.collectAsState()
     LaunchedEffect(activity, liveWorkflow) { log.activitySaid(activity, liveWorkflow) }
+    val arguments by com.hereliesaz.geministrator.workflow.ArgumentFeed.Shared.turns.collectAsState()
+    LaunchedEffect(arguments, liveWorkflow) { log.argumentsSaid(arguments, liveWorkflow) }
     val journal by com.hereliesaz.geministrator.log.AppLog.Shared.lines.collectAsState()
     LaunchedEffect(journal) { log.appLogged(journal) }
     // What waits on an answer, for the mailbox's badge: the platform's asks, an MCP server's consent and question, an agent's question, the

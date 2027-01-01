@@ -1,5 +1,15 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.EcologyValues
+import com.hereliesaz.geministrator.PEER_EXPLORE_BUDGET
+import com.hereliesaz.geministrator.PEER_MAX_PENDING
+import com.hereliesaz.geministrator.PEER_PROVEN_BUDGET
+import com.hereliesaz.geministrator.PEER_WAKES
+import com.hereliesaz.geministrator.PEER_WAKE_COOLDOWN_SECONDS
+import com.hereliesaz.geministrator.PEER_WAKE_WINDOW_MINUTES
+import com.hereliesaz.geministrator.PEER_WEIGHT_CAPACITY
+import com.hereliesaz.geministrator.PEER_WEIGHT_HISTORY
+import com.hereliesaz.geministrator.PEER_WEIGHT_RELEVANCE
 import com.hereliesaz.geministrator.orchestration.routingTextSimilarity
 
 /** One eligible recipient with the observed facts attention scoring may use. */
@@ -21,47 +31,51 @@ data class PeerAttentionScore(val id: String, val score: Double, val relevance: 
  * Pure, deterministic ranking of recipients for a peer note: relevance of the expertise text to the
  * note (the router's own embedder similarity), observed relationship history (saturating, so one
  * favourite cannot drown out relevance) and remaining capacity. Candidates at or over
- * [maxPending] are dropped. Ties break by id.
+ * [maxPending] are dropped. Ties break by id. The weights, budgets and limits here are what stands unless an agent queen
+ * has set others ([EcologyValues]).
  */
 object PeerAttention {
-    const val MAX_PENDING = 4
-    const val WEIGHT_RELEVANCE = 0.6
-    const val WEIGHT_HISTORY = 0.15
-    const val WEIGHT_CAPACITY = 0.25
+    const val MAX_PENDING = PEER_MAX_PENDING
+    const val WEIGHT_RELEVANCE = PEER_WEIGHT_RELEVANCE / 100.0
+    const val WEIGHT_HISTORY = PEER_WEIGHT_HISTORY / 100.0
+    const val WEIGHT_CAPACITY = PEER_WEIGHT_CAPACITY / 100.0
 
     /**
      * The exploration budget: at most this much of a score may come from how little is known of a partner (see [PartnerUncertainty]),
      * so a relevant partner never heard from can edge ahead of a slightly more relevant familiar one, and relevance still dominates.
      */
-    const val EXPLORATION_BUDGET = 0.1
+    const val EXPLORATION_BUDGET = PEER_EXPLORE_BUDGET / 100.0
 
     /**
      * At most this much of a score comes from how a partner's finished work has turned out. It is multiplied by relevance, so it never lifts
      * an irrelevant partner, and a partner with no finished work is neither helped nor held back.
      */
-    const val PROVEN_BUDGET = 0.1
+    const val PROVEN_BUDGET = PEER_PROVEN_BUDGET / 100.0
 
     /**
      * [proven] is how each candidate's finished work has turned out, from -1 (it never held) to 1 (it always held); absent means unknown.
      * [uncertainty] is each candidate's 0..1 uncertainty; with [explorationBudget] > 0 it adds `budget * uncertainty * relevance`
      * to the score, so exploring only ever helps a partner that is relevant to the note. A zero budget or an empty map ranks exactly as before.
      */
-    fun rank(
+    internal fun rank(
         noteText: String,
         candidates: List<PeerAttentionCandidate>,
-        maxPending: Int = MAX_PENDING,
         uncertainty: Map<String, Double> = emptyMap(),
         explorationBudget: Double = 0.0,
         proven: Map<String, Double> = emptyMap(),
+        values: EcologyValues = EcologyValues(),
+        maxPending: Int = values.peerMaxPending,
     ): List<PeerAttentionScore> =
         candidates.filter { it.pendingNotes < maxPending }.map { c ->
             val relevance = routingTextSimilarity(noteText, c.expertiseText).toDouble().coerceIn(0.0, 1.0)
             val acked = c.acknowledgedCount.coerceAtLeast(0)
-            val history = acked / (acked + 3.0)
+            val history = acked / (acked + values.peerHistoryHalf.toDouble())
             val capacity = 1.0 - c.pendingNotes.coerceAtLeast(0).toDouble() / maxPending
             val explore = explorationBudget.coerceIn(0.0, 0.5) * (uncertainty[c.id] ?: 0.0).coerceIn(0.0, 1.0) * relevance
-            val record = PROVEN_BUDGET * (proven[c.id] ?: 0.0).coerceIn(-1.0, 1.0) * relevance
-            PeerAttentionScore(c.id, WEIGHT_RELEVANCE * relevance + WEIGHT_HISTORY * history + WEIGHT_CAPACITY * capacity + explore + record,
+            val record = (values.peerProvenBudget / 100.0) * (proven[c.id] ?: 0.0).coerceIn(-1.0, 1.0) * relevance
+            val score = (values.peerWeightRelevance / 100.0) * relevance + (values.peerWeightHistory / 100.0) * history +
+                (values.peerWeightCapacity / 100.0) * capacity + explore + record
+            PeerAttentionScore(c.id, score,
                 relevance, history, capacity, explore)
         }.sortedWith(compareByDescending<PeerAttentionScore> { it.score }.thenBy { it.id })
 }
@@ -71,9 +85,9 @@ object PeerAttention {
  * and not again within [cooldownMillis] of its last wake. Pure over the wake timestamps given.
  */
 object PeerWakePolicy {
-    const val MAX_WAKES = 3
-    const val WINDOW_MILLIS = 60 * 60 * 1000L
-    const val COOLDOWN_MILLIS = 60 * 1000L
+    const val MAX_WAKES = PEER_WAKES
+    const val WINDOW_MILLIS = PEER_WAKE_WINDOW_MINUTES * 60 * 1000L
+    const val COOLDOWN_MILLIS = PEER_WAKE_COOLDOWN_SECONDS * 1000L
 
     fun mayWake(
         wakeTimes: List<Long>,

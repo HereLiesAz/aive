@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{read, unknown, write};
 
-mod case;
+pub(crate) mod case;
 mod notes;
 mod records;
 mod ruling;

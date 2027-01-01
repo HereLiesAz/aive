@@ -11,10 +11,10 @@ use super::lines::Verdict;
 use super::Choice;
 use crate::{read, write};
 
-pub(super) const DEFAULT_EPSILON: f64 = 0.15;
+pub(crate) const DEFAULT_EPSILON: f64 = 0.15;
 
 /// Closed results before a creature's record says anything about how reliable it is.
-pub(super) const MIN_CLOSED_RESULTS: i64 = 3;
+pub(crate) const MIN_CLOSED_RESULTS: i64 = 3;
 
 const MODEL_PART: &str = "model:";
 const ROLE_PART: &str = "role:";
@@ -286,14 +286,14 @@ fn select(records: &[Mark], candidates: &[String], roll: f64, epsilon: f64) -> O
 
 /// The one rule by which the app picks by its own record: [`select`] among `candidates`, or `None`, which leaves the
 /// choice to the caller's own order, when there is nothing to choose between or nothing recorded for any of them.
-fn choose(records: &[Mark], candidates: &[String], roll: f64) -> Option<usize> {
+fn choose(records: &[Mark], candidates: &[String], roll: f64, epsilon: f64) -> Option<usize> {
     let recorded = candidates
         .iter()
         .any(|key| records.iter().any(|mark| mark.choice_key == *key));
     if candidates.len() < 2 || !recorded {
         None
     } else {
-        select(records, candidates, roll, DEFAULT_EPSILON)
+        select(records, candidates, roll, epsilon)
     }
 }
 
@@ -339,6 +339,9 @@ struct ChooseAsk {
     records: Vec<Mark>,
     candidates: Vec<String>,
     explore_roll: f64,
+    /// [`DEFAULT_EPSILON`] as an agent queen set it.
+    #[serde(default)]
+    epsilon: Option<f64>,
 }
 
 pub(super) fn call(op: &str, json: &str) -> Option<Result<String, String>> {
@@ -371,8 +374,15 @@ pub(super) fn call(op: &str, json: &str) -> Option<Result<String, String>> {
                 ask.epsilon,
             ))
         }),
-        "choose" => read::<ChooseAsk>(json)
-            .and_then(|ask| write(&choose(&ask.records, &ask.candidates, ask.explore_roll))),
+        "choose" => read::<ChooseAsk>(json).and_then(|ask| {
+            let epsilon = ask.epsilon.unwrap_or(DEFAULT_EPSILON);
+            write(&choose(
+                &ask.records,
+                &ask.candidates,
+                ask.explore_roll,
+                epsilon,
+            ))
+        }),
         _ => return None,
     })
 }
@@ -443,8 +453,14 @@ pub(crate) mod tests {
             Some(1)
         );
         assert_eq!(select(&records, &[], 0.0, DEFAULT_EPSILON), None);
-        assert_eq!(choose(&records, &keys(&["unseen", "other"]), 0.5), None);
-        assert_eq!(choose(&records, &keys(&["good"]), 0.5), None);
+        assert_eq!(
+            choose(&records, &keys(&["unseen", "other"]), 0.5, DEFAULT_EPSILON),
+            None
+        );
+        assert_eq!(
+            choose(&records, &keys(&["good"]), 0.5, DEFAULT_EPSILON),
+            None
+        );
     }
 
     #[test]

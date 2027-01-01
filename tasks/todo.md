@@ -253,8 +253,15 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [x] Runs record what an agent says changed its mind (`MindChanged`); the Nanny's role text is no longer a character.
 - [x] Descent ledger: parents and shared genes, once at birth. Nothing shows it (a view needs agreement).
 - [x] `--wild` reads the headless engine's record too.
-- [ ] The queen's remaining values (separate copy, then merged here).
+- [x] The queen's remaining values (`docs/architecture/REWARD_LEARNING.md`). Concurrency and timeout escalation left out.
 
 ### Review
 - Rust lints clean. Tests written, not run; Kotlin not compiled.
 - Not built: lines whose record, design or decision is missing. They go to Az as one list.
+
+## Arguments in the chat (2027-01-01)
+- [x] The owner: the whole argument inline, collapsible, no change to how the chat is formatted. `ArgumentFeed`, `ChatEntry.Argument`.
+- [ ] Tests written, not run; Kotlin not compiled; not seen on screen.
+
+## Mood tint (2027-01-01)
+- [ ] The owner: a very subtle tint on each role's window for that role's state, and on the chat for something else. Mapping to be agreed. `docs/BRANDING.md` and `docs/UI-Conventions.md` change with it.

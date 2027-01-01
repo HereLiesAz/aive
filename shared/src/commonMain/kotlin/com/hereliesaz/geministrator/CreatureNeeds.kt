@@ -72,10 +72,11 @@ internal data class CreatureNeeds(
 
 internal enum class EchoState { Grounded, SelfAbsorbed, Fevered, Insane }
 
-internal fun echoStateOf(echo: Int): EchoState = when {
-    echo >= 85 -> EchoState.Insane
-    echo >= 60 -> EchoState.Fevered
-    echo >= 30 -> EchoState.SelfAbsorbed
+/** [echo] is in hundredths of a point; the three thresholds are values an agent queen may set. */
+internal fun echoStateOf(echo: Int, values: EcologyValues = EcologyValues()): EchoState = when {
+    echo >= values.echoSeptic -> EchoState.Insane
+    echo >= values.echoFevered -> EchoState.Fevered
+    echo >= values.echoSelfAbsorbed -> EchoState.SelfAbsorbed
     else -> EchoState.Grounded
 }
 
@@ -216,17 +217,18 @@ internal val LocalCumulativeEcho = staticCompositionLocalOf<Map<RoleDefinitionId
 internal fun configurationKinship(
     a: RoleDefinition, providerA: String?, b: RoleDefinition, providerB: String?,
     modelA: String?, modelB: String?,
+    values: EcologyValues = EcologyValues(),
 ): Int? {
     if(a.executionSource!=RoleExecutionSource.Agent || b.executionSource!=RoleExecutionSource.Agent ||
         providerA.isNullOrBlank() || providerB.isNullOrBlank() ||
         modelA.isNullOrBlank() || modelB.isNullOrBlank()) return null
-    val provider=if(providerA==providerB) 20 else 0
-    val model=if(modelA==modelB) 30 else 0
+    val provider=if(providerA==providerB) values.kinshipSource else 0
+    val model=if(modelA==modelB) values.kinshipModel else 0
     // Exact instruction text avoids treating a negated safety constraint as equivalent.
-    val instructions=if(a.instructions==b.instructions && a.keeperInstructions==b.keeperInstructions) 30 else 0
+    val instructions=if(a.instructions==b.instructions && a.keeperInstructions==b.keeperInstructions) values.kinshipInstructions else 0
     val contract=if(a.capabilitiesRequired==b.capabilitiesRequired &&
         a.authorities==b.authorities && a.toolCeiling.toSet()==b.toolCeiling.toSet() &&
-        a.surfaces==b.surfaces) 20 else 0
+        a.surfaces==b.surfaces) values.kinshipContract else 0
     return provider+model+instructions+contract
 }
 
@@ -255,7 +257,7 @@ internal data class EchoBirthSeed(
     val matches: Map<Set<RoleDefinitionId>, Int>,
     val values: EcologyValues = EcologyValues(),
 ) {
-    /** Solo copies the parent; near-clones sum both; other hybrids inherit a quarter of the contributors' mean. A pair adds its [inbreedingEcho]. */
+    /** Solo copies the parent; near-clones sum both; other hybrids inherit a share (a quarter unless set) of the contributors' mean. A pair adds its [inbreedingEcho]. */
     fun inherited(parents: List<RoleDefinitionId>): Int? {
         val unique = parents.toSet()
         if (parents.size != unique.size || !contributors.containsAll(unique)) return null
@@ -265,13 +267,14 @@ internal data class EchoBirthSeed(
         val pair = parents.take(2)
         val kinship = kinships[pair.toSet()] ?: return null
         val match = matches[pair.toSet()] ?: return null
-        if (kinship >= NEAR_CLONE_KINSHIP) {
+        if (kinship >= values.nearCloneKinship) {
             val a = balances[pair[0]] ?: return null
             val b = balances[pair[1]] ?: return null
             return (a + b + inbreedingEcho(match, values)).coerceAtMost(10_000)
         }
         val held = contributors.map { balances[it] ?: return null }
-        return (held.sum() / (held.size * 4) + inbreedingEcho(match, this.values)).coerceAtMost(10_000)
+        val share = (held.sum().toLong() * values.inheritShare / (held.size * 100)).toInt()
+        return (share + inbreedingEcho(match, values)).coerceAtMost(10_000)
     }
 
     /** What Echo adds to a birth's chance of mutating: the child's own, or, where a parent's balance is unknown, what the pair's likeness alone gives. */
@@ -341,12 +344,13 @@ internal data class EchoHistory(
                 val score = if (sourceAgent) {
                     if (peer == null) continue
                     configurationKinship(own, target.assignedProviderId?.value, peer,
-                        source.assignedProviderId?.value, models[consumer.id], models[sourceId]) ?: continue
+                        source.assignedProviderId?.value, models[consumer.id], models[sourceId], values) ?: continue
                 } else 0
                 val delta = when {
                     sourceAgent && own.id == peer?.id -> values.echoOwnOutput
-                    score >= NEAR_CLONE_KINSHIP -> values.echoNearClone
-                    score < 85 -> -values.echoStrangerPerPoint * (90 - score)
+                    score >= values.nearCloneKinship -> values.echoNearClone
+                    score < values.echoStrangerBelow ->
+                        -values.echoStrangerPerPoint * (values.echoStrangerFrom - score).coerceAtLeast(0)
                     else -> 0
                 }
                 val sourceArtifacts = source.artifacts.filter { it.taskRunId == source.id }.map { it.id.value }.toSet()
@@ -362,7 +366,7 @@ internal data class EchoHistory(
         steps += memoryEchoSteps(run, reports, roles, memoryAuthors)
         steps += criticismEchoSteps(run, reports, roles, models)
         // One crossing to Rust (aive-core `advance_echo`) on the JVM targets.
-        val next = applyEchoSteps(seeded.balances, steps)
+        val next = applyEchoSteps(seeded.balances, steps, values)
         val contributors = hatchContributors(run, run.roleSnapshot)
         val newBirths = if (run.status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed &&
             contributors.isNotEmpty()) {
@@ -400,12 +404,13 @@ internal fun creatureNeeds(
     }
 
     val models=reportedSessionModels(run,modelReports)
+    val values = EcologyValueBook.at(run.createdAtEpochMillis)
     fun kinship(other: TaskDefinitionId): Int? {
         if(!agent(taskId) || !agent(other)) return null
         val own=role(taskId) ?: return null
         val peer=role(other) ?: return null
         return configurationKinship(own,run.taskRuns[taskId]?.assignedProviderId?.value,
-            peer,run.taskRuns[other]?.assignedProviderId?.value,models[taskId],models[other])
+            peer,run.taskRuns[other]?.assignedProviderId?.value,models[taskId],models[other],values)
     }
 
     fun isReviewer(id: TaskDefinitionId): Boolean =
@@ -428,8 +433,8 @@ internal fun creatureNeeds(
     }
     val voices=inputs.distinct().mapNotNull(::exposure)
     val reviewScores=reviewOutcomes.mapNotNull { (id, _) -> kinship(id) }
-    val selfReviews=reviewScores.count { it>=NEAR_CLONE_KINSHIP }
-    val echo=if(voices.isEmpty()) 0 else voices.count { it>=NEAR_CLONE_KINSHIP }*100/voices.size
+    val selfReviews=reviewScores.count { it>=values.nearCloneKinship }
+    val echo=if(voices.isEmpty()) 0 else voices.count { it>=values.nearCloneKinship }*100/voices.size
 
     val taskRun = run.taskRuns[taskId]
     val attempt = taskRun?.attempt ?: 1
@@ -437,14 +442,15 @@ internal fun creatureNeeds(
     val septicInputs = inputs.distinct().count { id ->
         val producer = run.taskRuns[id]?.assignedRoleId
         agent(taskId) && producer != null && producer != taskRun?.assignedRoleId && agent(id) &&
-            (cumulative[producer] ?: 0) >= ECHO_SEPTIC
+            (cumulative[producer] ?: 0) >= values.echoSeptic
     }
     // Synapses are the distinct tasks it is wired to, both ways. What its token allowance lets it hold is enforced as a
     // cost, never as a refusal: a workflow is not blocked for wiring a creature past its capacity.
     val partners = (task.dependsOn + dependents).filter { it != taskId }.toSet()
     val capacity = if (agent(taskId)) synapseCapacities(rolesById.values)[taskRun?.assignedRoleId ?: task.roleId] else null
     val synapseExcess = if (capacity == null) 0 else maxOf(0, partners.size - capacity)
-    val integrity = (100 - 15 * (attempt - 1) - (if (failed) 40 else 0) - 2 * septicInputs - 2 * synapseExcess).coerceIn(0, 100)
+    val integrity = (100 - values.integrityRetry * (attempt - 1) - (if (failed) values.integrityFailure else 0) -
+        values.integritySeptic * septicInputs - values.integritySynapse * synapseExcess).coerceIn(0, 100)
 
     // The budget belongs to the agent (its role) and covers everything it spends in this run.
     val roleId = taskRun?.assignedRoleId ?: task.roleId
@@ -461,13 +467,13 @@ internal fun creatureNeeds(
     val nearClone = definition.tasks.asSequence()
         .filter { it.id != taskId }
         .mapNotNull { peer -> kinship(peer.id)?.let { peer to it } }
-        .filter { (_, score) -> score >= NEAR_CLONE_KINSHIP }
+        .filter { (_, score) -> score >= values.nearCloneKinship }
         .sortedWith(compareByDescending<Pair<TaskDefinition,Int>> { it.second }.thenBy { it.first.id.value })
         .firstOrNull()?.first?.name
 
     return CreatureNeeds(
         echo = echo,
-        echoState = echoStateOf((echoHundredths ?: 0) / 100),
+        echoState = echoStateOf(echoHundredths ?: 0, values),
         integrity = integrity,
         budget = budgetLeft,
         tokensSpent = taskRun?.usage?.totalTokens,

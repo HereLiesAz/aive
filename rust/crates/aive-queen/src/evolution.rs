@@ -23,13 +23,19 @@ struct MutationAsk {
     chance: Option<i32>,
     #[serde(default, rename = "echoThatAdds")]
     echo_that_adds: Option<i32>,
+    #[serde(default, rename = "echoPercent")]
+    echo_percent: Option<i32>,
 }
+
+/// What the child's Echo adds to its chance of a mutation, as a percent of that Echo in the same hundredths.
+pub(crate) const ECHO_PERCENT: i32 = 10;
 
 /// The chance of a mutation, in hundredths of a percent: the generator's amount, which every hive gets, and what the
 /// child's own Echo adds, 1% for each 10 points up to 6% at Echo 60.
 fn mutation_chance(ask: &MutationAsk) -> i32 {
     let adds = ask.echo_that_adds.unwrap_or(ECHO_THAT_ADDS).max(0);
-    ask.chance.unwrap_or(dish::MUTATION) + ask.echo.clamp(0, adds) / 10
+    let percent = ask.echo_percent.unwrap_or(ECHO_PERCENT).max(0);
+    ask.chance.unwrap_or(dish::MUTATION) + ask.echo.clamp(0, adds).saturating_mul(percent) / 100
 }
 
 /// One role of the run, with only what is heritable about it.
@@ -316,6 +322,7 @@ mod tests {
                 echo,
                 chance: None,
                 echo_that_adds: None,
+                echo_percent: None,
             })
         };
         let chances = [0, 1_500, 3_000, 6_000, 10_000].map(of);
@@ -325,8 +332,14 @@ mod tests {
             echo: 9_000,
             chance: Some(0),
             echo_that_adds: Some(1_000),
+            echo_percent: None,
         };
         assert_eq!(mutation_chance(&changed), 100);
+        let heavier = MutationAsk {
+            echo_percent: Some(20),
+            ..changed
+        };
+        assert_eq!(mutation_chance(&heavier), 200);
     }
 
     fn role(id: &str, model: &str, authorities: &[&str], parents: &[&str]) -> serde_json::Value {
@@ -351,7 +364,11 @@ mod tests {
         let two = [role("a", "m", &[], &[]), role("b", "m", &[], &[])];
         assert_eq!(shares(&two, &["a", "b"]), [100]);
         let named: serde_json::Value = serde_json::from_str(
-            &call("match", &serde_json::json!({"creatures": &two, "of": ["a", "b"]}).to_string()).unwrap(),
+            &call(
+                "match",
+                &serde_json::json!({"creatures": &two, "of": ["a", "b"]}).to_string(),
+            )
+            .unwrap(),
         )
         .unwrap();
         assert!(named[0]["genes"].as_array().unwrap().len() >= 2);

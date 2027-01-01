@@ -16,7 +16,7 @@ use super::{
 
 /// Agreement in a raised dispute does not close before this many rounds (every assessment revealed too). It must not
 /// exceed the rounds a dispute is allowed.
-const MINIMUM_ROUNDS: i64 = 2;
+pub(crate) const MINIMUM_ROUNDS: i64 = 2;
 
 /// What the next step brings.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -86,6 +86,9 @@ pub(super) struct Call {
     investigated: bool,
     /// The most rounds the keeper's rules allow.
     rounds: i64,
+    /// [`MINIMUM_ROUNDS`] as an agent queen set it.
+    #[serde(default)]
+    minimum_rounds: Option<i64>,
     prior_facilitations: HashMap<String, i64>,
     /// Whether a test run's report can be read back.
     can_read_tests: bool,
@@ -152,7 +155,11 @@ impl Case {
             } else {
                 HashMap::new()
             },
-            minimum_rounds: MINIMUM_ROUNDS,
+            minimum_rounds: self
+                .ask
+                .minimum_rounds
+                .unwrap_or(MINIMUM_ROUNDS)
+                .min(self.ask.rounds),
             maximum_rounds: self.ask.rounds,
             facilitator_leads: first,
         };

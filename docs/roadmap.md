@@ -52,7 +52,7 @@ New controls need the keeper's agreement first.
 - **Owner.** Add `gradle/verification-metadata.xml`, so Gradle checks its dependencies. It is written by one Gradle run on a computer with the Android SDK: `./gradlew --write-verification-metadata sha256 :androidApp:assembleDebug :desktopApp:assemble`. A dependency that only another system or task downloads must be added from a run there, or CI refuses it.
 
 ## 6. Collective intelligence and learning
-- **Partly.** An agent queen changes steps, the swarm's rest and stop, creatures and the ecology's values herself, with the deny list held in code and every change recorded ([as built](architecture/REWARD_LEARNING.md#her-authority-as-built)). Left: the values not yet hers, and a rule by which a programmatic queen chooses among her options (none given).
+- **Partly.** An agent queen changes steps, the swarm's rest and stop, creatures and the ecology's values herself, with the deny list held in code and every change recorded ([as built](architecture/REWARD_LEARNING.md#her-authority-as-built)). Left: the [values not yet hers](architecture/REWARD_LEARNING.md#her-authority-as-built) (the Antagonist, memory, planning and training numbers, a creature's Echo and reserve, how many steps run at once), and a rule by which a programmatic queen chooses among her options (none given).
 - **Partly.** Scoring holds the queen's score (by rules when she has no model), the keeper's, and automatic step scores given at once. Left: perhaps a guest scorer whom only the keeper scores (same ruling).
 
 The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). The engine parts are built; these are what is left.

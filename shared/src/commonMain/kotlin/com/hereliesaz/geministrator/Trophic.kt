@@ -279,6 +279,6 @@ internal fun bestFed(roles: Collection<RoleDefinition>, balances: Map<RoleDefini
     if (asked.size < 2 || asked.any { it.executionSource != RoleExecutionSource.Agent }) return null
     return askQueenRules<FedAsk, String?>(
         "evolution.bestFed",
-        FedAsk(asked.map { AskedRole(it.id.value, balances[it.id]) }, TROPHIC_START),
+        FedAsk(asked.map { AskedRole(it.id.value, balances[it.id]) }, EcologyValueBook.now().trophicStart),
     )?.let(::RoleDefinitionId)
 }
