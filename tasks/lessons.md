@@ -180,3 +180,7 @@ The owner, after being told any program of theirs could read the desk key: "Did 
 ## Build what was agreed (2027-01-01)
 
 Az agreed to "replace the file with a passphrase ... the app keeps only a scrambled check of it". A one-line question followed, and a sealed key file was built in its place; Az then had to ask for the agreed design back, quoting it. Rule: answer a question about an agreed design as a question. Change the design only when the change is put to Az and agreed.
+
+## Look at main before merging on top of it (2027-01-01)
+
+#2094 put an `import` above `@file:Suppress` in `shared/build.gradle.kts`; nothing built, and #2095 and #2096 were merged on top without looking. Rule: after editing a build script by program, read its first lines (a `@file:` annotation comes before every import); and read main's check runs before the next merge.

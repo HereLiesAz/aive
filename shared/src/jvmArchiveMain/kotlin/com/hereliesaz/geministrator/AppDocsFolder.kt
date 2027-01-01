@@ -13,7 +13,7 @@ private val unpacking = Mutex()
  * Writes the packed documentation into [directory], replacing what an earlier version left there, and records where it is
  * ([AppDocs]). [directory] is the app's alone: it is deleted first. Once per process; a failure leaves no location.
  */
-suspend fun unpackAppDocs(directory: File, load: suspend () -> Map<String, String> = { AiveDocsResources.load() }) = unpacking.withLock {
+suspend fun unpackAppDocs(directory: File, load: suspend () -> Map<String, String> = { AiveDocsResources.load() }): Unit = unpacking.withLock {
     if (AppDocs.location != null) return@withLock
     val pages = load()
     if (pages.isEmpty()) return@withLock
