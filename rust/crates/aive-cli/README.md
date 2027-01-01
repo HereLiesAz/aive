@@ -49,8 +49,8 @@ queen, without whom it cannot start.
 `S`, `p`, `g`, `b`, `a`, `m`, `t` and the More screen's `e`, `o`, `n`, `c` are yours alone: they
 need your terminal passphrase, set in the app under This device, Control API (for
 `aive serve`, with `aive desk --set-passphrase`). `aive-cli` asks for it when it
-starts; Enter on nothing only looks. It unlocks a key that is never given to
-connected agents and is kept on disk only locked. `aive serve` keeps
+starts; Enter on nothing only looks. The key it makes from it is never given to
+connected agents and is kept nowhere. `aive serve` keeps
 no scores, caps, memory or MCP host, and says it cannot where asked; its
 schedules can be switched and run. A question the app draws as a form is answered
 in the app. So are adding an MCP server, letting one run unasked, adopting what

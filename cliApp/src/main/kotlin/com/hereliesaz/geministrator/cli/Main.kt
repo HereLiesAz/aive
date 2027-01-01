@@ -159,7 +159,7 @@ private fun typedPassphrase(): String {
 private fun setDeskPassphrase(): Int {
     val console = requireNotNull(interactiveConsole()) { "Setting the passphrase needs a terminal." }
     val typed = console.readPassword("New terminal passphrase (not shown, at least 8 characters): ")?.concatToString().orEmpty()
-    val file = File(File(HeadlessEngine.defaultDirectory(), "control"), DesktopControlApi.DESK_TOKEN_FILE)
+    val file = File(File(HeadlessEngine.defaultDirectory(), "control"), DesktopControlApi.DESK_CHECK_FILE)
     require(TerminalPassphrase(file).set(typed)) { "The passphrase needs at least ${TerminalPassphrase.MIN_LENGTH} characters." }
     println("Set. 'aive desk' and 'aive-cli --serve' ask for it.")
     return 0

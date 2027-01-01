@@ -25,9 +25,9 @@ object DeskConnection {
         val tokenFile = env["AIVE_HEADLESS_TOKEN_FILE"]?.takeIf(String::isNotBlank)
             ?: (discovered?.get("tokenFile") as? JsonPrimitive)?.contentOrNull
             ?: File(directory, "control/control-token").absolutePath
-        val deskFile = env["AIVE_HEADLESS_DESK_TOKEN_FILE"]?.takeIf(String::isNotBlank)
-            ?: (discovered?.get("deskTokenFile") as? JsonPrimitive)?.contentOrNull
-            ?: File(directory, "control/desk-token").absolutePath
+        val deskFile = env["AIVE_HEADLESS_DESK_CHECK_FILE"]?.takeIf(String::isNotBlank)
+            ?: (discovered?.get("deskCheckFile") as? JsonPrimitive)?.contentOrNull
+            ?: File(directory, "control/desk-check").absolutePath
         val locked = TerminalPassphrase(File(deskFile))
         if (!locked.isSet) throw ControlUnreachable("No terminal passphrase is set. Run 'aive desk --set-passphrase'.")
         val key = locked.unlock(passphrase()) ?: throw ControlUnreachable("That is not the terminal passphrase.")

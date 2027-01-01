@@ -3,7 +3,7 @@
 //! from its file on every request, so a new token needs no restart, and goes only into the
 //! `Authorization` header, never into a message. The address must be this computer's.
 
-use super::desk_key::Locked;
+use super::desk_key::Check;
 use crate::llm::client::{build_client, HttpClient};
 use reqwest::header::{HeaderValue, AUTHORIZATION, CONNECTION, CONTENT_TYPE};
 use reqwest::{Method, Url};
@@ -54,9 +54,9 @@ enum Token {
 pub struct ControlClient {
     base: String,
     token: Token,
-    /// Where the app keeps the locked desk key, for the keeper's own terminal only.
+    /// Where the app keeps its check of the passphrase, for the keeper's own terminal only.
     desk: Option<PathBuf>,
-    /// The desk key, once the passphrase has unlocked it.
+    /// The desk key, once the passphrase has made it.
     key: Option<HeaderValue>,
     http: HttpClient,
 }
@@ -78,7 +78,7 @@ impl ControlClient {
     }
 
     /// [`Self::find`] for the keeper's own terminal: it also knows where the
-    /// app keeps the second credential (`AIVE_CONTROL_DESK_TOKEN_FILE`, then
+    /// app keeps the second credential (`AIVE_CONTROL_DESK_CHECK_FILE`, then
     /// `control.json`), which the keeper routes demand. The MCP server uses
     /// [`Self::find`] and never has it.
     pub fn find_keeper(env: impl Fn(&str) -> Option<String>, home: &Path) -> Result<Self, String> {
@@ -112,16 +112,16 @@ impl ControlClient {
             ),
         };
         let desk = keeper.then(|| {
-            env("AIVE_CONTROL_DESK_TOKEN_FILE")
-                .or_else(|| written("deskTokenFile"))
-                .map_or_else(|| folder.join("desk-token"), PathBuf::from)
+            env("AIVE_CONTROL_DESK_CHECK_FILE")
+                .or_else(|| written("deskCheckFile"))
+                .map_or_else(|| folder.join("desk-check"), PathBuf::from)
         });
         Self::at(&base, token, desk)
     }
 
     /// Finds `aive serve` instead of the desktop app, as `aive desk` does:
     /// `AIVE_HEADLESS_CONTROL_URL`, `AIVE_HEADLESS_TOKEN_FILE` and
-    /// `AIVE_HEADLESS_DESK_TOKEN_FILE`, then the `control.json` under
+    /// `AIVE_HEADLESS_DESK_CHECK_FILE`, then the `control.json` under
     /// `AIVE_HEADLESS_HOME` or `home/.aive/headless`.
     pub fn find_serve(env: impl Fn(&str) -> Option<String>, home: &Path) -> Result<Self, String> {
         let env = |name: &str| env(name).filter(|value| !value.trim().is_empty());
@@ -147,9 +147,9 @@ impl ControlClient {
             "control-token",
         ));
         let desk = file(
-            "AIVE_HEADLESS_DESK_TOKEN_FILE",
-            "deskTokenFile",
-            "desk-token",
+            "AIVE_HEADLESS_DESK_CHECK_FILE",
+            "deskCheckFile",
+            "desk-check",
         );
         Self::at(&base, token, Some(desk))
     }
@@ -169,16 +169,16 @@ impl ControlClient {
 
     /// True where this client looks for a desk and the app has a passphrase set for it.
     pub fn passphrase_set(&self) -> bool {
-        self.locked().is_some()
+        self.check().is_some()
     }
 
-    /// Unlocks the desk key with what the keeper typed; it is kept in memory only.
+    /// Makes the desk key from what the keeper typed; it is kept in memory only.
     pub fn unlock(&mut self, passphrase: &str) -> Unlock {
-        let Some(locked) = self.locked() else {
+        let Some(check) = self.check() else {
             return Unlock::NoneSet;
         };
-        let opened = locked
-            .open(passphrase)
+        let opened = check
+            .key(passphrase)
             .and_then(|key| HeaderValue::from_str(&key).ok());
         match opened {
             Some(mut key) => {
@@ -190,9 +190,9 @@ impl ControlClient {
         }
     }
 
-    fn locked(&self) -> Option<Locked> {
+    fn check(&self) -> Option<Check> {
         let text = std::fs::read_to_string(self.desk.as_deref()?).ok()?;
-        Locked::parse(&text)
+        Check::parse(&text)
     }
 
     /// Sends one request to `path` under `/control/v1`. A refusal is a reply with its status.
@@ -329,7 +329,7 @@ mod tests {
         let mut found = found;
         assert_eq!(found.unlock("anything"), Unlock::NoneSet);
         std::fs::write(
-            folder.join("desk-token"),
+            folder.join("desk-check"),
             crate::mcp::desk_key::tests::VECTOR,
         )
         .unwrap();
