@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator.cli
 
+import com.hereliesaz.geministrator.commands.CommandBridge
+import com.hereliesaz.geministrator.commands.CommandGate
+import com.hereliesaz.geministrator.commands.CommandMcpServer
+import com.hereliesaz.geministrator.commands.CommandToolSource
+import com.hereliesaz.geministrator.commands.DesktopCommandShell
 import com.hereliesaz.geministrator.unpackAppDocs
 import com.hereliesaz.geministrator.ApplicationRuntime
 import com.hereliesaz.geministrator.DesktopDistributedComputeCredentialStore
@@ -125,6 +130,8 @@ class HeadlessEngine private constructor(
     internal val devices: HeadlessDevices? = null,
     /** Why the pool kept in [devices] was not joined, or null. */
     internal val poolTrouble: String? = null,
+    /** The command tool the command-line agents reach; null where nobody can be asked about a command. */
+    private val commandServer: CommandMcpServer? = null,
 ) : AutoCloseable {
     /** Says on the terminal what the pool connection is doing: joined, lost, refused by the relay, or removed from the pool. */
     fun reportPool(say: (String) -> Unit) {
@@ -193,6 +200,7 @@ class HeadlessEngine private constructor(
         // Sessions are ended and any role kit or worktree a host left is taken out before the runtime goes.
         runCatching { kotlinx.coroutines.runBlocking { hostBridge.shutDown() } }
         runtime.close()
+        commandServer?.close()
         memory?.detach()
         // A local server is a process of its own: it is ended with the engine.
         mcp?.let { host -> runCatching { kotlinx.coroutines.runBlocking { host.close() } } }
@@ -216,6 +224,8 @@ class HeadlessEngine private constructor(
             poolSettings: HeadlessPoolSettings? = null,
             /** Asks the person at the terminal whether an agent may have a secret; with no one to ask, only what was given before is. */
             consent: McpConsentGate = McpConsentGate.DenyUnasked,
+            /** Asks whether an agent's command may run; null where nobody can be asked, and then no agent is offered the tool. */
+            commands: CommandGate? = null,
             /** Do what the app does at start (link the free keyless Sources, unpack the documentation); the `aive` commands pass true. */
             appStart: Boolean = false,
             /** Open the store only to read it: no run is resumed and no model is asked anything. */
@@ -242,6 +252,7 @@ class HeadlessEngine private constructor(
             var pool: HeadlessPoolMember? = null
             var memory: MemoryLayerController? = null
             var mcp: McpHost? = null
+            var commandServer: CommandMcpServer? = null
             try {
                 // The two-way tie-in: hosts read and file requests; only a keeper desk (`aive desk`) answers them. The runtime and the desk
                 // gate are not built yet, so both are reached through references the engine fills in below.
@@ -275,7 +286,11 @@ class HeadlessEngine private constructor(
                     consent = consent,
                     stdioSupported = true,
                 )
-                val providers = headlessProviders(providerCredentials, repositoryCredentials, httpClient, agentSecrets, mcp) +
+                val commandBridge = commands?.takeUnless { lookOnly }?.let { CommandBridge(DesktopCommandShell(), it) }
+                commandServer = commandBridge?.let(::CommandMcpServer)
+                val servers = mcp
+                val tools: McpToolSource? = if (commandBridge != null && servers != null) CommandToolSource(servers, commandBridge) else servers
+                val providers = headlessProviders(providerCredentials, repositoryCredentials, httpClient, agentSecrets, tools, commandServer = commandServer) +
                     // A role may prefer this one by id: its steps go to a session of another program that was allowed to work in that role.
                     com.hereliesaz.geministrator.hostbridge.ExternalSessionAgentProvider(bridge.board, bridge.workspaces)
                 val chatPoster = java.util.concurrent.atomic.AtomicReference<com.hereliesaz.geministrator.chat.ChatBotManager?>(null)
@@ -416,8 +431,10 @@ class HeadlessEngine private constructor(
                     mcp = mcp,
                     devices = devices,
                     poolTrouble = poolTrouble,
+                    commandServer = commandServer,
                 )
             } catch (failure: Throwable) {
+                commandServer?.close()
                 memory?.detach()
                 pool?.close()
                 httpClient.close()
@@ -526,6 +543,7 @@ internal fun headlessProviders(
     client: HttpClient,
     secrets: AgentSecrets? = null,
     tools: McpToolSource? = null,
+    commandServer: CommandMcpServer? = null,
     enabled: (String) -> Boolean = ProviderEnablement::isEnabled,
 ): List<AgentProvider> = buildList {
     addAll(HostedLlmProviders.configured(credentials, tools, secrets))
@@ -534,7 +552,7 @@ internal fun headlessProviders(
     credentials[ProviderCatalog.GEMINI_ID]?.let { key -> add(GeminiProvider(LlmApiKeyProvider { key }, tools = tools)) }
     credentials[ProviderCatalog.XAI_ID]?.let { key -> add(XaiProvider(LlmApiKeyProvider { key }, tools = tools)) }
     // The vendor CLIs the owner turned on with `aive agents enable`; they run only after a person-approved plan (docs/Local-CLI-Agents.md).
-    addAll(com.hereliesaz.geministrator.configuredCliProviders(secrets = secrets))
+    addAll(com.hereliesaz.geministrator.configuredCliProviders(secrets = secrets, commands = commandServer))
     repositories[RepositoryServiceCatalog.GITHUB_ID]?.let { token ->
         add(OpenCodeActionsAgentProvider(GitHubRestOpenCodeRunnerClient(GitHubTokenProvider { token }, client)))
     }

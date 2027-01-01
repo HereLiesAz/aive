@@ -216,6 +216,11 @@ fun main() {
         runtime = com.hereliesaz.geministrator.mcp.QuickJsScriptSandbox(),
         settings = com.hereliesaz.geministrator.mcp.CodeExecutionSettings(),
     )
+    // Agents' commands (docs/Commands.md): asked about one at a time, and run as you. What you allow lasts until the app quits.
+    val commandGate = com.hereliesaz.geministrator.commands.PromptingCommandGate()
+    val commandBridge = com.hereliesaz.geministrator.commands.CommandBridge(com.hereliesaz.geministrator.commands.DesktopCommandShell(), commandGate)
+    val commandServer = com.hereliesaz.geministrator.commands.CommandMcpServer(commandBridge)
+    val agentTools = com.hereliesaz.geministrator.commands.CommandToolSource(codeExecution, commandBridge)
     val plannerInstaller = DesktopPlannerModelInstaller(downloadClient)
     val localPlanner = DesktopOrchestrationAgentRuntime(plannerInstaller)
     val orchestrationSpecialistInstaller = DesktopOrchestrationSpecialistInstaller(downloadClient)
@@ -457,7 +462,7 @@ fun main() {
                     suspend fun waits(): List<ClosedWindowWait> {
                         val plan = withContext(Dispatchers.IO) { planStore.pending(System.currentTimeMillis()) }
                         return closedWindowWaits(
-                            toolQuestions = listOfNotNull(mcpConsent.pending.value, mcpElicitation.pending.value),
+                            toolQuestions = listOfNotNull(mcpConsent.pending.value, mcpElicitation.pending.value, commandGate.pending.value),
                             plan = plan,
                             runs = controlRuntime.get()?.unfinishedRuns().orEmpty(),
                         )
@@ -517,9 +522,9 @@ fun main() {
                 var cliAgentsGeneration by remember { mutableStateOf(0) }
                 val cliAgents = remember { DesktopCliAgents(onChanged = { cliAgentsGeneration += 1 }) }
                 val providers = remember(credentials, repositoryCredentials, onDeviceSmallTasksEnabled, cliAgentsGeneration) {
-                    configuredDesktopProviders(credentials, repositoryCredentials, httpClient, entireRecorder, codeExecution, agentSecrets) +
+                    configuredDesktopProviders(credentials, repositoryCredentials, httpClient, entireRecorder, agentTools, agentSecrets) +
                         listOfNotNull(onDeviceTextProviderOrNull(onDeviceSmallTasksEnabled, onDeviceTextGenerator)) +
-                        configuredCliProviders(secrets = agentSecrets) +
+                        configuredCliProviders(secrets = agentSecrets, commands = commandServer) +
                         // A role may prefer this one by id: its steps go to a session of another program that you allowed to work in that role.
                         listOf(com.hereliesaz.geministrator.hostbridge.ExternalSessionAgentProvider(hostBridge.board, hostBridge.workspaces))
                 }
@@ -893,6 +898,7 @@ fun main() {
                         mcpHost = mcpHost,
                         azphaltStoreService = storeService,
                         mcpConsent = mcpConsent,
+                        commandGate = commandGate,
                         codeExecution = codeExecution,
                         mcpElicitation = mcpElicitation,
                         researchBridgeEnabled = { controlApi.enabled },
@@ -1122,6 +1128,7 @@ fun main() {
         orchestrationSpecialistExecutor.reset()
         orchestrationDecisionModel.close()
         localPlanner.close()
+        commandServer.close()
         // Stops local MCP server processes.
         kotlinx.coroutines.runBlocking { mcpHost.close() }
         // After everything that uses it.

@@ -58,6 +58,12 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="mcp_consent_allow_run">Approve</string>
     <string name="mcp_consent_allow_always">Always</string>
     <string name="mcp_consent_deny">Deny</string>
+    <string name="command_consent_title">%1$s wants to run a command</string>
+    <string name="command_consent_where">In %1$s</string>
+    <string name="command_consent_note">It runs as you: it can read and change whatever you can. What it prints goes to the agent.</string>
+    <string name="command_consent_once">Run it</string>
+    <string name="command_consent_role">All from %1$s, this hive</string>
+    <string name="command_waiting">A command from %1$s</string>
     <string name="secrets_title">Secrets</string>
     <string name="secrets_none">None kept</string>
     <string name="secrets_lead">Passwords and keys kept on this device for your agents. An agent sees a secret's name and what it is for, never its value. The value goes only to a tool or agent you let have it.</string>

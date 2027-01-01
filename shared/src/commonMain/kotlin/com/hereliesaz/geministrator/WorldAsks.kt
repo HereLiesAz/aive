@@ -21,13 +21,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.commands.CommandDecision
+import com.hereliesaz.geministrator.commands.CommandRequest
+import com.hereliesaz.geministrator.commands.PromptingCommandGate
 import com.hereliesaz.geministrator.mcp.McpConsentDecision
 import com.hereliesaz.geministrator.mcp.McpElicitationAction
 import com.hereliesaz.geministrator.mcp.McpElicitationField
@@ -39,6 +44,11 @@ import com.hereliesaz.geministrator.mcp.McpFieldProblem
 import com.hereliesaz.geministrator.mcp.PromptingMcpConsentGate
 import com.hereliesaz.geministrator.mcp.PromptingMcpElicitationGate
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.command_consent_note
+import com.hereliesaz.geministrator.resources.command_consent_once
+import com.hereliesaz.geministrator.resources.command_consent_role
+import com.hereliesaz.geministrator.resources.command_consent_title
+import com.hereliesaz.geministrator.resources.command_consent_where
 import com.hereliesaz.geministrator.resources.mcp_consent_allow_always
 import com.hereliesaz.geministrator.resources.mcp_consent_allow_run
 import com.hereliesaz.geministrator.resources.mcp_consent_body
@@ -102,6 +112,8 @@ internal class WorldAsks(
     val updateSettled: Boolean = false,
     /** The live swarms not on show: their agents' questions are asked here too. */
     val background: List<LiveWorkflowPresentation> = emptyList(),
+    /** An agent's command waiting to be allowed. */
+    val commands: PromptingCommandGate? = null,
 )
 
 /**
@@ -112,6 +124,34 @@ class PlatformAsk(val id: String, val title: String, val text: String, val actio
 
 /** One verb of a [PlatformAsk]. */
 class PlatformAskAction(val label: String, val onClick: () -> Unit)
+
+/** An agent's command, shown whole: nothing runs until one of these is pressed. */
+@Composable
+private fun CommandAsk(gate: PromptingCommandGate?) {
+    val pending by (gate?.pending ?: NoPendingCommand).collectAsState()
+    val current = pending ?: return
+    if (gate == null) return
+    // The answer goes to the command that was on the card, never to one that took its place.
+    fun answer(decision: CommandDecision) {
+        gate.answer(current, decision)
+    }
+    HudCard {
+        HudCaption(stringResource(Res.string.command_consent_title, current.roleName))
+        // A long command scrolls inside the card, so the answers always stay on screen and none of it is cut.
+        Column(Modifier.heightIn(max = 240.dp).scrollWithArrows(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(Res.string.command_consent_where, current.folder), style = askText)
+            Text(current.command, style = askText.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.testTag("command-consent-text"))
+            Text(stringResource(Res.string.command_consent_note), style = askText)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            HudAction(stringResource(Res.string.mcp_consent_deny), { answer(CommandDecision.Deny) }, tag = "command-consent-deny")
+            HudAction(stringResource(Res.string.command_consent_once), { answer(CommandDecision.Once) }, tag = "command-consent-once")
+            if (current.mayAllowRole) {
+                HudAction(stringResource(Res.string.command_consent_role, current.roleName), { answer(CommandDecision.RoleForHive) }, tag = "command-consent-role")
+            }
+        }
+    }
+}
 
 /** The pending MCP questions, one card each. Draws nothing when none is pending. */
 @Composable
@@ -127,6 +167,7 @@ internal fun WorldAskCards(asks: WorldAsks?) {
             }
         }
     }
+    CommandAsk(asks?.commands)
     consent?.let { current ->
         val gate = asks?.mcpConsent ?: return@let
         HudCard {
@@ -156,6 +197,7 @@ internal fun WorldAskCards(asks: WorldAsks?) {
 }
 
 internal val NoPendingConsent = kotlinx.coroutines.flow.MutableStateFlow<com.hereliesaz.geministrator.mcp.McpConsentRequest?>(null)
+internal val NoPendingCommand = kotlinx.coroutines.flow.MutableStateFlow<CommandRequest?>(null)
 internal val NoPendingElicitation = kotlinx.coroutines.flow.MutableStateFlow<McpElicitationRequest?>(null)
 
 internal val askText: TextStyle

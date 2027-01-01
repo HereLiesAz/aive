@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.commands.CommandGrants
 import com.hereliesaz.geministrator.workflow.improvement.runsJudgedPoor
 import com.hereliesaz.geministrator.workflow.improvement.swarmMarks
 import com.hereliesaz.geministrator.workflow.launchStamp
@@ -1748,7 +1749,11 @@ class ApplicationRuntime private constructor(
         runtimeMutex.withLock {
             viewingRun?.takeIf { it.project.id == projectId }?.let { viewingRun = it.copy(project = project) }
         }
-        if (archived) runtimeScope.launch { runCatching { sendArchivedHives() } }
+        if (archived) {
+            // What was allowed for the hive ends with it: restored, its agents' commands are asked about again.
+            CommandGrants.Shared.forgetHive(projectId.value)
+            runtimeScope.launch { runCatching { sendArchivedHives() } }
+        }
         true
     }
 

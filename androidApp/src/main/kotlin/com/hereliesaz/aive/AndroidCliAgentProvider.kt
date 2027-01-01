@@ -2,6 +2,8 @@ package com.hereliesaz.aive
 
 import com.hereliesaz.geministrator.AppDocs
 import com.hereliesaz.geministrator.OneRunHomeKits
+import com.hereliesaz.geministrator.commands.CommandMcpServer
+import com.hereliesaz.geministrator.commands.commandCaller
 import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
@@ -23,6 +25,7 @@ import com.hereliesaz.geministrator.providers.ProviderBilling
 import com.hereliesaz.geministrator.providers.SourcePreferenceStore
 import com.hereliesaz.geministrator.providers.cli.CliAgentSpec
 import com.hereliesaz.geministrator.providers.cli.CliAgentSpecs
+import com.hereliesaz.geministrator.providers.cli.CliCommandEndpoint
 import com.hereliesaz.geministrator.providers.cli.CliPrompt
 import com.hereliesaz.geministrator.providers.cli.CliRunMode
 import com.hereliesaz.geministrator.providers.cli.CliRunPlace
@@ -66,6 +69,8 @@ internal class AndroidCliAgentProvider(
     private val secrets: AgentSecrets? = null,
     /** Where a kit chosen for one run is put while its steps run ([OneRunKits]); null uses none. */
     private val oneRunKits: OneRunHomeKits? = null,
+    /** The app's command tool, for a CLI that can be given it ([CliAgentSpec.commandClient]); null where nobody can be asked. */
+    private val commands: CommandMcpServer? = null,
 ) : AgentProvider {
     override val id: AgentProviderId = AgentProviderId(spec.id)
     override val workKind: WorkKind get() = WorkKind.CliAgent
@@ -162,13 +167,17 @@ internal class AndroidCliAgentProvider(
             val given = secrets?.forRun(holder, request) ?: GivenSecrets.None
             // Removed with the run's folder when the run ends.
             val docs = runtime.shareDocs(runFolderId, AppDocs.location)
-            val prompt = CliPrompt.build(request, plan, CliRunPlace.Phone, given, docs)
+            // The CLI's commands run in its own checkout, through the app.
+            val caller = request.commandCaller()?.takeIf { spec.commandClient != null }
+            val commandSession = caller?.let { commands?.open(it, CliRunScript.runFolder(runFolderId) + "/tree") }
+            val prompt = CliPrompt.build(request, plan, CliRunPlace.Phone, given, docs, commands = commandSession != null)
             val signIn = host.signInEnvironment(spec)
             val cliRequest = CliRunRequest(
                 spec = spec, mode = mode, repositoryUrl = url, baseRef = repository?.defaultBranch?.takeIf { it.isNotBlank() }, branch = branch,
                 runId = runFolderId, prompt = prompt, nonce = nonce, passKeys = passKeys, allowProjectConfig = settings.allowProjectConfig(spec.id),
                 signedIn = signIn.isNotEmpty(), secretNames = given.environment.keys, useRepositoryToken = passKeys && url != null, timeoutSeconds = timeoutSeconds,
                 commitSubject = "${spec.displayName}: ${request.objective.trim().lines().first().take(60)}", docsPath = docs,
+                commandTool = commandSession?.let { CliCommandEndpoint(it.url, it.token) },
             )
             send(AgentEvent.Progress(runId, "Running ${spec.displayName} in the phone's Linux runtime (${if (mode == CliRunMode.EditFiles) "may edit files" else if (repository == null) "read only, no repository" else "read only"})"))
             val started = System.currentTimeMillis()
@@ -183,6 +192,8 @@ internal class AndroidCliAgentProvider(
                 kit?.let { (chosen, said) -> send(AgentEvent.Progress(runId, "Added ${chosen.label} for this run: ${said.joinToString("; ")}")) }
                 runCliRequest(runtime, cliRequest, token, signIn, given)
             } finally {
+                // No command runs once the CLI has ended, whatever is still waiting for an answer.
+                commandSession?.close()
                 kit?.let { (chosen, _) -> oneRunKits?.release(chosen) }
             }
             // Said before the status is read: a run that failed was still paid for.
@@ -265,7 +276,8 @@ internal fun configuredAndroidCliProviders(
     host: AndroidCliAgents,
     secrets: AgentSecrets? = null,
     oneRunKits: OneRunHomeKits? = null,
+    commands: CommandMcpServer? = null,
     repositoryToken: (RepositorySource) -> String? = { null },
 ): List<AgentProvider> =
     CliAgentSpecs.all.filter { it.androidInstall != null && settings.enabled(it.id) }
-        .map { spec -> AndroidCliAgentProvider(spec, settings, runtime, host, repositoryToken, secrets = secrets, oneRunKits = oneRunKits) }
+        .map { spec -> AndroidCliAgentProvider(spec, settings, runtime, host, repositoryToken, secrets = secrets, oneRunKits = oneRunKits, commands = commands) }

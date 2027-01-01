@@ -4,6 +4,13 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Commands, asked first (2027-01-01)
+
+- **Added** agents can run commands through one tool of the app's. You see each command whole and say no, once, or all from that role for this hive (never an Antagonist's). Model Sources that call tools, Claude Code and Codex have it; on a phone it runs in the hidden Termux runtime ([docs/Commands.md](docs/Commands.md)).
+- **Changed** Codex's own shell is off, so everything it runs, reading a file included, waits for your yes. Where nobody can be asked it cannot run anything.
+- **Fixed** a build that could not fetch Blood's guide tries again next time.
+- **Changed** the core's interface is version 84. Tests written, not run; Kotlin not compiled.
+
 ## Joining from another computer (2027-01-01)
 
 - **Fixed** a computer that reconnects at once is no longer turned away because its finished connection still counted. Tests not run, Kotlin not compiled.

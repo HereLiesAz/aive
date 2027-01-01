@@ -46,11 +46,14 @@ object CliLocator {
      *
      * @throws IllegalArgumentException when [program] is a shim and the line has such a character.
      */
-    fun commandFor(program: File, arguments: List<String>): List<String> {
+    fun commandFor(program: File, arguments: List<String>, appWritten: Set<String> = emptySet()): List<String> {
         if (isWindowsShim(program)) {
             // A folder like "Program Files (x86)" is ordinary, so the program's own path is checked against the characters that chain commands only.
             val unsafe = program.path.takeIf { path -> path.any { it in PATH_METACHARACTERS || it.isISOControl() } }
-                ?: arguments.firstOrNull { argument -> argument.any { it in SHELL_METACHARACTERS || it.isISOControl() } }
+                // A `key=value` the app wrote itself passes `%*` as it is: none of these characters is one cmd.exe acts on there.
+                ?: arguments.firstOrNull { argument ->
+                    argument.any { it in SHELL_METACHARACTERS || it.isISOControl() } && !(argument in appWritten && APP_ARGUMENT.matches(argument))
+                }
             require(unsafe == null) {
                 "${program.name} is a Windows command script, which would pass this to cmd.exe: \"${unsafe?.take(40)}\". Install the program's .exe, or use a plainer folder name."
             }
@@ -58,6 +61,7 @@ object CliLocator {
         return listOf(program.absolutePath) + arguments
     }
 
+    private val APP_ARGUMENT = Regex("[A-Za-z0-9_./:,=-]+")
     private const val PATH_METACHARACTERS = "&|<>^%!\""
     private const val SHELL_METACHARACTERS = "&|<>^%!\"'`()=;,"
 }

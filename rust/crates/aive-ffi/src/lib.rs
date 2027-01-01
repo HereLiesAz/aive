@@ -40,6 +40,7 @@ pub mod workflow;
 uniffi::setup_scaffolding!();
 
 pub mod antagonist;
+pub mod commands;
 pub mod creatures;
 pub mod frame;
 pub mod lights;
@@ -48,7 +49,7 @@ pub mod veins;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 83;
+pub const ABI_VERSION: u32 = 84;
 
 /// The ABI version this library was built with.
 #[uniffi::export]

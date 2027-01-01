@@ -20,9 +20,16 @@ import kotlinx.coroutines.runBlocking
  *
  * Listens as soon as it is made; throws [java.net.BindException] when [port] is taken.
  */
-class LoopbackA2aHttp(private val core: A2aServer, port: Int) : AutoCloseable {
+class LoopbackA2aHttp private constructor(
+    private val refuseBeforeBody: (String, String, Map<String, String>, A2aCaller) -> A2aHttpResponse?,
+    private val respond: suspend (String, String, Map<String, String>, String, A2aCaller) -> A2aHttpResponse,
+    port: Int,
+    threads: Int,
+) : AutoCloseable {
+    constructor(core: A2aServer, port: Int) : this(core::refusalBeforeBody, core::handle, port, threads = 4)
+
     private val server = ServerSocket()
-    private val pool = Executors.newFixedThreadPool(4) { task -> Thread(task, "aive-a2a").apply { isDaemon = true } }
+    private val pool = Executors.newFixedThreadPool(threads) { task -> Thread(task, "aive-loopback").apply { isDaemon = true } }
 
     private val acceptor: Thread
 
@@ -89,7 +96,7 @@ class LoopbackA2aHttp(private val core: A2aServer, port: Int) : AutoCloseable {
 
     private fun answer(socket: Socket, request: Reader, head: Head): A2aHttpResponse {
         val caller = A2aCaller(address = socket.inetAddress?.hostAddress.orEmpty(), isLoopback = socket.inetAddress?.isLoopbackAddress == true)
-        core.refusalBeforeBody(head.method, head.path, head.headers, caller)?.let { return it }
+        refuseBeforeBody(head.method, head.path, head.headers, caller)?.let { return it }
         if (head.header("Transfer-Encoding") != null) return refusal(411, "send a Content-Length")
         val length = when (val declared = head.header("Content-Length")) {
             null -> 0L
@@ -104,7 +111,7 @@ class LoopbackA2aHttp(private val core: A2aServer, port: Int) : AutoCloseable {
         }
         val body = request.body(length.toInt()) ?: return refusal(400, "bad request")
         return try {
-            runBlocking { core.handle(head.method, head.path, head.headers, body.decodeToString(), caller) }
+            runBlocking { respond(head.method, head.path, head.headers, body.decodeToString(), caller) }
         } catch (_: Exception) {
             refusal(500, "internal error")
         }
@@ -192,17 +199,27 @@ class LoopbackA2aHttp(private val core: A2aServer, port: Int) : AutoCloseable {
         }
     }
 
-    private companion object {
+    companion object {
+        /**
+         * The same host for another loopback protocol ([com.hereliesaz.geministrator.commands.CommandMcpServer]), on a port of the
+         * system's choosing. [threads] is how many requests may be in hand at once: one that waits for a person holds its thread.
+         */
+        fun serving(
+            refuseBeforeBody: (String, String, Map<String, String>, A2aCaller) -> A2aHttpResponse?,
+            respond: suspend (String, String, Map<String, String>, String, A2aCaller) -> A2aHttpResponse,
+            threads: Int,
+        ): LoopbackA2aHttp = LoopbackA2aHttp(refuseBeforeBody, respond, port = 0, threads = threads)
+
         /** How long one request may take to arrive; the desktop's servers allow as much. */
-        const val MAX_REQUEST_MILLIS = 15_000L
+        private const val MAX_REQUEST_MILLIS = 15_000L
 
         /** Letting go of the port takes a moment, not longer. */
-        const val MAX_CLOSE_MILLIS = 1_000L
-        const val MAX_HEAD_BYTES = 32 * 1024
-        const val DISCARD_MILLIS = 500
-        const val MAX_DISCARD_BYTES = 256 * 1024
-        val REASONS = mapOf(
-            200 to "OK", 400 to "Bad Request", 401 to "Unauthorized", 403 to "Forbidden", 404 to "Not Found", 405 to "Method Not Allowed",
+        private const val MAX_CLOSE_MILLIS = 1_000L
+        private const val MAX_HEAD_BYTES = 32 * 1024
+        private const val DISCARD_MILLIS = 500
+        private const val MAX_DISCARD_BYTES = 256 * 1024
+        private val REASONS = mapOf(
+            200 to "OK", 202 to "Accepted", 400 to "Bad Request", 401 to "Unauthorized", 403 to "Forbidden", 404 to "Not Found", 405 to "Method Not Allowed",
             411 to "Length Required", 413 to "Content Too Large", 429 to "Too Many Requests", 500 to "Internal Server Error",
         )
     }

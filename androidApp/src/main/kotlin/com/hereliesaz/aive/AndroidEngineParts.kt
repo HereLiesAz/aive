@@ -1,5 +1,6 @@
 package com.hereliesaz.aive
 
+import com.hereliesaz.geministrator.commands.CommandMcpServer
 import java.io.File
 import com.hereliesaz.geministrator.unpackAppDocs
 import kotlinx.coroutines.launch
@@ -69,10 +70,11 @@ internal fun androidCliProviders(
     linux: AndroidProcessLinux,
     repositoryCredentials: Map<String, String>,
     secrets: AgentSecrets,
+    commands: CommandMcpServer? = null,
 ): List<AgentProvider> {
     val runtime = linux.runtime ?: return emptyList()
     val agents = linux.agents ?: return emptyList()
-    return configuredAndroidCliProviders(linux.settings, runtime, agents, secrets, linux.oneRunKits) { source ->
+    return configuredAndroidCliProviders(linux.settings, runtime, agents, secrets, linux.oneRunKits, commands) { source ->
         // The repository token reaches a clone only when the keeper turned on Passing keys for that CLI.
         when (source) {
             RepositorySource.GitHub -> repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITHUB_ID)

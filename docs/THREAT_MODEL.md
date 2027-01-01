@@ -183,7 +183,7 @@ A linked LLM provider receives a bounded tree (up to 700 paths) and selected fil
 - A patch clobbers the user's uncommitted work.
 
 **Mitigations in place**
-- The model never gets shell access. It receives a bounded snapshot (up to 28 files and 180,000 characters) and returns a unified diff.
+- This agent's model gets no shell and no command tool. It receives a bounded snapshot (up to 28 files and 180,000 characters) and returns a unified diff.
 - Diff paths are validated as Git parses them: `git apply --numstat -z` on the patch and on its reverse lists both sides of every file, including rename/copy targets, quoted names and traditional `---`/`+++` sections. Absolute paths, `.git/` and `..` segments, `.gitattributes`/`.gitmodules` (compared case-insensitively), and CI and automation paths (`RepositoryFileProposal.isAutomationPath`) are rejected, as is any patch Git cannot parse. The diff must then pass `git apply --check` before it is applied.
 - The patch is applied in an isolated `git worktree` on a new `aive/...` branch. The user's checkout is untouched, and the working tree must be clean before the agent starts. If the run fails or is cancelled, the worktree, its branch and the temporary directories are removed.
 - Each task's commit then moves the workflow run's `aive/run-...` branch only by compare-and-swap: only when that branch does not exist yet or still points at the commit the task started from, and never while it is checked out in any worktree. Otherwise the commit stays on the task's own `aive/...` branch. A task that fails after the move puts the branch back, again by compare-and-swap.
@@ -862,6 +862,7 @@ The following invariants must hold regardless of the integration used:
 15. A step made from a template whose contract declares an effect (a branch write, a change or removal in a connected tool, data leaving the device) has a plan gate or an unconditional `HumanApproval` ancestor, is validated for it, and is held at run time unless that approval was granted. It is made with one attempt, its approval cannot be switched off, and the context-taint rule counts it as able to change things. The planner and the control API cannot add it; a tool that removes things asks on every call.
 16. A step with a contract is offered only the tools its contract names, and a call to any other is refused before it reaches a server. A step that names a tool is given only to a Source that enforces that set. Its output is read by a compiled check and never executed. A change to a template or a role through the Improvement path is applied only after a person adopts it, only to the fields that are not locked (effects, approval floor, privacy limits, output kind, input ports, role identity, capabilities, authorities), only as a narrower tool set or tighter limits, and is not part of a setup file or an export.
 17. An agent's question to the keeper is drawn only from the host catalog in `AgentUi`; anything outside it is shown as plain text, and no part of it is executed, fetched or rendered as markup.
+18. No agent's command runs before a person has seen it whole and allowed it, or has allowed that role for that hive; an Antagonist is never allowed blanket. Where nobody can be asked, no agent is offered the tool ([Commands.md](Commands.md)).
 
 Invariant 4, together with the gate-decider, approval-policy and add-on permission checks, is decided by the in-process policy decision point ([`architecture/POLICY.md`](architecture/POLICY.md)). Its denials and approval requirements are recorded on the run timeline. A policy rule may add a gate but must never relax an invariant.
 
@@ -973,8 +974,8 @@ A vendor LLM CLI (Claude Code, Codex, Gemini CLI and the others in `CliAgentSpec
 - Looking for the programs only locates them; `--version` runs only for a CLI the keeper turned on or tested.
 
 **Residual risks** the app cannot remove
-- The CLI can read anything the keeper can read, outside the worktree, and reach the network with its own tools. The app does not set Codex's network switch, so commands inside its sandbox reach the network exactly when the keeper's own Codex configuration lets them.
-- What a CLI may do rests on the CLI. Codex runs commands inside its own sandbox. Claude Code, Grok and Copilot are started with their shell denied. Amp, OpenCode, Goose and Crush run with their own permission settings, which the app cannot narrow, so for them the read-only mode is only what those settings make it.
+- The CLI can read anything the keeper can read, outside the worktree, and reach the network with its own tools.
+- What a CLI may do rests on the CLI. Codex, Claude Code, Grok and Copilot are started with their shell off or denied; Codex and Claude Code are given the app's command tool instead (below). Amp, OpenCode, Goose and Crush run with their own permission settings, which the app cannot narrow, so for them the read-only mode is only what those settings make it.
 - Claude Code, Codex, Gemini CLI, Qwen Code and Goose get the task on standard input. The others get it as an argument, so other programs running on the computer can see it in the process list.
 - Prompt injection from context (artifacts, repository files) can steer the CLI within those limits, which is the reason for the approved plan and for labelling context as data.
 - The CLI's own configuration (home-folder settings, memory files, MCP servers) and any project instruction file it reads (`CLAUDE.md`, `GEMINI.md`, `AGENTS.md`) are outside the app's view. A CLI that auto-updates or phones home does so on its own.
@@ -984,6 +985,21 @@ A vendor LLM CLI (Claude Code, Codex, Gemini CLI and the others in `CliAgentSpec
 **Kits and plugins installed for these agents** ([Local-CLI-Agents.md](Local-CLI-Agents.md#role-kits)). What the app writes into an agent's own user folder is read by every session of that agent, the keeper's and the app's. Text is written only after its files are listed and answered yes, and only text that sets no permission and runs nothing as it loads. **A plugin's hook or MCP server is different: it is a program, or a service, that acts by itself.** Each is off, shown with everything it says, and installed only when the keeper approves that one, from a full commit id. The scripts it uses come with it and are named first; what is approved holds a digest of them, so a changed script needs a new approval. Once approved it runs as the keeper in every session of that agent on the computer, including the app's own runs, where it is outside the tool allow-list, the read-only mode and the approved plan. The app refuses to offer one it cannot show whole (hidden characters, too long, a setting it does not know, a file of the plugin that is not copied), which keeps the approval honest; it cannot tell whether the command shown is harmful, and a command that downloads something runs whatever is there that day. Removing the plugin removes it. A kit used for one run carries no hook or server; the scripts of a plugin's skills are in it, and the agent may start one where its own tool rules let it. A Store `skill` package is text only: its scripts are never stored.
 
 **Another author's guide.** The build fetches Blood's agent guide from its `dev` branch, unpinned, into the documentation agents may read. Whoever can change that branch can put text in front of them in later builds. A CLI's prompt calls it reference material, not instructions; that is a request, not a barrier. It gets no permission it did not have.
+
+## Agents' commands
+
+[Commands.md](Commands.md). One tool, `run_command`, asked about each time.
+
+**Mitigations in place**
+- The command is shown whole, with anything that could hide part of it written out; an answer goes to the command that was on the card, never to its successor. Unanswered in ten minutes is a no.
+- A blanket yes covers one role in one hive, in memory only, and never an Antagonist. Archiving the hive withdraws it.
+- The command-line agents reach the tool over a loopback MCP server: a random token per run, no request with an `Origin` header, and the run's end kills its waiting question.
+- The command's environment is an allowlist, so no key or token is handed to it. Its output is masked for key-shaped text, bounded, and fenced as data (invariant 3).
+
+**Residual risks**
+- It is not a sandbox. An allowed command runs as the keeper: it can read and change anything the keeper can, the app's own files and control token included, and reach the network. It can leave a program running past its time limit.
+- A blanket yes lets a role run anything for the rest of the hive, including what prompt-injected context tells it to.
+- Another program of the keeper's could read a run's token from the CLI's config file or process environment while the run lasts. With it, it could only put a question to the keeper.
 
 ## Local CLI agents (Android, hidden Linux runtime)
 

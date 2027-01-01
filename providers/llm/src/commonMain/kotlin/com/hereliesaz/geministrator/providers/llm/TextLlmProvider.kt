@@ -499,7 +499,8 @@ open class TextLlmProvider(
             // No tools this run is not a failure of the run.
             null
         }
-        return hosted ?: if (api.streamsToolTurns) appDocsToolbox() else null
+        val offered = hosted ?: if (api.streamsToolTurns) appDocsToolbox() else null
+        return tools?.adding(offered, request) ?: offered
     }
 
     private fun responseArtifact(

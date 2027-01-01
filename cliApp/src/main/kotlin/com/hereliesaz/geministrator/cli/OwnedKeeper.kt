@@ -7,6 +7,10 @@ import com.hereliesaz.geministrator.ProviderCatalog
 import com.hereliesaz.geministrator.ProviderEnablement
 import com.hereliesaz.geministrator.RepositoryServiceCatalog
 import com.hereliesaz.geministrator.TerminalPassphrase
+import com.hereliesaz.geministrator.commands.CommandDecision
+import com.hereliesaz.geministrator.commands.CommandGate
+import com.hereliesaz.geministrator.commands.CommandRequest
+import com.hereliesaz.geministrator.commands.PromptingCommandGate
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRun
@@ -125,7 +129,8 @@ internal class OwnedKeeper(
         val answer = named.text("answer")
         if (answer.isEmpty()) {
             val news = console.news()?.let { mapOf("notice" to JsonPrimitive(it)) }.orEmpty()
-            return mapOf("ok" to JsonPrimitive(true), "waiting" to (pending?.let(::question) ?: JsonNull)) + news
+            val waiting = pending?.let(::question) ?: gate.pendingCommand?.let(::commandQuestion) ?: JsonNull
+            return mapOf("ok" to JsonPrimitive(true), "waiting" to waiting) + news
         }
         val decision = when (answer) {
             "run" -> McpConsentDecision.AllowForRun
@@ -134,7 +139,20 @@ internal class OwnedKeeper(
             else -> throw Refused("Nothing was asked for.")
         }
         val shown = pending?.takeIf { (question(it)["stamp"] as? JsonPrimitive)?.contentOrNull == stamp }
-        if (shown == null || !gate.answer(shown, decision)) throw Refused("That is no longer what is asked.")
+        val command = gate.pendingCommand?.takeIf { (commandQuestion(it)["stamp"] as? JsonPrimitive)?.contentOrNull == stamp }
+        val taken = when {
+            shown != null -> gate.answer(shown, decision)
+            command != null -> gate.answer(
+                command,
+                when (decision) {
+                    McpConsentDecision.AllowForRun -> CommandDecision.Once
+                    McpConsentDecision.AllowAlways -> CommandDecision.RoleForHive
+                    McpConsentDecision.Deny -> CommandDecision.Deny
+                },
+            )
+            else -> false
+        }
+        if (!taken) throw Refused("That is no longer what is asked.")
         return mapOf("ok" to JsonPrimitive(true), "said" to JsonPrimitive("Answered."))
     }
 
@@ -152,6 +170,25 @@ internal class OwnedKeeper(
             mapOf(
                 "title" to JsonPrimitive("${request.serverName}: ${request.toolName}"),
                 "lines" to JsonArray(lines.map { JsonPrimitive(it) }),
+                "stamp" to JsonPrimitive(stamp(lines)),
+            ),
+        )
+    }
+
+    /** An agent's command as the terminal shows it: all of it, which the screen wraps and asks you to read to the end. */
+    private fun commandQuestion(request: CommandRequest): JsonObject {
+        val lines = listOf(
+            "${request.roleName} asks to run a command.",
+            "In ${request.folder}",
+            "It runs as you: it can read and change whatever you can. What it prints goes to the agent.",
+            "",
+        ) + request.command.split('\n')
+        val keys = if (request.mayAllowRole) "y run it once   a all from this role, this hive   n refuse" else "y run it once   n refuse"
+        return JsonObject(
+            mapOf(
+                "title" to JsonPrimitive("A command from ${request.roleName}"),
+                "lines" to JsonArray(lines.map { JsonPrimitive(it) }),
+                "keys" to JsonPrimitive(keys),
                 "stamp" to JsonPrimitive(stamp(lines)),
             ),
         )
@@ -263,9 +300,20 @@ internal class OwnedKeeper(
  * The MCP and secret questions of an engine `aive-cli` started, answered down the keeper's line. Nothing is held until the terminal has
  * looked once with the passphrase's key: a question with no one to see it is refused, not left waiting.
  */
-internal class OwnedConsent(private val gate: PromptingMcpConsentGate = PromptingMcpConsentGate()) : McpConsentGate {
+internal class OwnedConsent(
+    private val gate: PromptingMcpConsentGate = PromptingMcpConsentGate(),
+    private val commands: PromptingCommandGate = PromptingCommandGate(),
+) : McpConsentGate, CommandGate {
     @Volatile
     var attended = false
+
+    /** An agent's command waiting, answered down the same line. */
+    val pendingCommand: CommandRequest? get() = commands.pending.value
+
+    fun answer(request: CommandRequest, decision: CommandDecision): Boolean = commands.answer(request, decision)
+
+    override suspend fun decide(request: CommandRequest): CommandDecision =
+        if (attended) commands.decide(request) else CommandDecision.Deny
 
     val pending: McpConsentRequest? get() = gate.pending.value
 

@@ -7,6 +7,9 @@ import com.hereliesaz.geministrator.OneRunHomeKits
 import com.hereliesaz.geministrator.PluginFetch
 import com.hereliesaz.geministrator.RoleKitGlobal
 import com.hereliesaz.geministrator.azphalt.AzphaltTextAssetStore
+import com.hereliesaz.geministrator.commands.CommandBridge
+import com.hereliesaz.geministrator.commands.CommandMcpServer
+import com.hereliesaz.geministrator.commands.PromptingCommandGate
 import com.hereliesaz.geministrator.providers.cli.CliRunScript
 import com.hereliesaz.geministrator.providers.cli.PluginSourceHost
 import com.hereliesaz.geministrator.providers.cli.RoleKitGlobalHost
@@ -66,6 +69,15 @@ internal class AndroidProcessLinux private constructor(context: Context) {
     }
 
     val oneRunKits: OneRunHomeKits? = kits?.let(::OneRunHomeKits)
+
+    /** The keeper's questions about agents' commands. What was allowed lasts as long as this process. */
+    val commandGate = PromptingCommandGate()
+
+    /** The one way an agent runs a command here; null where there is no runtime to run it in. */
+    val commandBridge: CommandBridge? = runtime?.let { CommandBridge(AndroidCommandShell(it), commandGate) }
+
+    /** That tool, for the command-line agents in the runtime. */
+    val commandServer: CommandMcpServer? = commandBridge?.let(::CommandMcpServer)
 
     /** The role kits a person can turn on for the agents in the runtime; null where there is no runtime. */
     fun roleKits(textAssets: AzphaltTextAssetStore): RoleKitGlobalHost? = kits?.let { engine ->

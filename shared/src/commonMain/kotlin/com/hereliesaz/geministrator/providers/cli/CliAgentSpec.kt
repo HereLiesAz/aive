@@ -114,6 +114,8 @@ data class CliAgentSpec(
     val installScript: CliInstallScript? = null,
     /** How it is told which model to use and how much to think. */
     val models: CliModelOptions = CliModelOptions(),
+    /** How this CLI is given the app's command tool ([withCommandTool]); null for one that is not given it. */
+    val commandClient: CliCommandClient? = null,
     private val build: (CliAgentSpec, CliRunMode, String) -> List<String>,
 ) {
     /**
@@ -188,7 +190,7 @@ object CliAgentSpecs {
     private val claudeEdit = "Read,Glob,Grep,Edit,Write"
     private val claudeRead = "Read,Glob,Grep"
 
-    /** Claude Code. `claude -p` reads its prompt from stdin; no shell or web tool is allowed, so it only edits files. */
+    /** Claude Code. `claude -p` reads its prompt from stdin; no shell or web tool of its own is allowed: commands go through the app. */
     val Claude = CliAgentSpec(
         npmPackage = "@anthropic-ai/claude-code",
         androidInstall = AndroidCliInstall(
@@ -196,6 +198,7 @@ object CliAgentSpecs {
             note = "Pinned to 2.1.112, the last release that is JavaScript: newer ones ship a native program with no Android build. Older than the current release.",
         ),
         id = "cli-claude", displayName = "Claude Code", binaries = listOf("claude"), readDirectoryFlag = "--add-dir",
+        commandClient = CliCommandClient.Claude,
         promptChannel = CliPromptChannel.Stdin, outputFormat = CliOutputFormat.ClaudeStreamJson,
         capabilities = setOf(
             AgentCapability.RepositoryRead, AgentCapability.RepositoryWrite, AgentCapability.PlanGeneration,
@@ -204,6 +207,7 @@ object CliAgentSpecs {
         authEnvironment = listOf("CLAUDE_CONFIG_DIR"),
         optionalKeyEnvironment = listOf("ANTHROPIC_API_KEY"),
         sandboxNote = "The app passes only Read, Glob, Grep and, when it may edit, Edit and Write as allowed tools, and disallows its shell and web tools on the command line. " +
+            "A command it wants run goes through the app and waits for your yes. " +
             "Settings in the repository could change that, so a repository that tracks Claude Code settings is refused unless you allow project settings.",
         projectConfig = listOf(".claude/settings", ".mcp.json"),
         models = CliModelOptions(thinkingFlag = "--effort", thinkingWords = CliModelOptions.LOW_TO_MAX),
@@ -217,11 +221,15 @@ object CliAgentSpecs {
         },
     )
 
-    /** Codex CLI. `codex exec -` reads stdin; its own OS sandbox confines writes to the workspace (its network setting is Codex's own). */
+    /**
+     * Codex CLI. `codex exec -` reads stdin. Its own shell is off, so every command, one that only reads a file included,
+     * goes through the app and waits for a yes. Its OS sandbox still confines its file edits to the workspace.
+     */
     val Codex = CliAgentSpec(
         npmPackage = "@openai/codex",
         androidInstall = AndroidCliInstall(AndroidCliInstall.Source.TermuxPackage, "codex", note = "Installed from the Termux package repository."),
         id = "cli-codex", displayName = "Codex", binaries = listOf("codex"),
+        commandClient = CliCommandClient.Codex,
         promptChannel = CliPromptChannel.Stdin, outputFormat = CliOutputFormat.CodexJsonl,
         capabilities = setOf(
             AgentCapability.RepositoryRead, AgentCapability.RepositoryWrite, AgentCapability.PlanGeneration,
@@ -229,13 +237,13 @@ object CliAgentSpecs {
         ),
         authEnvironment = listOf("CODEX_HOME"),
         optionalKeyEnvironment = listOf("CODEX_API_KEY", "OPENAI_API_KEY"),
-        sandboxNote = "Its own sandbox (workspace-write) lets it run commands inside the worktree and write only there; read-only when it may not edit. " +
-            "Whether those commands can reach the network follows Codex's own configuration, which the app does not set.",
+        sandboxNote = "The app turns its own shell off: every command it wants run, reading a file included, goes through the app and waits for your yes. " +
+            "Its own sandbox still keeps its file edits inside the worktree.",
         projectConfig = listOf(".codex/"),
         models = CliModelOptions(thinkingFlag = "--effort", thinkingWords = CliModelOptions.LOW_TO_MAX + listOf("ultra", "persistent"), list = CliModelList(listOf("debug", "models"), CliModelListFormat.CodexJson)),
         build = { _, mode, dir ->
             listOf(
-                "exec", "--json", "--color", "never", "--skip-git-repo-check", "--sandbox", if (mode == CliRunMode.EditFiles) "workspace-write" else "read-only",
+                "exec", "--disable", "shell_tool", "--json", "--color", "never", "--skip-git-repo-check", "--sandbox", if (mode == CliRunMode.EditFiles) "workspace-write" else "read-only",
                 "-C", dir, "-",
             )
         },
