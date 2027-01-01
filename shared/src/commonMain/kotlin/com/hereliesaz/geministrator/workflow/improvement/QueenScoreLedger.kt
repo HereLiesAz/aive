@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow.improvement
 
+import com.hereliesaz.geministrator.EcologyValueBook
 import com.hereliesaz.geministrator.queen.askQueenRules
 import kotlinx.serialization.Serializable
 
@@ -279,7 +280,13 @@ private data class SelectAsk(
 )
 
 @Serializable
-private data class ChooseAsk(val records: List<ChoiceMark>, val candidates: List<String>, val exploreRoll: Double)
+private data class ChooseAsk(
+    val records: List<ChoiceMark>,
+    val candidates: List<String>,
+    val exploreRoll: Double,
+    /** How often to try another than the best, when an agent queen has set it. */
+    val epsilon: Double? = null,
+)
 
 /**
  * Joins choices (role, model/provider, procedure, habit) to observed outcomes so the app
@@ -300,7 +307,9 @@ class ChoiceOutcomeLedger(initial: List<ChoiceOutcomeRecord> = emptyList()) {
     fun successRate(choiceKey: String): Double? = askQueenRules("scoring.successRate", RateAsk(marks(), choiceKey))
 
     /** Every creature with at least [minimum] closed results, the most reliable first. One with fewer is unknown, not unreliable, so it is left out. */
-    internal fun reliabilityRanking(minimum: Int = MIN_CLOSED_RESULTS): List<WorkerReliability> =
+    internal fun reliabilityRanking(
+        minimum: Int = EcologyValueBook.now().choiceMinResults ?: MIN_CLOSED_RESULTS,
+    ): List<WorkerReliability> =
         askQueenRules("scoring.ranking", RankingAsk(marks(), minimum))
 
     /**
@@ -326,7 +335,10 @@ class ChoiceOutcomeLedger(initial: List<ChoiceOutcomeRecord> = emptyList()) {
      * the caller's own order, when there is nothing to choose between or nothing recorded for any of them.
      */
     fun choose(candidates: List<String>, exploreRoll: Double): String? =
-        askQueenRules<ChooseAsk, Int?>("scoring.choose", ChooseAsk(marks(), candidates, exploreRoll))?.let { candidates[it] }
+        askQueenRules<ChooseAsk, Int?>(
+            "scoring.choose",
+            ChooseAsk(marks(), candidates, exploreRoll, EcologyValueBook.now().choiceExplorePercent?.let { it / 100.0 }),
+        )?.let { candidates[it] }
 
     private fun marks(): List<ChoiceMark> = mutableRecords.map { ChoiceMark(it.choiceKey, it.succeeded, it.retries) }
 

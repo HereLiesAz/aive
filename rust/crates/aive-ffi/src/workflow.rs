@@ -564,6 +564,10 @@ pub struct FailureFacts {
     pub allow_reassign: bool,
     /// The clock.
     pub now_epoch_millis: i64,
+    /// The first retry's wait in milliseconds as an agent queen set it; none keeps the built-in one.
+    pub retry_base_millis: Option<i64>,
+    /// The longest retry wait as she set it; none keeps the built-in one.
+    pub retry_max_millis: Option<i64>,
     /// Every task of the run, in the run's order.
     pub tasks: Vec<FailureWaiterFacts>,
 }
@@ -761,6 +765,14 @@ pub fn handle_task_failure(facts: FailureFacts) -> FailureAnswer {
         allow_retry: facts.allow_retry,
         allow_reassign: facts.allow_reassign,
         now_epoch_millis: facts.now_epoch_millis,
+        waits: backoff::Backoff {
+            base_millis: facts
+                .retry_base_millis
+                .unwrap_or(backoff::RETRY_BACKOFF_BASE_MILLIS),
+            max_millis: facts
+                .retry_max_millis
+                .unwrap_or(backoff::RETRY_BACKOFF_MAX_MILLIS),
+        },
         tasks: facts
             .tasks
             .into_iter()
@@ -1337,6 +1349,8 @@ mod tests {
             allow_retry: true,
             allow_reassign: true,
             now_epoch_millis: 5,
+            retry_base_millis: None,
+            retry_max_millis: None,
             tasks: vec![
                 task("a", &[], TaskRunStatusKind::Running),
                 task("b", &["a"], TaskRunStatusKind::Blocked),

@@ -131,6 +131,8 @@ Not counted: the cue cloud, habits, recalls an agent asked for mid-session, part
 
 ### Cumulative delivery-based Echo
 
+The rates and thresholds in this document are the ones the rules start with; an agent queen may set others ([her values](architecture/REWARD_LEARNING.md#her-authority-as-built)).
+
 An agent's Echo is rebuilt from its settled runs and their journals, so reopening a run never adds to it. Each delivered producer-to-consumer path counts once:
 
 | The consumer read | Echo |

@@ -3922,7 +3922,7 @@ class ApplicationRuntime private constructor(
 
     /** What each provider's requests usually took when [before] began, from settled earlier runs only (TissueLife.kt). */
     internal suspend fun loadUsualPace(before: WorkflowRun): Map<com.hereliesaz.geministrator.domain.AgentProviderId, Long> =
-        usualPace(settledRunsBefore(before).flatMap { usageReports(it) })
+        usualPace(settledRunsBefore(before).flatMap { usageReports(it) }, EcologyValueBook.at(before.createdAtEpochMillis))
 
     /** What each role had been observed to do when [before] began, from settled earlier runs only (OperationalGenome.kt). */
     internal suspend fun loadOperationalProfiles(before: WorkflowRun): Map<RoleDefinitionId, RoleProfile> =

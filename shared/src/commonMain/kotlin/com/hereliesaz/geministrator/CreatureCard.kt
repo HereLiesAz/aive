@@ -191,7 +191,7 @@ internal fun creatureCardFacts(
     val role = roleId?.let { r -> run.roleSnapshot.firstOrNull { it.id == r } ?: BuiltInRoles.all.firstOrNull { it.id == r } }
     val measures = listOfNotNull(
         needs?.let { CardMeasure(Res.string.card_measure_integrity, it.integrity, "") },
-        needs?.echoHundredths?.let { CardMeasure(Res.string.card_measure_echo, (it / 100).coerceIn(0, 100), echoStateOf(it / 100).name) },
+        needs?.echoHundredths?.let { CardMeasure(Res.string.card_measure_echo, (it / 100).coerceIn(0, 100), echoStateOf(it, EcologyValueBook.at(run.createdAtEpochMillis)).name) },
         needs?.trophicHundredths?.let { CardMeasure(Res.string.card_measure_reserve, (it / 100).coerceIn(0, 100), trophicStateOf(it).name) },
         needs?.budget?.let { CardMeasure(Res.string.card_measure_budget, it.coerceIn(0, 100), "") },
     )

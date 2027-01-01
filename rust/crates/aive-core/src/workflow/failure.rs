@@ -3,7 +3,7 @@
 //! the journal entries in order (kind and task only; Kotlin builds the `WorkflowEvent`s and the wording) and what changed
 //! on the task, on the run, and on the tasks that waited on it. Kotlin applies the answer with `copy` and keeps every text.
 
-use super::backoff::retry_backoff_millis;
+use super::backoff::{retry_backoff_within, Backoff};
 use super::downstream::{downstream_of, Node};
 use super::readiness::RunStatus;
 use super::run::{
@@ -149,6 +149,8 @@ pub struct Input {
     pub allow_reassign: bool,
     /// The clock.
     pub now_epoch_millis: i64,
+    /// How long a retry after the provider's own trouble waits.
+    pub waits: Backoff,
     /// Every task of the run in the run's order (the failing one included), then the definition's tasks with no run.
     pub tasks: Vec<Waiter>,
 }
@@ -298,7 +300,7 @@ pub fn handle_failure(input: &Input) -> Result<Outcome, IllegalTransition> {
         Decision::Retry { next_attempt } => {
             need(RunStatus::Retrying)?;
             let wait = if reason == Reason::ProviderFailure {
-                retry_backoff_millis(task.attempt, &task.run_id)
+                retry_backoff_within(task.attempt, &task.run_id, input.waits)
             } else {
                 0
             };
@@ -377,6 +379,7 @@ pub fn handle_failure(input: &Input) -> Result<Outcome, IllegalTransition> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::backoff::retry_backoff_millis;
     use super::*;
 
     fn failed(code: &str) -> JustFailed<'_> {
@@ -467,6 +470,7 @@ mod tests {
             allow_retry: true,
             allow_reassign: true,
             now_epoch_millis: 1_000,
+            waits: Backoff::default(),
             tasks: vec![waiter("a", &[], RunStatus::Running)],
         }
     }

@@ -8,6 +8,11 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 - **Added** arguments between agents are in the chat, each as a fold that is shut until opened: the Antagonist against a creature, disputes, messages between creatures, and training rulings. Every turn is whole.
 
+## An agent queen sets more of the rules' numbers (2027-01-01)
+
+- **Added** values she may set: Echo, kinship and integrity, births, the life signals, disputes, retry waits, what you are warned of, who is asked for help, and how often a new Source is tried. Every one starts where it was.
+- **Fixed** two values she could already set that did not apply everywhere: the starting reserve when the better-fed creature is picked, and Echo for reading its own memory.
+
 ## What changed a mind, descent, and headless failures (2027-01-01)
 
 - **Added** a run records which earlier result an agent says changed its mind.

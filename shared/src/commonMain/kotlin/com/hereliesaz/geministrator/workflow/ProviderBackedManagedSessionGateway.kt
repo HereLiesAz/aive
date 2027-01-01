@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.EcologyValueBook
 import com.hereliesaz.geministrator.queen.RelationshipEvent
 import com.hereliesaz.geministrator.domain.ContextProvenance
 import com.hereliesaz.geministrator.domain.LeftOutKind
@@ -1520,7 +1521,7 @@ class ProviderBackedManagedSessionGateway(
                             it.senderRole == origin.roleId && it.senderSpecialist == senderId &&
                                 it.recipientRole == candidate.id && it.recipientSpecialist == current
                         }.sumOf { it.accepted })
-                })
+                }, values = EcologyValueBook.now())
                 if (ranked.size == tied.size && ranked.first().let { top -> ranked.count { it.score == top.score } == 1 }) ranked.first().id
                 else {
                     // Next, closed results, only when each tied peer has enough of them: a newcomer is unknown, not unreliable.
@@ -1675,8 +1676,8 @@ class ProviderBackedManagedSessionGateway(
         val ranked = PeerAttention.rank(expertise, pool.values.map { role ->
             PeerAttentionCandidate(role.id.value, "${role.name} ${role.description}".take(1024),
                 pendingNotes = providerRegistry.peerMailbox.pendingCount(origin.copy(roleId = role.id.value), sender.providerId.value))
-        }, uncertainty = partnerUncertainty, explorationBudget = PeerAttention.EXPLORATION_BUDGET,
-            proven = provenWork(pool.values, sender.providerId))
+        }, uncertainty = partnerUncertainty, explorationBudget = EcologyValueBook.now().peerExploreBudget / 100.0,
+            proven = provenWork(pool.values, sender.providerId), values = EcologyValueBook.now())
         val selected = ranked.firstOrNull()?.let { pool[it.id] } ?: return null
         if (peerRoster().singleOrNull { it.id == selected.id } != selected) return null
         val grant = grants.single { it.route.targetRole == selected.id.value &&

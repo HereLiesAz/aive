@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.queen
 
+import com.hereliesaz.geministrator.EcologyValueBook
+import com.hereliesaz.geministrator.STALL_MINUTES
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
@@ -37,8 +39,11 @@ sealed interface QueenSignal {
 @Serializable
 data class QueenSighting(val runId: String, val fingerprint: String, val firstSeenAtEpochMillis: Long)
 
-/** Idle this long, with nothing to wait on, is a stall. Generous: a creature's own allowance has its own note. */
-const val STALL_MILLIS: Long = 10L * 60_000L
+/**
+ * Idle this long, with nothing to wait on, is a stall, unless an agent queen sets another time. Generous: a creature's own
+ * allowance has its own note.
+ */
+const val STALL_MILLIS: Long = STALL_MINUTES * 60_000L
 
 /** The run's progress as a short id: each step's status and attempt. The same progress gives the same id. */
 fun progressFingerprint(definition: WorkflowDefinition, run: WorkflowRun): String =
@@ -67,7 +72,13 @@ private data class SignalsStalling(val sightings: List<QueenSighting>, val swarm
  * nothing waits on the keeper, no creature is working, and it has been the same since the queen first saw it for [STALL_MILLIS].
  */
 fun stalledMinutes(definition: WorkflowDefinition, run: WorkflowRun, sightings: List<QueenSighting>, now: Long): Int? =
-    askQueenRules("signals.stalled", SignalsStalling(sightings, signalsSwarm(definition, run), now, STALL_MILLIS))
+    askQueenRules(
+        "signals.stalled",
+        SignalsStalling(
+            sightings, signalsSwarm(definition, run), now,
+            EcologyValueBook.at(run.createdAtEpochMillis).stallMinutes * 60_000L,
+        ),
+    )
 
 /**
  * For each of [taskRuns], in order, the attempts that failed: those that were not a failover or a spend hold, less the one

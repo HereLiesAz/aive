@@ -11,6 +11,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use aive_core::workflow::backoff;
+
+use crate::dispute::case;
+use crate::scoring::choices;
+use crate::signals::counting;
 use crate::{dish, evolution, read, unknown, write};
 
 const QUEEN: &str = "orchestrator";
@@ -43,7 +48,7 @@ const WRITES: [&str; 3] = ["RepositoryWrite", "ShellExecution", "PullRequestCrea
 
 /// The values the ecology's rules use, with their bounds and what each is. Scores and what a verdict or a mark moves
 /// are not here.
-const VALUES: [(&str, i32, i32, &str); 13] = [
+const VALUES: &[(&str, i32, i32, &str)] = &[
     (
         "trophic.start",
         0,
@@ -122,6 +127,303 @@ const VALUES: [(&str, i32, i32, &str); 13] = [
         1_000,
         "Echo a stranger's output takes off, in hundredths for each point unlike",
     ),
+    (
+        "echo.selfAbsorbed",
+        0,
+        10_000,
+        "Echo, in hundredths, from which a creature counts as self-absorbed",
+    ),
+    (
+        "echo.fevered",
+        0,
+        10_000,
+        "Echo, in hundredths, from which a creature is fevered and ignores criticism",
+    ),
+    (
+        "echo.septic",
+        0,
+        10_000,
+        "Echo, in hundredths, from which a creature is septic and its output carries contagion",
+    ),
+    (
+        "echo.contagion",
+        0,
+        10_000,
+        "Echo, in hundredths, for reading a septic creature's output",
+    ),
+    (
+        "kinship.nearClone",
+        0,
+        100,
+        "kinship from which two configurations are near-clones",
+    ),
+    (
+        "echo.strangerBelow",
+        0,
+        100,
+        "kinship below which a read is a stranger's",
+    ),
+    (
+        "echo.strangerFrom",
+        0,
+        100,
+        "kinship each point of which, short of it, a stranger's read takes Echo off",
+    ),
+    (
+        "echo.criticismPerPoint",
+        0,
+        1_000,
+        "Echo, in hundredths, a returned criticism takes off for each point of kinship short",
+    ),
+    (
+        "echo.criticismBelow",
+        0,
+        100,
+        "kinship below which a reviewer's criticism takes Echo off",
+    ),
+    (
+        "birth.inheritShare",
+        0,
+        100,
+        "percent of the contributors' mean Echo a hybrid child that is no near-clone inherits",
+    ),
+    ("kinship.source", 0, 100, "kinship for the same Source"),
+    ("kinship.model", 0, 100, "kinship for the same model"),
+    (
+        "kinship.instructions",
+        0,
+        100,
+        "kinship for the same instructions",
+    ),
+    (
+        "kinship.contract",
+        0,
+        100,
+        "kinship for the same capabilities, authorities, tools and surfaces",
+    ),
+    ("integrity.retry", 0, 100, "integrity lost for each retry"),
+    (
+        "integrity.failure",
+        0,
+        100,
+        "integrity lost for having failed",
+    ),
+    (
+        "integrity.septic",
+        0,
+        100,
+        "integrity lost for each septic input",
+    ),
+    (
+        "integrity.synapse",
+        0,
+        100,
+        "integrity lost for each partner past capacity",
+    ),
+    (
+        "mutation.echoPercent",
+        0,
+        100,
+        "percent of a child's Echo added to its chance of a mutation",
+    ),
+    (
+        "birth.hatchParents",
+        2,
+        32,
+        "most parents a hatched child has",
+    ),
+    (
+        "birth.pollenParents",
+        2,
+        32,
+        "most parents a pollinated child has, the reviewer among them",
+    ),
+    (
+        "birth.pollenBlock",
+        1,
+        100,
+        "children of a reviewer in each block of which one follows the reviewer's line",
+    ),
+    (
+        "life.overdrivenProducers",
+        1,
+        100,
+        "unreviewed producers that overdrive a step",
+    ),
+    (
+        "life.lowBudgetPercent",
+        0,
+        100,
+        "percent of a role's token budget left at which the world shows it low",
+    ),
+    (
+        "life.feverRequests",
+        1,
+        100,
+        "slow requests in a row that show a Source in trouble",
+    ),
+    (
+        "life.feverSlowness",
+        1,
+        100,
+        "times its usual a request takes to count as slow",
+    ),
+    (
+        "life.feverMinRecords",
+        1,
+        1_000,
+        "earlier requests needed before a Source has a usual pace",
+    ),
+    (
+        "life.feverFailedTasks",
+        1,
+        100,
+        "tasks that had to leave a Source for it to count as failing",
+    ),
+    (
+        "dispute.rounds",
+        2,
+        4,
+        "most rounds a dispute takes before the keeper has it",
+    ),
+    (
+        "dispute.minimumRounds",
+        1,
+        4,
+        "rounds before agreement in a dispute may close it",
+    ),
+    (
+        "retry.baseMillis",
+        0,
+        3_600_000,
+        "wait before the first retry after a Source's own failure, in milliseconds",
+    ),
+    (
+        "retry.maxMillis",
+        0,
+        3_600_000,
+        "longest wait before such a retry, in milliseconds",
+    ),
+    (
+        "warn.stallMinutes",
+        1,
+        1_440,
+        "minutes a run stands unchanged before it is a stall",
+    ),
+    (
+        "warn.budgetPercent",
+        0,
+        1_000,
+        "percent of a role's token budget used at which you are told",
+    ),
+    (
+        "warn.costPacePercent",
+        0,
+        100,
+        "percent of the run's spend allowance used at which you are told",
+    ),
+    (
+        "warn.costPaceStepsLeftPercent",
+        0,
+        100,
+        "percent of steps still to do for that warning",
+    ),
+    (
+        "warn.failedAttempts",
+        1,
+        100,
+        "failed attempts of a step from which you are told it keeps failing",
+    ),
+    (
+        "warn.blockedSteps",
+        1,
+        100,
+        "steps blocked for one reason from which you are told",
+    ),
+    (
+        "suggest.cooldownMinutes",
+        0,
+        10_080,
+        "minutes between your suggestions in a run",
+    ),
+    (
+        "suggest.dismissedDays",
+        0,
+        3_650,
+        "days a suggestion the keeper dismissed is not made again",
+    ),
+    (
+        "peer.weightRelevance",
+        0,
+        100,
+        "weight of relevance in choosing who to ask for help, in percent",
+    ),
+    (
+        "peer.weightHistory",
+        0,
+        100,
+        "weight of past help in that choice, in percent",
+    ),
+    (
+        "peer.weightCapacity",
+        0,
+        100,
+        "weight of free capacity in that choice, in percent",
+    ),
+    (
+        "peer.exploreBudget",
+        0,
+        50,
+        "most of that choice that may come from how little is known of a partner, in percent",
+    ),
+    (
+        "peer.provenBudget",
+        0,
+        100,
+        "most of that choice that may come from how a partner's work turned out, in percent",
+    ),
+    (
+        "peer.historyHalf",
+        1,
+        1_000,
+        "accepted notes at which past help counts half",
+    ),
+    (
+        "peer.maxPending",
+        1,
+        16,
+        "notes that may wait for one creature",
+    ),
+    (
+        "peer.wakes",
+        0,
+        100,
+        "times an idle creature may be woken within the window",
+    ),
+    (
+        "peer.wakeCooldownSeconds",
+        0,
+        86_400,
+        "seconds before it may be woken again",
+    ),
+    (
+        "peer.wakeWindowMinutes",
+        1,
+        10_080,
+        "minutes the wake count covers",
+    ),
+    (
+        "choice.explorePercent",
+        0,
+        100,
+        "percent of the time another than the best is tried, by the app's own record",
+    ),
+    (
+        "choice.minResults",
+        1,
+        1_000,
+        "closed results before a creature's record says how reliable it is",
+    ),
 ];
 
 #[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -194,7 +496,7 @@ pub(crate) struct Situation {
     steps: Vec<Step>,
     creatures: Vec<Creature>,
     sources: Vec<String>,
-    /// Every value of [`VALUES`] as it stands; the two of mutation only when she has set them.
+    /// Every value of [`VALUES`] as it stands; those only these rules use are filled in by [`with_defaults`].
     values: BTreeMap<String, i32>,
 }
 
@@ -268,11 +570,31 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
     }
 }
 
-/// The values nobody has set stand at what the rules here use.
+/// The values nobody has set stand at what the rules here use. The app sends the ones it uses itself, and
+/// `dispute.rounds`, which stands at the keeper's adopted number.
 fn with_defaults(mut situation: Situation) -> Situation {
+    let percent = |of: f64| (of * 100.0).round() as i32;
+    let whole = |of: i64| i32::try_from(of).unwrap_or(i32::MAX);
     for (name, value) in [
         ("mutation.chance", dish::MUTATION),
         ("mutation.echoThatAdds", evolution::ECHO_THAT_ADDS),
+        ("mutation.echoPercent", evolution::ECHO_PERCENT),
+        ("dispute.minimumRounds", whole(case::MINIMUM_ROUNDS)),
+        (
+            "retry.baseMillis",
+            whole(backoff::RETRY_BACKOFF_BASE_MILLIS),
+        ),
+        ("retry.maxMillis", whole(backoff::RETRY_BACKOFF_MAX_MILLIS)),
+        ("warn.budgetPercent", whole(counting::BUDGET_BURN_PERCENT)),
+        ("warn.costPacePercent", whole(counting::COST_PACE_PERCENT)),
+        (
+            "warn.costPaceStepsLeftPercent",
+            whole(counting::COST_PACE_STEPS_LEFT_PERCENT),
+        ),
+        ("warn.failedAttempts", whole(counting::FAILED_ATTEMPTS)),
+        ("warn.blockedSteps", whole(counting::BLOCKED_STEPS)),
+        ("choice.explorePercent", percent(choices::DEFAULT_EPSILON)),
+        ("choice.minResults", whole(choices::MIN_CLOSED_RESULTS)),
     ] {
         situation.values.entry(name.to_owned()).or_insert(value);
     }
@@ -938,7 +1260,7 @@ fn prompt(situation: &Situation) -> String {
          Changes to the values the rules use:\n\
          value.set {value, number}\n",
     );
-    for (name, low, high, what) in VALUES {
+    for &(name, low, high, what) in VALUES {
         if let Some(now) = situation.values.get(name) {
             out.push_str(&format!("  {name} = {now} ({low} to {high}): {what}\n"));
         }
@@ -1216,6 +1538,32 @@ mod tests {
         for option in all {
             let asked = serde_json::to_value(&option).unwrap();
             assert_eq!(judge(&mut s.clone(), &asked).ok(), Some(option));
+        }
+    }
+
+    #[test]
+    fn every_value_the_rules_hold_stands_at_a_number_she_could_set() {
+        let filled = with_defaults(Situation::default());
+        assert_eq!(filled.values.get("retry.baseMillis"), Some(&5_000));
+        assert_eq!(filled.values.get("choice.explorePercent"), Some(&15));
+        assert_eq!(filled.values.get("mutation.echoPercent"), Some(&10));
+        for (name, value) in &filled.values {
+            let &(_, low, high, _) = VALUES.iter().find(|v| v.0 == name).expect(name);
+            assert!((low..=high).contains(value), "{name} = {value}");
+        }
+    }
+
+    #[test]
+    fn each_value_is_hers_to_set_within_its_bounds() {
+        let s = live();
+        for &(name, low, high, _) in VALUES {
+            let set = |number: i32| json!({"op": "value.set", "value": name, "number": number});
+            assert_eq!(
+                check(&s, &[set(low), set(high)]).accepted.len(),
+                2,
+                "{name}"
+            );
+            assert_eq!(reason(&s, set(high + 1)), Reason::NotPossible, "{name}");
         }
     }
 }

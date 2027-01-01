@@ -32,7 +32,7 @@ internal data class TissueLife(
     val crowded: Set<String> = emptySet(),
     /** It failed, and the step that waits for its failure has completed. */
     val cleared: Set<String> = emptySet(),
-    /** Its role has [LOW_BUDGET_PERCENT] or less of its token budget left, and it has not finished. */
+    /** Its role has [EcologyValues.lowBudgetPercent] or less of its token budget left, and it has not finished. */
     val lowBudget: Set<String> = emptySet(),
     /** Its provider is in trouble that is not this task's own ([SourceFever]), and it has not finished. */
     val sourceFever: Set<String> = emptySet(),
@@ -78,9 +78,9 @@ private val IN_A_PLACE = setOf(TaskRunStatus.Planning, TaskRunStatus.Running, Ta
 private fun ProviderUsageRecorded.workMillis(): Long? = latencyMillis?.takeIf { it > 0L && tokensAvoided == 0L }
 
 /** What each provider's requests usually take, the median over [earlier] reports; a provider with fewer than [FEVER_MIN_RECORDS] has no usual. */
-internal fun usualPace(earlier: List<ProviderUsageRecorded>): Map<AgentProviderId, Long> =
+internal fun usualPace(earlier: List<ProviderUsageRecorded>, values: EcologyValues = EcologyValues()): Map<AgentProviderId, Long> =
     earlier.groupBy({ it.providerId }, { it.workMillis() }).mapValues { (_, times) -> times.filterNotNull().sorted() }
-        .filterValues { it.size >= FEVER_MIN_RECORDS }.mapValues { (_, times) -> times[times.size / 2] }
+        .filterValues { it.size >= values.feverMinRecords }.mapValues { (_, times) -> times[times.size / 2] }
 
 /**
  * The unfinished tasks of [run] whose provider is in trouble, by task id: its last [FEVER_REQUESTS] requests here each took
@@ -89,13 +89,14 @@ internal fun usualPace(earlier: List<ProviderUsageRecorded>): Map<AgentProviderI
 internal fun readSourceFever(run: WorkflowRun, reports: List<ProviderUsageRecorded>, usual: Map<AgentProviderId, Long>): Map<String, SourceFever> {
     val times = reports.filter { it.workflowRunId == run.id }.groupBy({ it.providerId }, { it.workMillis() }).mapValues { (_, all) -> all.filterNotNull() }
     val left = run.taskRuns.values.flatMap { it.failedProviders.distinct() }.groupingBy { it }.eachCount()
+    val values = EcologyValueBook.at(run.createdAtEpochMillis)
     return run.taskRuns.values.mapNotNull { taskRun ->
         val provider = taskRun.assignedProviderId?.takeIf { taskRun.status !in ENDED } ?: return@mapNotNull null
-        val lately = times[provider].orEmpty().takeLast(FEVER_REQUESTS)
+        val lately = times[provider].orEmpty().takeLast(values.feverRequests)
         val usually = usual[provider]
         val fever = when {
-            (left[provider] ?: 0) >= FEVER_FAILED_TASKS -> SourceFever.Failing
-            usually != null && lately.size == FEVER_REQUESTS && lately.all { it >= usually * FEVER_SLOWNESS } -> SourceFever.Slow
+            (left[provider] ?: 0) >= values.feverFailedTasks -> SourceFever.Failing
+            usually != null && lately.size == values.feverRequests && lately.all { it >= usually * values.feverSlowness } -> SourceFever.Slow
             else -> return@mapNotNull null
         }
         taskRun.taskDefinitionId.value to fever
@@ -131,6 +132,7 @@ internal fun projectLife(
     fun ids(which: (TaskDefinition, TaskRun) -> Boolean): Set<String> =
         tasks.filter { (task, taskRun) -> which(task, taskRun) }.mapTo(mutableSetOf()) { (task, _) -> task.id.value }
 
+    val values = EcologyValueBook.at(run.createdAtEpochMillis)
     val placesTaken = run.taskRuns.values.count { it.status in IN_A_PLACE }
     val noPlace = run.status == WorkflowRunStatus.Running && run.keeperPause == null && run.globalPause == null && run.spendPause == null &&
         placesTaken >= definition.concurrencyPolicy.maxConcurrentTasks
@@ -144,7 +146,7 @@ internal fun projectLife(
             val producers = task.dependsOn.mapNotNull(byId::get).filter { (source, sourceRun) ->
                 (sourceRun.executor ?: source.effectiveExecutor()).isAgent && sourceRun.status == TaskRunStatus.Completed && sourceRun.artifacts.isNotEmpty()
             }
-            producers.size >= OVERDRIVEN_PRODUCERS && producers.none { (source, sourceRun) ->
+            producers.size >= values.overdrivenProducers && producers.none { (source, sourceRun) ->
                 (sourceRun.assignedRoleId ?: source.roleId)?.let(rolesById::get)?.let { isReviewerRoleName(it.name) } == true
             }
         },
@@ -153,7 +155,7 @@ internal fun projectLife(
             val failed = (task.condition as? TaskCondition.OnFailure)?.ofTask ?: return@mapNotNullTo null
             failed.value.takeIf { taskRun.status == TaskRunStatus.Completed && run.taskRuns[failed]?.status == TaskRunStatus.Failed }
         },
-        lowBudget = ids { task, taskRun -> taskRun.status !in ENDED && (budgetLeft[task.id.value] ?: 100) <= LOW_BUDGET_PERCENT },
+        lowBudget = ids { task, taskRun -> taskRun.status !in ENDED && (budgetLeft[task.id.value] ?: 100) <= values.lowBudgetPercent },
         sourceFever = readSourceFever(run, reports, usualPace).keys,
         overfed = reportedLeftOut(run, reports).filterValues { left -> left.keys.any { it !in RANKED_OFFERS } }.keys,
         spendStopped = run.spendPause != null,

@@ -86,11 +86,13 @@ internal data class Pollination(
     /** The reviewer first, then the distinct producers it has reviewed through review [index], oldest first. */
     val parents: List<RoleDefinitionId>,
     val sourceRun: WorkflowRunId,
+    /** How many children make one block, of which one follows the reviewer: as it stood when [sourceRun] was made. */
+    val block: Int = POLLEN_BLOCK,
 ) {
     val childId: RoleDefinitionId get() = RoleDefinitionId("pollen-${workflow.value}-${reviewer.value}-$index")
 }
 
-/** Most parents a child carries: the reviewer and the seven most recently reviewed distinct producers. */
+/** Most parents a child carries unless an agent queen sets another number: the reviewer and the seven most recently reviewed distinct producers. */
 internal const val MAX_POLLEN_PARENTS = 8
 
 /**
@@ -107,19 +109,20 @@ internal data class PollenHistory(
         if (run.id in seen || run.workflowDefinitionId != workflow) return this
         val tally = reviewed.toMutableMap()
         val born = pollinations.toMutableList()
+        val values = EcologyValueBook.at(run.createdAtEpochMillis)
         for (visit in pollenVisits(run, reports)) {
             val list = tally[visit.reviewer].orEmpty() + visit.producer
             tally[visit.reviewer] = list
             // Newest last; a producer reviewed again moves to its newest position, and the reviewer is never its own pollen.
             val producers = list.filter { it != visit.reviewer }.asReversed().distinct().asReversed()
-            val parents = listOf(visit.reviewer) + producers.takeLast(MAX_POLLEN_PARENTS - 1)
-            born += Pollination(workflow, visit.reviewer, list.size, parents, run.id)
+            val parents = listOf(visit.reviewer) + producers.takeLast(values.pollenParents - 1)
+            born += Pollination(workflow, visit.reviewer, list.size, parents, run.id, values.pollenBlock)
         }
         return PollenHistory(workflow, tally, born, seen + run.id)
     }
 }
 
-/** Children per reviewer lineage in each block: one follows the reviewer, the other four a producer. */
+/** Children per reviewer lineage in each block unless an agent queen sets another number: one follows the reviewer, the other four a producer. */
 internal const val POLLEN_BLOCK = 5
 
 /**
@@ -128,9 +131,9 @@ internal const val POLLEN_BLOCK = 5
  * of the five it is, so the position varies but the ratio never does.
  */
 internal fun followsReviewer(p: Pollination): Boolean {
-    val block = (p.index - 1) / POLLEN_BLOCK
-    val slot = ("${p.workflow.value}:${p.reviewer.value}:$block:lead-v2").hashCode().toUInt() % POLLEN_BLOCK.toUInt()
-    return (p.index - 1) % POLLEN_BLOCK == slot.toInt()
+    val block = (p.index - 1) / p.block
+    val slot = ("${p.workflow.value}:${p.reviewer.value}:$block:lead-v2").hashCode().toUInt() % p.block.toUInt()
+    return (p.index - 1) % p.block == slot.toInt()
 }
 
 /**

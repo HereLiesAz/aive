@@ -1362,7 +1362,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_abi_version(uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_aive_ffi_fn_func_advance_echo_balances(`balances`: RustBuffer.ByValue,`steps`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_advance_echo_balances(`balances`: RustBuffer.ByValue,`steps`: RustBuffer.ByValue,`limits`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_antagonist_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
@@ -1708,7 +1708,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_abi_version() and 0xFFFF) != 38771) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_advance_echo_balances() and 0xFFFF) != 9984) {
+    if ((lib.uniffi_aive_ffi_checksum_func_advance_echo_balances() and 0xFFFF) != 52830) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_antagonist_mesh() and 0xFFFF) != 28) {
@@ -9596,6 +9596,62 @@ public object FfiConverterTypeDrawnIndices: FfiConverterRustBuffer<DrawnIndices>
 
 
 /**
+ * The Echo thresholds in force for a run, in hundredths
+ * (`aive_core::hygiene::EchoLimits`).
+ */
+data class EchoLimits (
+    /**
+     * From here a creature ignores criticism.
+     */
+    var `fevered`: kotlin.Int
+    , 
+    /**
+     * From here a producer's output carries contagion.
+     */
+    var `septic`: kotlin.Int
+    , 
+    /**
+     * What that contagion adds to a reader.
+     */
+    var `contagion`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEchoLimits: FfiConverterRustBuffer<EchoLimits> {
+    override fun read(buf: ByteBuffer): EchoLimits {
+        return EchoLimits(
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EchoLimits) = (
+            FfiConverterInt.allocationSize(value.`fevered`) +
+            FfiConverterInt.allocationSize(value.`septic`) +
+            FfiConverterInt.allocationSize(value.`contagion`)
+    )
+
+    override fun write(value: EchoLimits, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`fevered`, buf)
+            FfiConverterInt.write(value.`septic`, buf)
+            FfiConverterInt.write(value.`contagion`, buf)
+    }
+}
+
+
+
+/**
  * One change to a role's Echo (Kotlin `EchoStep`).
  */
 data class EchoStepRecord (
@@ -10025,6 +10081,16 @@ data class FailureFacts (
     var `nowEpochMillis`: kotlin.Long
     , 
     /**
+     * The first retry's wait in milliseconds as an agent queen set it; none keeps the built-in one.
+     */
+    var `retryBaseMillis`: kotlin.Long?
+    , 
+    /**
+     * The longest retry wait as she set it; none keeps the built-in one.
+     */
+    var `retryMaxMillis`: kotlin.Long?
+    , 
+    /**
      * Every task of the run, in the run's order.
      */
     var `tasks`: List<FailureWaiterFacts>
@@ -10050,6 +10116,8 @@ public object FfiConverterTypeFailureFacts: FfiConverterRustBuffer<FailureFacts>
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterLong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterOptionalLong.read(buf),
             FfiConverterSequenceTypeFailureWaiterFacts.read(buf),
         )
     }
@@ -10061,6 +10129,8 @@ public object FfiConverterTypeFailureFacts: FfiConverterRustBuffer<FailureFacts>
             FfiConverterBoolean.allocationSize(value.`allowRetry`) +
             FfiConverterBoolean.allocationSize(value.`allowReassign`) +
             FfiConverterLong.allocationSize(value.`nowEpochMillis`) +
+            FfiConverterOptionalLong.allocationSize(value.`retryBaseMillis`) +
+            FfiConverterOptionalLong.allocationSize(value.`retryMaxMillis`) +
             FfiConverterSequenceTypeFailureWaiterFacts.allocationSize(value.`tasks`)
     )
 
@@ -10071,6 +10141,8 @@ public object FfiConverterTypeFailureFacts: FfiConverterRustBuffer<FailureFacts>
             FfiConverterBoolean.write(value.`allowRetry`, buf)
             FfiConverterBoolean.write(value.`allowReassign`, buf)
             FfiConverterLong.write(value.`nowEpochMillis`, buf)
+            FfiConverterOptionalLong.write(value.`retryBaseMillis`, buf)
+            FfiConverterOptionalLong.write(value.`retryMaxMillis`, buf)
             FfiConverterSequenceTypeFailureWaiterFacts.write(value.`tasks`, buf)
     }
 }
@@ -28392,14 +28464,15 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
          * `(time, a, b, kind)` order, a fevered role ignores criticism, a read of a
          * septic producer adds contagion, balances clamp to `0..=10000`.
          */
-    @Throws(FfiException::class) fun `advanceEchoBalances`(`balances`: List<RoleBalance>, `steps`: List<EchoStepRecord>): List<RoleBalance> {
+    @Throws(FfiException::class) fun `advanceEchoBalances`(`balances`: List<RoleBalance>, `steps`: List<EchoStepRecord>, `limits`: EchoLimits): List<RoleBalance> {
             return FfiConverterSequenceTypeRoleBalance.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_advance_echo_balances(
     
         
         FfiConverterSequenceTypeRoleBalance.lower(`balances`),
-        FfiConverterSequenceTypeEchoStepRecord.lower(`steps`),_status)
+        FfiConverterSequenceTypeEchoStepRecord.lower(`steps`),
+        FfiConverterTypeEchoLimits.lower(`limits`),_status)
 }
     )
     }
