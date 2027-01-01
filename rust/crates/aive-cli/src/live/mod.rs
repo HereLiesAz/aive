@@ -1,9 +1,10 @@
-//! The live view: the running app, or `aive serve`, in a terminal. It reads and
-//! steers over the control API on this computer. It approves nothing, installs
-//! nothing and touches no secret; the API has no such doors for it.
+//! The live view: your hives and swarms in a terminal. It runs the engine
+//! itself ([`engine`]), or attaches to one already running or, with `--app`, to
+//! the desktop app. It reads and steers over the control API on this computer.
 
 mod app;
 mod edit;
+mod engine;
 mod form;
 mod keeper;
 mod link;
@@ -139,29 +140,39 @@ pub fn run(o: &Options, profile: &Profile) -> i32 {
     let Some(home) = std::env::home_dir() else {
         return fail("the home folder could not be found");
     };
-    let found = if o.serve {
-        ControlClient::find_serve(crate::real_env, &home)
-    } else {
+    let listing = o.headless || !term::is_tty();
+    // The engine started here, if one had to be: dropped, and so stopped, last.
+    let mut own = None;
+    let found = if o.app {
         ControlClient::find_keeper(crate::real_env, &home)
+    } else {
+        let exe = std::env::current_exe().ok();
+        let path = std::env::var_os("PATH");
+        let launcher = engine::launcher(exe.as_deref(), path.as_deref());
+        engine::connect(crate::real_env, &home, launcher.as_ref(), listing).map(
+            |(client, engine)| {
+                own = engine;
+                client
+            },
+        )
     };
     let mut client = match found {
         Ok(c) => c,
         Err(m) => return fail(&m),
     };
-    let listing = o.headless || !term::is_tty();
-    // The keeper's own actions, and `aive serve`'s desk, open only with the passphrase,
+    // The keeper's own actions, and the engine's desk, open only with the passphrase,
     // typed here. A listing of the app asks for nothing that needs it.
     let mut keeper = false;
-    if (!listing || o.serve) && io::stdin().is_terminal() && client.passphrase_set() {
+    if (!listing || !o.app) && io::stdin().is_terminal() && client.passphrase_set() {
         match unlock::ask(&mut client) {
             Ok(Some(opened)) => keeper = opened,
             Ok(None) => return exit::OK,
             Err(e) => return fail(&format!("cannot read the passphrase: {e}")),
         }
     }
-    // Only `aive serve` has a desk to hold; the app's own screen answers there.
-    let desk = o.serve && keeper;
-    if o.serve && !keeper {
+    // Only the headless engine has a desk to hold; the app's own screen answers there.
+    let desk = !o.app && keeper;
+    if !o.app && !keeper {
         eprintln!("aive-cli: without the terminal passphrase, what waits at the desk is not shown");
     }
     let (asks, answers) = match link::spawn(client) {
@@ -171,8 +182,10 @@ pub fn run(o: &Options, profile: &Profile) -> i32 {
     if listing {
         return match plain(&asks, &answers, &mut io::stdout(), desk) {
             Ok(()) => exit::OK,
-            Err(m) if o.serve => fail(&m),
-            Err(m) => fail(&format!("{m} For `aive serve`, use `aive-cli --serve`.")),
+            Err(m) if o.app => fail(&format!(
+                "{m} Without `--app`, aive-cli runs its own engine."
+            )),
+            Err(m) => fail(&m),
         };
     }
     term::install_panic_hook(Arc::new(term::restore_real_terminal));
@@ -185,6 +198,7 @@ pub fn run(o: &Options, profile: &Profile) -> i32 {
     };
     let mut app = Live::new(desk, guard.backend().size(), o.cell_aspect);
     app.keeper = keeper;
+    app.owned = own.is_some();
     let mut renderer = Renderer::new(RenderConfig::default().with_cell_aspect(o.cell_aspect));
     let mode = color_mode(output_depth(o, profile, true));
     let started = Instant::now();
@@ -206,6 +220,10 @@ pub fn run(o: &Options, profile: &Profile) -> i32 {
             }
         }
     }
+    if own.is_some() {
+        eprintln!("aive-cli: stopping the engine...");
+    }
+    drop(own);
     match result {
         Ok(()) => exit::OK,
         Err(e) => fail(&e.to_string()),

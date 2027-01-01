@@ -374,6 +374,7 @@ fn footer(fb: &mut FrameBuffer, app: &Live) {
             "up/down field   left/right choose   Space tick   Enter send   Esc leave".into()
         }
         (Mode::Confirm { .. }, _) => "y yes   any other key leaves it".into(),
+        (Mode::ConfirmQuit { .. }, _) => "y quit   any other key stays".into(),
         (Mode::Browse, Screen::World) => "h j k l orbit   + - zoom   Tab creature   q quit".into(),
         (Mode::Browse, Screen::Hives) if app.inside_hive().is_some() && app.keeper => {
             "j k  a add  e change  D remove  s start  S files  Esc back  [ ] scroll  q quit".into()
@@ -525,6 +526,15 @@ pub fn draw(fb: &mut FrameBuffer, app: &Live, renderer: &mut Renderer, cell_aspe
                 }
             }
             Mode::Form(form) => draw_form(fb, form, w, body),
+            Mode::ConfirmQuit { .. } => {
+                let ask = format!(
+                    "Quit? The engine stops with this screen, and {} unfinished swarm(s) with it. They go on at the next start. To keep them going without this screen, run `aive serve` first.",
+                    app.going()
+                );
+                for (i, line) in wrap(&ask, w).iter().take(body).enumerate() {
+                    put(fb, 0, 2 + i, line, INK, FLAG_BOLD);
+                }
+            }
             Mode::Confirm { question, .. } => {
                 for (i, line) in wrap(question, w).iter().take(body).enumerate() {
                     put(fb, 0, 2 + i, line, INK, FLAG_BOLD);

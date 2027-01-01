@@ -179,6 +179,8 @@ class HeadlessEngine private constructor(
             consent: McpConsentGate = McpConsentGate.DenyUnasked,
             /** Do what the app does at start (link the free keyless Sources, unpack the documentation); the `aive` commands pass true. */
             appStart: Boolean = false,
+            /** Open the store only to read it: no run is resumed and no model is asked anything. */
+            lookOnly: Boolean = false,
         ): HeadlessEngine {
             require(directory.isDirectory || directory.mkdirs()) { "Cannot create headless state directory" }
             val channel = FileChannel.open(
@@ -243,9 +245,11 @@ class HeadlessEngine private constructor(
                     executorIntegrations = pool?.session?.executorIntegrations ?: integrations,
                     // Its memory banks are Rust's already; the habit observers read each run through Rust too (no replay ledger here).
                     nativeHabitObservers = true,
+                    resumeRuns = !lookOnly,
                 )
                 // The queen's model for disputes: the Source pinned on her role, else automatic; none linked means she is away.
-                runtime.disputeModelSource = com.hereliesaz.geministrator.queen.DisputeModelSource { roles ->
+                // Setting it takes up the reviews and training rounds that were waiting, so an engine that only looks does not.
+                if (!lookOnly) runtime.disputeModelSource = com.hereliesaz.geministrator.queen.DisputeModelSource { roles ->
                     configuredQueenModel(providerCredentials, com.hereliesaz.geministrator.queen.orchestratorPin(roles))?.let { model ->
                         com.hereliesaz.geministrator.DisputeModels(model, com.hereliesaz.geministrator.queen.disputeVoices(model, roles))
                     }

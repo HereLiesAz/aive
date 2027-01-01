@@ -86,6 +86,11 @@ pub enum Mode {
     },
     /// Filling in a hive or a creature.
     Form(Box<Form>),
+    /// Asking before leaving stops the engine with swarms still going.
+    ConfirmQuit {
+        /// The question has been on screen.
+        shown: bool,
+    },
     /// Asking before something is taken away.
     Confirm {
         /// What is asked.
@@ -109,8 +114,10 @@ pub struct Row {
 /// The live view's state.
 #[derive(Debug, Default)]
 pub struct Live {
-    /// `aive serve`: there is a keeper desk to hold open.
+    /// The headless engine: there is a keeper desk to hold open.
     pub desk: bool,
+    /// The engine was started here and stops when this leaves.
+    pub owned: bool,
     /// The screen shown.
     pub screen: Screen,
     /// What the keys are doing.
@@ -232,7 +239,7 @@ fn ended(status: &str) -> bool {
 }
 
 impl Live {
-    /// A new view of the app; `desk` for `aive serve`.
+    /// A new view of the app; `desk` for the headless engine.
     pub fn new(desk: bool, size: (u16, u16), cell_aspect: f32) -> Self {
         Self {
             desk,
@@ -359,6 +366,14 @@ impl Live {
             .as_array()?
             .iter()
             .find(|r| s(r, "id") == want)
+    }
+
+    /// Swarms at work or waiting, as `GET /status` counts them.
+    pub fn going(&self) -> u64 {
+        self.status
+            .get("liveRuns")
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
     }
 
     /// The rows of the screen shown.
@@ -794,7 +809,9 @@ impl Live {
                 // Lines wrap anew at another width: read again from the top.
                 match &mut self.mode {
                     Mode::Request { scroll, read, .. } => (*scroll, *read) = (0, 0),
-                    Mode::Confirm { shown, .. } | Mode::ConfirmStop { shown, .. } => *shown = false,
+                    Mode::Confirm { shown, .. }
+                    | Mode::ConfirmStop { shown, .. }
+                    | Mode::ConfirmQuit { shown } => *shown = false,
                     _ => {}
                 }
                 self.dirty = true;
@@ -816,7 +833,8 @@ impl Live {
                     Mode::Request { id, scroll, read } => self.read_request(k, id, scroll, read),
                     // A yes to a question not yet drawn is not a yes.
                     mode @ (Mode::Confirm { shown: false, .. }
-                    | Mode::ConfirmStop { shown: false, .. })
+                    | Mode::ConfirmStop { shown: false, .. }
+                    | Mode::ConfirmQuit { shown: false })
                         if k == Key::Char('y') =>
                     {
                         self.mode = mode;
@@ -827,6 +845,10 @@ impl Live {
                     Mode::Form(form) => self.fill(k, form),
                     Mode::Confirm { ask, .. } if k == Key::Char('y') => vec![*ask],
                     Mode::Confirm { .. } => Vec::new(),
+                    Mode::ConfirmQuit { .. } => {
+                        self.quit = k == Key::Char('y');
+                        Vec::new()
+                    }
                 };
                 self.bring_back();
                 asks
@@ -890,6 +912,10 @@ impl Live {
             return self.refresh(now_ms);
         }
         match k {
+            // Leaving stops an engine started here, and with it what is going.
+            Key::Char('q') if self.owned && self.going() > 0 => {
+                self.mode = Mode::ConfirmQuit { shown: false };
+            }
             Key::Char('q') => self.quit = true,
             Key::Char('r') => {
                 self.sources_read = false;
@@ -1050,7 +1076,9 @@ impl Live {
             Mode::Request { scroll, read, .. } if *scroll <= *read => {
                 *read = (*read).max(*scroll + window);
             }
-            Mode::Confirm { shown, .. } | Mode::ConfirmStop { shown, .. } => *shown = window > 0,
+            Mode::Confirm { shown, .. }
+            | Mode::ConfirmStop { shown, .. }
+            | Mode::ConfirmQuit { shown } => *shown = window > 0,
             _ => {}
         }
     }
@@ -1184,6 +1212,29 @@ mod tests {
 
     fn paths(asks: &[Ask]) -> Vec<&str> {
         asks.iter().map(|a| a.path.as_str()).collect()
+    }
+
+    #[test]
+    fn leaving_asks_first_only_when_an_engine_started_here_has_work() {
+        let mut app = live();
+        app.owned = true;
+        give(&mut app, Tag::Status, json!({"liveRuns": 1}));
+        press(&mut app, &[Key::Char('q')]);
+        // A yes typed ahead of the question is not one.
+        press(&mut app, &[Key::Char('y')]);
+        assert!(!app.quit);
+        app.drawn();
+        press(&mut app, &[Key::Char('n')]);
+        assert!(!app.quit && app.mode == Mode::Browse);
+        press(&mut app, &[Key::Char('q')]);
+        app.drawn();
+        press(&mut app, &[Key::Char('y')]);
+        assert!(app.quit);
+
+        let mut attached = live();
+        give(&mut attached, Tag::Status, json!({"liveRuns": 1}));
+        press(&mut attached, &[Key::Char('q')]);
+        assert!(attached.quit);
     }
 
     #[test]

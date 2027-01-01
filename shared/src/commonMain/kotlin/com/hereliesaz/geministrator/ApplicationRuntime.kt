@@ -4368,6 +4368,8 @@ class ApplicationRuntime private constructor(
              * [HabitFlagObserver] runs. The app sets it. The native core missing or from another API version throws [NativeCoreUnavailable] when the runtime is built.
              */
             nativeHabitObservers: Boolean = false,
+            /** False opens the store only to read it: no kept run is resumed, so nothing is dispatched (`aive-cli`'s listing). */
+            resumeRuns: Boolean = true,
         ): ApplicationRuntime {
             val runtimeJob = SupervisorJob(scope.coroutineContext[Job])
             val runtimeScope = runtimeScopeOf(scope, runtimeJob, runtimeDispatcher)
@@ -4558,7 +4560,7 @@ class ApplicationRuntime private constructor(
                 runs = merge(runtime.state.map { (it as? ApplicationRuntimeState.Live)?.presentation?.run }, runtime.endedUnseen),
                 events = persistence.events,
             )
-            if (runtime.state.value == ApplicationRuntimeState.Loading) {
+            if (resumeRuns && runtime.state.value == ApplicationRuntimeState.Loading) {
                 runtime.loadLatest()
             }
             return runtime

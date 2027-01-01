@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## A standalone `aive-cli` (2027-01-01)
+
+- **Changed** `aive-cli` now works with nothing else running: it attaches to an `aive serve` already running, else starts the engine from its own package and stops it on leaving (asking first while swarms are at work). The desktop app is reached with `--app`; `--serve` is gone. Not yet run against a real engine.
+
 ## Resonance (2027-01-01)
 
 - **Changed** what a creature gains when others take up its work is now called **Resonance**, opposite Echo, and nothing about it is named after food. Its states are Resonant, Faint, Fading and Silent; a role that falls silent can be switched off (Evolve › Decisions › Silent roles).

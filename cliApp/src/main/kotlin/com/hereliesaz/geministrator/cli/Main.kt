@@ -23,11 +23,12 @@ fun main(args: Array<String>) {
         when (args.firstOrNull()) {
             "serve" -> if (args.size == 2 && args[1] in setOf("--help", "-h")) {
                 println("aive serve: start the independent headless engine and authenticated loopback API\n" +
-                    "  AIVE_COMPUTE=1 with AIVE_COMPUTE_RELAY_URL, AIVE_COMPUTE_POOL and AIVE_RELAY_TOKEN joins a compute pool (docs/CLI.md)")
+                    "  AIVE_COMPUTE=1 with AIVE_COMPUTE_RELAY_URL, AIVE_COMPUTE_POOL and AIVE_RELAY_TOKEN joins a compute pool (docs/CLI.md)\n" +
+                    "  aive serve --owned [--look] is how aive-cli runs its own engine: it stops when its input closes")
                 0
             } else {
-                require(args.size == 1) { "Usage: aive serve" }
-                runBlocking { serve() }
+                val owned = OwnedEngine.of(args.drop(1))
+                runBlocking { serve(owned) }
             }
             "run" -> if (args.drop(1) == listOf("--help")) {
                 println("aive run --objective <text> [--project <name>] [--repository <folder|address|owner/name>] | --hive <id> [--objective <text>] [--repository ...]")
@@ -161,7 +162,7 @@ private fun setDeskPassphrase(): Int {
     val typed = console.readPassword("New terminal passphrase (not shown, at least 8 characters): ")?.concatToString().orEmpty()
     val file = File(File(HeadlessEngine.defaultDirectory(), "control"), DesktopControlApi.DESK_CHECK_FILE)
     require(TerminalPassphrase(file).set(typed)) { "The passphrase needs at least ${TerminalPassphrase.MIN_LENGTH} characters." }
-    println("Set. 'aive desk' and 'aive-cli --serve' ask for it.")
+    println("Set. 'aive desk' and 'aive-cli' ask for it.")
     return 0
 }
 
@@ -192,8 +193,18 @@ private suspend fun resume(): Int {
     }
 }
 
-private suspend fun serve(): Int = HeadlessEngine.open(poolSettings = HeadlessPoolSettings.fromEnvironment(System.getenv()), appStart = true).use { engine ->
+private suspend fun serve(owner: OwnedEngine?): Int = HeadlessEngine.open(
+    poolSettings = if (owner?.lookOnly == true) null else HeadlessPoolSettings.fromEnvironment(System.getenv()),
+    appStart = true,
+    lookOnly = owner?.lookOnly == true,
+).use { engine ->
     HeadlessControlServer.start(engine).use { server ->
+        // Only answering questions: nothing is scheduled, and no door is opened to anyone else.
+        if (owner != null && owner.lookOnly) {
+            owner.ready(server.address)
+            owner.follow()
+            return@use
+        }
         val outside = java.util.concurrent.CopyOnWriteArrayList<AutoCloseable>()
         // Ctrl-C and SIGTERM end the JVM without unwinding these `use` blocks: the same close runs from a shutdown hook.
         val hook = Thread({
@@ -216,7 +227,11 @@ private suspend fun serve(): Int = HeadlessEngine.open(poolSettings = HeadlessPo
             HeadlessA2aServer.startIfEnabled(engine, launches).also { started -> if (started != null) outside.add(started) }.use {
                 HeadlessRelayHost.startIfEnabled(engine, launches).also { started -> if (started != null) outside.add(started) }.use {
                     val terminal = interactiveConsole()
-                    if (terminal == null) {
+                    if (owner != null) {
+                        // `aive-cli` started this engine and holds its input: the engine lives as long as that stays open.
+                        owner.ready(server.address)
+                        owner.follow()
+                    } else if (terminal == null) {
                         // Service/CI/SSH deployments may have no controlling TTY. The server stays alive,
                         // while owner decisions remain inaccessible to every HTTP or agent interface.
                         CountDownLatch(1).await()

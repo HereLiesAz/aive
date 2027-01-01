@@ -2,13 +2,14 @@
 
 The native, in-process terminal front end for The Aive swarm. Pure Rust,
 `#![forbid(unsafe_code)]`, no ncurses, no OpenSSL, no JNI. It shows your hives
-and swarms from the running app or `aive serve`, plays a simulation, and
-`aive-cli mcp` serves the app to an MCP client (`docs/MCP.md`). The engine
-itself is the app's, or the `aive` command's (`docs/CLI.md`).
+and swarms and runs them with nothing else running: the engine is the one in the
+same package (`aive`, `docs/CLI.md`), which `aive-cli` starts and stops itself.
+It can attach to the desktop app instead, plays a simulation, and
+`aive-cli mcp` serves the desktop app to an MCP client (`docs/MCP.md`).
 
 ~~~sh
-aive-cli                                   # the running app
-aive-cli --serve                           # `aive serve`, with its keeper desk
+aive-cli                                   # your hives and swarms; starts the engine
+aive-cli --app                             # the desktop app's, with its control API on
 aive-cli --headless                        # hives, swarms and what waits, once
 aive-cli --scenario hygiene_cascade        # the simulation
 aive-cli --scenario hygiene_cascade --seed 424242 --record run.aive-replay.jsonl
@@ -22,9 +23,24 @@ aive-cli --help
 ## Your swarms
 
 With no simulation option (`--scenario`, `--seed`, `--record`, `--replay`),
-`aive-cli` is a client of the control API on this computer (`docs/MCP.md`).
-It finds the desktop app as `aive-cli mcp` does (turn **Settings → Advanced →
-Control API** on), or with `--serve` finds `aive serve` as `aive desk` does.
+`aive-cli` works with the headless engine over its control API on this computer
+(`docs/MCP.md`).
+
+- **An engine already running** (`aive serve`, found as `aive desk` finds it) is
+  attached to and left running.
+- **Otherwise one is started:** the package `aive-cli` is in (its own Java), else
+  `aive` beside it, else `aive` on `PATH`. It is stopped when `aive-cli` leaves,
+  and stops by itself if `aive-cli` is killed or the terminal closes. Swarms at
+  work or waiting stop with it and go on at the next start, so `q` asks first;
+  saved schedules run only while it is up. To keep them going without a screen,
+  run `aive serve` (as a service, say) and open `aive-cli` on it.
+- A second `aive-cli` attaches to the first one's engine, and loses it when the
+  first leaves.
+- **A listing** (`--headless`, or output into a pipe) that has to start an engine
+  starts one that only reads: no swarm is resumed and nothing is scheduled.
+
+`--app` attaches to the desktop app instead (turn **Settings → Advanced →
+Control API** on) and starts nothing.
 
 | Key | Screen | There |
 |---|---|---|
@@ -32,8 +48,8 @@ Control API** on), or with `--serve` finds `aive serve` as `aive desk` does.
 | `2` | Hives | `s` starts one with what you type, `S` with text files or a repository too. `n` makes one, `d` has the queen draft one (nothing is saved until you send it), `e` renames it, `D` deletes it. `Enter` opens it: its creatures, with `a` add, `e` change, `D` remove. |
 | `3` | Swarms | `Enter` opens one: its steps (attempt, Source, tokens), what they left and said, its events. `x` stops it, after a `y`. On the open one, `p` pauses or resumes, `g` or `b` judges it good or poor once it has ended, and `a` answers what a creature asks. `m` lists what it remembers (`Enter` reads one, `/` searches, `n` adds one, `m` reads more, `Esc` back); `t` trains a role from it. |
 | `4` | Creatures | Under the chosen one: what it does, its instructions, and why its Source is failing. `Enter` sets the Source it uses. |
-| `5` | Waiting | What asks for you. With `--serve`, `Enter` reads what another program asks; `y` allows it (only once all of it has been drawn, and only if all of it can be), `n` declines. |
-| `6` | More | Proposals, schedules, packages, repositories, local agents and settings, to look at. `/` searches the Store; `Enter` on a repository reads how it stands. With `--serve`, desk sessions too; `D` removes one. `o` switches a schedule, `n` runs it now; `e` changes a spend cap or a Source's model; `c` checks an MCP server, `D` removes it; `o` switches compute sharing. |
+| `5` | Waiting | What asks for you. `Enter` reads what another program asks of the engine; `y` allows it (only once all of it has been drawn, and only if all of it can be), `n` declines. |
+| `6` | More | Proposals, schedules, packages, repositories, local agents and settings, to look at. `/` searches the Store; `Enter` on a repository reads how it stands. Desk sessions too, where it holds the desk; `D` removes one. `o` switches a schedule, `n` runs it now; `e` changes a spend cap or a Source's model; `c` checks an MCP server, `D` removes it; `o` switches compute sharing. |
 
 `j k`/arrows move, `[` `]` scroll what is under a list, `Esc` closes, `r` reads
 again, `q` quits. The screen is read
@@ -47,8 +63,8 @@ before the question was drawn counts for nothing. A new or drafted hive gets the
 queen, without whom it cannot start.
 
 `S`, `p`, `g`, `b`, `a`, `m`, `t` and the More screen's `e`, `o`, `n`, `c` are yours alone: they
-need your terminal passphrase, set in the app under This device, Control API (for
-`aive serve`, with `aive desk --set-passphrase`). `aive-cli` asks for it when it
+need your terminal passphrase, set with `aive desk --set-passphrase` (with
+`--app`, in the app under This device, Control API). `aive-cli` asks for it when it
 starts; Enter on nothing only looks. The key it makes from it is never given to
 connected agents and is kept nowhere. `aive serve` keeps
 no scores, caps, memory or MCP host, and says it cannot where asked; its
@@ -71,7 +87,8 @@ scripts) show as `?`.
 A swarm started here is treated as started by a program: steps that change
 things wait for your approval. Approving, installing agents and secrets are not
 here; the app takes none of them from outside (`aive` and the app do). While
-`aive-cli --serve` is open it holds the keeper desk, and lets go on leaving.
+`aive-cli` is open on the headless engine with your passphrase, it holds the
+keeper desk, and lets go on leaving.
 
 ## Fork
 
@@ -126,7 +143,8 @@ working), `[` `]` scrub back or on by one checkpoint (40 ticks), `?` help, `q`/`
   reads the lines and writes the replies.
 - `src/live/` is the client of that API, through `aive-runtime`'s
   `ControlClient`: `app.rs` (state, keys, what to read), `edit.rs` (making and
-  changing hives and creatures), `form.rs` (fields and the request they make),
+  changing hives and creatures), `engine.rs` (finding, starting and stopping the
+  engine), `form.rs` (fields and the request they make),
   `more.rs` (the More screen), `keeper.rs` (what needs the second key),
   `recall.rs` (a swarm's memories and training), `link.rs` (requests on their own threads),
   `screen.rs` (drawing; everything the app sends is stripped of control

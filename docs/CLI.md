@@ -2,7 +2,7 @@
 
 `aive` runs the **real shared workflow engine** without the desktop app. It owns provider sessions, the workflow coordinator, recovery, and a distinct durable SQLite state store. No GUI or desktop process is required.
 
-For a full-screen view of your hives and swarms in a terminal, from the desktop app or `aive serve`, there is [`aive-cli`](../rust/crates/aive-cli/README.md).
+[`aive-cli`](../rust/crates/aive-cli/README.md) is the full-screen terminal program over that engine: type `aive-cli` and it starts the engine, and stops it when you leave. It attaches to an `aive serve` already running, and with `--app` to the desktop app.
 
 ## Install
 
@@ -49,7 +49,7 @@ A run has no repository unless you name one. `--repository` links it to the run'
 ~~~sh
 aive serve                            # separate process; no desktop app
 # In a second shell:
-aive desk --set-passphrase            # set the terminal passphrase that `aive desk` and `aive-cli --serve` ask for
+aive desk --set-passphrase            # set the terminal passphrase that `aive desk` and `aive-cli` ask for
 aive desk                             # the keeper desk: answer what other programs (Claude Code, Codex, Gemini) asked of the daemon; `--once` just looks
 aive status --json
 aive providers
@@ -70,6 +70,8 @@ aive runs stop <run-id> --yes
 When the *daemon itself* has a real terminal, its in-process keeper console supports `status`, `approvals`, `approve <task-id>`, `quit`. When the task waits in several runs, name one: `approve <run-id> <task-id>`. Human approval requires an exact second confirmation after showing the task details. No approval decision can be sent via the HTTP control API, MCP, or remote commands, with one opt-in exception: where the daemon was started with `AIVE_ALLOW_REMOTE_APPROVAL=1`, the control API's `POST /approvals/{run}/{creature}/approve` approves a creature that waits for a person (it never rejects; [Remote API](Remote-API.md)). A service without a terminal leaves gates pending; stop it and use `aive resume` in a keeper terminal.
 
 `aive serve` does not host a compute relay. See [Platform parity](Platform-Parity.md).
+
+`aive-cli` runs its engine as `aive serve --owned`: the same daemon, with no keeper console, which says on its output when it is listening and stops when its input closes. `--owned --look` is for a one-off listing and resumes and schedules nothing.
 
 ## Compute pool
 
