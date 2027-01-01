@@ -1,6 +1,7 @@
 @file:Suppress("UnusedImport")
 import aive.build.NativeCore
 import java.io.File
+import java.net.URI
 import java.time.Duration
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -240,6 +241,13 @@ val bundleAiveDocs = tasks.register("bundleAiveDocs") {
             exclude("**/SKILL.md", "**/commands/**", "hosts/**")
         }
     }
+    // Blood's agent guide (github.com/anomalyco/blood, MIT), as its authors have it when the app is built. All of it or
+    // none: a page that cannot be fetched, or an offline build, leaves the guide out with a warning and the build goes on.
+    val bloodSource = "https://raw.githubusercontent.com/anomalyco/blood/dev"
+    val bloodPages = listOf("errors", "language", "packages", "traps")
+        .associate { "blood/references/$it.md" to "skills/blood/references/$it.md" } +
+        mapOf("blood/GUIDE.md" to "skills/blood/SKILL.md", "blood/LICENSE.md" to "LICENSE")
+    val offline = gradle.startParameter.isOffline
     val rootDir = aiveDocsResourcesRoot
     // customDirectory for commonMain replaces the default composeResources folder instead of adding to it, so this root
     // carries a copy of the checked-in resources too: without it no string or drawable is built (Unresolved reference 'Res.string...').
@@ -268,6 +276,19 @@ val bundleAiveDocs = tasks.register("bundleAiveDocs") {
             val safe = path.replace(' ', '-')
             source.copyTo(target.resolve(safe), overwrite = true)
             safe
+        }.toMutableList()
+        val blood = runCatching {
+            check(!offline) { "the build is offline" }
+            bloodPages.mapValues { (_, from) ->
+                val connection = URI("$bloodSource/$from").toURL().openConnection()
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 30_000
+                connection.getInputStream().use { it.readBytes() }
+            }
+        }.onFailure { logger.warn("Blood's guide is not in this build: ${it.message}") }.getOrDefault(emptyMap())
+        blood.forEach { (path, bytes) ->
+            target.resolve(path).apply { parentFile.mkdirs() }.writeBytes(bytes)
+            names += path
         }
         target.resolve("index.txt").writeText(names.joinToString("\n") + "\n")
         // A missing licence file fails the build rather than shipping without it.

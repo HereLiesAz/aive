@@ -1,9 +1,16 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.TaskRunId
+import com.hereliesaz.geministrator.providers.AgentTaskRequest
+import com.hereliesaz.geministrator.providers.PromptContext
 import com.hereliesaz.geministrator.providers.cli.CliAgentSpecs
+import com.hereliesaz.geministrator.providers.cli.CliPrompt
+import com.hereliesaz.geministrator.providers.cli.CliRunPlace
+import com.hereliesaz.geministrator.retrieval.AiveDocsChunkSource
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -27,5 +34,30 @@ class AppDocsTest {
         assertEquals(emptyList(), CliAgentSpecs.Claude.readAccess(AppDocs.location))
         assertEquals(listOf("--add-dir", "/d"), CliAgentSpecs.Claude.readAccess("/d"))
         assertEquals(emptyList(), CliAgentSpecs.Codex.readAccess("/d"))
+    }
+
+    @Test
+    fun aCliIsToldOfBloodsGuideOnlyWhenItIsPackedAndToRunBloodOnlyWhereItMayRunCommands() {
+        val request = AgentTaskRequest(
+            taskRunId = TaskRunId("tr-1"), objective = "Check main.blood", roleInstructions = "", acceptanceCriteria = emptyList(),
+            promptContext = PromptContext(),
+        )
+        AppDocs.installed("/d", mapOf("README.md" to "hello"))
+        assertFalse("Blood" in CliPrompt.build(request, "plan", CliRunPlace.Computer))
+
+        AppDocs.installed("/d", mapOf(AppDocs.BLOOD_GUIDE to "guide"))
+        val inRepository = CliPrompt.build(request, "plan", CliRunPlace.Computer)
+        assertTrue("/d/${AppDocs.BLOOD_GUIDE}" in inRepository)
+        assertTrue("do not install it" in inRepository)
+        val inScratchFolder = CliPrompt.build(request, null, CliRunPlace.Computer)
+        assertTrue("/d/${AppDocs.BLOOD_GUIDE}" in inScratchFolder)
+        assertFalse("`blood`" in inScratchFolder)
+    }
+
+    @Test
+    fun anotherAuthorsGuideIsNotRetrievedAsTheAppsDocumentation() {
+        val chunks = AiveDocsChunkSource.splitDocs(mapOf(AppDocs.BLOOD_GUIDE to "# Blood\nEffects.", "README.md" to "# The Aive\nHives."))
+        assertTrue(chunks.isNotEmpty())
+        assertTrue(chunks.all { "README.md" in it.label })
     }
 }
