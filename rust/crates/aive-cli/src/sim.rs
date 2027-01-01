@@ -20,7 +20,7 @@ pub const TICK_MS: u64 = DT_MS as u64;
 /// Where each tick's inputs come from.
 #[derive(Debug)]
 enum Plan {
-    Synth(DetRng),
+    Synth { seed: u64, rng: DetRng },
     Recorded(Vec<Vec<Input>>),
 }
 
@@ -29,7 +29,11 @@ pub struct Session {
     state: State,
     rules: Rules,
     plan: Plan,
+    /// The state the run starts from; scrubbing back steps from here again.
+    origin: State,
     writer: Option<ReplayWriter<Box<dyn Write>>>,
+    /// Ticks already in the journal: scrubbing back must not write them twice.
+    journalled: u64,
     last_tick: u64,
     /// Snapshot at the current tick.
     pub snap: RenderSnapshot,
@@ -51,30 +55,40 @@ fn io_err(e: ReplayError) -> io::Error {
 }
 
 impl Session {
-    fn build(state: State, rules: Rules, plan: Plan, last_tick: u64) -> Self {
+    fn build(origin: State, state: State, rules: Rules, plan: Plan, last_tick: u64) -> Self {
         Self {
             snap: state.snapshot(),
             hash: state.state_hash(),
             state,
             rules,
             plan,
+            origin,
             writer: None,
+            journalled: 0,
             last_tick,
         }
     }
 
-    /// A live synthetic run, journalled to `out` when given.
-    pub fn live(seed: u64, scenario: &str, out: Option<Box<dyn Write>>) -> Result<Self, String> {
+    /// A live synthetic run under `rules`, journalled to `out` when given.
+    pub fn live(
+        seed: u64,
+        scenario: &str,
+        rules: Rules,
+        out: Option<Box<dyn Write>>,
+    ) -> Result<Self, String> {
         if scenario != HYGIENE_CASCADE {
             return Err(format!(
                 "unknown scenario `{scenario}` (known: {HYGIENE_CASCADE})"
             ));
         }
-        let rules = Rules::default();
         let mut s = Self::build(
             State::new(rules),
+            State::new(rules),
             rules,
-            Plan::Synth(DetRng::new(seed)),
+            Plan::Synth {
+                seed,
+                rng: DetRng::new(seed),
+            },
             HYGIENE_CASCADE_TICKS,
         );
         if let Some(out) = out {
@@ -91,9 +105,13 @@ impl Session {
     }
 
     /// Plays back `replay`. With `from_tick`, the whole file is verified, then
-    /// the nearest checkpoint is restored and fast-forwarded to that tick.
-    pub fn from_replay(replay: &Replay, from_tick: Option<u64>) -> Result<Self, VerifyError> {
-        let rules = Rules::default();
+    /// the nearest checkpoint is restored and fast-forwarded to that tick. A
+    /// forked replay starts at the tick it branched from.
+    pub fn from_replay(
+        replay: &Replay,
+        from_tick: Option<u64>,
+        rules: Rules,
+    ) -> Result<Self, VerifyError> {
         let mut per_tick: Vec<Vec<Input>> = Vec::new();
         for r in &replay.records {
             if let Record::Tick(t) = r {
@@ -104,15 +122,27 @@ impl Session {
                 per_tick[i] = t.inputs.clone();
             }
         }
-        let last = per_tick.len() as u64;
+        let fork = replay.header.parent_fork.as_ref().map(|f| f.tick);
+        let first = fork.unwrap_or(0);
+        let last = (per_tick.len() as u64).max(first);
+        let origin = match fork {
+            Some(n) => rewind(replay, n, &rules)?,
+            None => State::new(rules),
+        };
         let state = match from_tick {
             Some(n) => {
                 verify(replay, &rules)?;
-                rewind(replay, n.min(last), &rules)?
+                rewind(replay, n.clamp(first, last), &rules)?
             }
-            None => State::new(rules),
+            None => origin.clone(),
         };
-        Ok(Self::build(state, rules, Plan::Recorded(per_tick), last))
+        Ok(Self::build(
+            origin,
+            state,
+            rules,
+            Plan::Recorded(per_tick),
+            last,
+        ))
     }
 
     /// Current tick (ticks stepped so far).
@@ -120,17 +150,31 @@ impl Session {
         self.state.tick
     }
 
+    /// First tick of the run: 0, or where a forked replay branched.
+    pub fn first_tick(&self) -> u64 {
+        self.origin.tick
+    }
+
     /// Last tick of the run.
     pub fn last_tick(&self) -> u64 {
         self.last_tick
     }
 
-    /// Steps tick by tick up to `target`, journalling each tick.
+    /// Steps tick by tick to `target`, journalling each new tick. A target
+    /// behind the current tick is reached by stepping again from the start.
     pub fn advance_to(&mut self, target: u64) -> io::Result<()> {
         let dt = FixedDt::from_ms(DT_MS);
-        while self.state.tick < target.min(self.last_tick) {
+        let target = target.clamp(self.first_tick(), self.last_tick);
+        if target < self.state.tick {
+            self.state = self.origin.clone();
+            if let Plan::Synth { seed, rng } = &mut self.plan {
+                *rng = DetRng::new(*seed);
+            }
+        }
+        while self.state.tick < target {
             let t = self.state.tick;
-            if let Some(w) = self.writer.as_mut() {
+            let new = t >= self.journalled;
+            if let Some(w) = self.writer.as_mut().filter(|_| new) {
                 if t > 0 && t.is_multiple_of(CHECKPOINT_EVERY) {
                     w.write(&Record::Checkpoint(checkpoint(&self.state)))
                         .map_err(io_err)?;
@@ -138,7 +182,7 @@ impl Session {
             }
             let mut inputs = Vec::new();
             match &mut self.plan {
-                Plan::Synth(rng) => inputs_for_tick(t, rng, &mut inputs),
+                Plan::Synth { rng, .. } => inputs_for_tick(t, rng, &mut inputs),
                 Plan::Recorded(v) => {
                     if let Some(i) = v.get(t as usize) {
                         inputs.clone_from(i);
@@ -146,16 +190,17 @@ impl Session {
                 }
             }
             self.state.advance(&inputs, dt);
-            self.hash = self.state.state_hash();
-            if let Some(w) = self.writer.as_mut() {
+            if let Some(w) = self.writer.as_mut().filter(|_| new) {
                 w.write(&Record::Tick(TickRecord {
                     tick: t,
                     inputs,
-                    hash: hex16(self.hash),
+                    hash: hex16(self.state.state_hash()),
                 }))
                 .map_err(io_err)?;
+                self.journalled = t + 1;
             }
         }
+        self.hash = self.state.state_hash();
         self.snap = self.state.snapshot();
         Ok(())
     }
@@ -163,6 +208,11 @@ impl Session {
     /// Finishes the journal (a closing checkpoint, like `record_run`) and
     /// flushes it.
     pub fn finish(mut self) -> io::Result<()> {
+        // The closing checkpoint belongs at the journal's end, wherever the
+        // view was scrubbed to.
+        if self.writer.is_some() {
+            self.advance_to(self.journalled)?;
+        }
         if let Some(mut w) = self.writer.take() {
             if self.state.tick > 0 {
                 w.write(&Record::Checkpoint(checkpoint(&self.state)))
@@ -197,7 +247,7 @@ pub fn read_file(path: &str) -> Result<Replay, ReplayError> {
 /// Snapshot after `ticks` ticks of the seeded scenario (test helper).
 #[cfg(test)]
 pub fn snapshot_at(seed: u64, ticks: u64) -> RenderSnapshot {
-    let mut s = Session::live(seed, HYGIENE_CASCADE, None).unwrap();
+    let mut s = Session::live(seed, HYGIENE_CASCADE, Rules::default(), None).unwrap();
     s.advance_to(ticks).unwrap();
     s.snap
 }
@@ -223,8 +273,13 @@ mod tests {
                 }
             }
             let shared = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-            let mut s =
-                Session::live(7, HYGIENE_CASCADE, Some(Box::new(Sink(shared.clone())))).unwrap();
+            let mut s = Session::live(
+                7,
+                HYGIENE_CASCADE,
+                Rules::default(),
+                Some(Box::new(Sink(shared.clone()))),
+            )
+            .unwrap();
             s.advance_to(10_000).unwrap();
             assert_eq!(s.tick(), HYGIENE_CASCADE_TICKS);
             s.finish().unwrap();
@@ -239,9 +294,9 @@ mod tests {
     #[test]
     fn replay_playback_reaches_the_same_hashes() {
         let rep = record_hygiene_cascade(3, Rules::default(), CHECKPOINT_EVERY);
-        let mut s = Session::from_replay(&rep, None).unwrap();
+        let mut s = Session::from_replay(&rep, None, Rules::default()).unwrap();
         s.advance_to(100).unwrap();
-        let mut live = Session::live(3, HYGIENE_CASCADE, None).unwrap();
+        let mut live = Session::live(3, HYGIENE_CASCADE, Rules::default(), None).unwrap();
         live.advance_to(100).unwrap();
         assert_eq!(s.hash, live.hash);
         assert_eq!(s.last_tick(), HYGIENE_CASCADE_TICKS);
@@ -250,15 +305,15 @@ mod tests {
     #[test]
     fn from_tick_matches_stepping() {
         let rep = record_hygiene_cascade(3, Rules::default(), CHECKPOINT_EVERY);
-        let s = Session::from_replay(&rep, Some(116)).unwrap();
-        let mut live = Session::live(3, HYGIENE_CASCADE, None).unwrap();
+        let s = Session::from_replay(&rep, Some(116), Rules::default()).unwrap();
+        let mut live = Session::live(3, HYGIENE_CASCADE, Rules::default(), None).unwrap();
         live.advance_to(116).unwrap();
         assert_eq!((s.tick(), s.hash), (116, live.hash));
     }
 
     #[test]
     fn unknown_scenario_is_an_error() {
-        assert!(Session::live(1, "nope", None).is_err());
+        assert!(Session::live(1, "nope", Rules::default(), None).is_err());
     }
 
     #[test]
@@ -270,5 +325,33 @@ mod tests {
                 .any(|l| (2..=5).contains(l))
         });
         assert!(flagged);
+    }
+
+    #[test]
+    fn scrubbing_back_reaches_the_same_state() {
+        let mut s = Session::live(3, HYGIENE_CASCADE, Rules::default(), None).unwrap();
+        s.advance_to(40).unwrap();
+        let at_forty = s.hash;
+        s.advance_to(120).unwrap();
+        s.advance_to(40).unwrap();
+        assert_eq!((s.tick(), s.hash), (40, at_forty));
+    }
+
+    #[test]
+    fn a_forked_replay_plays_from_where_it_branched() {
+        let rules = Rules {
+            trust_floor: 0.9,
+            ..Rules::default()
+        };
+        let parent = record_hygiene_cascade(3, Rules::default(), CHECKPOINT_EVERY);
+        let forked = aive_core::replay::fork(&parent, 80, &rules, |_, _| {}).unwrap();
+        let mut s = Session::from_replay(&forked, None, rules).unwrap();
+        assert_eq!((s.tick(), s.first_tick()), (80, 80));
+        s.advance_to(0).unwrap();
+        assert_eq!(s.tick(), 80, "nothing before the fork");
+        s.advance_to(100).unwrap();
+        let mut again = Session::from_replay(&forked, Some(100), rules).unwrap();
+        again.advance_to(100).unwrap();
+        assert_eq!(s.hash, again.hash);
     }
 }

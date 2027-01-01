@@ -187,3 +187,14 @@ Stages 0, 4, 5, 6 and 7: what the roadmap listed as left, built where the design
 - [x] Update the build-time proot package from Termux 5.1.107.106 to 5.1.107.107 using the SHA-256 published in Termux's Packages index.
 - [x] Update the bundled third-party notice to the same package and digest.
 - [ ] Verify Android release/CI build and the daily Termux pin watcher on the updated main commit.
+
+## The app in a terminal (`aive-cli`) — planned 2027-01-01, approved 2027-01-01
+
+Today it draws a canned simulation (`hygiene_cascade`) and starts no agent. It becomes a client of the running app or `aive serve`, over the control API (`rust/crates/aive-runtime`).
+
+- [x] Scrub and fork a replay (`[` `]`, `--fork`, `--rule`), as the original design asked. Written; tests not run here.
+- [ ] The world shows real hives, swarms and creatures; the simulation stays behind `--scenario` and `--replay`.
+- [ ] Screens: hives and swarms; start and stop; a swarm's events; creatures and their Sources; what is waiting for you.
+- [ ] Answer the keeper desk from it.
+- [ ] Out, as the API refuses them: approving, installing agents, secrets. Those stay in `aive`.
+- [ ] Docs (`rust/crates/aive-cli/README.md`, `docs/CLI.md`, `docs/FULL-UI-CLI.md`) and tests with each part.

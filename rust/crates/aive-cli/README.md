@@ -11,9 +11,17 @@ aive-cli                                   # run hygiene_cascade interactively
 aive-cli --scenario hygiene_cascade --seed 424242 --record run.aive-replay.jsonl
 aive-cli --replay run.aive-replay.jsonl --verify --headless
 aive-cli --replay run.aive-replay.jsonl --from-tick 116
+aive-cli --replay run.aive-replay.jsonl --from-tick 80 --fork other.jsonl --rule trust_floor=0.7
 aive-cli mcp                               # MCP over stdin and stdout, for a client that starts it
 aive-cli --help
 ~~~
+
+## Fork
+
+`--fork` branches a recording at `--from-tick` into a new file, replaying the same
+inputs under the `--rule` values given, and prints the first tick where the two
+differ. The new file plays from its branch tick, and verifies with the same
+`--rule` flags. Rules are named in `--help`.
 
 ## Exit codes
 
@@ -45,7 +53,7 @@ aive-cli --help
 
 Keys: `h j k l`/arrows orbit, `+ -`/scroll zoom, `Tab` focus (flagged and
 culling first), `1`-`4` isolate a layer, `Space` pause the sim (orbit keeps
-working), `?` help, `q`/`Esc`/`Ctrl-C` quit.
+working), `[` `]` scrub back or on by one checkpoint (40 ticks), `?` help, `q`/`Esc`/`Ctrl-C` quit.
 
 ## Built on
 

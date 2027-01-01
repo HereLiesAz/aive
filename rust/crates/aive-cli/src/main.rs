@@ -67,7 +67,10 @@ fn real_main(argv: &[String]) -> i32 {
     }
     if o.verify {
         let path = o.replay.as_deref().unwrap_or_default();
-        return runner::run_verify(path, &mut out, &mut err);
+        return runner::run_verify(path, &o.rules, &mut out, &mut err);
+    }
+    if o.fork.is_some() {
+        return runner::run_fork(&o, &mut out, &mut err);
     }
     let tty = term::is_tty();
     let start = o.from_tick.unwrap_or(0);
