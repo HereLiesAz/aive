@@ -61,6 +61,8 @@ jobs:
     if: (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # Where the keeper keeps Google's client ids.
+    environment: aive
     env:
       # The toolchain the shipped native libraries are built with; it overrides rust/rust-toolchain.toml's "stable".
       RUSTUP_TOOLCHAIN: "1.101.0"
@@ -260,9 +262,12 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          # Switches Google sign-in on; the app does not send it (docs/Google-Drive.md). Unset, the build offers none.
+          GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.GOOGLE_ANDROID_CLIENT_ID }}
         run: |
           ./gradlew -Papp.versionCode="$AIVE_VERSION_CODE" \
             -Papp.versionName="$AIVE_VERSION" \
+            -Paive.googleOAuthAndroidClientId="$GOOGLE_ANDROID_CLIENT_ID" \
             :androidApp:bundlePlayRelease \
             :androidApp:assembleGithubRelease
 
@@ -588,11 +593,12 @@ jobs:
       - name: Package native installer
         shell: bash
         env:
-          # Google issues it with the "Desktop app" client, and the installed app carries it (docs/Google-Drive.md). Unset, none is taken.
+          # Google issues both with the "Desktop app" client, and the installed app carries them (docs/Google-Drive.md). Unset, none is taken.
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
           GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: |
           set +e
-          ./gradlew -Papp.versionName="$AIVE_VERSION" -Paive.googleOAuthDesktopClientSecret="$GOOGLE_DESKTOP_CLIENT_SECRET" ":desktopApp:${{ matrix.task }}"
+          ./gradlew -Papp.versionName="$AIVE_VERSION" -Paive.googleOAuthDesktopClientId="$GOOGLE_DESKTOP_CLIENT_ID" -Paive.googleOAuthDesktopClientSecret="$GOOGLE_DESKTOP_CLIENT_SECRET" ":desktopApp:${{ matrix.task }}"
           EXIT_CODE=$?
           if [ "$EXIT_CODE" -ne 0 ]; then
             echo "=== Native packaging diagnostics ==="

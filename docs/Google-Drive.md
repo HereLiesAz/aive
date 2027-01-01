@@ -97,9 +97,9 @@ Then give the build these Gradle properties:
 
 | Property | Value | Where |
 |---|---|---|
-| `aive.googleOAuthDesktopClientId` | the Desktop client's id (public) | `gradle.properties` |
+| `aive.googleOAuthDesktopClientId` | the Desktop client's id (public) | `gradle.properties`; the release build takes it from `GOOGLE_DESKTOP_CLIENT_ID` of the `aive` environment |
 | `aive.googleOAuthDesktopClientSecret` | the Desktop client's secret | **outside the repository**: `~/.gradle/gradle.properties`; the release build takes it from the secret `GOOGLE_DESKTOP_CLIENT_SECRET` of the `aive` environment |
-| `aive.googleOAuthAndroidClientId` | an Android client's id (public) | `gradle.properties` |
+| `aive.googleOAuthAndroidClientId` | an Android client's id (public) | `gradle.properties`; the release build takes it from `GOOGLE_ANDROID_CLIENT_ID` of the `aive` environment |
 
 The Android id is never sent: Google knows the app by package name and certificate. Its presence is what offers the option. The desktop
 secret ends up inside the built app, where anyone who has the app can read it; Google says installed apps cannot keep one, and PKCE is
