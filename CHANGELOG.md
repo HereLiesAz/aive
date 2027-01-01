@@ -6,7 +6,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## A passphrase for your terminal (2027-01-01)
 
-- **Changed** the key that lets a terminal act as you is no longer a plain file any program of yours could read. It is kept locked with a **terminal passphrase**: set it under This device › Control API (for `aive serve`, `aive desk --set-passphrase`), and `aive desk` and `aive-cli` ask for it. Until one is set, a terminal gets no more than a connected agent. The old file is removed. Not yet run against a real app.
+- **Changed** the key that lets a terminal act as you is no longer a file any program of yours could read. It is made from a **terminal passphrase** and kept nowhere; only a check of it is on disk. Set one under This device › Control API (for `aive serve`, `aive desk --set-passphrase`), and `aive desk` and `aive-cli` ask for it. Until one is set, a terminal gets no more than a connected agent. The old file is removed. A passphrase set in the build just before this one must be set again. Not yet run against a real app.
 
 ## More to see from a terminal (2027-01-01)
 

@@ -144,7 +144,7 @@ ENVIRONMENT:
   AIVE_CONTROL_URL, AIVE_CONTROL_TOKEN_FILE, AIVE_CONTROL_TOKEN
                               where the app is, when not found by itself
   AIVE_HEADLESS_HOME, AIVE_HEADLESS_CONTROL_URL, AIVE_HEADLESS_TOKEN_FILE,
-  AIVE_HEADLESS_DESK_TOKEN_FILE
+  AIVE_HEADLESS_DESK_CHECK_FILE
                               --serve: where `aive serve` is
   (your terminal passphrase is asked for, never read from the environment)
 

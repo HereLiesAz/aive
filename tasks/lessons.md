@@ -176,3 +176,7 @@ The owner: "I want you to change it so standing instructions aren't included", a
 ## A flaw you explain is a flaw you offer to fix (2027-01-01)
 
 The owner, after being told any program of theirs could read the desk key: "Did you fix the issue with the password file?" and then "why isn't the password file simply password protected?" Rule: when describing a weakness in something you built, propose the fix in the same message; and start from the plainest form of it (lock the file that exists) before designing a new mechanism.
+
+## Build what was agreed (2027-01-01)
+
+Az agreed to "replace the file with a passphrase ... the app keeps only a scrambled check of it". A one-line question followed, and a sealed key file was built in its place; Az then had to ask for the agreed design back, quoting it. Rule: answer a question about an agreed design as a question. Change the design only when the change is put to Az and agreed.

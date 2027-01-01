@@ -24,7 +24,7 @@ import kotlinx.serialization.json.put
 class ControlApi(
     private val host: ControlHost,
     /**
-     * The check of the desk key, which only the keeper's terminal passphrase unlocks; null where there is no desk. The desk routes
+     * The check of the desk key, which only the keeper's terminal passphrase makes; null where there is no desk. The desk routes
      * ([deskRoutes]) and the keeper's own ([keeperRoutes]) answer only a caller that sends the key (header `X-Aive-Desk`) **and** the
      * bearer token; they are not in [routes] and no MCP tool maps to them.
      * It stands before [token] so that a trailing lambda, `ControlApi(host) { token }`, still binds to [token]; pass it by name.

@@ -10,10 +10,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The desk key is kept only locked: the keeper's terminal passphrase opens it, and the file alone opens nothing. */
+/** The desk key is kept nowhere: the keeper's terminal passphrase makes it, and the file only checks it. */
 class TerminalPassphraseTest {
     private val dir: File = Files.createTempDirectory("aive-passphrase").toFile()
-    private val file = File(dir, DesktopControlApi.DESK_TOKEN_FILE)
+    private val file = File(dir, DesktopControlApi.DESK_CHECK_FILE)
 
     // Few rounds: the real number is a cost to a guesser, and here only to the test.
     private fun lock() = TerminalPassphrase(file, rounds = 1_000)
@@ -39,12 +39,12 @@ class TerminalPassphraseTest {
         assertFalse("crows" in kept)
         assertFalse(key in kept)
         assertTrue(lock().opens(key))
-        assertFalse(lock().opens(kept), "the file is not the key")
+        assertFalse(lock().opens(kept.substringAfterLast(':')), "what the file holds is not the key")
         assertNull(lock().unlock("the crows know my nam"))
     }
 
     @Test
-    fun aNewPassphraseMakesANewKey() {
+    fun aNewPassphraseEndsTheOldKey() {
         assertTrue(lock().set("first passphrase"))
         val first = assertNotNull(lock().unlock("first passphrase"))
         assertTrue(lock().set("second passphrase"))
@@ -55,21 +55,19 @@ class TerminalPassphraseTest {
     // The same line is read by `desk_key.rs`; this one was made by neither.
     @Test
     fun theSharedVectorOpens() {
-        file.writeText(
-            "aive-desk-1:1000:ABEiM0RVZneImaq7zN3u/w==:AQIDBAUGBwgJCgsM:" +
-                "j7t7qdLIqk4FnApCa480EXaLvILYZ5jJjyHiU2JOW79rGCVJwn5SccRpIVUTIUiAxk8m6aeKUq6WGQ==:FIDeNGT4naLxFoPnne7gfg49sYKlExFWhOXJzlq3pzs=",
-        )
-        assertEquals("desk-key-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456", lock().unlock("the crows know my name é"))
-        assertTrue(lock().opens("desk-key-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456"))
+        file.writeText("aive-desk-check-1:1000:ABEiM0RVZneImaq7zN3u/w==:8dM28EysTSzrxQiDouTWDEeKkbm0X/8xjZZ628yTyI8=")
+        assertEquals("znbJ3C85Sna0J8whd2tRNEJ0TAJ6T6VqpsLtno2S8rI", lock().unlock("the crows know my name é"))
+        assertTrue(lock().opens("znbJ3C85Sna0J8whd2tRNEJ0TAJ6T6VqpsLtno2S8rI"))
     }
 
     @Test
-    fun aPlainKeyFileIsRemovedWhenTheServerStarts() {
-        file.writeText("left behind in the open by an earlier build")
+    fun anEarlierKeyFileIsRemovedWhenTheServerStarts() {
+        val earlier = File(dir, "desk-token")
+        earlier.writeText("left behind by an earlier build")
         val api = DesktopControlApi(dir = dir, port = 0, preferencesNode = { error("tests never use preferences") }, deskEnabled = true)
         api.start()
         try {
-            assertFalse(file.exists())
+            assertFalse(earlier.exists())
         } finally {
             api.stop()
         }
