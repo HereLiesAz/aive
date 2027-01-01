@@ -317,11 +317,13 @@ internal class OwnedConsole(
             add("${decision.reviewerName}: $it")
         }
         decision.outcome.objections.forEach { add("${decision.reviewerName} objected: $it") }
+        add("")
+        add("y starts it, n drops it, Esc leaves it waiting.")
     }
 
     private fun readPlan(): Map<String, JsonElement> {
         val waiting = requireNotNull(plan) { "No plan waits." }
-        val lines = planLines(waiting.decision) + listOf("", "y starts it. Esc leaves it waiting; \"Drop it\" is on the next line of the menu.")
+        val lines = planLines(waiting.decision)
         return read("Start this plan?", lines, "y start it" to op("plan-answer", "start" to true)) +
             ("no" to buildJsonObject {
                 put("label", "n drop it")
@@ -332,8 +334,7 @@ internal class OwnedConsole(
 
     private fun answerPlan(start: Boolean, stamped: String): Map<String, JsonElement> {
         val waiting = requireNotNull(plan) { "No plan waits." }
-        val lines = planLines(waiting.decision) + listOf("", "y starts it. Esc leaves it waiting; \"Drop it\" is on the next line of the menu.")
-        require(stamp(lines) == stamped) { "The plan changed while you read it. Read it again." }
+        require(stamp(planLines(waiting.decision)) == stamped) { "The plan changed while you read it. Read it again." }
         plan = null
         require(waiting.answer.complete(start)) { "It was answered already." }
         return said(if (start) "Starting. Its steps still wait wherever they ask." else "Dropped. Nothing was started.")

@@ -63,7 +63,7 @@ once the keys are free. Anything taken away is asked first, and a `y` typed
 before the question was drawn counts for nothing. A new or drafted hive gets the
 queen, without whom it cannot start.
 
-`S`, `p`, `g`, `b`, `a`, `m`, `t` and the More screen's `e`, `o`, `n`, `c` are yours alone: they
+`S`, `p`, `g`, `b`, `a`, `m`, `t`, `:` and the More screen's `e`, `o`, `n`, `c` are yours alone: they
 need your terminal passphrase. While none is set, `aive-cli` offers to set one
 as it starts, and `aive-cli --set-passphrase` changes it (with `--app`, it is set
 in the app under This device, Control API). `aive-cli` asks for it when it
