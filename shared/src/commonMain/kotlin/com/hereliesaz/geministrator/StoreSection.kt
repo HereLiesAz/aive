@@ -228,7 +228,8 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
     val installedModels by produceState<List<Pair<String, String>>>(emptyList(), reload) {
         value = runCatching { store.service.installedModels().map { it.packageId to it.version } }.getOrDefault(emptyList())
     }
-    // Keys the store has begun to vouch with since this device first used it: said before anything else, and accepted by the keeper or not at all.
+    // Keys the store vouches with that this device does not hold to: said before anything else. The official store's come with an update of
+    // the app; another repository's are accepted by the keeper or not at all.
     val keyChange by produceState<AzphaltStoreKeyChange?>(null, reload) { value = runCatching { store.service.storeKeyChange() }.getOrNull() }
     val publishers by produceState<List<AzphaltTrustedPublisher>>(emptyList(), reload) {
         value = runCatching { store.service.trustedPublishers() }.getOrDefault(emptyList())
@@ -570,8 +571,12 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         }) else {
             val total = installed.size + installedModels.size + installedLlms.size + installedMcp.size + textAssets.size
             keyChange?.let { change ->
-                Text(stringResource(Res.string.store_keys_added, change.added.joinToString(", ") { azphaltKeyFingerprint(it.publicKey) }), style = storeDim)
-                if (!busy) HudAction(stringResource(Res.string.store_keys_accept), { trustPublisher { store.service.acceptStoreKeys(change) } }, tag = "store-accept-keys")
+                if (change.needsAppUpdate) {
+                    Text(stringResource(Res.string.store_keys_need_update), style = storeDim)
+                } else {
+                    Text(stringResource(Res.string.store_keys_added, change.added.joinToString(", ") { azphaltKeyFingerprint(it.publicKey) }), style = storeDim)
+                    if (!busy) HudAction(stringResource(Res.string.store_keys_accept), { trustPublisher { store.service.acceptStoreKeys(change) } }, tag = "store-accept-keys")
+                }
             }
             SubScreens(
                 listOfNotNull(

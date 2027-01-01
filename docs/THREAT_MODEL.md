@@ -510,13 +510,18 @@ What **Share with the maintainer** sends ([privacy policy](PRIVACY.md#sharing-wi
 - The release page URL comes from the feed but is opened only if it is on `https://github.com/`; anything else falls back to the releases list.
 - The LiteRT-LM small-task model is downloaded from Hugging Face (`litert-community`, a third party) at a pinned commit and refused unless its SHA-256 and size match the catalog (`LiteRtLmModelCatalog`).
 - Azphalt packages require HTTPS repositories, Ed25519 signatures, SHA-256 checksums for every file, and a revocation check. If revocation status is unavailable, installation requires explicit offline/untrusted approval.
-- Whose signature counts is decided on the device (`AzphaltTrust.kt`). The store's signing keys are kept the first time it names any. A key it names later does not count until the person accepts it, after seeing its fingerprint and a warning. A key the store withdraws stops counting at once.
+- Whose signature counts is decided on the device (`AzphaltTrust.kt`). The app ships the official store's two public keys (`AZPHALT_STORE_PINNED_KEYS`, for the host `azphalt.store`), so the first answer a device gets cannot substitute others. Each is held to its purpose, as written in the app and not as the store's answer states it: `packages-v1` (`package-catalog`) vouches for packages; `store-v1` (`entitlement`) vouches for none, and nothing on the device checks anything with it yet.
+- Another repository is trusted on first use (the apps offer none today). Every signing key it names the first time is kept, whatever its purpose. A key it names later does not count until the person accepts it, after seeing its fingerprint and a warning.
+- For any repository, a key it stops naming stops counting at once.
 - A person can trust a publisher the store does not vouch for, after seeing the fingerprint of its key. That key then counts for what the publisher signs, never for others it vouches for, and can be removed.
 - The first install of a package fixes its publisher, for every kind of package. A later version signed by another key is refused until the person approves the change.
+- A device that kept or accepted keys for the official store before they were pinned no longer reads that record: a substituted key stops counting. What was already installed stays and is not checked again, including its publisher, so the genuine next version of a package first installed from a false publisher asks for a publisher change. Publishers the person chose to trust stay trusted.
 - ONNX Runtime and DJL report to their makers by default; the app switches both off.
 
 **Remaining gaps**
-- The app ships no public key of the Azphalt store. The store is therefore trusted on first use: whoever controls its first answer on a device chooses the keys. Shipping the store's real key would close this.
+- A new package key of the official store reaches a device only in an update of the app. Nothing on the device can accept it; the Store screen says to update. Until then, what is signed only with the new key shows as not vouched for. While the old key is still good, the store can avoid that wait by counter-signing with it (publisher, then new key, then old key).
+- A stolen pinned key stops counting when the store stops naming it. Whoever holds it and also controls the store's answers can go on naming it; only an update of the app that drops it ends that.
+- The character rig pipeline (`StoreNodeCharacterRigPipeline`) reads the catalogue from its official-store package without checking the signature, the file digests or revocations. The keys above do not protect it.
 - Revocations match package id plus version, not key or digest. A stolen signing key counts until the store withdraws it from its index.
 - Programs the app only starts report as their own settings say: the command-line agents, and Entire when the person has installed it. The app passes the person's opt-out variables on to the agents but sets none itself.
 - The GitHub release feed is unauthenticated and rate-limited; a failed check is shown as no update, not as an error.

@@ -45,7 +45,7 @@ New controls need the keeper's agreement first.
 ## 5. Security
 - **Partly.** Shared compute: a signed approval proves that the paired device recorded it, not that a person pressed the button. Steps that start GitHub Actions stay on the device they came from ([design](architecture/COMPUTE_RELAY_E2E.md)).
 - **Owner.** Set `AIVE_RELAY_OWNER_TOKEN` where the compute relay runs, different from the pool token: it does not start without one. Update every device and the relay together.
-- **Owner.** Put the store's real public key in the repository. Until then a device trusts the keys the store names the first time it asks.
+- The character rig pipeline reads its Store package without checking its signature, digests or revocations ([gaps](THREAT_MODEL.md#updates-and-packages)).
 
 ## 6. Collective intelligence and learning
 - **Partly.** An agent queen changes steps, the swarm's rest and stop, creatures and the ecology's values herself, with the deny list held in code and every change recorded ([as built](architecture/REWARD_LEARNING.md#her-authority-as-built)). Memory, planning and training numbers and how many steps run at once are hers too; nothing that wipes is (2027-01-01; tests not run, Kotlin not compiled). Left: what is [not yet hers](architecture/REWARD_LEARNING.md#her-authority-as-built) (the Antagonist among it), and a rule by which a programmatic queen chooses among her options (none given).

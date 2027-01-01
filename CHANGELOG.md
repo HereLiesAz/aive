@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The Store's keys come with the app (2027-01-01)
+
+- **Changed** the keys of azphalt.store are built in, so a first visit cannot substitute others. Keys a device kept or accepted for it before are no longer read. A new key of the store arrives in an update of the app, and the Store screen says so.
+- **Fixed** the store's key for proof of purchase no longer vouches for packages. Tests not run, Kotlin not compiled.
+
 ## A guest scorer (2027-01-01)
 
 - **Added** Swarm › Guest scorer, off until you turn it on: an agent also scores each ended swarm, good or poor with every creature in order. That is another request to a model, held to your hourly spend cap.
