@@ -1,0 +1,21 @@
+{
+  "name": "@hereliesaz/aive",
+  "version": "0.1.0",
+  "description": "The Aive's terminal programs, aive and aive-cli, with their own Java runtime.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HereLiesAz/aive.git",
+    "directory": "cliApp/npm"
+  },
+  "bin": {
+    "aive": "bin/aive.js",
+    "aive-cli": "bin/aive-cli.js",
+    "aive-update": "bin/aive-update.js"
+  },
+  "files": ["bin", "lib"],
+  "os": ["linux", "darwin", "win32"],
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test" },
+  "publishConfig": { "access": "public" }
+}

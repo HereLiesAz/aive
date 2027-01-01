@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Standalone terminal install (2027-01-01)
+
+- **Added** `./gradlew :cliApp:standaloneCli`: one archive holding `aive`, `aive-cli` and their own Java runtime.
+- **Added** installers for it: `scripts/install-cli.sh`, `scripts/install-cli.ps1`, and the npm package `@hereliesaz/aive` (`cliApp/npm`). No release carries the archive yet and the package is not published.
+
 ## GitHub sign-in survives the trip to the browser (2027-01-01)
 
 - **Fixed** signing in gave up if one request failed while you were in the browser (Android blocks a background app's network). It now keeps waiting until GitHub answers or the code expires.

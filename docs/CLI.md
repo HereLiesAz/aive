@@ -6,7 +6,22 @@ For a full-screen view of your hives and swarms in a terminal, from the desktop 
 
 ## Install
 
-Requires JDK 21.
+The standalone package holds its own Java runtime, so the computer needs none.
+
+~~~sh
+npm install -g @hereliesaz/aive          # with Node 18 or later (cliApp/npm)
+sh scripts/install-cli.sh                # Linux, macOS
+powershell -File scripts/install-cli.ps1 # Windows
+~~~
+
+Each fetches the newest release's `aive-cli-<version>-<platform>.tar.gz`. **No release carries it yet, and the npm package is not published.** Build one for this computer (JDK 21 and Rust) and give it to the installer:
+
+~~~sh
+./gradlew :cliApp:standaloneCli          # cliApp/build/standalone/
+sh scripts/install-cli.sh cliApp/build/standalone/aive-cli-*.tar.gz
+~~~
+
+From source, with JDK 21:
 
 ~~~sh
 ./gradlew :cliApp:test :cliApp:installDist

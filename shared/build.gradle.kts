@@ -226,6 +226,7 @@ val bundleAiveDocs = tasks.register("bundleAiveDocs") {
     val docTrees = mapOf(
         "docs" to listOf("**/*.md"),
         "branding" to listOf("*.md"),
+        "cliApp" to listOf("*.md", "npm/*.md"),
         "connector" to listOf("*.md"),
         "native" to listOf("*/*.md"),
         "plugins" to listOf("*.md", "*/*.md", "*/*/*.md"),

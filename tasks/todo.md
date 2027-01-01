@@ -240,3 +240,9 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 ## GitHub sign-in (2027-01-01)
 - [x] The owner: nothing happens after entering the code. One failed poll ended the wait; it now carries on. `GitHubDeviceLogin.await`.
 - [ ] Not built, tested or tried on a phone.
+
+## Standalone terminal install (2027-01-01)
+- [x] The owner: a standalone CLI installer, npm if possible. `:cliApp:standaloneCli`, `scripts/install-cli.*`, `cliApp/npm`.
+- [ ] Releases: build the archive per platform and attach it. Needs the release workflow changed: the owner's yes.
+- [ ] npm: publish `@hereliesaz/aive` (the owner's npm account).
+- [ ] Nothing built or run: the Gradle task, the installers, the npm launcher and its tests.
