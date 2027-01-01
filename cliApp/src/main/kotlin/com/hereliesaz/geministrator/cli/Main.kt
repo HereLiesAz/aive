@@ -178,7 +178,7 @@ private suspend fun runOnce(args: List<String>): Int {
         throw IllegalStateException("Planning a new workflow requires a local interactive keeper terminal")
     }
     val console = keeperConsole()
-    HeadlessEngine.open(consent = terminalConsent(console)).use { engine ->
+    HeadlessEngine.open(consent = terminalConsent(console), keyless = true).use { engine ->
         val runner = HeadlessForeground(engine, console, System.out)
         runner.launch(options)
         return runner.follow()
@@ -187,12 +187,12 @@ private suspend fun runOnce(args: List<String>): Int {
 
 private suspend fun resume(): Int {
     val console = keeperConsole()
-    return HeadlessEngine.open(consent = terminalConsent(console)).use { engine ->
+    return HeadlessEngine.open(consent = terminalConsent(console), keyless = true).use { engine ->
         HeadlessForeground(engine, console, System.out).follow()
     }
 }
 
-private suspend fun serve(): Int = HeadlessEngine.open(poolSettings = HeadlessPoolSettings.fromEnvironment(System.getenv())).use { engine ->
+private suspend fun serve(): Int = HeadlessEngine.open(poolSettings = HeadlessPoolSettings.fromEnvironment(System.getenv()), keyless = true).use { engine ->
     HeadlessControlServer.start(engine).use { server ->
         val outside = java.util.concurrent.CopyOnWriteArrayList<AutoCloseable>()
         // Ctrl-C and SIGTERM end the JVM without unwinding these `use` blocks: the same close runs from a shutdown hook.

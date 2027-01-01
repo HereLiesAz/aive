@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.providers.llm.AiModeBrowser
 import com.hereliesaz.geministrator.providers.llm.AiModePage
+import com.hereliesaz.geministrator.providers.llm.ChatPageScripts
 import com.hereliesaz.geministrator.providers.llm.GoogleAiModeUnavailable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -173,6 +174,12 @@ internal class DesktopAiModeBrowser(private val browser: File) : AiModeBrowser {
         private var gone: String? = null
 
         override suspend fun text(): String = evaluate("document.body ? document.body.innerText : ''")
+
+        override suspend fun typeAndSend(question: String): Boolean {
+            if (evaluate(ChatPageScripts.typeQuestion(question)) != "typed") return false
+            delay(400)
+            return evaluate(ChatPageScripts.SEND_QUESTION) == "sent"
+        }
 
         override suspend fun evaluate(script: String): String {
             val id = ids.incrementAndGet()

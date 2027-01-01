@@ -1,7 +1,10 @@
 package com.hereliesaz.geministrator.cli
 
 import com.hereliesaz.geministrator.ApplicationRuntime
+import com.hereliesaz.geministrator.KeylessDefaults
+import com.hereliesaz.geministrator.KeylessDefaultsState
 import com.hereliesaz.geministrator.ProviderCatalog
+import com.hereliesaz.geministrator.defaultsToApply
 import com.hereliesaz.geministrator.ProviderEnablement
 import com.hereliesaz.geministrator.RepositoryServiceCatalog
 import com.hereliesaz.geministrator.azphalt.SettingsAuthoredWorkflowStore
@@ -173,6 +176,8 @@ class HeadlessEngine private constructor(
             poolSettings: HeadlessPoolSettings? = null,
             /** Asks the person at the terminal whether an agent may have a secret; with no one to ask, only what was given before is. */
             consent: McpConsentGate = McpConsentGate.DenyUnasked,
+            /** Link the free keyless Sources, as the app does; the `aive` commands pass true. */
+            keyless: Boolean = false,
         ): HeadlessEngine {
             require(directory.isDirectory || directory.mkdirs()) { "Cannot create headless state directory" }
             val channel = FileChannel.open(
@@ -208,7 +213,8 @@ class HeadlessEngine private constructor(
                 )
                 val kept = HeadlessSecrets.kept()
                 val agentSecrets = AgentSecrets(kept, consent)
-                val providerCredentials = HeadlessSecrets.resolve(HeadlessCredentials.providers(env), agentSecrets) + HeadlessSecrets.remoteAgents(kept)
+                val providerCredentials = (if (keyless) HeadlessCredentials.keyless() else emptyMap()) +
+                    HeadlessSecrets.resolve(HeadlessCredentials.providers(env), agentSecrets) + HeadlessSecrets.remoteAgents(kept)
                 val repositoryCredentials = HeadlessSecrets.resolve(HeadlessCredentials.repositories(env), agentSecrets)
                 val providers = headlessProviders(providerCredentials, repositoryCredentials, httpClient, agentSecrets) +
                     // A role may prefer this one by id: its steps go to a session of another program that was allowed to work in that role.
@@ -352,6 +358,11 @@ internal object HeadlessCredentials {
         providerVars.mapNotNull { (id, variable) ->
             env[variable]?.trim()?.takeIf(String::isNotEmpty)?.let { id to it }
         }.toMap()
+
+    /** The free keyless Sources, unless they were all switched off; `aive sources disable` turns one off. */
+    fun keyless(): Map<String, String> =
+        defaultsToApply(KeylessDefaultsState(emptySet(), emptySet(), KeylessDefaults.allOff()))
+            .connect.associateWith { ProviderCatalog.ANONYMOUS_CREDENTIAL }
 
     fun repositories(env: Map<String, String>): Map<String, String> =
         mapOf(

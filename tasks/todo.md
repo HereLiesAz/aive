@@ -224,3 +224,10 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [x] The key is made from the passphrase and kept nowhere; `desk-check` only checks it. `TerminalPassphrase.kt`, `desk_key.rs`.
 - [x] Field under This device › Control API; `aive desk --set-passphrase`; `aive-cli` and `aive desk` ask.
 - [x] Docs, changelog, tests (shared vector in both languages). Rust lints clean. Tests and Gradle not run.
+
+## Google AI Mode in parts (2027-01-01)
+- [x] Messages under 1,300 characters (the owner). Longer requests go in parts (`GoogleAiMode.kt`, `ChunkedPrompt.kt`); past twenty, as a file. Desktop types into the page.
+- [ ] Try it on the live page. Tests written, not run; Kotlin not compiled.
+
+## Free keyless sources on by default (2027-01-01)
+- [x] The owner: "All free, keyless models should be enabled by default." AI Mode and guest chats added; headless `aive` links the gateways. Tests written, not run.
