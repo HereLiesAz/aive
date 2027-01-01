@@ -111,11 +111,6 @@ Each needs one real run. Write the result in the changelog and delete the line.
 - Two devices sharing compute: pair both ways, run a step, and check that the relay's log and state hold no task text.
 - A local MCP server on Windows. The code that ends its child processes has been compiled and never run.
 
-**On a screen**
-- The installed Windows app drawing with OpenGL: the band that tore across the window stays gone.
-- The world against [the art references](Creature-Art-Spec.md), the lens blur on a GPU, the Antagonist in a running swarm, the Bisociate panel and the desktop crash log view.
-- The interface at 200% font size and with reduced motion, and the reduced-motion signal on macOS, GNOME and Windows.
-
 ## 11. Owner's decisions
 Each line gives the question, then what happens until it is answered.
 
