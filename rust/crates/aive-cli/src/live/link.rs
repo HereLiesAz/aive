@@ -34,6 +34,8 @@ pub enum Tag {
     Draft,
     /// A view on the More screen, by its path.
     Listing(&'static str),
+    /// `GET /keeper/runs/{id}`: how a swarm stands, for the keeper.
+    Keeper(String),
     /// Something the keeper did; the text says what, once it is done.
     Done(String),
 }

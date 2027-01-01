@@ -282,7 +282,7 @@ fun main() {
     // loopback only, token in a file only this user can read. Approvals are never reachable from it.
     val controlRuntime = java.util.concurrent.atomic.AtomicReference<ApplicationRuntime?>(null)
     val controlDrafter = java.util.concurrent.atomic.AtomicReference<(suspend (String) -> com.hereliesaz.geministrator.control.ControlDraftOutcome)?>(null)
-    val controlApi = DesktopControlApi()
+    val controlApi = DesktopControlApi(deskEnabled = true)
     // Two-way tie-in for provider hosts (docs/MCP.md): schedules, Store, repositories and sessions working as roles. It reads, and files
     // requests that wait on the Host desk (Evolve > Local agents); only that screen answers them, never the control API.
     val hostBridge = com.hereliesaz.geministrator.DesktopHostServices.create(
@@ -303,6 +303,7 @@ fun main() {
             authoredStore = com.hereliesaz.geministrator.azphalt.SettingsAuthoredWorkflowStore(),
             drafter = controlDrafter::get,
             bridge = hostBridge,
+            keeper = com.hereliesaz.geministrator.control.RuntimeKeeperBridge(controlRuntime::get),
             appVersion = System.getProperty("jpackage.app-version")?.takeIf(String::isNotBlank) ?: "dev",
             sourcesView = { ControlViews.sources() },
             agentsView = { ControlViews.agents() },

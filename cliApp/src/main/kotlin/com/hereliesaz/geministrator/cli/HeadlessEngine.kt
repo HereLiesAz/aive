@@ -286,6 +286,7 @@ class HeadlessEngine private constructor(
                     allowRemoteApproval = { env["AIVE_ALLOW_REMOTE_APPROVAL"] == "1" },
                     bridge = bridge,
                     desk = gate,
+                    keeper = com.hereliesaz.geministrator.control.RuntimeKeeperBridge { runtime },
                 )
                 hostRef.set(host)
                 pool?.session?.start()

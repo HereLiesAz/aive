@@ -158,6 +158,7 @@ impl Live {
     pub(super) fn hive_key(&mut self, k: Key) {
         let inside = self.inside_hive().map(str::to_owned);
         match (k, inside) {
+            (Key::Char('S'), _) => self.start_with(),
             (Key::Char('n'), None) => self.new_hive(),
             (Key::Char('d'), None) => self.draft(),
             (Key::Char('e'), None) => self.edit_hive(),

@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The keeper's keys in a terminal (2027-01-01)
+
+- **Added** `aive-cli` pauses, resumes and judges a swarm, answers what a creature asks, and starts a hive with text files or a repository, through new control API routes (`/keeper/...`) that need a second key. Connected agents never get it; other programs running under your account can read it. Not yet run against a real app.
+
 ## Hives made in a terminal (2027-01-01)
 
 - **Added** `aive-cli` makes, drafts, changes and deletes hives and their creatures, shows proposals, schedules, packages, repositories and settings, and (`--serve`) removes a desk session. Hives made there get the queen. A `y` typed before its question was drawn no longer stops a swarm. Not yet run against a real app.

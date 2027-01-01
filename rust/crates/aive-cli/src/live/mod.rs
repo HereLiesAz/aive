@@ -5,6 +5,7 @@
 mod app;
 mod edit;
 mod form;
+mod keeper;
 mod link;
 mod more;
 mod screen;
@@ -139,13 +140,15 @@ pub fn run(o: &Options, profile: &Profile) -> i32 {
     let found = if o.serve {
         ControlClient::find_serve(crate::real_env, &home)
     } else {
-        ControlClient::find(crate::real_env, &home)
+        ControlClient::find_keeper(crate::real_env, &home)
     };
     let client = match found {
         Ok(c) => c,
         Err(m) => return fail(&m),
     };
-    let desk = client.has_desk();
+    // Only `aive serve` has a desk to hold; the app's own screen answers there.
+    let desk = o.serve;
+    let keeper = client.has_desk();
     let (asks, answers) = match link::spawn(client) {
         Ok(v) => v,
         Err(m) => return fail(&m),
@@ -166,6 +169,7 @@ pub fn run(o: &Options, profile: &Profile) -> i32 {
         }
     };
     let mut app = Live::new(desk, guard.backend().size(), o.cell_aspect);
+    app.keeper = keeper;
     let mut renderer = Renderer::new(RenderConfig::default().with_cell_aspect(o.cell_aspect));
     let mode = color_mode(output_depth(o, profile, true));
     let started = Instant::now();
