@@ -4,11 +4,15 @@ import com.hereliesaz.geministrator.BilledTokens
 import com.hereliesaz.geministrator.estimateAbandonedTokens
 import com.hereliesaz.geministrator.generationAcceptsRecall
 import com.hereliesaz.geministrator.generationContinuationText
+import com.hereliesaz.geministrator.mcp.McpToolOffer
+import com.hereliesaz.geministrator.net.boundedText
 import com.hereliesaz.geministrator.net.boundedTextOrTruncated
 import com.hereliesaz.geministrator.net.BoundedLineReader
 import com.hereliesaz.geministrator.net.parseRetryAfterMillis
 import com.hereliesaz.geministrator.net.RetryAfterHint
 import io.ktor.http.HttpHeaders
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.pluginOrNull
@@ -37,13 +41,15 @@ internal class StreamRejected(val status: Int, val body: String, operation: Stri
 
 /**
  * POSTs the request [configure] sets up and reads the response as server-sent events, calling [onEvent] with each event's
- * name (null when unnamed) and data. A non-2xx response throws [StreamRejected] before any event.
+ * name (null when unnamed) and data. A non-2xx response throws [StreamRejected] before any event. With [onWholeReply], a
+ * service that ignored the request to stream and answered in plain JSON has its body passed there instead.
  * Streams may run long, so the request timeout is raised to [STREAM_TIMEOUT_MILLIS].
  */
 internal suspend fun HttpClient.postServerSentEvents(
     url: String,
     operation: String,
     configure: suspend HttpRequestBuilder.() -> Unit,
+    onWholeReply: (suspend (body: String) -> Unit)? = null,
     onEvent: suspend (event: String?, data: String) -> Unit,
 ) {
     val timeouts = pluginOrNull(HttpTimeout) != null
@@ -62,6 +68,10 @@ internal suspend fun HttpClient.postServerSentEvents(
                 operation,
                 parseRetryAfterMillis(response.headers[HttpHeaders.RetryAfter]),
             )
+        }
+        if (onWholeReply != null && response.contentType()?.match(ContentType.Application.Json) == true) {
+            onWholeReply(response.boundedText(JSON_RESPONSE_MAX_BYTES))
+            return@execute
         }
         // Lines are read with a byte cap: a server (or a proxy gone wrong) that never ends a line, or never ends the
         // stream, costs at most the cap in memory instead of all of it.
@@ -175,6 +185,8 @@ internal class ThinkTagSplitter {
  * memory in view. At most [maxInterrupts] times per run; after that recalls are declined. Only
  * the final attempt's answer is returned. Usage covers the final attempt plus an estimate for each
  * abandoned one (a cut-off stream reports none, but the provider billed it).
+ *
+ * [runTools] does the same for the turns of a tool loop.
  */
 class InterruptibleGeneration(
     private val api: TextGenerationApi,
@@ -223,37 +235,16 @@ class InterruptibleGeneration(
             var attemptPrompt = prompt
             var abandoned = BilledTokens.None
             while (true) {
-                val reasoning = StringBuilder()
-                val answer = StringBuilder()
-                val buffer = StringBuilder()
-                suspend fun flush() {
-                    val text = buffer.toString().trim()
-                    buffer.clear()
-                    if (text.isNotEmpty()) onThinking(text)
-                }
+                val attempt = Attempt(onThinking)
                 try {
-                    val result = api.stream(attemptPrompt) { chunk ->
-                        when (chunk) {
-                            is TextGenerationChunk.Thinking -> {
-                                reasoning.append(chunk.text)
-                                buffer.append(chunk.text)
-                                if (buffer.length >= THINKING_CHUNK_CHARS || buffer.endsWithBreak()) flush()
-                            }
-                            is TextGenerationChunk.Text -> {
-                                if (buffer.isNotEmpty()) flush()
-                                answer.append(chunk.text)
-                            }
-                        }
-                        if (isCancelled()) throw GenerationCancelled()
-                        takeRecalls()?.let { throw MemoryInterrupt(it) }
-                    }
-                    flush()
+                    val result = api.stream(attemptPrompt) { attempt.accept(it) }
+                    attempt.flush()
                     // An abandoned stream is billed too, and reports no usage: its estimate is added so the interrupts count.
                     val billed = BilledTokens(result.inputTokens, result.outputTokens).withAbandoned(abandoned.inputTokens ?: 0L, abandoned.outputTokens ?: 0L)
                     return result.copy(inputTokens = billed.inputTokens, outputTokens = billed.outputTokens)
                 } catch (interrupt: MemoryInterrupt) {
-                    abandoned = abandoned.plus(estimateAbandonedTokens(attemptPrompt.text.length), estimateAbandonedTokens(reasoning.length + answer.length))
-                    attemptPrompt = continuation(prompt, reasoning.toString(), answer.toString(), interrupt.recalls)
+                    abandoned = abandoned.plus(estimateAbandonedTokens(attemptPrompt.text.length), estimateAbandonedTokens(attempt.written))
+                    attemptPrompt = continuation(prompt, attempt.reasoning.toString(), attempt.answer.toString(), interrupt.recalls)
                 }
             }
         } finally {
@@ -261,6 +252,108 @@ class InterruptibleGeneration(
                 active = false
                 pending.clear()
             }
+        }
+    }
+
+    /**
+     * Runs [block], a tool loop, with each turn it asks of the source streamed: reasoning goes to [onThinking] as in [run], and
+     * memory can interrupt a turn; what arrives while a tool runs goes with the next one. Nothing already exchanged is rewritten
+     * (a provider checks that its signed reasoning still follows what it followed): before the first tool round the continuation
+     * extends the task, after it the note is added behind the newest tool results. [cached] is the prompt before anything was
+     * appended to it, for an API that ends a cache breakpoint after its stable prefix.
+     */
+    suspend fun <T> runTools(
+        onThinking: suspend (String) -> Unit,
+        cached: CacheablePrompt? = null,
+        block: suspend (ToolTurnSource) -> T,
+    ): T {
+        mutex.withLock { active = true }
+        try {
+            if (isCancelled()) throw GenerationCancelled()
+            return block(ToolTurns(onThinking, cached))
+        } finally {
+            mutex.withLock {
+                active = false
+                pending.clear()
+            }
+        }
+    }
+
+    private inner class ToolTurns(
+        private val onThinking: suspend (String) -> Unit,
+        private val cached: CacheablePrompt?,
+    ) : ToolTurnSource {
+        /** The task as memory has extended it; null while it is as the loop gave it. */
+        private var task: String? = null
+
+        /** What memory added behind the tool results, by how many rounds came before it. */
+        private val notes = mutableMapOf<Int, String>()
+
+        override suspend fun next(
+            api: ToolCallingTextGenerationApi,
+            prompt: String,
+            tools: List<McpToolOffer>,
+            rounds: List<ToolRound>,
+            allowTools: Boolean,
+        ): ToolTurn {
+            var abandoned = BilledTokens.None
+            takeRecalls()?.let { add(prompt, rounds.size, reasoning = "", answer = "", recalls = it) }
+            while (true) {
+                if (isCancelled()) throw GenerationCancelled()
+                val asked = task ?: prompt
+                val told = rounds.mapIndexed { index, round -> notes[index + 1]?.let { round.copy(note = it) } ?: round }
+                val attempt = Attempt(onThinking)
+                try {
+                    val turn = api.streamConverse(asked, tools, told, allowTools, cached) { attempt.accept(it) }
+                    attempt.flush()
+                    val billed = BilledTokens(turn.inputTokens, turn.outputTokens).withAbandoned(abandoned.inputTokens ?: 0L, abandoned.outputTokens ?: 0L)
+                    return turn.copy(inputTokens = billed.inputTokens, outputTokens = billed.outputTokens)
+                } catch (interrupt: MemoryInterrupt) {
+                    val sent = asked.length + told.sumOf { round ->
+                        round.turn.native.toString().length + round.note.length + round.results.sumOf { it.content.length }
+                    }
+                    abandoned = abandoned.plus(estimateAbandonedTokens(sent), estimateAbandonedTokens(attempt.written))
+                    add(prompt, rounds.size, attempt.reasoning.toString(), attempt.answer.toString(), interrupt.recalls)
+                }
+            }
+        }
+
+        private fun add(prompt: String, round: Int, reasoning: String, answer: String, recalls: List<String>) {
+            if (round == 0) {
+                task = generationContinuationText(task ?: prompt, reasoning, answer, recalls)
+            } else {
+                notes[round] = generationContinuationText(notes[round].orEmpty(), reasoning, answer, recalls).trim()
+            }
+        }
+    }
+
+    /** One streamed attempt: what it has written, and its reasoning handed on in readable pieces. */
+    private inner class Attempt(private val onThinking: suspend (String) -> Unit) {
+        val reasoning = StringBuilder()
+        val answer = StringBuilder()
+        private val buffer = StringBuilder()
+        val written: Int get() = reasoning.length + answer.length
+
+        suspend fun accept(chunk: TextGenerationChunk) {
+            when (chunk) {
+                is TextGenerationChunk.Thinking -> {
+                    reasoning.append(chunk.text)
+                    buffer.append(chunk.text)
+                    if (buffer.length >= THINKING_CHUNK_CHARS || buffer.endsWithBreak()) flush()
+                }
+                is TextGenerationChunk.Text -> {
+                    if (buffer.isNotEmpty()) flush()
+                    answer.append(chunk.text)
+                }
+            }
+            if (isCancelled()) throw GenerationCancelled()
+            takeRecalls()?.let { throw MemoryInterrupt(it) }
+        }
+
+        suspend fun flush() {
+            val text = buffer.toString().trim()
+            buffer.clear()
+            if (text.isNotEmpty()) onThinking(text)
         }
     }
 
@@ -275,7 +368,7 @@ class InterruptibleGeneration(
         return tail.length >= MIN_THINKING_CHUNK_CHARS && (endsWith("\n\n") || tail.last() in ".!?")
     }
 
-    /** Thrown from inside the stream callback to abandon the stream; caught by [run] alone. */
+    /** Thrown from inside the stream callback to abandon the stream; caught by [run] and [runTools]' turns alone. */
     private class MemoryInterrupt(val recalls: List<String>) : RuntimeException("memory interrupt")
 
     private fun continuation(prompt: CacheablePrompt, reasoning: String, answer: String, recalls: List<String>): CacheablePrompt =

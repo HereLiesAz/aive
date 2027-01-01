@@ -45,7 +45,8 @@ class FilteredMcpToolbox(
  */
 fun McpToolbox.restrictedTo(names: List<String>?): McpToolbox? {
     if (names == null) return this
-    // The app's own documentation needs no permission, but it is no reason to offer a step tools it would otherwise not have.
+    // The app's own documentation needs no permission and stays beside a step's tools. Alone it does not count as one here: a
+    // provider whose model loses nothing by it offers it by itself ([appDocsToolbox]).
     val allowed = names.toSet() + AppDocs.READ_TOOL
     val filtered = if (this is SelfNarrowingToolbox) narrowedTo(allowed) else FilteredMcpToolbox(this, allowed)
     return filtered.takeIf { box -> box.offers.any { it.name != AppDocs.READ_TOOL } }

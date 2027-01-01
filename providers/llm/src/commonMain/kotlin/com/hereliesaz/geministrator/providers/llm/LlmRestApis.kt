@@ -242,6 +242,39 @@ class OpenAiResponsesApi(
         return ResponsesToolWire.turn(response)
     }
 
+    override val streamsToolTurns: Boolean get() = true
+
+    /** Streams over Kotlin's client whatever [streamTransport] says: the native one reads only reasoning and text. */
+    override suspend fun streamConverse(
+        prompt: String,
+        tools: List<com.hereliesaz.geministrator.mcp.McpToolOffer>,
+        rounds: List<ToolRound>,
+        allowTools: Boolean,
+        cached: CacheablePrompt?,
+        onChunk: suspend (TextGenerationChunk) -> Unit,
+    ): ToolTurn {
+        val key = apiKeyProvider.requireKey("OpenAI")
+        val body = ResponsesToolWire.request(model, prompt, tools, rounds, allowTools)
+            .withImages(ImageWire.Responses, PromptImages.inPrompt(prompt))
+        val chunks = onChunk.cappedOutput("OpenAI")
+        val response = withReasoningFallback(requestReasoning, { requestReasoning = false }) { summary ->
+            thinking.ask { amount ->
+                val reasoning = buildMap<String, JsonElement> {
+                    if (summary) put("summary", JsonPrimitive("auto"))
+                    amount?.let { put("effort", JsonPrimitive(it.word)) }
+                }
+                val streamed = buildMap<String, JsonElement> {
+                    put("stream", JsonPrimitive(true))
+                    if (reasoning.isNotEmpty()) put("reasoning", JsonObject(reasoning))
+                }
+                client.streamToolTurn("$baseUrl/responses", body.with(streamed), "stream OpenAI response", ResponsesTurnAssembler(chunks)) {
+                    header(HttpHeaders.Authorization, "Bearer $key")
+                }
+            }
+        }
+        return ResponsesToolWire.turn(response)
+    }
+
     /** OpenAI caches long prompt prefixes automatically and reports `input_tokens_details.cached_tokens`. */
     override val promptCaching: PromptCacheCapabilities get() = IMPLICIT_PREFIX_CACHING
 
@@ -460,6 +493,17 @@ class XaiResponsesApi(
         allowTools: Boolean,
     ): ToolTurn = delegate.converse(prompt, tools, rounds, allowTools)
 
+    override val streamsToolTurns: Boolean get() = delegate.streamsToolTurns
+
+    override suspend fun streamConverse(
+        prompt: String,
+        tools: List<com.hereliesaz.geministrator.mcp.McpToolOffer>,
+        rounds: List<ToolRound>,
+        allowTools: Boolean,
+        cached: CacheablePrompt?,
+        onChunk: suspend (TextGenerationChunk) -> Unit,
+    ): ToolTurn = delegate.streamConverse(prompt, tools, rounds, allowTools, cached, onChunk)
+
     override suspend fun generate(prompt: String): TextGenerationResult = delegate.generate(prompt)
 
     override suspend fun generateWithBudget(prompt: String, maxOutputTokens: Int): TextGenerationResult =
@@ -500,6 +544,44 @@ class AnthropicMessagesApi(
             client.postJson("$baseUrl/messages", body, "generate Claude response") {
                 header("x-api-key", key)
                 header("anthropic-version", "2023-06-01")
+            }
+        }
+        return AnthropicToolWire.turn(response)
+    }
+
+    override val streamsToolTurns: Boolean get() = true
+
+    /**
+     * Streams over Kotlin's client whatever [streamTransport] says: the native one reads only reasoning and text. Thinking is
+     * asked for as [stream] asks for it. The mode is settled by the first turn and kept: the turns of one tool loop are one turn to
+     * Claude, which takes one thinking setting for it.
+     */
+    override suspend fun streamConverse(
+        prompt: String,
+        tools: List<com.hereliesaz.geministrator.mcp.McpToolOffer>,
+        rounds: List<ToolRound>,
+        allowTools: Boolean,
+        cached: CacheablePrompt?,
+        onChunk: suspend (TextGenerationChunk) -> Unit,
+    ): ToolTurn {
+        val key = apiKeyProvider.requireKey("Anthropic")
+        val chunks = onChunk.cappedOutput("Claude")
+        val request = AnthropicToolWire.request(model, STREAM_MAX_TOKENS, prompt, tools, rounds, allowTools, cached)
+            .withImages(ImageWire.Anthropic, PromptImages.inPrompt(prompt))
+            .with(mapOf("stream" to JsonPrimitive(true)))
+        suspend fun send(body: JsonObject) =
+            client.streamToolTurn("$baseUrl/messages", body, "stream Claude response", AnthropicTurnAssembler(chunks)) {
+                header("x-api-key", key)
+                header("anthropic-version", "2023-06-01")
+            }
+        val response = thinking.ask { amount ->
+            val body = request.with(amount?.fields().orEmpty())
+            suspend fun sendIn(mode: AnthropicThinking?) =
+                send(if (mode == null) body else body.with(mapOf("thinking" to streamJson.encodeToJsonElement(mode))))
+            when {
+                amount == ThinkingAmount.Off -> send(body)
+                rounds.isEmpty() -> inThinkingMode { mode -> sendIn(mode) }
+                else -> sendIn(THINKING_MODES.getOrNull(thinkingModeLock.withLock { thinkingMode }))
             }
         }
         return AnthropicToolWire.turn(response)
@@ -646,19 +728,17 @@ class AnthropicMessagesApi(
 
     override suspend fun stream(prompt: CacheablePrompt, onChunk: suspend (TextGenerationChunk) -> Unit): TextGenerationResult =
         thinking.ask { amount ->
-            if (amount == ThinkingAmount.Off) streamOnce(prompt, DISABLED, amount, onChunk) else streamThinking(prompt, amount, onChunk)
+            if (amount == ThinkingAmount.Off) streamOnce(prompt, DISABLED, amount, onChunk)
+            else inThinkingMode { mode -> streamOnce(prompt, mode, amount, onChunk) }
         }
 
-    private suspend fun streamThinking(
-        prompt: CacheablePrompt,
-        amount: ThinkingAmount?,
-        onChunk: suspend (TextGenerationChunk) -> Unit,
-    ): TextGenerationResult {
+    /** [attempt] in the first thinking mode the model takes. */
+    private suspend fun <T> inThinkingMode(attempt: suspend (AnthropicThinking?) -> T): T {
         while (true) {
             val index = thinkingModeLock.withLock { thinkingMode }
             val mode = THINKING_MODES.getOrNull(index)
             try {
-                return streamOnce(prompt, mode, amount, onChunk)
+                return attempt(mode)
             } catch (rejected: StreamRejected) {
                 // A refusal of the amount is not one of the mode: it goes to the option, which asks again without it.
                 if (mode == null || !rejected.rejectsReasoning() || thinking.refuses(rejected)) throw rejected
@@ -827,6 +907,33 @@ class GeminiGenerateContentApi(
             val config = thinkingConfig(amount)?.let { mapOf("generationConfig" to streamJson.encodeToJsonElement(GeminiGenerationConfig(it))) }.orEmpty()
             client.postJson("$baseUrl/models/$model:generateContent", body.with(config), "generate Gemini response") {
                 header("x-goog-api-key", key)
+            }
+        }
+        return GeminiToolWire.turn(response)
+    }
+
+    override val streamsToolTurns: Boolean get() = true
+
+    /** Streams over Kotlin's client whatever [streamTransport] says: the native one reads only reasoning and text. */
+    override suspend fun streamConverse(
+        prompt: String,
+        tools: List<com.hereliesaz.geministrator.mcp.McpToolOffer>,
+        rounds: List<ToolRound>,
+        allowTools: Boolean,
+        cached: CacheablePrompt?,
+        onChunk: suspend (TextGenerationChunk) -> Unit,
+    ): ToolTurn {
+        val key = apiKeyProvider.requireKey("Gemini")
+        val body = GeminiToolWire.request(prompt, tools, rounds, allowTools)
+            .withImages(ImageWire.Gemini, PromptImages.inPrompt(prompt))
+        val chunks = onChunk.cappedOutput("Gemini")
+        val response = withReasoningFallback(requestThoughts, { requestThoughts = false }) { thoughts ->
+            thinking.ask { amount ->
+                val config = thinkingConfig(amount, thoughts)?.let { mapOf("generationConfig" to streamJson.encodeToJsonElement(GeminiGenerationConfig(it))) }.orEmpty()
+                val url = "$baseUrl/models/$model:streamGenerateContent?alt=sse"
+                client.streamToolTurn(url, body.with(config), "stream Gemini response", GeminiTurnAssembler(chunks)) {
+                    header("x-goog-api-key", key)
+                }
             }
         }
         return GeminiToolWire.turn(response)

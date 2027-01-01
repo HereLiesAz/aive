@@ -25,7 +25,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.concurrent.Volatile
 
 /**
  * Generic transport for hosted services that expose OpenAI Chat Completions semantics.
@@ -108,6 +110,55 @@ class OpenAiCompatibleChatApi(
         return CompatibleToolWire.turn(response)
     }
 
+    /** False once this service has shown that it will not stream a turn that offers tools. */
+    @Volatile
+    private var streamsTools = true
+
+    override val streamsToolTurns: Boolean get() = streamsTools
+
+    /**
+     * Streams over Kotlin's client whatever [streamTransport] says: the native one reads only reasoning and text. Some servers
+     * take tools only without streaming, so a refused stream is asked again whole.
+     */
+    override suspend fun streamConverse(
+        prompt: String,
+        tools: List<com.hereliesaz.geministrator.mcp.McpToolOffer>,
+        rounds: List<ToolRound>,
+        allowTools: Boolean,
+        cached: CacheablePrompt?,
+        onChunk: suspend (TextGenerationChunk) -> Unit,
+    ): ToolTurn {
+        if (!streamsTools) return converse(prompt, tools, rounds, allowTools)
+        val apiKey = sendableApiKey()
+        val body = CompatibleToolWire.request(model, prompt, tools, rounds, allowTools)
+            .withImages(ImageWire.Chat, PromptImages.inPrompt(prompt))
+        val chunks = onChunk.cappedOutput("Compatible chat")
+        val response = try {
+            withReasoningFallback(requestUsage, { requestUsage = false }) { usageOption ->
+                thinking.ask { amount ->
+                    val streamed = buildMap<String, JsonElement> {
+                        put("stream", JsonPrimitive(true))
+                        if (usageOption) put("stream_options", JsonObject(mapOf("include_usage" to JsonPrimitive(true))))
+                    }
+                    val asked = body.with(thinkingWire.fields(amount)).with(streamed)
+                    client.streamToolTurn("$baseUrl/chat/completions", asked, "stream compatible chat response", CompatibleTurnAssembler(chunks)) {
+                        if (apiKey.isNotEmpty()) header(HttpHeaders.Authorization, "Bearer $apiKey")
+                        extraHeaders.forEach { (name, value) -> header(name, value) }
+                    }
+                }
+            }
+        } catch (refused: StreamRejected) {
+            // Some services do not take a message of the user's after tool results: memory's note is given up before the turn is.
+            if (refused.status in NOTE_REFUSALS && rounds.any { it.note.isNotEmpty() }) {
+                return streamConverse(prompt, tools, rounds.map { it.copy(note = "") }, allowTools, cached, onChunk)
+            }
+            val aboutStreaming = refused.body.contains("stream", ignoreCase = true)
+            if (refused.status !in STREAM_REFUSALS && !(refused.status == 500 && aboutStreaming)) throw refused
+            return converse(prompt, tools, rounds, allowTools).also { if (aboutStreaming) streamsTools = false }
+        }
+        return CompatibleToolWire.turn(response)
+    }
+
     private suspend fun postChat(apiKey: String, prompt: String, maxOutputTokens: Int?, amount: ThinkingAmount?, images: List<PromptImage>) = client.post("$baseUrl/chat/completions") {
         if (apiKey.isNotEmpty()) header(HttpHeaders.Authorization, "Bearer $apiKey")
         extraHeaders.forEach { (name, value) -> header(name, value) }
@@ -126,6 +177,9 @@ class OpenAiCompatibleChatApi(
     private companion object {
         const val GATEWAY_RETRIES = 2
         const val GATEWAY_HICCUP = "Provider returned error"
+        val NOTE_REFUSALS = setOf(400, 422)
+        /** How a request to stream a turn with tools may be turned down by a service that takes it whole. */
+        val STREAM_REFUSALS = setOf(400, 404, 405, 415, 422, 501)
         /** How these services turn back a picture sent to a model that reads only words; asked again without it. */
         val PICTURE_REFUSALS = setOf(400, 404, 415, 422)
         val THINKING_REFUSAL = Regex("effort|reasoning|thinking", RegexOption.IGNORE_CASE)

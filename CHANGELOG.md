@@ -4,6 +4,12 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Thinking stays live while a model uses tools (2027-01-01)
+
+- **Fixed** an API model offered tools showed no thinking until each reply was whole. Claude, OpenAI, xAI, Gemini and OpenAI-compatible services now stream those turns, and memory can answer mid-thought there too. A compatible server that will not stream with tools is still asked whole.
+- **Added** every such API model can read the app's own documentation, also when it has no other tool. No permission is asked, and it does not mark the answer as outside content.
+- **Changed** an OpenAI-compatible service's reasoning is sent back with its tool results (DeepSeek requires it), and `<think>` spans are left out of a tool run's answer.
+
 ## MCP through Rust (2027-01-01)
 
 - **Changed** MCP servers reached by address are now carried by Rust. It trusts only the certificates it ships with and reads no system proxy. On a processor it cannot use, Kotlin's client carries on. Core ABI 78. Tests not run, Kotlin not compiled.
