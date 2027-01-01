@@ -38,11 +38,11 @@ New controls need the keeper's agreement first.
 
 ### The terminal
 - **Partly.** Standalone install ([CLI](CLI.md)): the scripts and the npm package are written, and releases are to attach the archives; none carries them yet. Left: publish `@hereliesaz/aive` once one carries all three.
-- **Owner.** `aive-cli` still lacks parts of the app, each needing a new route behind the terminal key, which any program running under your account could read. Which to open? Approvals, lifting stops, installs and secrets stay in the app.
-  1. Swarms: start from a bare goal, continue a finished one, give a creature work, rerun or fork from a step, hold its output, retry or stop a creature, read the full conversation, "Still missing", archive.
-  2. Queen and evolution: her suggestions and notices, set aside a freeze, hatchlings and scores, adopt or undo improvements.
+- **Partly.** `aive-cli` still lacks parts of the app. None needs a new route: they go down the line to the engine it started.
+  1. Swarms: forking from a step with a new budget or objective; approvals inside a nested workflow.
+  2. Queen and evolution: her notices, setting aside a freeze, hatchlings, improvements other than her suggestions, undoing one.
   3. Memory beyond one swarm: browse everything, habits, procedures, agents' notes and claims.
-  4. Settings: Sources on, off and order, tool switches, chat bots, remote access, paired devices, export and import.
+  4. Settings: Source order, tool switches, chat bots, lifting a spend stop, installing agents, export and import of this computer's setup.
 
 ## 5. Security
 - **Partly.** Shared compute: a signed approval proves that the paired device recorded it, not that a person pressed the button. Steps that start GitHub Actions stay on the device they came from ([design](architecture/COMPUTE_RELAY_E2E.md)).

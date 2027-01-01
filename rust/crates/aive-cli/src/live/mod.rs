@@ -3,6 +3,7 @@
 //! the desktop app. It reads and steers over the control API on this computer.
 
 mod app;
+mod console;
 mod edit;
 mod engine;
 mod form;

@@ -2,6 +2,7 @@
 //! agent wrote, so every character is cleaned before it reaches the terminal.
 
 use super::app::{status_words, Live, Mode, Row, Screen};
+use super::console::{wrapped, Console, View};
 use super::form::Form;
 use super::world;
 use crate::render::{draw_markers, project};
@@ -272,7 +273,7 @@ fn detail(app: &Live, width: usize) -> Vec<(String, u32)> {
 
 /// A line with every character this screen cannot draw written out by its
 /// number, so that nothing of an approval is left out or moved.
-fn spelled(line: &str) -> String {
+pub(super) fn spelled(line: &str) -> String {
     line.chars()
         .map(|c| match c {
             c if one_cell(c) || c == '\n' => c.to_string(),
@@ -380,6 +381,9 @@ fn header(fb: &mut FrameBuffer, app: &Live) {
         put(fb, col, 0, &label, INK, flags);
         col += label.chars().count() + 1;
     }
+    if app.approver {
+        put(fb, col, 0, " : do ", INK, FLAG_DIM);
+    }
 }
 
 fn footer(fb: &mut FrameBuffer, app: &Live) {
@@ -403,6 +407,10 @@ fn footer(fb: &mut FrameBuffer, app: &Live) {
         }
         (Mode::Confirm { .. }, _) => "y yes   any other key leaves it".into(),
         (Mode::Secret { .. }, _) => "Enter keep it   Esc cancel".into(),
+        (Mode::Console(console), _) => console
+            .views
+            .last()
+            .map_or_else(|| "Esc back".into(), View::keys),
         (Mode::ConfirmQuit { .. }, _) => "y quit   any other key stays".into(),
         (Mode::Browse, Screen::World) => "h j k l orbit   + - zoom   Tab creature   q quit".into(),
         (Mode::Browse, Screen::Hives) if app.inside_hive().is_some() && app.keeper => {
@@ -486,6 +494,51 @@ fn draw_form(fb: &mut FrameBuffer, form: &Form, width: usize, height: usize) {
     }
 }
 
+/// The console's last view, under its heading.
+fn draw_console(fb: &mut FrameBuffer, console: &Console, width: usize, body: usize) {
+    let mut heading = |text: &str| put(fb, 0, 1, text, INK, FLAG_BOLD);
+    match console.views.last() {
+        None => put(fb, 0, 2, "Asking the engine...", FAINT, 0),
+        Some(View::Menu { title, items, at }) => {
+            heading(title);
+            let rows: Vec<Row> = items
+                .iter()
+                .enumerate()
+                .map(|(i, item)| Row {
+                    id: i.to_string(),
+                    text: s(item, "label").to_owned(),
+                })
+                .collect();
+            draw_rows(fb, &rows, Some(&at.to_string()), 2, body);
+        }
+        Some(View::Read {
+            title,
+            lines,
+            scroll,
+            ..
+        }) => {
+            heading(title);
+            let lines = wrapped(lines, width);
+            for (i, line) in lines.iter().skip(*scroll).take(body).enumerate() {
+                put(fb, 0, 2 + i, line, INK, 0);
+            }
+        }
+        Some(View::Input { prompt, text, .. }) => {
+            heading(prompt);
+            let lines = wrap(&format!("{text}_"), width);
+            let first = lines.len().saturating_sub(body);
+            for (i, line) in lines.iter().skip(first).enumerate() {
+                put(fb, 0, 2 + i, line, INK, 0);
+            }
+        }
+        Some(View::Sure { question, .. }) => {
+            for (i, line) in wrap(question, width).iter().take(body).enumerate() {
+                put(fb, 0, 2 + i, line, INK, FLAG_BOLD);
+            }
+        }
+    }
+}
+
 /// Draws the whole screen.
 pub fn draw(fb: &mut FrameBuffer, app: &Live, renderer: &mut Renderer, cell_aspect: f32) {
     let (w, h) = (fb.width(), fb.height());
@@ -555,6 +608,7 @@ pub fn draw(fb: &mut FrameBuffer, app: &Live, renderer: &mut Renderer, cell_aspe
                 }
             }
             Mode::Form(form) => draw_form(fb, form, w, body),
+            Mode::Console(console) => draw_console(fb, console, w, body),
             Mode::Secret { name, text, .. } => {
                 put(fb, 0, 2, &format!("Key for {name}"), INK, FLAG_BOLD);
                 let hint = "Kept in this computer's protected store, as the app keeps it.";

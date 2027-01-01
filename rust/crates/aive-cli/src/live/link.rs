@@ -39,6 +39,8 @@ pub enum Tag {
     Source,
     /// What an MCP server's call is asking the keeper now.
     Consent,
+    /// A menu, text or words for the console, by the number of the request.
+    Console(u32),
     /// The keeper desk (`aive serve` only).
     Desk,
     /// Letting go of the desk on leaving.

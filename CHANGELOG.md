@@ -13,6 +13,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - **Added** `aive serve` keeps memory and run scores of its own, obeys the spend caps and model choices, and adopts a trained specialist when its offer step is approved; `aive-cli` shows and changes these where it does for the app.
 - **Added** MCP servers work in `aive serve`: the app's list, their tools offered to hosted Sources, and from `aive-cli` adding one, letting one run unasked and answering what a call asks.
 - **Added** from `aive-cli`: remote access through the relay (switched on or off, its code shown or replaced) and the compute pool (joined, left, devices paired and unpaired) of the headless engine.
+- **Added** menus in `aive-cli` (`:`): start from a goal or continue a swarm, rerun or rewind from a creature, give its output yourself, hold output, say something to it, retry or stop it, reject its plan, read everything it left, keep what is still missing, decide the queen's suggestions, archive a project, export and import project files.
 
 ## Resonance (2027-01-01)
 

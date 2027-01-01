@@ -36,7 +36,7 @@ import kotlinx.serialization.json.longOrNull
  * approval is about and a stamp of it; `approve` must carry that stamp, so what is approved is what was shown. `source` switches a Source
  * on or off and keeps or forgets its key, which providers take up when the engine next starts. `consent` reads, and with an answer and
  * its stamp answers, what an MCP server's call (or a kept secret) asks. `mcp` adds a server or lets one run unasked. `devices` shows
- * and changes the paired app and the compute pool ([HeadlessDevices]).
+ * and changes the paired app and the compute pool ([HeadlessDevices]). `console` is the menus over swarms ([OwnedConsole]).
  */
 internal class OwnedKeeper(
     private val engine: HeadlessEngine,
@@ -46,6 +46,8 @@ internal class OwnedKeeper(
     private val unlink: () -> Unit = {},
 ) {
     private class Refused(message: String) : Exception(message)
+
+    private val console = OwnedConsole(engine, ::describe, ::stamp)
 
     /** One line from the owner, answered; null for a line that is not a request. */
     suspend fun answer(line: String): JsonObject? {
@@ -59,6 +61,7 @@ internal class OwnedKeeper(
             val consent = message["consent"] as? JsonObject
             val server = message["mcp"] as? JsonObject
             val devices = message["devices"] as? JsonObject
+            val menu = message["console"] as? JsonObject
             when {
                 show != null -> shown(show)
                 approve != null -> approved(approve, message.text("stamp"))
@@ -66,6 +69,7 @@ internal class OwnedKeeper(
                 consent != null -> asked(consent, message.text("stamp"))
                 server != null -> served(server)
                 devices != null -> paired(devices)
+                menu != null -> console.handle(menu, message.text("text"), message.text("stamp"))
                 else -> throw Refused("Nothing was asked for.")
             }
         } catch (refused: Refused) {
@@ -119,7 +123,10 @@ internal class OwnedKeeper(
         gate.attended = true
         val pending = gate.pending
         val answer = named.text("answer")
-        if (answer.isEmpty()) return mapOf("ok" to JsonPrimitive(true), "waiting" to (pending?.let(::question) ?: JsonNull))
+        if (answer.isEmpty()) {
+            val news = console.news()?.let { mapOf("notice" to JsonPrimitive(it)) }.orEmpty()
+            return mapOf("ok" to JsonPrimitive(true), "waiting" to (pending?.let(::question) ?: JsonNull)) + news
+        }
         val decision = when (answer) {
             "run" -> McpConsentDecision.AllowForRun
             "always" -> McpConsentDecision.AllowAlways

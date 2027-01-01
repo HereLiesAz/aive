@@ -105,7 +105,8 @@ class HeadlessEngine private constructor(
     internal val planDesk: PlanDesk,
     /** The engine's own saved schedules (kept apart from the desktop app's); hosts propose into it and [startSchedules] ticks it. */
     val scheduleStore: com.hereliesaz.geministrator.workflow.schedule.WorkflowScheduleStore,
-    private val scope: CoroutineScope,
+    /** The engine's own work, ended with it. */
+    internal val scope: CoroutineScope,
     private val httpClient: HttpClient,
     private val channel: FileChannel,
     private val lock: FileLock,

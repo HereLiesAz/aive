@@ -74,6 +74,16 @@ too. A question the app draws as a form is answered in the app. What training
 produced is adopted by approving its offer step. A cap raised or cleared does not
 lift a stop already made.
 
+**Menus.** With the engine started here and your passphrase typed, `:` opens
+what can be done. On a chosen swarm: read it, its creatures, what is still
+missing, continue it with a new goal, export its project, archive it. On a
+creature: read everything it was asked and left, say something to it, retry or
+stop one that gave up, reject its plan, rewind to it, run again from it (as it
+was, with a new objective, or from an output you type), hold or release its
+output. Elsewhere: start from a bare goal (the reviewed plan comes back for your
+yes), list swarms, decide the queen's suggestions, bring in a project file. What
+needs a yes is shown in full first.
+
 **Devices.** On the More screen, with the engine started here: on "Remote", `o`
 lets a paired app reach this engine through the relay, or stops it, and `n` makes
 a new code; the code is in the pane under the list. On "Pool", `e` joins a compute

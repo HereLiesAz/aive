@@ -1,6 +1,7 @@
 //! What the live view holds and does. Pure: it is fed inputs, a clock and the
 //! app's answers, and returns the requests to make.
 
+use super::console::{self, Console, View as Pane};
 use super::form::Form;
 use super::link::{segment, Answer, Ask, Tag};
 use super::recall::Recall;
@@ -13,7 +14,7 @@ use serde_json::{json, Value};
 /// How often what is on screen is read again.
 pub const REFRESH_MS: u64 = 2000;
 /// The longest objective the app takes.
-const OBJECTIVE_MAX: usize = 20_000;
+pub(super) const OBJECTIVE_MAX: usize = 20_000;
 /// Events kept for the open swarm.
 const EVENTS_KEPT: usize = 200;
 const ORBIT_STEP: f32 = 0.12;
@@ -100,6 +101,8 @@ pub enum Mode {
         /// The question has been on screen.
         shown: bool,
     },
+    /// The engine's menus over swarms ([`super::console`]).
+    Console(Box<Console>),
     /// Asking before something is taken away.
     Confirm {
         /// What is asked.
@@ -156,6 +159,8 @@ pub struct Live {
     pub approval: Option<Approval>,
     /// What a tool's call asks of the keeper, while it does.
     toolq: Option<Approval>,
+    /// The number of the console's latest request.
+    pub(super) console_asked: u32,
     /// The engine is to be started again, to take up what was changed.
     pub restart: bool,
     /// The screen shown.
@@ -435,8 +440,21 @@ impl Live {
             .and_then(named)
     }
 
+    /// The swarm the console starts on: the chosen or open one.
+    pub(super) fn chosen_swarm(&self) -> Option<String> {
+        match self.screen {
+            Screen::Swarms => self.chosen_in_list().or_else(|| self.open_swarm.clone()),
+            Screen::World => self.world_swarm().map(str::to_owned),
+            _ => None,
+        }
+    }
+
     /// What the engine says a tool's call is asking now.
     fn took_consent(&mut self, value: &Value) {
+        if let Some(notice) = value["notice"].as_str() {
+            self.note = notice.into();
+            self.dirty = true;
+        }
         let waiting = &value["waiting"];
         let next = waiting.is_object().then(|| Approval {
             row: CONSENT.into(),
@@ -561,6 +579,9 @@ impl Live {
         self.sources_read = false;
         self.approval = None;
         self.toolq = None;
+        if matches!(self.mode, Mode::Console(_)) {
+            self.mode = Mode::Browse;
+        }
         self.forget_read();
         self.note = "The engine has started again.".into();
         self.dirty = true;
@@ -815,6 +836,14 @@ impl Live {
             .iter()
             .position(|(tag, _)| *tag == answer.tag)
             .and_then(|at| self.sent.remove(at));
+        if let Tag::Console(number) = answer.tag {
+            self.took_console(number, answer.result);
+            // What was done is read again.
+            return match self.mode {
+                Mode::Browse => self.refresh(now_ms),
+                _ => Vec::new(),
+            };
+        }
         let value = match (answer.result, &answer.tag) {
             (Ok(v), _) => v,
             (Err(why), Tag::Done(_)) => {
@@ -933,6 +962,8 @@ impl Live {
                 self.desk_trouble.clear();
                 set(&mut self.desk_view, value, &mut self.dirty);
             }
+            // Taken above, with its failure.
+            Tag::Console(_) => {}
             Tag::Farewell => {}
             Tag::Draft => self.take_draft(&value),
             Tag::Role(id) => {
@@ -1033,6 +1064,11 @@ impl Live {
                     Mode::Confirm { shown, .. }
                     | Mode::ConfirmStop { shown, .. }
                     | Mode::ConfirmQuit { shown } => *shown = false,
+                    Mode::Console(console) => match console.views.last_mut() {
+                        Some(Pane::Read { scroll, read, .. }) => (*scroll, *read) = (0, 0),
+                        Some(Pane::Sure { shown, .. }) => *shown = false,
+                        _ => {}
+                    },
                     _ => {}
                 }
                 self.dirty = true;
@@ -1065,6 +1101,7 @@ impl Live {
                     Mode::ConfirmStop { swarm, .. } => self.confirm(k, &swarm),
                     Mode::PickSource { role, at } => self.pick(k, role, at),
                     Mode::Form(form) => self.fill(k, form),
+                    Mode::Console(console) => self.console_key(k, console),
                     Mode::Confirm { ask, .. } if k == Key::Char('y') => vec![*ask],
                     Mode::Confirm { .. } => Vec::new(),
                     Mode::ConfirmQuit { .. } => {
@@ -1145,6 +1182,7 @@ impl Live {
                 self.reread_recall();
                 return self.refresh(now_ms);
             }
+            Key::Char(':') => return self.open_console(),
             _ if self.screen == Screen::World => self.orbit(k),
             Key::Up | Key::Char('k') | Key::Down | Key::Char('j') => {
                 self.step(matches!(k, Key::Down | Key::Char('j')));
@@ -1214,7 +1252,7 @@ impl Live {
     }
 
     /// What is read once and kept is read again.
-    fn forget_read(&mut self) {
+    pub(super) fn forget_read(&mut self) {
         self.listed.clear();
         self.role_details.clear();
         self.repo_details.clear();
@@ -1304,6 +1342,7 @@ impl Live {
     /// Called once a frame is on the terminal: what it showed has been read.
     pub fn drawn(&mut self) {
         let window = screen::window(self);
+        let width = usize::from(self.size.0);
         match &mut self.mode {
             Mode::Request { scroll, read, .. } if *scroll <= *read => {
                 *read = (*read).max(*scroll + window);
@@ -1311,6 +1350,19 @@ impl Live {
             Mode::Confirm { shown, .. }
             | Mode::ConfirmStop { shown, .. }
             | Mode::ConfirmQuit { shown } => *shown = window > 0,
+            Mode::Console(console) => match console.views.last_mut() {
+                Some(Pane::Read {
+                    lines,
+                    scroll,
+                    read,
+                    ..
+                }) if *scroll <= *read => {
+                    let all = console::wrapped(lines, width).len();
+                    *read = (*read).max((*scroll + window).min(all));
+                }
+                Some(Pane::Sure { shown, .. }) => *shown = window > 0,
+                _ => {}
+            },
             _ => {}
         }
     }
