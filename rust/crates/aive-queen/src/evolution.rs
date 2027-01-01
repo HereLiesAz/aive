@@ -1,5 +1,6 @@
 //! Evolution (docs/Procedural-Ecosystem.md, sections 3, 4, 6E and 6F): how much a child mutates, how many genes its
-//! parents share, which dormant creatures come back, and how much there was to go on when a result was believed.
+//! parents share, who descends from whom, which dormant creatures come back, and how much there was to go on when a
+//! result was believed.
 //!
 //! Nothing here holds, refuses or discounts anything. Mutation happens to genes, never to work.
 
@@ -63,13 +64,14 @@ struct MatchAsk {
     of: Vec<String>,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Shared {
     a: String,
     b: String,
     /// Genes both carry, as a percentage of the genes either does.
     share: i32,
     /// The genes both carry.
+    #[serde(default)]
     genes: Vec<String>,
 }
 
@@ -154,6 +156,229 @@ fn matches(ask: &MatchAsk) -> Vec<Shared> {
         }
     }
     shared
+}
+
+/// A birth as the ledger kept it, once (`Descent.kt`).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Born {
+    child: String,
+    parents: Vec<String>,
+    /// What its parents had in common then; only those whose genes were both known.
+    #[serde(default)]
+    pairs: Vec<Shared>,
+    born_at_epoch_millis: i64,
+}
+
+/// A creature as it is set up now, with what two relatives can be told apart by.
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Kept {
+    id: String,
+    parents: Vec<String>,
+    instructions: String,
+    keeper_instructions: String,
+    authorities: BTreeSet<String>,
+    tools: BTreeSet<String>,
+    source: Option<String>,
+    capabilities: BTreeSet<String>,
+    surfaces: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct FamilyAsk {
+    /// The ledger, oldest first.
+    births: Vec<Born>,
+    /// Every creature there is now.
+    creatures: Vec<Kept>,
+}
+
+/// The genes two parents both carried, by kind.
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+struct Common {
+    sources: Vec<String>,
+    models: Vec<String>,
+    authorities: Vec<String>,
+    tools: Vec<String>,
+    /// Neither had a limit on its tools.
+    unrestricted: bool,
+    /// Whose banks both were born remembering.
+    memories: Vec<String>,
+}
+
+fn by_kind(genes: &[String]) -> Common {
+    let mut common = Common::default();
+    for gene in genes {
+        let (kind, value) = gene.split_once(':').unwrap_or((gene.as_str(), ""));
+        let list = match kind {
+            "source" => &mut common.sources,
+            "model" => &mut common.models,
+            "authority" => &mut common.authorities,
+            "tool" => &mut common.tools,
+            "memory" => &mut common.memories,
+            _ => {
+                common.unrestricted |= kind == "unrestricted";
+                continue;
+            }
+        };
+        list.push(value.to_owned());
+    }
+    common
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct Pair {
+    a: String,
+    b: String,
+    share: i32,
+    common: Common,
+}
+
+/// One thing two creatures can be set up differently in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+enum Difference {
+    Instructions,
+    YourInstructions,
+    Authority,
+    Tools,
+    Source,
+    Abilities,
+    Surfaces,
+}
+
+fn differences(a: &Kept, b: &Kept) -> Vec<Difference> {
+    [
+        (Difference::Instructions, a.instructions != b.instructions),
+        (
+            Difference::YourInstructions,
+            a.keeper_instructions != b.keeper_instructions,
+        ),
+        (Difference::Authority, a.authorities != b.authorities),
+        (Difference::Tools, a.tools != b.tools),
+        (Difference::Source, a.source != b.source),
+        (Difference::Abilities, a.capabilities != b.capabilities),
+        (Difference::Surfaces, a.surfaces != b.surfaces),
+    ]
+    .into_iter()
+    .filter_map(|(difference, differs)| differs.then_some(difference))
+    .collect()
+}
+
+/// How a child of one parent now stands against a creature it comes from; no difference means set up the same.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct Drift {
+    from: String,
+    differs: Vec<Difference>,
+}
+
+/// A creature that was born.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct Member {
+    id: String,
+    parents: Vec<String>,
+    /// Its parents' likeness at its birth.
+    pairs: Vec<Pair>,
+    /// Who it comes from, by generations back, its parents first; each is listed once, at the nearest.
+    line: Vec<Vec<String>>,
+    /// Only for a child of one parent: against that parent, and against the first of its line of single parents.
+    drift: Vec<Drift>,
+}
+
+type Parents<'a> = BTreeMap<&'a str, &'a [String]>;
+
+fn line(of: &str, parents: &Parents) -> Vec<Vec<String>> {
+    let mut seen = BTreeSet::from([of]);
+    let mut back: Vec<&str> = vec![of];
+    let mut line = Vec::new();
+    loop {
+        back = back
+            .iter()
+            .filter_map(|id| parents.get(id))
+            .flat_map(|found| found.iter().map(String::as_str))
+            .filter(|id| seen.insert(id))
+            .collect();
+        if back.is_empty() {
+            return line;
+        }
+        line.push(back.iter().map(|id| (*id).to_owned()).collect());
+    }
+}
+
+/// The one parent of `of`, where it has exactly one.
+fn only_parent<'a>(of: &str, parents: &Parents<'a>) -> Option<&'a str> {
+    match parents.get(of).copied() {
+        Some([one]) => Some(one.as_str()),
+        _ => None,
+    }
+}
+
+fn drift(of: &str, parents: &Parents, kept: &BTreeMap<&str, &Kept>) -> Vec<Drift> {
+    let (Some(child), Some(parent)) = (kept.get(of), only_parent(of, parents)) else {
+        return Vec::new();
+    };
+    let mut seen = BTreeSet::from([of, parent]);
+    let mut first = parent;
+    while let Some(earlier) = only_parent(first, parents).filter(|id| seen.insert(id)) {
+        first = earlier;
+    }
+    let mut against = vec![parent];
+    if first != parent {
+        against.push(first);
+    }
+    against
+        .into_iter()
+        .filter_map(|id| {
+            kept.get(id).map(|from| Drift {
+                from: id.to_owned(),
+                differs: differences(child, from),
+            })
+        })
+        .collect()
+}
+
+/// Everyone who was born, the newest first: those the ledger has, then any that names parents and is not in it.
+fn family(ask: &FamilyAsk) -> Vec<Member> {
+    let kept: BTreeMap<&str, &Kept> = ask.creatures.iter().map(|c| (c.id.as_str(), c)).collect();
+    let mut recorded: BTreeMap<&str, &Born> = BTreeMap::new();
+    for born in &ask.births {
+        recorded.entry(born.child.as_str()).or_insert(born);
+    }
+    let mut parents: Parents = kept
+        .iter()
+        .filter(|(_, c)| !c.parents.is_empty())
+        .map(|(id, c)| (*id, c.parents.as_slice()))
+        .collect();
+    // What was kept at birth stands over what the creature says now.
+    parents.extend(
+        recorded
+            .iter()
+            .map(|(id, born)| (*id, born.parents.as_slice())),
+    );
+    let mut order: Vec<&str> = parents.keys().copied().collect();
+    order.sort_by_key(|id| {
+        let born = recorded.get(id).map(|b| b.born_at_epoch_millis);
+        (born.is_none(), born.map(std::cmp::Reverse), *id)
+    });
+    order
+        .into_iter()
+        .map(|id| Member {
+            id: id.to_owned(),
+            parents: parents[id].to_vec(),
+            pairs: recorded.get(id).map_or_else(Vec::new, |born| {
+                born.pairs
+                    .iter()
+                    .map(|p| Pair {
+                        a: p.a.clone(),
+                        b: p.b.clone(),
+                        share: p.share,
+                        common: by_kind(&p.genes),
+                    })
+                    .collect()
+            }),
+            line: line(id, &parents),
+            drift: drift(id, &parents, &kept),
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -301,6 +526,7 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
     match op {
         "mutationChance" => write(&mutation_chance(&read::<MutationAsk>(json)?)),
         "match" => write(&matches(&read(json)?)),
+        "family" => write(&family(&read(json)?)),
         "wake" => write(&wake(read(json)?)),
         "confidence" => write(&confidence(&read(json)?)),
         "checked" => write(&checked(&read::<Vec<Judged>>(json)?)),
@@ -397,6 +623,72 @@ mod tests {
         unreported["model"] = serde_json::Value::Null;
         assert!(shares(&[role("a", "m", &[], &[]), unreported], &["a", "b"]).is_empty());
         assert!(shares(&[role("a", "m", &[], &[])], &["a", "absent"]).is_empty());
+    }
+
+    fn family_of(births: serde_json::Value, creatures: serde_json::Value) -> serde_json::Value {
+        let ask = json!({"births": births, "creatures": creatures}).to_string();
+        serde_json::from_str(&call("family", &ask).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_line_is_followed_back_and_a_clone_is_seen_to_drift() {
+        let births = json!([
+            {"child": "b", "parents": ["a"], "bornAtEpochMillis": 1},
+            {"child": "c", "parents": ["b"], "runId": "r", "bornAtEpochMillis": 2},
+        ]);
+        let creatures = json!([
+            {"id": "a", "instructions": "work", "tools": ["x", "y"]},
+            {"id": "b", "instructions": "work", "tools": ["x", "y"], "parents": ["a"]},
+            {"id": "c", "instructions": "work", "tools": ["x"], "keeperInstructions": "be brief", "parents": ["b"]},
+        ]);
+        let found = family_of(births, creatures);
+        // The newest first; the founder was not born.
+        assert_eq!(found[0]["id"], "c");
+        assert_eq!(found[1]["id"], "b");
+        assert_eq!(found.as_array().unwrap().len(), 2);
+        assert_eq!(found[0]["line"], json!([["b"], ["a"]]));
+        assert_eq!(
+            found[0]["drift"],
+            json!([
+                {"from": "b", "differs": ["YourInstructions", "Tools"]},
+                {"from": "a", "differs": ["YourInstructions", "Tools"]},
+            ])
+        );
+        assert_eq!(found[1]["drift"], json!([{"from": "a", "differs": []}]));
+    }
+
+    #[test]
+    fn a_pair_keeps_what_it_had_in_common_and_the_ledger_stands_over_the_roster() {
+        let births = json!([{
+            "child": "c", "parents": ["a", "b"], "bornAtEpochMillis": 1,
+            "pairs": [{"a": "a", "b": "b", "share": 80,
+                "genes": ["authority:Verify", "memory:z", "model:m", "source:p", "unrestricted"]}],
+        }]);
+        let creatures = json!([
+            {"id": "c", "parents": ["a"]},
+            {"id": "unrecorded", "parents": ["c"]},
+        ]);
+        let found = family_of(births, creatures);
+        assert_eq!(found[0]["parents"], json!(["a", "b"]));
+        assert_eq!(found[0]["drift"], json!([]));
+        assert_eq!(
+            found[0]["pairs"],
+            json!([{"a": "a", "b": "b", "share": 80, "common": {
+                "sources": ["p"], "models": ["m"], "authorities": ["Verify"], "tools": [],
+                "unrestricted": true, "memories": ["z"],
+            }}])
+        );
+        // Born, but before or beside the ledger: it comes after, with no likeness.
+        assert_eq!(found[1]["id"], "unrecorded");
+        assert_eq!(found[1]["pairs"], json!([]));
+        assert_eq!(found[1]["line"], json!([["c"], ["a", "b"]]));
+    }
+
+    #[test]
+    fn a_line_that_loops_ends() {
+        let creatures = json!([{"id": "a", "parents": ["b"]}, {"id": "b", "parents": ["a"]}]);
+        let found = family_of(json!([]), creatures);
+        assert_eq!(found[0]["line"], json!([["b"]]));
     }
 
     #[test]

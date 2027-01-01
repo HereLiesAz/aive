@@ -1332,6 +1332,7 @@ fun App(
                                     }
                                 },
                                 children = { evolveChildrenOf(active.persistence.roles.all(), active.poorSwarms()) },
+                                family = { familyBook(queenScoreStore.state().descent, resolveRoleCollection(active.persistence.roles.all())) },
                                 proposalChanges = improvementStore.changes,
                                 loopStanding = {
                                     com.hereliesaz.geministrator.workflow.improvement.LoopObligation.standing(improvementStore.state(), kotlin.time.Clock.System.now().toEpochMilliseconds())
