@@ -629,12 +629,13 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew -Papp.versionName="$AIVE_VERSION" -Paive.native=require :cliApp:standaloneCli
-          # Unpack what was packed and run both programs from it.
-          mkdir "$RUNNER_TEMP/cli-check"
+          # Unpack what was packed and run both programs from it. The folder comes from mktemp because Windows'
+          # RUNNER_TEMP is a backslashed path that tar cannot open.
+          check="$(mktemp -d)"
           cd cliApp/build/standalone
-          tar -xzf aive-cli-*.tar.gz -C "$RUNNER_TEMP/cli-check"
-          "$RUNNER_TEMP/cli-check/aive-cli/bin/aive-cli" --help
-          cd "$RUNNER_TEMP/cli-check/aive-cli"
+          tar -xzf aive-cli-*.tar.gz -C "$check"
+          "$check/aive-cli/bin/aive-cli" --help
+          cd "$check/aive-cli"
           runtime/bin/java -cp "lib/*" com.hereliesaz.geministrator.cli.MainKt --help
 
       - name: Upload the terminal programs
