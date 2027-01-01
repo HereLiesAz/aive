@@ -25,10 +25,10 @@ internal object ClaudeTranscript : HostTranscript {
             when (line.word("type")) {
                 "user" -> {
                     val said = spoken(line)
+                    // A line the host marks as its own is its instructions to the model, which are not banked.
                     when {
                         line.flag("isCompactSummary") -> record.summary(said)
-                        line.flag("isMeta") -> record.note(said)
-                        else -> record.user(said)
+                        !line.flag("isMeta") -> record.user(said)
                     }
                     blocks(line).filter { it.word("type") == "tool_result" && it.word("tool_use_id") !in called }.forEach { record.result(ChatRecord.plain(it["content"])) }
                 }

@@ -33,11 +33,11 @@ class HostTranscriptTest {
             "not json",
         )
         assertEquals("List the files.", chat.prompt)
-        assertEquals(listOf("Host note", "Recollection", "Agent thinking", "Action", "Tool call", "Agent message", "User message"), chat.parts.map { it.label })
-        assertEquals("⟦memory⟧ #pelican\n- the ledger", chat.parts[1].text)
-        assertEquals(MemorySourceKind.Action, chat.parts[3].kind)
-        assertTrue(chat.parts[3].text.startsWith("ACTION codex:exec_command error "), chat.parts[3].text)
-        assertEquals("""apply_patch {"input":"*** Begin Patch"}""", chat.parts[4].text)
+        assertEquals(listOf("Recollection", "Agent thinking", "Action", "Tool call", "Agent message", "User message"), chat.parts.map { it.label })
+        assertEquals("⟦memory⟧ #pelican\n- the ledger", chat.parts[0].text)
+        assertEquals(MemorySourceKind.Action, chat.parts[2].kind)
+        assertTrue(chat.parts[2].text.startsWith("ACTION codex:exec_command error "), chat.parts[2].text)
+        assertEquals("""apply_patch {"input":"*** Begin Patch"}""", chat.parts[3].text)
     }
 
     @Test

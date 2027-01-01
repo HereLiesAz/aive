@@ -159,17 +159,17 @@ class QueuedMemorySessionObserver(
     override suspend fun onSessionStarted(handle: ManagedSessionHandle, request: AgentTaskRequest) {
         val userPrompt = userPromptOf(request)
         val initialParts = mutableListOf<MemorySessionPart>()
-        // The request says the same text in more than one place (the objective is also the "Task" block, the role is also the end of the
-        // role instructions). Text the session's prompt or an earlier part already ends with is that text again, not more of it.
+        // Standing instructions are not banked: the role instructions, the request's stable prefix (role, how to ask, how to reach
+        // peers) and the memory protocol say the same thing to every session. What is banked is the job this one was given.
+        // The request says the same text in more than one place (the objective is also the "Task" block), and it is banked once.
         fun addPrompt(kind: MemorySourceKind, label: String, text: String) {
             val said = text.trim()
             if (said.isEmpty()) return
             val held = initialParts.map { it.text.trim() } + userPrompt
-            if (held.none { it == said || it.endsWith("\n\n$said") }) initialParts += MemorySessionPart(kind, label, text)
+            if (said !in held) initialParts += MemorySessionPart(kind, label, text)
         }
         // A session reconnected after its task or role was removed supplies no prompt text, so there is none to bank.
         addPrompt(MemorySourceKind.Objective, "Task objective", request.objective)
-        addPrompt(MemorySourceKind.Role, "Role instructions", request.roleInstructions)
         request.acceptanceCriteria.forEachIndexed { index, criterion ->
             initialParts += MemorySessionPart(
                 MemorySourceKind.PromptContext,
@@ -177,7 +177,6 @@ class QueuedMemorySessionObserver(
                 criterion.description,
             )
         }
-        request.promptContext.stablePrefix.forEach { block -> addPrompt(MemorySourceKind.PromptContext, block.label, block.content) }
         // The memories the prompt's recall blocks carried (the request names them); what memory recalled into the prompt is saved with the
         // session as a recollection, with those ids, not dropped (docs/architecture/RECONSOLIDATION.md).
         val promptRecalled = request.recalledMemoryAddresses
@@ -188,7 +187,7 @@ class QueuedMemorySessionObserver(
                 block.label.equals(MEMORY_TIMELINE_PROMPT_LABEL, ignoreCase = true)
             if (recollection) {
                 initialParts += MemorySessionPart(MemorySourceKind.Message, RECOLLECTION_LABEL, block.content, recalled = promptRecalled)
-            } else {
+            } else if (block.label != MEMORY_PROTOCOL_PROMPT_LABEL) {
                 addPrompt(MemorySourceKind.PromptContext, block.label, block.content)
             }
         }

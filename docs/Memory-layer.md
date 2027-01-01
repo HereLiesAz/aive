@@ -335,6 +335,10 @@ history is held (`rawUsage`: characters and episodes), nothing more.
   deposits are not scrubbed or cut (`ControlRedaction` scrubs the failure reasons and keeper messages that role-instruction proposals
   quote, and procedure traces). Recall blocks carry no note on how to treat the text. What the layer supplies is part of the session's
   chat and is banked with it, once; what happens inside the layer is not banked.
+- **Standing instructions are not banked.** They are what every session is told, not part of its conversation: the role and swarm
+  instructions, the request's stable prefix (how to ask the keeper, how to reach peers), the memory protocol, and, in the plugin, the
+  host's own instructions. The objective, task, acceptance criteria, inputs and everything said in the session are banked, a quote of
+  an instruction included.
 - **The memory marker is not an opt-out.** Only the exact text memory sent into a session (`noteIssued`) is
   skipped when echoed, because it is already banked once as the recollection (`noteRecollection`); an
   agent message that merely starts with the marker is banked.

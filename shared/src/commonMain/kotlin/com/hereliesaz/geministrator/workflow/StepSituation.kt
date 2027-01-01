@@ -40,7 +40,7 @@ private data class SituationAsk(
  * What was said is each artifact of each released dependency, in the order the request carries them. A line to a place is told
  * as one that arrived, never whose it was (design section 3). Step names and objectives are left out when the run redacts
  * objectives. The block goes in the prompt context, not the role instructions: those are read for secrets the task names and
- * are banked as the role's own words, and this carries other agents' labels.
+ * are the same for every step (memory does not bank them), and this is the step's own and carries other agents' labels.
  */
 internal fun stepSituationBlock(
     project: Project,

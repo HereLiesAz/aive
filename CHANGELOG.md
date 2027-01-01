@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Memory keeps the conversation, not the instructions (2027-01-01)
+
+- **Changed** Memory no longer banks the standing instructions a session is given: role and swarm instructions, how to ask and reach others, and the memory protocol. The plugin no longer banks the host's own instructions. What is said, thought and done is banked as before. Banks keep what they already hold.
+
 ## Memory, schedules and settings in a terminal (2027-01-01)
 
 - **Added** `aive-cli` reads, searches and adds to a swarm's memories, starts training from it, switches and runs schedules, and sets spend caps and models, checks and removes MCP servers and switches compute sharing, through keeper routes. `aive serve` has only the schedules. Not yet run against a real app.
