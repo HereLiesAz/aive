@@ -4,7 +4,7 @@ The Aive uses four-part numeric versions:
 
 `MAJOR.MINOR.PATCH.BUILD`
 
-For example `0.105.53.3847`. The current line is `0.105` (see `versionName` in `version.properties`).
+For example `0.105.53.3847`. The current line is `0.125` (see `versionName` in `version.properties`).
 
 The first three components describe the product release line. The fourth component identifies the
 exact build. Every release build therefore has a unique immutable version even when several builds
@@ -27,7 +27,8 @@ release titles, or installer names.
 There is one source of truth for the product version: `versionName` in the root `version.properties`,
 advanced on every merge to `main` by the central version contract in `HereLiesAz/workflows`
 (MAJOR is owner-managed, MINOR rises for features, PATCH for other source changes, the file's BUILD
-is a counter). Both release channels read it:
+is a counter). The contract counts a merge as a feature only when a line of its commit message starts `feat:`, or it
+carries `[minor]` or `version-impact: minor`; without one the merge is a patch. Both release channels read it:
 
 - Google Play builds: the central `android-play-release` workflow passes it as `app.versionName`.
 - GitHub, desktop and CI builds: `multiplatform.yml` resolves the four-part version from
@@ -88,7 +89,7 @@ build in `multiplatform.yml` reads that same value.
 Native desktop packaging tools impose stricter three-part numeric-version rules. Installer metadata
 therefore uses `1.(MAJOR×200+MINOR).BUILD`, preserving a monotonically increasing package version
 for every CI build while leaving the public Aive version untouched. For example, public
-`0.9.6.412` packages as native version `1.9.412`, and the `0.105` line as `1.105.<build>`. Downloadable filenames always use the full four-part public version. The GitHub Release container
+`0.9.6.412` packages as native version `1.9.412`, and the `0.125` line as `1.125.<build>`. Downloadable filenames always use the full four-part public version. The GitHub Release container
 uses the two-part `MAJOR.MINOR` line while the exact build remains visible in the filename and immutable
 four-part Git tag.
 

@@ -164,3 +164,7 @@ The same offer (a controller change to the Play pipeline) was put at the end of 
 The owner: "No, KEEP antagonist's initial prompt as I explicitly wrote it". A design's *proposed* cut to text the owner wrote is not a default. Rule: never remove or reword the Antagonist's prompt; before cutting any prompt, check whether the owner wrote it, and keep it if so.
 
 - 2026-12-31: Termux retains only the newest proot package. When its watcher reports a newer package, update the build URL and SHA-256 from the package index and the third-party notice together; keep dependency verification in the build and run the Android release task.
+
+## A feature merge says `feat:` (2027-01-01)
+
+The owner: "The version should definitely be beyond 0.105 by now". The central version contract raises MINOR only for a commit message with `feat:`, `[minor]` or `version-impact: minor`; no merge since 0.105.0 carried one, so every feature counted as a patch. Rule: a squash title for a merge that adds something begins `feat: `.
