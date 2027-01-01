@@ -295,7 +295,12 @@
     {
      "id": "work.antagonist",
      "symbol": "AntagonistSection",
-     "what": "Antagonist: creatures to each one, and the takeovers and attempts each has"
+     "what": "Antagonist: how often there is one, and the attempts each has"
+    },
+    {
+     "id": "work.guest-scorer",
+     "symbol": "GuestScorerSection",
+     "what": "Guest scorer: whether an agent also scores each ended swarm (off until turned on)"
     }
    ]
   },
@@ -352,6 +357,11 @@
      "id": "evolve.decisions",
      "symbol": "EvolvePanel",
      "what": "Decisions: adopt, dismiss, use or revert a proposal, adopt a hatched child, take back a standing approval of a creature's plans, read the Queen's score, switch off roles that starve"
+    },
+    {
+     "id": "evolve.family",
+     "symbol": "FamilyLines",
+     "what": "Family lines, a row of Decisions: each creature that was born, its parents, their likeness, how a child of one parent stands against it now, and its line followed back"
     },
     {
      "id": "evolve.sources",

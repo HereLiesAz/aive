@@ -29,6 +29,8 @@ data class AzphaltSigningKey(
     val publicKey: String,
     val keyId: String? = null,
     val label: String? = null,
+    /** What the key is for, as the repository states it; [AZPHALT_PACKAGE_KEY_PURPOSE] is the only one that vouches for packages here. */
+    val purpose: String? = null,
 )
 
 @Serializable

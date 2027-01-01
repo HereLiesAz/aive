@@ -4,15 +4,55 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The Store's keys come with the app (2027-01-01)
+
+- **Changed** the keys of azphalt.store are built in, so a first visit cannot substitute others. Keys a device kept or accepted for it before are no longer read. A new key of the store arrives in an update of the app, and the Store screen says so.
+- **Fixed** the store's key for proof of purchase no longer vouches for packages. Tests not run, Kotlin not compiled.
+
+## The Antagonist's choices (2027-01-01)
+
+- **Changed** Swarm › Antagonist offers two choices in place of three numbers. How often: High (one Antagonist to every 5 creatures, the default), Medium (6) or Low (7). Attempts each: Standard (2, the default) or Aggressive (3). What you had set before reads as the default.
+- **Removed** the setting for takeovers each. It is one.
+- **Changed** what the Antagonist and the queen are told about a takeover now states your attempts: "twice", or "thrice" with Aggressive. Nothing else in it changed.
+- **Changed** the core's interface is version 81. Tests not run, Kotlin not compiled.
+
+## A guest scorer (2027-01-01)
+
+- **Added** Swarm › Guest scorer, off until you turn it on: an agent also scores each ended swarm, good or poor with every creature in order. That is another request to a model, held to your hourly spend cap.
+- **Added** its scores are shown beside the others (a creature's **Guest score**, and each swarm in Past hives) and added to none of them. The queen reads them in her planning, apart from her own. The only score it gets is the one you may give its scoring in Past hives.
+- **Changed** the core's interface is version 79. Tests not run, Kotlin not compiled.
+
+## Thinking stays live while a model uses tools (2027-01-01)
+
+- **Fixed** an API model offered tools showed no thinking until each reply was whole. Claude, OpenAI, xAI, Gemini and OpenAI-compatible services now stream those turns, and memory can answer mid-thought there too. A compatible server that will not stream with tools is still asked whole.
+- **Added** every such API model can read the app's own documentation, also when it has no other tool. No permission is asked, and it does not mark the answer as outside content.
+- **Changed** an OpenAI-compatible service's reasoning is sent back with its tool results (DeepSeek requires it), and `<think>` spans are left out of a tool run's answer.
+
 ## MCP through Rust (2027-01-01)
 
 - **Changed** MCP servers reached by address are now carried by Rust. It trusts only the certificates it ships with and reads no system proxy. On a processor it cannot use, Kotlin's client carries on. Core ABI 78. Tests not run, Kotlin not compiled.
 - **Changed** the queen sends you to a creature's Role, not its "Mind".
 
+## Family lines (2027-01-01)
+
+- **Added** Evolve › Decisions › Family lines: each creature that was born, its parents, how much they had in common at its birth, and its line followed back. For a child of one parent it says what now differs from that parent and from the start of its line, so a near-copy can be seen to drift.
+- **Changed** the core's interface is version 80. Tests not run, Kotlin not compiled.
+
 ## You set the Antagonist's numbers (2027-01-01)
 
 - **Added** Swarm › Antagonist: creatures to each Antagonist (1 to 50, normally 5), takeovers each (1 to 3, normally 1) and attempts each (1 to 3, normally 2). A change applies to swarms already under way. The Antagonist's instructions still say one takeover and two attempts. An agent queen cannot change these numbers.
 - **Changed** the core's interface is version 77.
+
+## A standalone `aive-cli` (2027-01-01)
+
+- **Changed** `aive-cli` now works with nothing else running: it attaches to an `aive serve` already running, else starts the engine from its own package and stops it on leaving (asking first while swarms are at work). The desktop app is reached with `--app`; `--serve` is gone. Not yet run against a real engine.
+- **Added** the terminal passphrase is set from inside `aive-cli`: offered while there is none, changed with `--set-passphrase`.
+- **Added** a creature waiting for approval is approved from `aive-cli`, once everything it is about has been on screen. It goes down the input of the engine `aive-cli` started, with the passphrase's key, not over the API.
+- **Added** Sources are switched, and keys and repository tokens kept and forgotten, from `aive-cli`, in the protected store the desktop app uses. The `aive` engine now reads that store as well as the environment.
+- **Added** `aive serve` keeps memory and run scores of its own, obeys the spend caps and model choices, and adopts a trained specialist when its offer step is approved; `aive-cli` shows and changes these where it does for the app.
+- **Added** MCP servers work in `aive serve`: the app's list, their tools offered to hosted Sources, and from `aive-cli` adding one, letting one run unasked and answering what a call asks.
+- **Added** from `aive-cli`: remote access through the relay (switched on or off, its code shown or replaced) and the compute pool (joined, left, devices paired and unpaired) of the headless engine.
+- **Added** menus in `aive-cli` (`:`): start from a goal or continue a swarm, rerun or rewind from a creature, give its output yourself, hold output, say something to it, retry or stop it, reject its plan, read everything it left, keep what is still missing, decide the queen's suggestions, archive a project, export and import project files.
 
 ## Resonance (2027-01-01)
 

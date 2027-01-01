@@ -2,7 +2,8 @@ package com.hereliesaz.geministrator
 
 import java.util.prefs.Preferences
 
-internal class DesktopProviderCredentialStore {
+/** Source keys in this computer's protected store: one store for the app and the terminal engine. */
+class DesktopProviderCredentialStore {
     // Preferences hold only Windows DPAPI ciphertext and the keyless marker.
     private val fallback = Preferences.userRoot().node(PREFERENCES_NODE)
 

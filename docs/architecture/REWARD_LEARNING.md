@@ -64,6 +64,20 @@ The owner: "Because the queen is sometimes programmatic, it's good to give her p
 - **Scores:** hers, the keeper's, perhaps a guest scorer's (an agent scored by nobody but the keeper), and programmatic ones, given automatically and at once.
 - **Read as the owner's rules** (not ruled; say otherwise if wrong): approvals, permissions, tool ceilings and spending caps. She cannot grant herself or a creature any of them.
 
+### The guest scorer as built
+
+Built 2027-01-01, when the owner answered "Do you want a guest scorer?" with "Yes, build it". It is off until turned on (Swarm, Guest scorer), since each scoring is another request to a model.
+
+- **Who.** An agent asked through your linked Sources, in the order the queen's calls take when no Source is pinned on her role (one with your key and a known price first, a keyless one last), with no role, no instructions and no memory tags: only the situation and the question. It has no step in the swarm, is not in the queen's ranking, and has no score of its own.
+- **When.** After her review of an ended swarm, and of a swarm run inside it. It is shown the swarm as she is shown it, and neither her review nor your verdict.
+- **What it gives.** What she gives: good or poor, and every creature in order with a line on each, so no two have the same mark. An answer that does not place each creature once is asked for once more.
+- **How it combines.** It does not. Its marks are added to neither hers, Resonance, the step scores nor your verdict. A creature card shows their total as **Guest score**; Past hives shows each swarm's; her planning packet carries it after your verdict, apart from her own.
+- **Its only score** is yours: **Good scoring** or **Poor scoring** on a swarm it scored (Swarm, Past hives), changed the same way. It carries no points and changes nothing; it is kept with that scoring and she is told it. A swarm taken up again and scored anew is judged anew.
+- **No penalty.** One that cannot be asked (no Source, the hourly spend cap, no full order, the app closed) leaves nothing and is not asked again. It never scores swarms that ended while it was off.
+- **Where.** The rules are in `aive-queen/src/review.rs`; `ApplicationRuntimeReview.kt` asks it; `GuestScorerStore` keeps the switch. The headless engine of `aive run` has no switch and never asks it. An agent queen cannot turn it on or off or judge it.
+
+**Defaults, not ruled:** that its marks use her numbers; that they move no Resonance; that she reads them; that your verdict on it has no points; which Source it uses; and no retry or penalty.
+
 ### Her authority as built
 
 A queen is an agent queen when a model can speak for her and her creature (the orchestrator) is filled by an agent. She is asked when more steps of a swarm have ended than at her last turn, one turn at a time, within what may be spent. Training, habit and dispute test swarms are not hers to change. The rules are in `aive-queen/src/authority.rs`; `ApplicationRuntimeAuthority.kt` applies what they accept. Her prompt states the situation and what she may change, and gives her no character.
@@ -115,7 +129,7 @@ Every change, made or refused, is kept with her reason and what it wrote over, s
 
 **Not yet hers:**
 
-- The Antagonist's counts and takeover rules: refused. You set them (Swarm, Antagonist; [Genome](../Node-Creature-Genome.md#the-antagonist)); the owner may open them to her later.
+- The Antagonist's counts and takeover rules: refused. How often there is one and how many attempts each has are your choices (Swarm, Antagonist; [Genome](../Node-Creature-Genome.md#the-antagonist)); the owner may open them to her later.
 - Which engine does a memory stage (a choice of model), and whether creatures sort memory (it spends).
 - The two timeouts after which a step comes to you: that is when you are asked.
 - The app's own retry after its own errors, the limit on one dispute model call, and the peer mailbox's queue sizes (all mail, per sender, invitees): the app's working, not the ecology's.

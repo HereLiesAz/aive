@@ -31,7 +31,7 @@ class SettingsGroupsTest {
             inGroup(SettingsGroup.Memory),
         )
         assertEquals(
-            setOf(SettingsSection.Repositories, SettingsSection.Schedules, SettingsSection.Artifacts, SettingsSection.Antagonist),
+            setOf(SettingsSection.Repositories, SettingsSection.Schedules, SettingsSection.Artifacts, SettingsSection.Antagonist, SettingsSection.GuestScorer),
             inGroup(SettingsGroup.Swarm).toSet(),
         )
     }

@@ -43,8 +43,10 @@ pub struct Options {
     pub rules: Rules,
     /// Replay journal to branch the replay into.
     pub fork: Option<String>,
-    /// Look at `aive serve` instead of the desktop app.
-    pub serve: bool,
+    /// Attach to the desktop app instead of running the engine.
+    pub app: bool,
+    /// Set or change the terminal passphrase, then go on.
+    pub set_passphrase: bool,
 }
 
 impl Default for Options {
@@ -63,7 +65,8 @@ impl Default for Options {
             print_profile: false,
             rules: Rules::default(),
             fork: None,
-            serve: false,
+            app: false,
+            set_passphrase: false,
         }
     }
 }
@@ -88,8 +91,9 @@ pub const HELP: &str = "\
 aive-cli - native terminal front end for The Aive swarm
 
 USAGE:
-  aive-cli [--serve]  your hives and swarms, from the running app, or with
-                      --serve from `aive serve`
+  aive-cli [--app | --set-passphrase]
+                      your hives and swarms. Nothing else need be running: the
+                      engine is started here and stopped on leaving
   aive-cli [--scenario NAME] [--seed N] [--record FILE]   the simulation
   aive-cli --replay FILE [--verify] [--headless] [--from-tick N]
   aive-cli --replay FILE --from-tick N --fork NEW [--rule NAME=VALUE]...
@@ -97,7 +101,10 @@ USAGE:
                      standard input and output (docs/MCP.md)
 
 OPTIONS:
-  --serve            with no simulation option: look at `aive serve`
+  --app              with no simulation option: attach to the desktop app
+                     (with its control API on) and start no engine
+  --set-passphrase   set or change the terminal passphrase first (offered by
+                     itself while none is set)
   --scenario NAME    synthetic scenario (default: hygiene_cascade)
   --seed N           PRNG seed (default: 424242)
   --record FILE      write an .aive-replay.jsonl journal while running
@@ -125,7 +132,7 @@ KEYS (your swarms):
   s                  start the chosen hive (type what it should do)
   x                  stop the chosen swarm (asks first)
   [ ]                scroll what is under a list
-  Enter, then y n    read a waiting request, then answer it (--serve only)
+  Enter, then y n    read a waiting request, then answer it
   r                  read again      q / Ctrl-C   quit
 
 KEYS (simulation):
@@ -142,10 +149,10 @@ ENVIRONMENT:
   AIVE_THREADS                worker thread cap (single-thread below 4800 cells)
   TMPDIR, PREFIX              temp dir (TMPDIR, then $PREFIX/tmp, then cwd)
   AIVE_CONTROL_URL, AIVE_CONTROL_TOKEN_FILE, AIVE_CONTROL_TOKEN
-                              where the app is, when not found by itself
+                              --app: where the app is, when not found by itself
   AIVE_HEADLESS_HOME, AIVE_HEADLESS_CONTROL_URL, AIVE_HEADLESS_TOKEN_FILE,
   AIVE_HEADLESS_DESK_CHECK_FILE
-                              --serve: where `aive serve` is
+                              where the engine keeps its state and answers
   (your terminal passphrase is asked for, never read from the environment)
 
 EXIT CODES:
@@ -224,7 +231,8 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             "--record" => o.record = Some(value(args, &mut i, a)?.to_string()),
             "--replay" => o.replay = Some(value(args, &mut i, a)?.to_string()),
             "--verify" => o.verify = true,
-            "--serve" => o.serve = true,
+            "--app" => o.app = true,
+            "--set-passphrase" => o.set_passphrase = true,
             "--headless" => o.headless = true,
             "--from-tick" => {
                 o.from_tick = Some(
@@ -274,8 +282,11 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     if o.verify && o.from_tick.is_some() {
         return Err("--verify cannot be combined with --from-tick".into());
     }
-    if simulation && o.serve {
-        return Err("--serve does not go with the simulation".into());
+    if simulation && (o.app || o.set_passphrase) {
+        return Err("--app and --set-passphrase do not go with the simulation".into());
+    }
+    if o.app && o.set_passphrase {
+        return Err("the desktop app sets its own passphrase (This device, Control API)".into());
     }
     Ok(if simulation {
         Command::Run(o)
@@ -296,11 +307,12 @@ mod tests {
     #[test]
     fn defaults() {
         assert_eq!(p("").unwrap(), Command::Live(Options::default()));
-        let Command::Live(o) = p("--serve --headless").unwrap() else {
+        let Command::Live(o) = p("--app --headless").unwrap() else {
             panic!()
         };
-        assert!(o.serve && o.headless);
-        assert!(p("--serve --seed 1").is_err());
+        assert!(o.app && o.headless);
+        assert!(p("--app --seed 1").is_err());
+        assert!(p("--app --set-passphrase").is_err());
     }
 
     #[test]

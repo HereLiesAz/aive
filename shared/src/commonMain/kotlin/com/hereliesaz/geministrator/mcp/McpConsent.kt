@@ -72,6 +72,12 @@ class PromptingMcpConsentGate(
     fun answer(decision: McpConsentDecision) {
         current.value?.second?.complete(decision)
     }
+
+    /** As [answer], only while [request] is still the one waiting; false when it is not. */
+    fun answer(request: McpConsentRequest, decision: McpConsentDecision): Boolean {
+        val (asked, reply) = current.value ?: return false
+        return asked == request && reply.complete(decision)
+    }
 }
 
 /**

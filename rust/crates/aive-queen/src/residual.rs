@@ -22,7 +22,6 @@ const STEP_ID_MAX: usize = 40;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Limits {
-    takeover_rules: &'static str,
     session_lines_per_role: usize,
     review_timeout_millis: i64,
     case_max_chars: usize,
@@ -31,7 +30,6 @@ struct Limits {
 }
 
 const LIMITS: Limits = Limits {
-    takeover_rules: antagonist::TAKEOVER_RULES,
     session_lines_per_role: antagonist::SESSION_LINES_PER_ROLE,
     review_timeout_millis: antagonist::REVIEW_TIMEOUT_MILLIS,
     case_max_chars: antagonist::CASE_MAX,

@@ -96,12 +96,14 @@ On Android the Store installs an Azphalt `kind:"mcp"` package (`azphalt/AzphaltM
 
 ## The loop
 
-`TextLlmProvider` takes an optional `McpToolSource`. A run's toolbox is offered when three things hold: the API implements `ToolCallingTextGenerationApi`, the run has no provider-side plan gate, and a server lists at least one tool. Today that means Anthropic Messages (`tool_use`), OpenAI-compatible chat (`tools`, so every hosted provider and store `llm` package), Gemini (`functionDeclarations` with `parametersJsonSchema`; thought signatures are replayed), OpenAI and xAI Responses (`function_call` / `function_call_output`; see below) and the on-device LFM models. The workspace agents get no tools.
+`TextLlmProvider` takes an optional `McpToolSource`. A run's toolbox is offered when three things hold: the API implements `ToolCallingTextGenerationApi`, the run has no provider-side plan gate, and a server lists at least one tool. A model with no other tool whose tool turns stream (below) is still offered `read_app_doc`, the app's own documentation (`appDocsToolbox`), with no permission question; one whose turns do not stream is given nothing, so it keeps its live thinking. Today that means Anthropic Messages (`tool_use`), OpenAI-compatible chat (`tools`, so every hosted provider and store `llm` package), Gemini (`functionDeclarations` with `parametersJsonSchema`; thought signatures are replayed), OpenAI and xAI Responses (`function_call` / `function_call_output`; see below) and the on-device LFM models. The workspace agents get no tools.
 - **Responses** tool runs are stateless: `store: false`, `include: ["reasoning.encrypted_content"]`, every output item of every turn sent back as received, and `strict: false` so a server's schema is offered as it is.
 
+- **Turns stream** for Anthropic Messages, OpenAI and xAI Responses, Gemini (`streamGenerateContent`) and OpenAI-compatible chat, always over Kotlin's client. Reasoning is reported as it arrives, and a memory recall can interrupt a turn ([GRIP](GRIP.md#which-providers-think-out-loud)); a tool call is read once the turn is over. The streamed pieces are put back into the reply the service gives whole (`ToolStreaming.kt`), so signatures and encrypted reasoning are replayed as before: Claude's blocks with their signatures, Responses items from `response.output_item.done`, Gemini's signed parts in their places, and `reasoning_content` or `reasoning_details` for compatible services. A compatible server that refuses to stream a turn with tools is asked for it whole. The on-device models answer whole.
+- Claude takes one thinking setting for a whole tool loop, and its stable prompt prefix keeps its cache breakpoint on a streamed turn.
 - Tools are offered as `m{n}_{tool}`: letters, digits and `_`, at most 64 characters, at most 64 tools per run. Each description names its server.
 - `McpToolLoop` runs at most 8 rounds of calls, and at most 8 calls per round; extra calls are answered with an error and not run. After the last round, or once the loop has used 400,000 tokens, one more turn is requested with tools refused. Malformed arguments are answered with an error and not run.
-- If the first request, the one that offers the tools, is refused as malformed (HTTP 400, 404 or 422), the run is retried once without tools. This covers models and services that do not take tools.
+- If the first request, the one that offers the tools, is refused as malformed (HTTP 400, 404 or 422, or a 500 or 501 that says the service cannot take tools), the run is retried once without tools. This covers models and services that do not take tools.
 - Each call is reported as a `Progress` event ("Calling get_weather on Weather").
 - The answer artifact of a run that called tools is labelled `ExternalContent` (`aive.provenance`, which the context-taint rule reads: a later step that can change something is held at a gate) and carries `contentProvenance=external-tool-results` and `mcpToolCalls` (`server/tool, …`).
 
@@ -144,7 +146,7 @@ Instead of calling tools turn by turn, a model can write one short script that c
 
 ## Verification
 
-Tests: `shared/src/commonTest/.../mcp/`, `providers/llm/.../McpToolLoopTest`, `desktopTest/.../QuickJsScriptSandboxTest` and `androidApp/src/test/.../AndroidScriptSandboxTest` (the Android build of the sandbox on the host JVM, not ART).
+Tests: `shared/src/commonTest/.../mcp/`, `providers/llm/.../McpToolLoopTest` and `ToolStreamingTest` (recorded streams of each format), `desktopTest/.../QuickJsScriptSandboxTest` and `androidApp/src/test/.../AndroidScriptSandboxTest` (the Android build of the sandbox on the host JVM, not ART).
 
 **Live server.** `desktopTest/.../McpLiveServerTest` speaks to a real server and is skipped unless one is named, so it proves nothing until someone runs it:
 

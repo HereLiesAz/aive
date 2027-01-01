@@ -13,6 +13,7 @@ import com.hereliesaz.geministrator.mcp.McpHost
 import com.hereliesaz.geministrator.mcp.McpToolOutcome
 import com.hereliesaz.geministrator.mcp.McpToolSource
 import com.hereliesaz.geministrator.mcp.McpToolbox
+import com.hereliesaz.geministrator.mcp.appDocsToolbox
 import com.hereliesaz.geministrator.mcp.restrictedTo
 import com.hereliesaz.geministrator.events.RequestFingerprint
 import com.hereliesaz.geministrator.events.fingerprintRequestText
@@ -345,45 +346,55 @@ open class TextLlmProvider(
         session: Session,
     ): TextGenerationResult? = try {
         val api = session.api
-        val toolbox = toolboxFor(session.request)
+        val toolbox = toolboxFor(api, session.request)
         val withTools = if (api is ToolCallingTextGenerationApi && toolbox != null) {
             try {
                 // The first round's prompt; later rounds append tool results the journal does not fingerprint.
-                val toolPrompt = renderPrompt(session.request).text + "\n\n" + McpToolLoop.guidanceFor(toolbox)
+                val rendered = renderPrompt(session.request)
+                val toolPrompt = rendered.text + "\n\n" + McpToolLoop.guidanceFor(toolbox)
                 session.requestFingerprint = fingerprintRequestText(toolPrompt)
                 var callStartedAt = nowMillis()
-                val outcome = McpToolLoop().run(
-                    api = api,
-                    prompt = toolPrompt,
-                    toolbox = toolbox,
-                    // A cancelled run starts no further round and calls no further tool.
-                    isCancelled = { session.phase.value == TextLlmSessionPhase.Cancelled },
-                    onCall = { call ->
-                        val offer = toolbox.offers.firstOrNull { it.name == call.name }
-                        emit(AgentEvent.Progress(runId, "Calling ${offer?.toolName ?: call.name} on ${offer?.serverName ?: "an MCP server"}"))
-                        callStartedAt = nowMillis()
-                    },
-                    // The call as the app saw it, whole: the exact arguments and the server's raw result, for memory to bank.
-                    onResult = { call, result ->
-                        val offer = toolbox.offers.firstOrNull { it.name == call.name }
-                        // Asking the keeper for a secret is not work to remember or repeat.
-                        if (result.serverId != McpHost.OWN_SERVER_ID) emit(
-                            AgentEvent.ActionPerformed(
-                                runId,
-                                ActionRecord(
-                                    operation = ActionRecord.operationOf(result.serverId, result.toolName),
-                                    args = call.arguments ?: JsonObject(emptyMap()),
-                                    resultText = result.rawText,
-                                    isError = result.isError,
-                                    gate = result.gate,
-                                    effectHint = offer?.destructive == true,
-                                    startedAt = callStartedAt,
-                                    finishedAt = maxOf(callStartedAt, nowMillis()),
+                val loop: suspend (ToolTurnSource) -> McpToolLoop.Outcome = { turns ->
+                    McpToolLoop().run(
+                        api = api,
+                        prompt = toolPrompt,
+                        toolbox = toolbox,
+                        // A cancelled run starts no further round and calls no further tool.
+                        isCancelled = { session.phase.value == TextLlmSessionPhase.Cancelled },
+                        onCall = { call ->
+                            val offer = toolbox.offers.firstOrNull { it.name == call.name }
+                            emit(AgentEvent.Progress(runId, "Calling ${offer?.toolName ?: call.name} on ${offer?.serverName ?: "an MCP server"}"))
+                            callStartedAt = nowMillis()
+                        },
+                        // The call as the app saw it, whole: the exact arguments and the server's raw result, for memory to bank.
+                        onResult = { call, result ->
+                            val offer = toolbox.offers.firstOrNull { it.name == call.name }
+                            // Asking the keeper for a secret is not work to remember or repeat.
+                            if (result.serverId != McpHost.OWN_SERVER_ID) emit(
+                                AgentEvent.ActionPerformed(
+                                    runId,
+                                    ActionRecord(
+                                        operation = ActionRecord.operationOf(result.serverId, result.toolName),
+                                        args = call.arguments ?: JsonObject(emptyMap()),
+                                        resultText = result.rawText,
+                                        isError = result.isError,
+                                        gate = result.gate,
+                                        effectHint = offer?.destructive == true,
+                                        startedAt = callStartedAt,
+                                        finishedAt = maxOf(callStartedAt, nowMillis()),
+                                    ),
                                 ),
-                            ),
-                        )
-                    },
-                )
+                            )
+                        },
+                        turns = turns,
+                    )
+                }
+                // Streamed where the API can: a turn that offers tools shows its reasoning live, as one without them does.
+                val outcome = if (api.streamsToolTurns) {
+                    session.generation.runTools({ thought -> emit(AgentEvent.Thinking(runId, thought)) }, rendered, loop)
+                } else {
+                    loop(ToolTurnSource.WholeReply)
+                }
                 // Reading the app's own documentation brings nothing in from outside, so it does not mark the answer.
                 session.toolOutcomes = outcome.calls.filterNot { it.serverId == McpHost.OWN_SERVER_ID && it.toolName == AppDocs.READ_TOOL }
                 outcome.result
@@ -469,23 +480,26 @@ open class TextLlmProvider(
         return ProviderActionResult.Accepted
     }
 
-    /** The run's MCP tools, when there is a host, the API can call functions and a server offers any. */
-    private suspend fun toolboxFor(request: AgentTaskRequest): McpToolbox? {
-        val source = tools ?: return null
+    /**
+     * The run's MCP tools, when there is a host, the API can call functions and a server offers any. With none, a model whose
+     * tool turns stream is still given the app's own documentation to read: it loses no live thinking by it.
+     */
+    private suspend fun toolboxFor(api: TextGenerationApi, request: AgentTaskRequest): McpToolbox? {
         if (api !is ToolCallingTextGenerationApi) return null
         // A provider-side plan gate approves a generation made before approval; no tool may run
         // before a person approves, so such runs get none. The engine's own plan gate drafts the
         // plan without tools and starts the approved run ungated, which does get them.
         if (request.requirePlanApproval) return null
         val runKey = request.orchestrationContext.workflowRunId?.value ?: request.taskRunId.value
-        return try {
-            source.toolbox(runKey)?.takeIf { it.offers.isNotEmpty() }?.restrictedTo(request.allowedTools)
+        val hosted = try {
+            tools?.toolbox(runKey)?.takeIf { it.offers.isNotEmpty() }?.restrictedTo(request.allowedTools)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             // No tools this run is not a failure of the run.
             null
         }
+        return hosted ?: if (api.streamsToolTurns) appDocsToolbox() else null
     }
 
     private fun responseArtifact(

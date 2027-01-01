@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
+import com.hereliesaz.geministrator.azphalt.AZPHALT_STORE_URL
 import com.hereliesaz.geministrator.azphalt.AzphaltArchiveReader
 import com.hereliesaz.geministrator.azphalt.AzphaltAssetEntry
 import com.hereliesaz.geministrator.azphalt.AzphaltManifest
@@ -68,10 +69,11 @@ class StoreSectionTest {
         store: SettingsAzphaltInstallStore = SettingsAzphaltInstallStore(MapSettings()),
         trust: AzphaltTrustStore = SettingsAzphaltTrustStore(MapSettings()),
         engine: MockEngine = MockEngine { respondError(HttpStatusCode.NotFound) },
+        repositoryUrl: String = AZPHALT_STORE_URL,
     ): AzphaltStoreService {
         val pins = SettingsAzphaltPublisherPinStore(MapSettings())
         return AzphaltStoreService(
-            repository = AzphaltRepositoryClient(HttpClient(engine)),
+            repository = AzphaltRepositoryClient(HttpClient(engine), repositoryUrl),
             verifier = AzphaltPackageVerifier(
                 archiveReader = object : AzphaltArchiveReader { override suspend fun read(bytes: ByteArray): Map<String, ByteArray> = emptyMap() },
                 ed25519 = object : AzphaltEd25519Verifier { override suspend fun verify(publicKeySpki: ByteArray, message: ByteArray, signature: ByteArray) = true },
@@ -145,7 +147,7 @@ class StoreSectionTest {
     @Test
     fun aKeyTheStoreAddedIsShownAndCountsOnlyOnceAccepted() {
         val trust = SettingsAzphaltTrustStore(MapSettings())
-        runBlocking { trust.keepRepositoryKeys("https://azphalt.store", listOf(AzphaltSigningKey("old"))) }
+        runBlocking { trust.keepRepositoryKeys("https://repo.test", listOf(AzphaltSigningKey("old"))) }
         val engine = MockEngine { request ->
             if (request.url.encodedPath.endsWith("azphalt-repository.json")) {
                 respond("""{"name":"s","version":"1","signingKeys":[{"publicKey":"old"},{"publicKey":"new"}]}""")
@@ -153,14 +155,34 @@ class StoreSectionTest {
                 respondError(HttpStatusCode.NotFound)
             }
         }
-        val settings = SettingsActions(store = StoreActions(service(trust = trust, engine = engine)))
+        val settings = SettingsActions(store = StoreActions(service(trust = trust, engine = engine, repositoryUrl = "https://repo.test")))
         androidx.compose.ui.test.runComposeUiTest {
             setContent { LoadAzphaltFonts(); androidx.compose.foundation.layout.Column { SectionScreen(SettingsSection.Store, settings) } }
             waitUntil { onAllNodesWithTag("store-accept-keys").fetchSemanticsNodes().isNotEmpty() }
-            assertEquals(1, runBlocking { trust.repositoryKeys("https://azphalt.store") }?.size)
+            assertEquals(1, runBlocking { trust.repositoryKeys("https://repo.test") }?.size)
             onNodeWithTag("store-accept-keys").performClick()
             waitUntil { onAllNodesWithTag("store-accept-keys").fetchSemanticsNodes().isEmpty() }
-            assertEquals(listOf("old", "new"), runBlocking { trust.repositoryKeys("https://azphalt.store") }?.map { it.publicKey })
+            assertEquals(listOf("old", "new"), runBlocking { trust.repositoryKeys("https://repo.test") }?.map { it.publicKey })
+        }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun aNewKeyOfTheOfficialStoreAsksForAnUpdateAndOffersNoAccepting() {
+        val engine = MockEngine { request ->
+            if (request.url.encodedPath.endsWith("azphalt-repository.json")) {
+                respond("""{"name":"s","version":"1","signingKeys":[{"publicKey":"new","purpose":"package-catalog"}]}""")
+            } else {
+                respondError(HttpStatusCode.NotFound)
+            }
+        }
+        val settings = SettingsActions(store = StoreActions(service(engine = engine)))
+        androidx.compose.ui.test.runComposeUiTest {
+            setContent { LoadAzphaltFonts(); androidx.compose.foundation.layout.Column { SectionScreen(SettingsSection.Store, settings) } }
+            val notice = "The Store has a new signing key that this version of the app does not know. Add-ons signed only with it show as " +
+                "not vouched for. Update the app to get the new key."
+            waitUntil { onAllNodesWithText(notice).fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("store-accept-keys").assertDoesNotExist()
         }
     }
 

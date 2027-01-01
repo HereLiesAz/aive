@@ -207,7 +207,7 @@ How it works: the window is hidden, not disposed (`Main.kt`, `ClosedWindow.kt`),
 
 #### On the headless engine
 
-`aive serve` is a host with `AIVE_REMOTE_ACCESS=on` ([CLI](CLI.md#runs-asked-for-from-outside)). The protocol, pairing code and relay are the same. Three things differ:
+`aive serve` is a host with `AIVE_REMOTE_ACCESS=on`, or once switched on from `aive-cli` ([CLI](CLI.md#runs-asked-for-from-outside)). The protocol, pairing code and relay are the same. Three things differ:
 
 - A `launch` is taken at once, one at a time. A reviewed plan waits in `aive desk` on that computer. The `launch_outcome` comes when the run started or failed.
 - A `launch` that names a repository is refused: headless repositories are linked only by a person, with `aive run --repository`.

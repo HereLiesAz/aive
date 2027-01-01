@@ -2,7 +2,7 @@
 
 `aive` runs the **real shared workflow engine** without the desktop app. It owns provider sessions, the workflow coordinator, recovery, and a distinct durable SQLite state store. No GUI or desktop process is required.
 
-For a full-screen view of your hives and swarms in a terminal, from the desktop app or `aive serve`, there is [`aive-cli`](../rust/crates/aive-cli/README.md).
+[`aive-cli`](../rust/crates/aive-cli/README.md) is the full-screen terminal program over that engine: type `aive-cli` and it starts the engine, and stops it when you leave. It attaches to an `aive serve` already running, and with `--app` to the desktop app. The first time, it offers to set your terminal passphrase.
 
 ## Install
 
@@ -49,7 +49,7 @@ A run has no repository unless you name one. `--repository` links it to the run'
 ~~~sh
 aive serve                            # separate process; no desktop app
 # In a second shell:
-aive desk --set-passphrase            # set the terminal passphrase that `aive desk` and `aive-cli --serve` ask for
+aive desk --set-passphrase            # set the terminal passphrase that `aive desk` and `aive-cli` ask for
 aive desk                             # the keeper desk: answer what other programs (Claude Code, Codex, Gemini) asked of the daemon; `--once` just looks
 aive status --json
 aive providers
@@ -67,13 +67,17 @@ aive runs stop <run-id> --yes
 
 `serve` uses the same authenticated loopback `ControlApi` and `RuntimeControlHost` as The Aive's desktop JVM runtime, with 23 commands and the same validation and context-taint checks. Its default port is 41246, which nothing else of The Aive's uses. Set `AIVE_HEADLESS_PORT` to change it. `AIVE_HEADLESS_CONTROL_URL` and `AIVE_HEADLESS_TOKEN_FILE` override discovery when needed; they never direct commands to the desktop app automatically. `--json` produces machine-readable responses; `--file -` reads JSON input from stdin; destructive actions require `--yes`. `aive --help` lists all commands.
 
-When the *daemon itself* has a real terminal, its in-process keeper console supports `status`, `approvals`, `approve <task-id>`, `quit`. When the task waits in several runs, name one: `approve <run-id> <task-id>`. Human approval requires an exact second confirmation after showing the task details. No approval decision can be sent via the HTTP control API, MCP, or remote commands, with one opt-in exception: where the daemon was started with `AIVE_ALLOW_REMOTE_APPROVAL=1`, the control API's `POST /approvals/{run}/{creature}/approve` approves a creature that waits for a person (it never rejects; [Remote API](Remote-API.md)). A service without a terminal leaves gates pending; stop it and use `aive resume` in a keeper terminal.
+When the *daemon itself* has a real terminal, its in-process keeper console supports `status`, `approvals`, `approve <task-id>`, `quit`. When the task waits in several runs, name one: `approve <run-id> <task-id>`. Human approval requires an exact second confirmation after showing the task details. MCP and remote commands can send no approval decision, and neither can a bearer of the control token alone: `aive desk` approves over the API only with the desk key your passphrase makes, and `aive-cli` approves down the input of the engine it started, with that same key. One opt-in exception opens it to the token: where the daemon was started with `AIVE_ALLOW_REMOTE_APPROVAL=1`, the control API's `POST /approvals/{run}/{creature}/approve` approves a creature that waits for a person (it never rejects; [Remote API](Remote-API.md)). A service without a terminal leaves gates pending; stop it and use `aive resume` in a keeper terminal.
+
+**What the daemon keeps.** Runs, memory banks (`memory/`) and saved state are under its own directory (`~/.aive/headless`, or `AIVE_HEADLESS_HOME`); its run scores and the queen's suggestions are kept under its own preference keys. The spend caps, each Source's model and Source switches are the desktop app's too: set once on a computer, used by both. Memory consolidates with the programmatic clerks only; a model stage chosen in the app is the app's. A specialist a training run offers is adopted when you approve its offer step, and its lessons are banked in this memory. In `aive-cli`, `:` opens the menus over swarms and creatures: a goal, continuing, rerunning, retrying, holding output, what is still missing, the queen's suggestions, project files. The MCP servers, their tokens and the kept secrets are the app's: hosted Sources offer their tools here as there. A call to a server not always allowed is asked in `aive-cli` (or, for `aive run`, in its terminal); a daemon with neither refuses it.
 
 `aive serve` does not host a compute relay. See [Platform parity](Platform-Parity.md).
 
+`aive-cli` runs its engine as `aive serve --owned`: the same daemon, with no keeper console, which says on its output when it is listening and stops when its input closes. `--owned --look` is for a one-off listing and resumes and schedules nothing.
+
 ## Compute pool
 
-`aive serve` can join a [distributed compute](architecture/DISTRIBUTED_COMPUTE.md) pool. It is off unless the environment switches it on; the desktop app's own pool settings are not read, and `aive run` and `aive resume` never join.
+`aive serve` can join a [distributed compute](architecture/DISTRIBUTED_COMPUTE.md) pool. It is off unless the environment switches it on or you join one from `aive-cli` (More screen); the desktop app's own pool settings are not read, and `aive run` and `aive resume` never join. What `aive-cli` is told is kept in `devices.json` in the headless state directory (the token in the system store, apart from the app's) and is taken up when the engine starts; `AIVE_COMPUTE=1` wins over all of it.
 
 | Variable | Meaning |
 |---|---|
@@ -94,7 +98,7 @@ It takes only repository operations, and one that changes a repository only with
 
 ## Runs asked for from outside
 
-Two switches let something other than this computer's own terminal start runs in `aive serve`. Both are off unless the environment switches them on.
+Two switches let something other than this computer's own terminal start runs in `aive serve`. Both are off unless the environment switches them on; remote access can also be switched on, its code shown or replaced, and switched off from `aive-cli` (More screen).
 
 | Variable | Meaning |
 |---|---|
@@ -146,7 +150,7 @@ Secrets and who may have them are read when an engine starts, so restart `aive s
 
 The headless engine defaults to `~/.aive/headless/` (override with `AIVE_HEADLESS_HOME`). It stores `workflows.db` (SQLite workflow history and events), `engine.lock` (one live engine per state directory) `control/control-token` plus `control/control.json` (token file and nonsecret discovery), and `control/a2a-token` once the A2A server has run. The desktop database `~/.aive/workflows.db` and desktop control port 41242 remain separate. Only `serve` exposes local HTTP listeners; `run` and `resume` work without one. Two engine processes may not run against the same database simultaneously.
 
-API credentials come from the environment, as values or as [secrets](#secrets) by name: `OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `XAI_API_KEY`, and the supported hosted-provider keys. `GITHUB_TOKEN` adds the GitHub Actions/OpenCode and repository-operation integrations; `GITLAB_TOKEN` adds GitLab repository operations. Secrets are not stored in the workflow database or passed as command-line flags. Platform-only features (local model installers, desktop file chooser, native rendering) are not launched.
+API credentials come from the environment, as values or as [secrets](#secrets) by name, and from this computer's protected store, where the desktop app and `aive-cli` keep the keys typed into them (the environment wins; a Linux computer without a Secret Service has no such store): `OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `XAI_API_KEY`, and the supported hosted-provider keys. `GITHUB_TOKEN` adds the GitHub Actions/OpenCode and repository-operation integrations; `GITLAB_TOKEN` adds GitLab repository operations. Secrets are not stored in the workflow database or passed as command-line flags. Platform-only features (local model installers, desktop file chooser, native rendering) are not launched.
 
 CLI results exit `0` on success, `1` on workflow failure/API refusal, `2` on invalid usage, `3` on transport/runtime failure, and `4` for pending human approval without a terminal. See [MCP](MCP.md), [Threat model](THREAT_MODEL.md), [Architecture](architecture/ARCHITECTURE.md).
 

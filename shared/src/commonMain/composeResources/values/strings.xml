@@ -168,6 +168,16 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="card_queen_last">Last swarm %1$s</string>
     <string name="card_queen_unreviewed">Last swarm %1$s, not reviewed</string>
     <string name="card_automatic_score">Step score %1$s</string>
+    <!-- A guest scorer: an agent that also scores an ended swarm (Swarm, Guest scorer). Shown beside the queen's marks. -->
+    <string name="card_guest_score">Guest score %1$s</string>
+    <string name="guest_scored_good">Guest scorer: good result</string>
+    <string name="guest_scored_poor">Guest scorer: poor result</string>
+    <string name="guest_scored_line">%1$s %2$s · %3$s</string>
+    <string name="guest_judge_title">How did the guest scorer do?</string>
+    <string name="guest_judge_good">Good scoring</string>
+    <string name="guest_judge_poor">Poor scoring</string>
+    <string name="guest_judged_good">Scoring judged good · Change</string>
+    <string name="guest_judged_poor">Scoring judged poor · Change</string>
     <string name="born_of_poor">Born of a swarm judged poor</string>
     <string name="run_verdict_stands_poor">Judged poor · Change</string>
     <string name="run_doubted">Doubted: a later swarm failed a check</string>

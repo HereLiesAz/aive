@@ -4,10 +4,10 @@ import com.hereliesaz.geministrator.workflow.SpendCaps
 import com.russhwolf.settings.Settings
 
 /**
- * The keeper's spend caps, kept on this device (Keeper's room, This device). Read fresh each time,
- * so a cap changed in the Keeper's room applies to the run already under way at its next cycle.
+ * The keeper's spend caps, kept on this device (Keeper's room, This device, and `aive-cli`). Read fresh each time,
+ * so a cap changed applies to the run already under way at its next cycle.
  */
-internal class SpendCapStore(private val settings: Settings) {
+class SpendCapStore(private val settings: Settings) {
     val caps: SpendCaps
         get() = SpendCaps(
             runCostCapUsd = read(RUN_COST_CAP_KEY),

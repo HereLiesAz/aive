@@ -1,54 +1,43 @@
 //! The Antagonists' rules (`aive_core::antagonist`) as the app calls them: facts in, a decision out.
 
-use aive_core::antagonist::{self, Brought, Host, Number, Numbers, Reviewed, Seat};
+use aive_core::antagonist::{self, Attempts, Brought, Frequency, Host, Reviewed, Seat};
 
-/// What the user set; nothing is the usual number.
-#[derive(Debug, uniffi::Record)]
-pub struct AntagonistChoice {
-    /// Creatures for each Antagonist.
-    pub creatures_per: Option<u32>,
-    /// Takeovers each may have.
-    pub takeovers: Option<u32>,
-    /// Cases each may put.
-    pub cases: Option<u32>,
+/// How often a swarm has an Antagonist, as the user chose.
+#[derive(Clone, Copy, Debug, uniffi::Enum)]
+pub enum AntagonistFrequency {
+    /// One to every 5 creatures.
+    High,
+    /// One to every 6.
+    Medium,
+    /// One to every 7.
+    Low,
 }
 
-/// One number as it stands and what it may be set to.
-#[derive(Debug, uniffi::Record)]
-pub struct AntagonistNumber {
-    /// In force.
-    pub value: u32,
-    /// When the user has set nothing.
-    pub usual: u32,
-    /// The least it may be set to.
-    pub least: u32,
-    /// The most it may be set to.
-    pub most: u32,
+/// How many attempts each Antagonist has, as the user chose.
+#[derive(Clone, Copy, Debug, uniffi::Enum)]
+pub enum AntagonistAttempts {
+    /// Two.
+    Standard,
+    /// Three.
+    Aggressive,
 }
 
-/// The three numbers the user may set.
-#[derive(Debug, uniffi::Record)]
-pub struct AntagonistNumbers {
-    /// Creatures for each Antagonist.
-    pub creatures_per: AntagonistNumber,
-    /// Takeovers each may have.
-    pub takeovers: AntagonistNumber,
-    /// Cases each may put.
-    pub cases: AntagonistNumber,
-}
-
-impl From<AntagonistChoice> for Numbers {
-    fn from(c: AntagonistChoice) -> Numbers {
-        Numbers::chosen(c.creatures_per, c.takeovers, c.cases)
+impl From<AntagonistFrequency> for Frequency {
+    fn from(f: AntagonistFrequency) -> Frequency {
+        match f {
+            AntagonistFrequency::High => Frequency::High,
+            AntagonistFrequency::Medium => Frequency::Medium,
+            AntagonistFrequency::Low => Frequency::Low,
+        }
     }
 }
 
-fn number(value: u32, of: Number) -> AntagonistNumber {
-    AntagonistNumber {
-        value,
-        usual: of.usual,
-        least: of.least,
-        most: of.most,
+impl From<AntagonistAttempts> for Attempts {
+    fn from(a: AntagonistAttempts) -> Attempts {
+        match a {
+            AntagonistAttempts::Standard => Attempts::Standard,
+            AntagonistAttempts::Aggressive => Attempts::Aggressive,
+        }
     }
 }
 
@@ -66,8 +55,8 @@ pub struct AntagonistLook {
 pub struct AntagonistSeat {
     /// The swarm has ended.
     pub ended: bool,
-    /// The takeovers it holds.
-    pub taken: u32,
+    /// It holds its takeover.
+    pub taken: bool,
     /// A case of its own is still being decided.
     pub case_open: bool,
     /// The cases it has put.
@@ -85,8 +74,6 @@ pub struct AntagonistHost {
     pub agent: bool,
     /// It is switched on.
     pub enabled: bool,
-    /// This Antagonist has it already.
-    pub mine: bool,
     /// Another Antagonist has it or is arguing against it.
     pub spoken_for: bool,
     /// Some of its work has not started.
@@ -96,8 +83,6 @@ pub struct AntagonistHost {
 /// One takeover, as far as tokens are concerned.
 #[derive(Debug, uniffi::Record)]
 pub struct AntagonistBrought {
-    /// Which Antagonist holds it.
-    pub seat: u32,
     /// Its ceiling.
     pub ceiling: Option<u64>,
     /// What the role's own work has spent by now.
@@ -124,34 +109,28 @@ impl From<AntagonistHost> for Host {
             nanny: h.nanny,
             agent: h.agent,
             enabled: h.enabled,
-            mine: h.mine,
             spoken_for: h.spoken_for,
             unstarted_work: h.unstarted_work,
         }
     }
 }
 
-/// The Antagonists' numbers with what the user chose, and what each may be set to.
+/// The creatures each Antagonist is had for, at this frequency.
 #[uniffi::export]
-pub fn antagonist_numbers(chosen: AntagonistChoice) -> AntagonistNumbers {
-    let now = Numbers::from(chosen);
-    AntagonistNumbers {
-        creatures_per: number(now.creatures_per, antagonist::CREATURES_PER_ANTAGONIST),
-        takeovers: number(now.takeovers, antagonist::TAKEOVERS_EACH),
-        cases: number(now.cases, antagonist::CASES_EACH),
-    }
+pub fn antagonist_creatures_per(frequency: AntagonistFrequency) -> u32 {
+    Frequency::from(frequency).creatures_per()
+}
+
+/// The cases each Antagonist may put, with this many attempts.
+#[uniffi::export]
+pub fn antagonist_cases(attempts: AntagonistAttempts) -> u32 {
+    Attempts::from(attempts).cases()
 }
 
 /// How many Antagonists a swarm with these roles at work has.
 #[uniffi::export]
-pub fn antagonist_count(roles: Vec<String>, chosen: AntagonistChoice) -> u32 {
-    antagonist::count(roles.iter().map(String::as_str), chosen.into()) as u32
-}
-
-/// Whether an Antagonist holding `taken` takeovers may have no more.
-#[uniffi::export]
-pub fn antagonist_holds_all(taken: u32, chosen: AntagonistChoice) -> bool {
-    antagonist::holds_all(taken, chosen.into())
+pub fn antagonist_count(roles: Vec<String>, frequency: AntagonistFrequency) -> u32 {
+    antagonist::count(roles.iter().map(String::as_str), frequency.into()) as u32
 }
 
 /// The most review records a swarm with this many Antagonists keeps.
@@ -175,8 +154,8 @@ pub fn antagonist_review_due(ended: bool, settled: u32, reviews: Vec<AntagonistL
 
 /// Why this Antagonist has no takeover left to ask for.
 #[uniffi::export]
-pub fn antagonist_spent(seat: AntagonistSeat, chosen: AntagonistChoice) -> Option<String> {
-    antagonist::spent(seat.into(), chosen.into()).map(|r| r.reason().to_owned())
+pub fn antagonist_spent(seat: AntagonistSeat, attempts: AntagonistAttempts) -> Option<String> {
+    antagonist::spent(seat.into(), attempts.into()).map(|r| r.reason().to_owned())
 }
 
 /// Why this Antagonist cannot put a case against `host`.
@@ -184,9 +163,9 @@ pub fn antagonist_spent(seat: AntagonistSeat, chosen: AntagonistChoice) -> Optio
 pub fn antagonist_case_refusal(
     seat: AntagonistSeat,
     host: Option<AntagonistHost>,
-    chosen: AntagonistChoice,
+    attempts: AntagonistAttempts,
 ) -> Option<String> {
-    antagonist::case_refusal(seat.into(), host.map(Into::into), chosen.into())
+    antagonist::case_refusal(seat.into(), host.map(Into::into), attempts.into())
         .map(|r| r.reason().to_owned())
 }
 
@@ -195,10 +174,8 @@ pub fn antagonist_case_refusal(
 pub fn antagonist_grant_refusal(
     seat: AntagonistSeat,
     host: Option<AntagonistHost>,
-    chosen: AntagonistChoice,
 ) -> Option<String> {
-    antagonist::grant_refusal(seat.into(), host.map(Into::into), chosen.into())
-        .map(|r| r.reason().to_owned())
+    antagonist::grant_refusal(seat.into(), host.map(Into::into)).map(|r| r.reason().to_owned())
 }
 
 /// What one takeover brings in tokens.
@@ -207,9 +184,8 @@ pub fn antagonist_ceiling(
     host_budget: Option<u64>,
     host_spent: u64,
     own_budget: Option<u64>,
-    again: bool,
 ) -> Option<u64> {
-    antagonist::ceiling(host_budget, host_spent, own_budget, again)
+    antagonist::ceiling(host_budget, host_spent, own_budget)
 }
 
 /// The one total the Antagonists spend from.
@@ -218,7 +194,6 @@ pub fn antagonist_token_budget(own: Option<u64>, takeovers: Vec<AntagonistBrough
     let takeovers: Vec<Brought> = takeovers
         .iter()
         .map(|t| Brought {
-            seat: t.seat,
             ceiling: t.ceiling,
             host_spent: t.host_spent,
             host_spent_at_grant: t.host_spent_at_grant,

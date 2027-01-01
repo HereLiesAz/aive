@@ -489,7 +489,13 @@ private fun AttachBar(
  * An ended swarm as a verdict sees it: [approved] is the verdict that stands, null when none has been given;
  * [confidence] is how much there was to go on behind its result (ResultConfidence.kt), null where unknown.
  */
-internal data class RunStanding(val approved: Boolean?, val confidence: Int? = null)
+internal data class RunStanding(val approved: Boolean?, val confidence: Int? = null, val guest: GuestStanding? = null)
+
+/** One creature's line in a guest scorer's scoring. */
+internal data class GuestLine(val creature: String, val points: Int, val why: String)
+
+/** What a guest scorer made of a swarm, best first, and the verdict that stands on that scoring. */
+internal data class GuestStanding(val poor: Boolean, val approved: Boolean?, val lines: List<GuestLine>)
 
 /** The keeper's verdict on an ended swarm, as the chat and Past hives ask for it: how it stands, and giving or changing it. */
 internal class RunVerdictActions(
@@ -501,6 +507,8 @@ internal class RunVerdictActions(
     val scored: Flow<Int> = emptyFlow(),
     /** How the less and the more confident results have held; null when there is nothing to compare. */
     val checked: suspend () -> com.hereliesaz.geministrator.workflow.improvement.ConfidenceChecked? = { null },
+    /** The verdict on a guest scorer's scoring of a swarm: its only score. */
+    val giveGuest: suspend (WorkflowRunId, Boolean) -> Boolean = { _, _ -> false },
 )
 
 /**

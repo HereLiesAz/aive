@@ -19,9 +19,13 @@ import kotlin.test.assertTrue
 class AzphaltTrustTest {
     private val first = "Zmlyc3Q="
     private val second = "c2Vjb25k"
+    private val entitlementKey = AZPHALT_STORE_PINNED_KEYS.single { it.keyId == "store-v1" }.publicKey
+    private val packageKey = AZPHALT_STORE_PINNED_KEYS.single { it.keyId == "packages-v1" }.publicKey
     private var signer = first
     private var version = "1.0.0"
     private var named = listOf(first)
+    private var purposes = emptyMap<String, String>()
+    private var repositoryUrl = "https://repo.example"
     private var revoked = false
     private val trust = SettingsAzphaltTrustStore(MapSettings())
     private val pins = SettingsAzphaltPublisherPinStore(MapSettings())
@@ -48,7 +52,9 @@ class AzphaltTrustTest {
             respond(
                 when {
                     path.endsWith("azphalt-repository.json") ->
-                        """{"name":"s","version":"1","signingKeys":[${named.joinToString(",") { """{"publicKey":"$it"}""" }}]}"""
+                        """{"name":"s","version":"1","signingKeys":[${named.joinToString(",") { key ->
+                            """{"publicKey":"$key"${purposes[key]?.let { ",\"purpose\":\"$it\"" }.orEmpty()}}"""
+                        }}]}"""
                     path.endsWith("/revocations") ->
                         if (revoked) """{"revocations":[{"id":"seed.pack","version":"$version"}]}""" else """{"revocations":[]}"""
                     path.endsWith("/download") -> "archive"
@@ -57,7 +63,7 @@ class AzphaltTrustTest {
             )
         }
         return AzphaltStoreService(
-            repository = AzphaltRepositoryClient(HttpClient(engine)),
+            repository = AzphaltRepositoryClient(HttpClient(engine), repositoryUrl),
             verifier = AzphaltPackageVerifier(
                 archiveReader = AzphaltArchiveReader { entries() },
                 ed25519 = AzphaltEd25519Verifier { _, _, _ -> true },
@@ -135,6 +141,70 @@ class AzphaltTrustTest {
         revoked = true
         assertFailsWith<IllegalArgumentException> { service().installTextAsset(prepared) }
         assertNull(texts.version("seed.pack"))
+    }
+
+    @Test
+    fun aFirstVisitCannotSubstituteTheOfficialStoresKeys() = runBlocking<Unit> {
+        repositoryUrl = AZPHALT_STORE_URL
+        named = listOf(first)
+        assertFalse(service().prepareTextAssetInstall("seed.pack").verification.trusted)
+        assertNull(trust.repositoryKeys(AZPHALT_STORE_URL))
+
+        signer = packageKey
+        named = listOf(entitlementKey, packageKey)
+        assertTrue(service().prepareTextAssetInstall("seed.pack").verification.trusted)
+    }
+
+    @Test
+    fun whatADeviceKeptForTheOfficialStoreNoLongerCounts() = runBlocking<Unit> {
+        repositoryUrl = AZPHALT_STORE_URL
+        trust.keepRepositoryKeys(AZPHALT_STORE_URL, listOf(AzphaltSigningKey(first)))
+        named = listOf(first, packageKey)
+        assertFalse(service().prepareTextAssetInstall("seed.pack").verification.trusted)
+    }
+
+    @Test
+    fun theEntitlementKeyVouchesForNoPackageWhateverTheStoreCallsIt() = runBlocking<Unit> {
+        repositoryUrl = AZPHALT_STORE_URL
+        named = listOf(entitlementKey, packageKey)
+        purposes = mapOf(entitlementKey to AZPHALT_PACKAGE_KEY_PURPOSE)
+        signer = entitlementKey
+        assertFalse(service().prepareTextAssetInstall("seed.pack").verification.trusted)
+    }
+
+    @Test
+    fun aPinnedKeyTheStoreWithdrewStopsCounting() = runBlocking<Unit> {
+        repositoryUrl = AZPHALT_STORE_URL
+        named = listOf(entitlementKey)
+        signer = packageKey
+        assertFalse(service().prepareTextAssetInstall("seed.pack").verification.trusted)
+    }
+
+    @Test
+    fun aNewKeyOfTheOfficialStoreWaitsForAnUpdateOfTheApp() = runBlocking<Unit> {
+        repositoryUrl = AZPHALT_STORE_URL
+        named = listOf(entitlementKey, packageKey, second)
+        purposes = mapOf(entitlementKey to AZPHALT_ENTITLEMENT_KEY_PURPOSE, packageKey to AZPHALT_PACKAGE_KEY_PURPOSE, second to AZPHALT_PACKAGE_KEY_PURPOSE)
+        signer = second
+        assertFalse(service().prepareTextAssetInstall("seed.pack").verification.trusted)
+        val change = assertNotNull(service().storeKeyChange())
+        assertTrue(change.needsAppUpdate)
+        assertEquals(listOf(second), change.added.map { it.publicKey })
+        assertFailsWith<IllegalArgumentException> { service().acceptStoreKeys(change) }
+
+        // A new key that signs no packages is not the app's business.
+        purposes = purposes + (second to AZPHALT_ENTITLEMENT_KEY_PURPOSE)
+        assertNull(service().storeKeyChange())
+    }
+
+    @Test
+    fun theOfficialStoreIsKnownByItsHostHoweverItIsWritten() {
+        listOf(AZPHALT_STORE_URL, "HTTPS://Azphalt.Store", "https://azphalt.store:443", "https://azphalt.store.", "https://azphalt.store/repo").forEach {
+            assertNotNull(azphaltPinnedKeys(it), it)
+        }
+        listOf("https://repo.example", "https://azphalt.store.example", "https://azphalt.store@repo.example").forEach {
+            assertNull(azphaltPinnedKeys(it), it)
+        }
     }
 
     @Test

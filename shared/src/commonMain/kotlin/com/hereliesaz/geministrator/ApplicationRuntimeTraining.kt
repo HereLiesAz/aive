@@ -162,7 +162,7 @@ fun interface RoleLessonBank {
 }
 
 /** Wires the runtime's role-lesson bank to [layer] (null: no memory layer, so nothing is adopted). */
-internal fun ApplicationRuntime.attachRoleLessonBank(layer: com.hereliesaz.geministrator.memory.MemoryLayerController?) {
+fun ApplicationRuntime.attachRoleLessonBank(layer: com.hereliesaz.geministrator.memory.MemoryLayerController?) {
     roleLessonBank = layer?.let { l -> RoleLessonBank { id, parent, lessons -> l.bankRoleLessons(id.value, parent.value, lessons) } }
 }
 

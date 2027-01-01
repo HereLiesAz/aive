@@ -59,7 +59,7 @@ class RuntimeKeeperBridge(
     private val memory: MemoryLayerController? = null,
     private val schedules: WorkflowScheduleStore? = null,
     private val mcp: McpHost? = null,
-    /** True where the runtime reads the spend caps and its Sources read the model choices: the app, not `aive serve`. */
+    /** True where the runtime reads the spend caps and its Sources read the model choices: the app and `aive serve`. */
     private val appSettings: Boolean = false,
     private val compute: KeeperCompute? = null,
     /** The hives this engine's ticker would start by schedule; the app's own where null. */

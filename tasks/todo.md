@@ -101,7 +101,7 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] An agent queen changes the ecology and the swarm herself (steps, rest and stop, creatures, the ecology's values; not yet: antagonist counts, consolidation threshold, Echo effect constants, dish mutation). Not run.
 - [x] Deny list for her: the owner's rules (not their values), all scoring, approvals, permissions, tool ceilings, spend caps (last four: default, not ruled). In code (`aive-queen/src/authority.rs`).
 - [x] Automatic scores given at once: the per-step scores, shown per creature on its card.
-- [ ] Guest scorer (perhaps): an agent scored only by the keeper.
+- [x] Guest scorer: an agent scored only by the keeper; off until turned on (owner: "Yes, build it", 2027-01-01). Tests not run, Kotlin not compiled.
 - [x] The Antagonist is not a creature: out of the queen's ranking.
 
 
@@ -251,7 +251,8 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 ## The rest of the roadmap's buildable lines (2027-01-01)
 - [x] Phone command-line agents get a copy of the documentation and are told where.
 - [x] Runs record what an agent says changed its mind (`MindChanged`); the Nanny's role text is no longer a character.
-- [x] Descent ledger: parents and shared genes, once at birth. Nothing shows it (a view needs agreement).
+- [x] Descent ledger: parents and shared genes, once at birth.
+- [x] The owner agreed to a view: Evolve › Decisions › Family lines (`FamilyLines.kt`, `evolution.family`). Rust lints clean; tests written, not run; Kotlin not compiled.
 - [x] `--wild` reads the headless engine's record too.
 - [x] The queen's remaining values (`docs/architecture/REWARD_LEARNING.md`). Concurrency and timeout escalation left out.
 

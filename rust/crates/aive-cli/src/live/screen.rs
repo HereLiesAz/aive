@@ -2,6 +2,7 @@
 //! agent wrote, so every character is cleaned before it reaches the terminal.
 
 use super::app::{status_words, Live, Mode, Row, Screen};
+use super::console::{wrapped, Console, View};
 use super::form::Form;
 use super::world;
 use crate::render::{draw_markers, project};
@@ -270,9 +271,31 @@ fn detail(app: &Live, width: usize) -> Vec<(String, u32)> {
     out
 }
 
-/// A request in full, as lines of the screen's width.
+/// A line with every character this screen cannot draw written out by its
+/// number, so that nothing of an approval is left out or moved.
+pub(super) fn spelled(line: &str) -> String {
+    line.chars()
+        .map(|c| match c {
+            c if one_cell(c) || c == '\n' => c.to_string(),
+            c if blank(c) => " ".to_owned(),
+            c => format!("\\u{{{:x}}}", u32::from(c)),
+        })
+        .collect()
+}
+
+/// A request, or a waiting approval, in full, as lines of the screen's width.
 pub fn request_lines(app: &Live, id: &str) -> Vec<String> {
     let width = usize::from(app.size().0);
+    if !id.starts_with("desk:") {
+        return match app.approval.as_ref().filter(|a| a.row == id) {
+            Some(approval) if !approval.lines.is_empty() => approval
+                .lines
+                .iter()
+                .flat_map(|line| wrap(&spelled(line), width))
+                .collect(),
+            _ => vec!["Asking the engine...".into()],
+        };
+    }
     let Some(request) = app.request(id) else {
         return vec!["That request is gone.".into()];
     };
@@ -358,6 +381,9 @@ fn header(fb: &mut FrameBuffer, app: &Live) {
         put(fb, col, 0, &label, INK, flags);
         col += label.chars().count() + 1;
     }
+    if app.approver {
+        put(fb, col, 0, " : do ", INK, FLAG_DIM);
+    }
 }
 
 fn footer(fb: &mut FrameBuffer, app: &Live) {
@@ -367,13 +393,25 @@ fn footer(fb: &mut FrameBuffer, app: &Live) {
     }
     let keys = match (&app.mode, app.screen) {
         (Mode::Objective { .. }, _) => "Enter start   Esc cancel".to_owned(),
-        (Mode::Request { .. }, _) => "j k scroll   y allow   n decline   Esc back".to_owned(),
+        (Mode::Request { id, .. }, _) if id == super::app::CONSENT => {
+            "j k Space scroll   y allow for this swarm   a always   n refuse   Esc back".to_owned()
+        }
+        (Mode::Request { id, .. }, _) if !id.starts_with("desk:") => {
+            "j k Space scroll   y approve   Esc back".to_owned()
+        }
+        (Mode::Request { .. }, _) => "j k Space scroll   y allow   n decline   Esc back".to_owned(),
         (Mode::ConfirmStop { .. }, _) => "y stop it   any other key keeps it going".to_owned(),
         (Mode::PickSource { .. }, _) => "j k move   Enter set   Esc cancel".to_owned(),
         (Mode::Form(_), _) => {
             "up/down field   left/right choose   Space tick   Enter send   Esc leave".into()
         }
         (Mode::Confirm { .. }, _) => "y yes   any other key leaves it".into(),
+        (Mode::Secret { .. }, _) => "Enter keep it   Esc cancel".into(),
+        (Mode::Console(console), _) => console
+            .views
+            .last()
+            .map_or_else(|| "Esc back".into(), View::keys),
+        (Mode::ConfirmQuit { .. }, _) => "y quit   any other key stays".into(),
         (Mode::Browse, Screen::World) => "h j k l orbit   + - zoom   Tab creature   q quit".into(),
         (Mode::Browse, Screen::Hives) if app.inside_hive().is_some() && app.keeper => {
             "j k  a add  e change  D remove  s start  S files  Esc back  [ ] scroll  q quit".into()
@@ -456,6 +494,51 @@ fn draw_form(fb: &mut FrameBuffer, form: &Form, width: usize, height: usize) {
     }
 }
 
+/// The console's last view, under its heading.
+fn draw_console(fb: &mut FrameBuffer, console: &Console, width: usize, body: usize) {
+    let mut heading = |text: &str| put(fb, 0, 1, text, INK, FLAG_BOLD);
+    match console.views.last() {
+        None => put(fb, 0, 2, "Asking the engine...", FAINT, 0),
+        Some(View::Menu { title, items, at }) => {
+            heading(title);
+            let rows: Vec<Row> = items
+                .iter()
+                .enumerate()
+                .map(|(i, item)| Row {
+                    id: i.to_string(),
+                    text: s(item, "label").to_owned(),
+                })
+                .collect();
+            draw_rows(fb, &rows, Some(&at.to_string()), 2, body);
+        }
+        Some(View::Read {
+            title,
+            lines,
+            scroll,
+            ..
+        }) => {
+            heading(title);
+            let lines = wrapped(lines, width);
+            for (i, line) in lines.iter().skip(*scroll).take(body).enumerate() {
+                put(fb, 0, 2 + i, line, INK, 0);
+            }
+        }
+        Some(View::Input { prompt, text, .. }) => {
+            heading(prompt);
+            let lines = wrap(&format!("{text}_"), width);
+            let first = lines.len().saturating_sub(body);
+            for (i, line) in lines.iter().skip(first).enumerate() {
+                put(fb, 0, 2 + i, line, INK, 0);
+            }
+        }
+        Some(View::Sure { question, .. }) => {
+            for (i, line) in wrap(question, width).iter().take(body).enumerate() {
+                put(fb, 0, 2 + i, line, INK, FLAG_BOLD);
+            }
+        }
+    }
+}
+
 /// Draws the whole screen.
 pub fn draw(fb: &mut FrameBuffer, app: &Live, renderer: &mut Renderer, cell_aspect: f32) {
     let (w, h) = (fb.width(), fb.height());
@@ -525,6 +608,23 @@ pub fn draw(fb: &mut FrameBuffer, app: &Live, renderer: &mut Renderer, cell_aspe
                 }
             }
             Mode::Form(form) => draw_form(fb, form, w, body),
+            Mode::Console(console) => draw_console(fb, console, w, body),
+            Mode::Secret { name, text, .. } => {
+                put(fb, 0, 2, &format!("Key for {name}"), INK, FLAG_BOLD);
+                let hint = "Kept in this computer's protected store, as the app keeps it.";
+                put(fb, 0, 3, hint, FAINT, 0);
+                let typed = "*".repeat(text.chars().count().min(w.saturating_sub(1)));
+                put(fb, 0, 5, &format!("{typed}_"), INK, 0);
+            }
+            Mode::ConfirmQuit { .. } => {
+                let ask = format!(
+                    "Quit? The engine stops with this screen, and {} unfinished swarm(s) with it. They go on at the next start. To keep them going without this screen, run `aive serve` first.",
+                    app.going()
+                );
+                for (i, line) in wrap(&ask, w).iter().take(body).enumerate() {
+                    put(fb, 0, 2 + i, line, INK, FLAG_BOLD);
+                }
+            }
             Mode::Confirm { question, .. } => {
                 for (i, line) in wrap(question, w).iter().take(body).enumerate() {
                     put(fb, 0, 2 + i, line, INK, FLAG_BOLD);
@@ -645,6 +745,11 @@ mod tests {
         );
         let shown = text(&app);
         assert!(shown.contains("Write well."), "{shown}");
+    }
+
+    #[test]
+    fn what_cannot_be_drawn_is_written_out() {
+        assert_eq!(spelled("a\u{202e}b\tc"), "a\\u{202e}b c");
     }
 
     #[test]
