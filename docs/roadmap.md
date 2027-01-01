@@ -43,7 +43,6 @@ New controls need the keeper's agreement first.
 
 ## 5. Security
 - **Partly.** Shared compute: a signed approval proves that the paired device recorded it, not that a person pressed the button. Steps that start GitHub Actions stay on the device they came from ([design](architecture/COMPUTE_RELAY_E2E.md)).
-- **Owner.** Set `AIVE_RELAY_OWNER_TOKEN` where the compute relay runs, different from the pool token: it does not start without one. Update every device and the relay together.
 - The character rig pipeline reads its Store package without checking its signature, digests or revocations ([gaps](THREAT_MODEL.md#updates-and-packages)).
 
 ## 6. Collective intelligence and learning
