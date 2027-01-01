@@ -1482,6 +1482,7 @@
     <string name="store_menu_installed_count">%1$d installed</string>
     <string name="store_keys_added">The store now vouches with a key it did not have when you first used it: %1$s. What is signed with it counts as unknown until you accept it. If you did not hear of a new key from the store itself, leave it.</string>
     <string name="store_keys_accept">Accept the new key</string>
+    <string name="store_keys_need_update">The Store has a new signing key that this version of the app does not know. Add-ons signed only with it show as not vouched for. Update the app to get the new key.</string>
     <string name="store_publisher_key">The key of this publisher is %1$s. Compare it with the one they show before you trust them.</string>
     <string name="store_trust_publisher">Trust this publisher from now on</string>
     <string name="store_publishers">Publishers you trust</string>

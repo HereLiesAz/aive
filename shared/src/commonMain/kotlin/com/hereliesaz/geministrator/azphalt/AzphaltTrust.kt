@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.azphalt
 
 import com.hereliesaz.geministrator.Sha256
 import com.russhwolf.settings.Settings
+import io.ktor.http.Url
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -10,14 +11,42 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
+/** The purpose of a key that signs packages, and of one that signs proof of purchase (which vouches for no package). */
+const val AZPHALT_PACKAGE_KEY_PURPOSE = "package-catalog"
+const val AZPHALT_ENTITLEMENT_KEY_PURPOSE = "entitlement"
+
+/**
+ * The official store's keys, as this build of the app knows them (docs/THREAT_MODEL.md, "Updates and packages"). Nothing the network
+ * says adds to them: a new one reaches a device in an update of the app.
+ */
+val AZPHALT_STORE_PINNED_KEYS: List<AzphaltSigningKey> = listOf(
+    AzphaltSigningKey(
+        publicKey = "MCowBQYDK2VwAyEAyVAYLhxRY2tGPdbjjKQ1j8GxVa1whJSjA79dKH7dum8=",
+        keyId = "store-v1",
+        purpose = AZPHALT_ENTITLEMENT_KEY_PURPOSE,
+    ),
+    AzphaltSigningKey(
+        publicKey = "MCowBQYDK2VwAyEAWNptGhJCdyjabJ/pEnw+nh41woxC01z6mS8XnL8Cv+M=",
+        keyId = "packages-v1",
+        purpose = AZPHALT_PACKAGE_KEY_PURPOSE,
+    ),
+)
+
+/** The keys shipped for [repositoryUrl]: the official store's, by its host however the address is written; null for any other. */
+fun azphaltPinnedKeys(repositoryUrl: String): List<AzphaltSigningKey>? {
+    val host = Url(repositoryUrl).host.trimEnd('.')
+    return AZPHALT_STORE_PINNED_KEYS.takeIf { host.equals(Url(AZPHALT_STORE_URL).host, ignoreCase = true) }
+}
+
 /** A publisher whose add-ons the person chose to trust, whatever the store says of them. */
 @Serializable
 data class AzphaltTrustedPublisher(val publicKey: String, val name: String)
 
 /**
  * Whose signatures count on this device (docs/THREAT_MODEL.md, "Updates and packages"). A package repository names its own signing keys, so
- * its word alone would let whoever controls it, or its answers, vouch for anything. The keys it named the first time are therefore kept
- * here, and one it names later counts only after the person accepts it.
+ * its word alone would let whoever controls it, or its answers, vouch for anything. The official store's keys therefore come with the app
+ * ([AZPHALT_STORE_PINNED_KEYS]). Those another repository named the first time are kept here, and one it names later counts only after the
+ * person accepts it.
  */
 interface AzphaltTrustStore {
     /** The keys kept for [repositoryUrl]; null when it has never named any. */
@@ -66,8 +95,11 @@ class SettingsAzphaltTrustStore(private val settings: Settings = Settings()) : A
     }
 }
 
-/** Signing keys the store names now and did not when this device first asked. None counts until the person accepts it. */
-data class AzphaltStoreKeyChange(val added: List<AzphaltSigningKey>)
+/**
+ * Signing keys the store names now that this device does not hold to. None counts. The person can accept another repository's; with
+ * [needsAppUpdate] they are the official store's, and only an update of the app can bring them.
+ */
+data class AzphaltStoreKeyChange(val added: List<AzphaltSigningKey>, val needsAppUpdate: Boolean = false)
 
 /** A key in a form two people can compare: the first 80 bits of its SHA-256, in groups of four. */
 fun azphaltKeyFingerprint(publicKey: String): String =

@@ -106,7 +106,7 @@ class AzphaltStoreService(
     private val verifier: AzphaltPackageVerifier,
     private val installer: AzphaltWorkflowPackageInstaller,
     private val installStore: AzphaltInstallStore,
-    /** Whose signatures count here: the store's keys as first seen, and the publishers the person trusts. */
+    /** Whose signatures count here: the store's keys (shipped, or as first seen), and the publishers the person trusts. */
     private val trust: AzphaltTrustStore,
     private val modelInstaller: AzphaltModelPackageInstaller? = null,
     private val llmRegistry: StoreLlmProviders = StoreLlmProviders,
@@ -121,6 +121,9 @@ class AzphaltStoreService(
         textAssetStoreOverride ?: SettingsAzphaltTextAssetStore(runCatching { com.russhwolf.settings.Settings() }.getOrElse { com.hereliesaz.geministrator.persistence.InMemorySettings() })
     }
     private val textAssets by lazy { AzphaltTextAssetInstaller(verifier, textAssetStore) }
+
+    /** The keys that came with the app for this repository; null where its keys are kept on first use. */
+    private val pinnedKeys = azphaltPinnedKeys(repository.repositoryUrl)
 
     private var cachedIndex: AzphaltRepositoryIndex? = null
     private val indexMutex = Mutex()
@@ -143,11 +146,16 @@ class AzphaltStoreService(
     private suspend fun trustedPublisherKeys(): Set<String> = trust.publishers().map(AzphaltTrustedPublisher::publicKey).toSet()
 
     /**
-     * The store's signing keys that count: those it names now and that were kept when it first named any, or accepted since. A key the
-     * store has withdrawn stops counting at once.
+     * The store's signing keys that count: those it names now and this device holds to. For the official store those are the keys
+     * shipped with the app that are for packages; what was kept or accepted on this device is not read. For another repository they are
+     * the keys kept when it first named any, or accepted since. A key the store has withdrawn stops counting at once.
      */
     private suspend fun countedStoreKeys(): List<AzphaltSigningKey> {
         val named = repositoryIndex().signingKeys
+        if (pinnedKeys != null) {
+            val namedKeys = named.map(AzphaltSigningKey::publicKey).toSet()
+            return pinnedKeys.filter { it.purpose == AZPHALT_PACKAGE_KEY_PURPOSE && it.publicKey in namedKeys }
+        }
         val kept = trust.repositoryKeys(repository.repositoryUrl)
         if (kept == null) {
             if (named.isNotEmpty()) trust.keepRepositoryKeys(repository.repositoryUrl, named)
@@ -157,14 +165,23 @@ class AzphaltStoreService(
         return named.filter { it.publicKey in keptKeys }
     }
 
-    /** The keys the store has added since they were first kept, or null when there are none. */
+    /** The keys the store names that this device does not hold to, or null when there are none. */
     suspend fun storeKeyChange(): AzphaltStoreKeyChange? {
-        val counted = countedStoreKeys().map(AzphaltSigningKey::publicKey).toSet()
-        return repositoryIndex().signingKeys.filterNot { it.publicKey in counted }.takeIf { it.isNotEmpty() }?.let(::AzphaltStoreKeyChange)
+        val named = repositoryIndex().signingKeys
+        val added = if (pinnedKeys != null) {
+            // Only a key for packages is worth an update: the app checks nothing with any other.
+            val shipped = pinnedKeys.map(AzphaltSigningKey::publicKey).toSet()
+            named.filter { it.publicKey !in shipped && (it.purpose == null || it.purpose == AZPHALT_PACKAGE_KEY_PURPOSE) }
+        } else {
+            val counted = countedStoreKeys().map(AzphaltSigningKey::publicKey).toSet()
+            named.filterNot { it.publicKey in counted }
+        }
+        return added.takeIf { it.isNotEmpty() }?.let { AzphaltStoreKeyChange(it, needsAppUpdate = pinnedKeys != null) }
     }
 
-    /** The person accepts exactly the keys they were shown. */
+    /** The person accepts exactly the keys they were shown. Never for the official store, whose keys come with the app. */
     suspend fun acceptStoreKeys(change: AzphaltStoreKeyChange) {
+        require(pinnedKeys == null) { "The Azphalt Store's keys come with the app; update the app to get a new one" }
         val kept = trust.repositoryKeys(repository.repositoryUrl).orEmpty()
         trust.keepRepositoryKeys(repository.repositoryUrl, (kept + change.added).distinctBy(AzphaltSigningKey::publicKey))
     }
