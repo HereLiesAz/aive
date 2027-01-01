@@ -244,22 +244,25 @@ internal val ANTAGONIST_ATTACK_OFFSET = SpatialPoint(0f, .75f, 0f)
 
 /**
  * Where the body of the Antagonist in [seat] is, drawn only from the run's records. Once a takeover is recorded, against the creature whose work it
- * acts for (the first task it has started in the taken role, else the first of that role's work not yet begun). Before that, while the
- * run records a case: attacking one of the connecting tissues of the creature (writing its audit), then burrowed into that tissue
+ * acts for (the first task it has started in a role it took, else the first of the latest taken role's work not yet begun). Before that, or while it
+ * makes a further case, while the run records a case: attacking one of the connecting tissues of the creature (writing its audit), then burrowed into that tissue
  * (the queen hearing both sides); it does not enter the creature until a takeover is accepted. Otherwise at its own resting site.
  * Anything the runtime has not recorded (searching, approaching) moves nothing, so the scene never shows more than happened.
  */
 internal fun antagonistSite(
     run: WorkflowRun, resting: SpatialPoint, positions: Map<String, SpatialPoint>, attacked: SpatialAttackedTissue? = null, seat: Int = 0,
 ): SpatialPoint {
-    val takeover = run.takeovers.firstOrNull { it.seat == seat }
-    if (takeover == null) {
+    val own = run.takeovers.filter { it.seat == seat }
+    val takeover = own.lastOrNull()
+    // A case is recorded only while it may still take a role, so a recorded one is where it is now.
+    if (takeover == null || attacked != null) {
         val tissue = attacked ?: return resting
         val at = tissuePoint(tissue, positions) ?: return resting
         return if (tissue.stage == com.hereliesaz.geministrator.domain.AntagonistStage.Auditing) at + ANTAGONIST_ATTACK_OFFSET else at
     }
-    // With several takeovers, the steps this one acts in are those the run's own copy of the hive gave its host.
-    val given = run.definitionSnapshot?.tasks.orEmpty().filter { it.roleId == takeover.hostRoleId }.map { it.id }.toSet()
+    // With several takeovers, the steps this one acts in are those the run's own copy of the hive gave its hosts.
+    val hosts = own.map { it.hostRoleId }.toSet()
+    val given = run.definitionSnapshot?.tasks.orEmpty().filter { it.roleId in hosts }.map { it.id }.toSet()
     val acting = run.taskRuns.values.filter {
         it.assignedRoleId == com.hereliesaz.geministrator.domain.BuiltInRoles.Antagonist.id &&
             (run.takeovers.size == 1 || it.taskDefinitionId in given)

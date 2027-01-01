@@ -1459,6 +1459,20 @@ mod tests {
     }
 
     #[test]
+    fn the_antagonists_numbers_are_the_users_and_never_hers() {
+        let s = live();
+        for name in [
+            "antagonist.creaturesPer",
+            "antagonist.takeovers",
+            "antagonist.cases",
+        ] {
+            assert!(VALUES.iter().all(|v| v.0 != name), "{name}");
+            let asked = json!({"op": "value.set", "value": name, "number": 2});
+            assert_eq!(reason(&s, asked), Reason::Rule, "{name}");
+        }
+    }
+
+    #[test]
     fn a_memory_value_is_hers_only_where_the_app_holds_it() {
         let set =
             |name: &str, number: i32| json!({"op": "value.set", "value": name, "number": number});

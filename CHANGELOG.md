@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## You set the Antagonist's numbers (2027-01-01)
+
+- **Added** Swarm › Antagonist: creatures to each Antagonist (1 to 50, normally 5), takeovers each (1 to 3, normally 1) and attempts each (1 to 3, normally 2). A change applies to swarms already under way. The Antagonist's instructions still say one takeover and two attempts. An agent queen cannot change these numbers.
+- **Changed** the core's interface is version 77.
+
 ## Resonance (2027-01-01)
 
 - **Changed** what a creature gains when others take up its work is now called **Resonance**, opposite Echo, and nothing about it is named after food. Its states are Resonant, Faint, Fading and Silent; a role that falls silent can be switched off (Evolve › Decisions › Silent roles).

@@ -230,6 +230,8 @@ fun App(
     // Publishes the keeper's budget-class numbers for the roles that name a class (BudgetClassStore.kt).
     val budgetClasses = remember { BudgetClassStore(com.russhwolf.settings.Settings()) }
     val queenLevelStore = remember { QueenLevelStore(com.russhwolf.settings.Settings()) }
+    // Publishes the user's numbers for the Antagonists (AntagonistSettingsStore.kt).
+    val antagonistSettings = remember { AntagonistSettingsStore(com.russhwolf.settings.Settings()) }
     // The one improvement ledger: the queen's suggestions are rows of it, decided in Messages.
     val improvementStore = remember { SettingsImprovementStore() }
     val queenScoreStore = remember { com.hereliesaz.geministrator.workflow.improvement.SettingsQueenScoreStore() }
@@ -1567,6 +1569,7 @@ fun App(
                         ),
                         tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
                         queen = QueenActions({ queenLevelStore.level }, { queenLevelStore.set(it) }),
+                        antagonist = AntagonistActions({ antagonistSettings.choices }, { antagonistSettings.set(it) }),
                         memory = memoryLayer?.let { layer -> MemoryActions(layer.settings, { change -> scope.launch { layer.updateSettings(change) } }, MemoryKeeperActions(layer, projectFileService, ArtifactFolderHost.service), runtime?.let { rt -> PeerThreadActions { rt.cognitiveEvents(200) } }, runtime?.let { rt -> AgentClaimActions({ rt.collectiveEvidence.snapshot() }, { rt.collectiveEvidence.forget(it) }) }, runtime?.let { rt -> SpecialistActions(rt::collectiveSpecialistProfiles, rt::provisionedSpecialists, rt::specialistRelationships, rt::specialistSkills, rt::provisionSpecialist, rt::specialistRestrictions, rt::restrictSpecialist, rt::specialistRoleTools, rt::restrictSpecialistTools, rt::specialistRoleChoices, rt::workerReliability) }, runtime?.let { rt -> DissentActions(rt::openDissentDisputes, rt::resolveDissent, rt::replicationRecords) }, runtime?.let { rt -> PeerRetentionActions(rt::peerRetention, rt::setPeerRetention) }, habitOffers = HabitOfferActions(
                             offers = {
                                 improvementStore.state().proposals

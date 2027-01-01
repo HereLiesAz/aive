@@ -129,7 +129,7 @@ internal class AntagonistWatch {
         lock.withLock { attacks.getOrPut(runId) { mutableMapOf() }.put(seat, AttackChange(seat, host, stage)) }
     suspend fun leaveAttackEnded(runId: String, seat: Int) =
         lock.withLock { attacks.getOrPut(runId) { mutableMapOf() }.put(seat, AttackChange(seat, null, null)) }
-    /** A case that has reached the queen: one of that Antagonist's two. */
+    /** A case that has reached the queen: one of the few that Antagonist may put. */
     suspend fun leaveCase(runId: String, seat: Int) = lock.withLock { cases.getOrPut(runId) { mutableListOf() }.add(seat) }
     suspend fun take(runId: String): AntagonistLeft = lock.withLock {
         AntagonistLeft(

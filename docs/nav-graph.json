@@ -291,6 +291,11 @@
      "id": "work.artifacts",
      "symbol": "ArtifactsSection",
      "what": "Artifacts: a folder the open project's artifacts are written to"
+    },
+    {
+     "id": "work.antagonist",
+     "symbol": "AntagonistSection",
+     "what": "Antagonist: creatures to each one, and the takeovers and attempts each has"
     }
    ]
   },

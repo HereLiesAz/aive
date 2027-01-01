@@ -134,6 +134,8 @@ pub struct Takeover {
     pub ceiling: Option<u64>,
     /// `hostTokensSpentAtGrant`: what the host spends past this comes out of the ceiling.
     pub host_tokens_at_grant: u64,
+    /// Which of the swarm's Antagonists took it: each brings its own budget once.
+    pub seat: u32,
 }
 
 impl Default for Config {
@@ -2145,6 +2147,7 @@ impl RunMachine {
             .iter()
             .filter(|k| k.role == role)
             .map(|k| Brought {
+                seat: k.seat,
                 ceiling: k.ceiling,
                 host_spent: self.role_tokens(&k.host),
                 host_spent_at_grant: k.host_tokens_at_grant,
@@ -3804,6 +3807,7 @@ mod tests {
                 host: "host".into(),
                 ceiling,
                 host_tokens_at_grant: 100,
+                seat: 0,
             }],
             ..Config::default()
         }
@@ -3896,6 +3900,7 @@ mod tests {
             host: "other".into(),
             ceiling: Some(30),
             host_tokens_at_grant: 0,
+            seat: 1,
         });
         let entries = vec![
             hosted("done", RunStatus::Completed, "antagonist", 60),
