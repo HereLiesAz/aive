@@ -6,7 +6,7 @@ The Claude connector (`connector/`, [`docs/Connector.md`](../docs/Connector.md))
 
 ## Shared reports
 
-Apart from the rooms, the Worker takes the reports people chose to share from **Settings › This device › Share with the maintainer** ([`docs/PRIVACY.md`](../docs/PRIVACY.md#sharing-with-the-maintainer), `src/reports.js`).
+Apart from the rooms, the Worker takes the reports people chose to share from **Settings › This device › Share with the maintainer** ([`docs/PRIVACY.md`](../docs/PRIVACY.md#sharing-with-the-maintainer), `src/reports.js`). Only apps from before 2027-01-01 send here; newer ones post to the controller's `/share-report/aive`, which files a public issue.
 
 | Route | Auth | |
 |---|---|---|

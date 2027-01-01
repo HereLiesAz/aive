@@ -70,7 +70,7 @@ Not part of the Android service above, nor of the A2A server. The desktop app se
 
 `relay/` holds a Cloudflare Worker for reaching The Aive from IDEaz on another device. The Aive (the host) creates a pairing, keeps a WebSocket open to the relay while the user has **Remote access** on, and answers sealed messages from IDEaz (the client). The relay is deployed at `https://aive-relay.hereliesaz.workers.dev` by the central Cloudflare Worker Deploy workflow; this section is the contract both apps follow.
 
-The same Worker also takes the reports people chose to share with the maintainer (`POST /v1/reports`, read back only with the owner's `REPORTS_OWNER_TOKEN`). That is separate from rooms and pairing: see [`relay/README.md`](../relay/README.md#shared-reports) and [`PRIVACY.md`](PRIVACY.md#sharing-with-the-maintainer).
+The same Worker also takes the reports that older apps share with the maintainer (`POST /v1/reports`, read back only with the owner's `REPORTS_OWNER_TOKEN`). That is separate from rooms and pairing: see [`relay/README.md`](../relay/README.md#shared-reports) and [`PRIVACY.md`](PRIVACY.md#sharing-with-the-maintainer).
 
 ### Pairing
 

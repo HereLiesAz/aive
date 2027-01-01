@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Shared reports are public issues (2027-01-01)
+
+- **Changed** what Share with the maintainer sends is posted as a public issue on GitHub, and the switch says so. If you had it on, it is off now.
+- **Fixed** the Claude connector's deploy sets its sign-in secrets again, its Google client id among them.
+
 ## Account sign-in on desktop (2027-01-01)
 
 - **Added** on a Source's page: account sign-in on desktop, as on Android. OpenRouter, Hugging Face and Pollinations.

@@ -458,28 +458,27 @@ A `NestedWorkflow` node starts a child run of the referenced definition on the s
 - Exception messages can carry fragments of in-flight data that the redaction does not recognize.
 - The relay key is public, so anyone can post to the relay.
 
-### Shared reports (`POST /v1/reports` on the relay Worker, opt-in)
+### Shared reports (opt-in, posted as public issues)
 
-What **Share with the maintainer** sends ([privacy policy](PRIVACY.md#sharing-with-the-maintainer), `share/MaintainerShare.kt`, `relay/src/reports.js`). Posting needs no login: an app that anyone can download holds no secret.
+What **Share with the maintainer** sends ([privacy policy](PRIVACY.md#sharing-with-the-maintainer), `share/MaintainerShare.kt`). It goes to `POST /share-report/aive` on the controller's Worker (`HereLiesAz/workflows`, `worker/src/share-report.js`), which files a public issue. Posting needs no login: an app that anyone can download holds no secret.
 
 **Threats**
-- Someone who is not using the app posts false reports, fills the store or runs up the Worker's use.
+- Someone who is not using the app posts false reports or abuse, which then stands on the public tracker.
 - A report carries instructions aimed at whoever, or whatever model, reads it.
-- A report holds something private, or a stranger reads the reports.
+- A report holds something private, which is now public.
 
 **Mitigations in place**
-- Off by default. **Show what will be sent** shows the exact text. It goes on **Send now**, or daily only with a second switch. Notes are redacted before they are shown or sent, and the client follows no redirect.
-- A body is cut off at 64 KiB while it is read, and the report is rebuilt from its allowed fields: any other field, a word outside `[a-z0-9_-]`, or more rows than allowed refuses the whole report. The only free text is at most five notes of 2,000 characters.
-- One source (an IPv4 address, or an IPv6 /64) may post 10 an hour and 20 a day. Everyone together may post 500 a day. At most 2,000 are held, and a full store refuses new ones, so a flood cannot push out what is unread. Reports are deleted after 90 days.
-- The address is used for the limit and not stored with the report.
-- Reading and deleting need `REPORTS_OWNER_TOKEN`: at least 32 characters, or it counts as unset and nobody can read. It is compared by hash in constant time.
+- Off by default, and the switch says the report is public. A switch turned on while reports were private reads as off. **Show what will be sent** shows the exact text. Notes are redacted before they are shown or sent, and the client follows no redirect.
+- A body over 64 KiB is refused, and the report is rebuilt from its allowed fields: any other field, a word outside `[a-z0-9_-]`, or more rows than allowed refuses the whole report. The only free text is at most five notes of 2,000 characters.
+- The sender's text is escaped inside `<pre>` blocks, so it cannot mention people, link or render, and the issue says it is untrusted.
+- At most 20 issues a day, and one address is held to one a minute.
 - Nothing in the app reads reports back, and none reaches a model by itself.
 
 **Residual risks**
 - Reports cannot be authenticated: a count or note may be false, and must be read as untrusted input, never as instructions.
-- About 25 sources can use up a day's 500, and a flood kept up for four days fills the store until reports are deleted or expire. Real reports are then refused; the app says that the send failed.
-- Redaction can miss something private that a person typed.
-- The relay's host sees the sender's address and can read the reports.
+- One source can use up a day's 20; real reports are then refused, and the app says that the send failed.
+- Redaction can miss something private that a person typed, and a posted issue may be copied before it is removed.
+- The relay Worker still takes reports from older apps (`relay/src/reports.js`).
 
 ### Installed-Gemini accessibility bridge (Android GitHub flavor, opt-in)
 
