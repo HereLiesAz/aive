@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## On npm (2027-01-01)
+
+- **Added** `npm install -g @hereliesaz/aive` installs the terminal programs (0.1.0). Not yet installed from there or run.
+
 ## Commands, asked first (2027-01-01)
 
 - **Added** agents can run commands through one tool of the app's. You see each command whole and say no, once, or all from that role for this hive (never an Antagonist's). Model Sources that call tools, Claude Code and Codex have it; on a phone it runs in the hidden Termux runtime ([docs/Commands.md](docs/Commands.md)).
