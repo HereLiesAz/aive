@@ -230,9 +230,9 @@ private suspend fun serve(owner: OwnedEngine?): Int = HeadlessEngine.open(
                     if (owner != null) {
                         // `aive-cli` started this engine and holds its input: the engine lives as long as that stays open.
                         owner.ready(server.address)
-                        // The keeper's approvals come over this same pipe, never over the API (docs/THREAT_MODEL.md).
+                        // What only the keeper may do comes over this same pipe, never over the API (docs/THREAT_MODEL.md).
                         val passphrase = TerminalPassphrase(File(File(HeadlessEngine.defaultDirectory(), "control"), DesktopControlApi.DESK_CHECK_FILE))
-                        owner.follow(OwnedApprovals(engine, passphrase)::answer)
+                        owner.follow(OwnedKeeper(engine, passphrase)::answer)
                     } else if (terminal == null) {
                         // Service/CI/SSH deployments may have no controlling TTY. The server stays alive,
                         // while owner decisions remain inaccessible to every HTTP or agent interface.

@@ -2,6 +2,8 @@ package com.hereliesaz.geministrator.cli
 
 import com.hereliesaz.geministrator.unpackAppDocs
 import com.hereliesaz.geministrator.ApplicationRuntime
+import com.hereliesaz.geministrator.DesktopProviderCredentialStore
+import com.hereliesaz.geministrator.DesktopRepositoryCredentialStore
 import com.hereliesaz.geministrator.KeylessDefaults
 import com.hereliesaz.geministrator.KeylessDefaultsState
 import com.hereliesaz.geministrator.ProviderCatalog
@@ -217,9 +219,13 @@ class HeadlessEngine private constructor(
                 if (appStart) unpackAppDocs(File(directory, "app-docs"))
                 val kept = HeadlessSecrets.kept()
                 val agentSecrets = AgentSecrets(kept, consent)
+                // The `aive` commands also take what the app or `aive-cli` saved on this computer; the environment wins over it.
+                val saved = appStart && !lookOnly
                 val providerCredentials = (if (appStart) HeadlessCredentials.keyless() else emptyMap()) +
+                    (if (saved) DesktopProviderCredentialStore().readAll() else emptyMap()) +
                     HeadlessSecrets.resolve(HeadlessCredentials.providers(env), agentSecrets) + HeadlessSecrets.remoteAgents(kept)
-                val repositoryCredentials = HeadlessSecrets.resolve(HeadlessCredentials.repositories(env), agentSecrets)
+                val repositoryCredentials = (if (saved) DesktopRepositoryCredentialStore().readAll() else emptyMap()) +
+                    HeadlessSecrets.resolve(HeadlessCredentials.repositories(env), agentSecrets)
                 val providers = headlessProviders(providerCredentials, repositoryCredentials, httpClient, agentSecrets) +
                     // A role may prefer this one by id: its steps go to a session of another program that was allowed to work in that role.
                     com.hereliesaz.geministrator.hostbridge.ExternalSessionAgentProvider(bridge.board, bridge.workspaces)

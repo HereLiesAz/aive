@@ -196,6 +196,15 @@ impl ControlClient {
         self.key.as_ref().and_then(|key| key.to_str().ok())
     }
 
+    /// Takes a desk key made before, for an engine started again by the same
+    /// terminal.
+    pub fn hold_desk_key(&mut self, key: &str) -> Result<(), String> {
+        let mut key = HeaderValue::from_str(key).map_err(|e| e.to_string())?;
+        key.set_sensitive(true);
+        self.key = Some(key);
+        Ok(())
+    }
+
     fn check(&self) -> Option<Check> {
         let text = std::fs::read_to_string(self.desk.as_deref()?).ok()?;
         Check::parse(&text)

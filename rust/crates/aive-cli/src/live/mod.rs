@@ -119,6 +119,10 @@ fn drive<B: Backend>(
             }
             app.drawn();
         }
+        // Once what was done has been said.
+        if app.restart {
+            return Ok(());
+        }
         let mut input = backend.poll(WAIT)?;
         while let Some(event) = input {
             let more = app.handle(event, now());
@@ -129,6 +133,28 @@ fn drive<B: Backend>(
             input = backend.poll(Duration::ZERO)?;
         }
     }
+}
+
+/// An engine started again, and the two ends of the talk with it.
+type Again = (Option<engine::Owned>, Sender<Ask>, Receiver<Answer>);
+
+/// Starts the engine again and opens the same doors to it: `key` is the desk
+/// key the passphrase made before.
+fn again(
+    launcher: &engine::Launcher,
+    home: &std::path::Path,
+    key: Option<&str>,
+) -> Result<Again, String> {
+    let (mut client, mut own) = engine::connect(crate::real_env, home, Some(launcher), false)?;
+    if let Some(key) = key {
+        client.hold_desk_key(key)?;
+    }
+    let line = match (own.as_mut(), key) {
+        (Some(engine), Some(key)) => engine.line(key.to_owned()),
+        _ => None,
+    };
+    let (asks, answers) = link::spawn(client, line)?;
+    Ok((own, asks, answers))
 }
 
 /// `aive-cli` with no simulation asked for.
@@ -209,7 +235,8 @@ pub fn run(o: &Options, profile: &Profile) -> i32 {
         _ => None,
     };
     let approver = line.is_some();
-    let (asks, answers) = match link::spawn(client, line) {
+    let key = client.desk_key().map(str::to_owned);
+    let (mut asks, mut answers) = match link::spawn(client, line) {
         Ok(v) => v,
         Err(m) => return fail(&m),
     };
@@ -238,13 +265,33 @@ pub fn run(o: &Options, profile: &Profile) -> i32 {
     let mode = color_mode(output_depth(o, profile, true));
     let started = Instant::now();
     let mut now = move || started.elapsed().as_millis() as u64;
-    let result = drive(
-        guard.backend(),
-        &mut app,
-        (&asks, &answers),
-        (&mut renderer, mode, o.cell_aspect),
-        &mut now,
-    );
+    let result = loop {
+        let ran = drive(
+            guard.backend(),
+            &mut app,
+            (&asks, &answers),
+            (&mut renderer, mode, o.cell_aspect),
+            &mut now,
+        );
+        if ran.is_err() || !app.restart {
+            break ran;
+        }
+        // Only an engine started here is ever started again.
+        let Some(engine) = launcher.as_ref() else {
+            break ran;
+        };
+        drop(own.take());
+        match again(engine, &home, key.as_deref()) {
+            Ok((engine, sent, received)) => {
+                app.owned = engine.is_some();
+                app.approver = engine.is_some() && key.is_some();
+                own = engine;
+                (asks, answers) = (sent, received);
+                app.restarted();
+            }
+            Err(why) => break Err(io::Error::other(why)),
+        }
+    };
     let _ = guard.restore();
     if let Some(bye) = app.farewell() {
         if asks.send(bye).is_ok() {

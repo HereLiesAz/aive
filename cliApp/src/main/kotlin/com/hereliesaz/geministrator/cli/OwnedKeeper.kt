@@ -1,6 +1,11 @@
 package com.hereliesaz.geministrator.cli
 
+import com.hereliesaz.geministrator.DesktopProviderCredentialStore
+import com.hereliesaz.geministrator.DesktopRepositoryCredentialStore
 import com.hereliesaz.geministrator.LiveWorkflowPresentation
+import com.hereliesaz.geministrator.ProviderCatalog
+import com.hereliesaz.geministrator.ProviderEnablement
+import com.hereliesaz.geministrator.RepositoryServiceCatalog
 import com.hereliesaz.geministrator.TerminalPassphrase
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
@@ -11,17 +16,20 @@ import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 
 /**
- * The keeper's approvals from `aive-cli`, over the input of the engine it started (docs/THREAT_MODEL.md). Nothing here is a route: only
- * the holder of that pipe can ask, and only with the desk key the terminal passphrase makes. `show` answers with everything the approval
- * is about and a stamp of it; `approve` must carry that stamp, so what is approved is what was shown.
+ * What only the keeper may do from `aive-cli`, over the input of the engine it started (docs/THREAT_MODEL.md). Nothing here is a route:
+ * only the holder of that pipe can ask, and only with the desk key the terminal passphrase makes. `show` answers with everything an
+ * approval is about and a stamp of it; `approve` must carry that stamp, so what is approved is what was shown. `source` switches a Source
+ * on or off and keeps or forgets its key, which providers take up when the engine next starts.
  */
-internal class OwnedApprovals(private val engine: HeadlessEngine, private val passphrase: TerminalPassphrase) {
+internal class OwnedKeeper(private val engine: HeadlessEngine, private val passphrase: TerminalPassphrase) {
     private class Refused(message: String) : Exception(message)
 
     /** One line from the owner, answered; null for a line that is not a request. */
@@ -32,9 +40,11 @@ internal class OwnedApprovals(private val engine: HeadlessEngine, private val pa
             if (!passphrase.opens(message.text("key"))) throw Refused("That is not the terminal passphrase's key.")
             val show = message["show"] as? JsonObject
             val approve = message["approve"] as? JsonObject
+            val source = message["source"] as? JsonObject
             when {
                 show != null -> shown(show)
                 approve != null -> approved(approve, message.text("stamp"))
+                source != null -> changed(source)
                 else -> throw Refused("Nothing was asked for.")
             }
         } catch (refused: Refused) {
@@ -53,7 +63,26 @@ internal class OwnedApprovals(private val engine: HeadlessEngine, private val pa
 
     private fun JsonObject.text(key: String): String = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
-    private fun no(why: String?): Map<String, kotlinx.serialization.json.JsonElement> =
+    private fun changed(named: JsonObject): Map<String, JsonElement> {
+        val id = named.text("id")
+        val provider = ProviderCatalog.entry(id) != null
+        if (!provider && RepositoryServiceCatalog.entry(id) == null) throw Refused("There is no such Source.")
+        val secret = named.text("secret").trim()
+        when {
+            secret.isNotEmpty() ->
+                if (provider) DesktopProviderCredentialStore().write(id, secret) else DesktopRepositoryCredentialStore().write(id, secret)
+            (named["forget"] as? JsonPrimitive)?.booleanOrNull == true ->
+                if (provider) DesktopProviderCredentialStore().clear(id) else DesktopRepositoryCredentialStore().clear(id)
+            else -> {
+                val on = (named["on"] as? JsonPrimitive)?.booleanOrNull ?: throw Refused("Nothing was asked for.")
+                if (!provider) throw Refused("A repository service is not switched on and off.")
+                ProviderEnablement.set(id, on)
+            }
+        }
+        return mapOf("ok" to JsonPrimitive(true), "said" to JsonPrimitive("Saved."))
+    }
+
+    private fun no(why: String?): Map<String, JsonElement> =
         mapOf("ok" to JsonPrimitive(false), "said" to JsonPrimitive(why ?: "Refused."))
 
     /** The live run and the step that waits in it for a person. */
@@ -69,7 +98,7 @@ internal class OwnedApprovals(private val engine: HeadlessEngine, private val pa
         return swarm to task
     }
 
-    private suspend fun shown(named: JsonObject): Map<String, kotlinx.serialization.json.JsonElement> {
+    private suspend fun shown(named: JsonObject): Map<String, JsonElement> {
         val (swarm, task) = waiting(named)
         val lines = describe(swarm, task)
         return mapOf(
@@ -79,7 +108,7 @@ internal class OwnedApprovals(private val engine: HeadlessEngine, private val pa
         )
     }
 
-    private suspend fun approved(named: JsonObject, stamp: String): Map<String, kotlinx.serialization.json.JsonElement> {
+    private suspend fun approved(named: JsonObject, stamp: String): Map<String, JsonElement> {
         val (swarm, task) = waiting(named)
         if (stamp(describe(swarm, task)) != stamp) throw Refused("It changed while you read it. Open it again.")
         engine.runtime.approveTask(task.taskDefinitionId, swarm.run.id)

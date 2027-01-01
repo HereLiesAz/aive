@@ -50,7 +50,7 @@ Control API** on) and starts nothing.
 | `3` | Swarms | `Enter` opens one: its steps (attempt, Source, tokens), what they left and said, its events. `x` stops it, after a `y`. On the open one, `p` pauses or resumes, `g` or `b` judges it good or poor once it has ended, and `a` answers what a creature asks. `m` lists what it remembers (`Enter` reads one, `/` searches, `n` adds one, `m` reads more, `Esc` back); `t` trains a role from it. |
 | `4` | Creatures | Under the chosen one: what it does, its instructions, and why its Source is failing. `Enter` sets the Source it uses. |
 | `5` | Waiting | What asks for you. `Enter` reads it in full, `j k` or `Space` scroll, and `y` works only once all of it has been drawn. A creature waiting for approval is approved by `y` (on an engine `aive-cli` started, with your passphrase). What another program asks of the engine is allowed by `y` (only if all of it can be drawn) or declined by `n`. |
-| `6` | More | Proposals, schedules, packages, repositories, local agents and settings, to look at. `/` searches the Store; `Enter` on a repository reads how it stands. Desk sessions too, where it holds the desk; `D` removes one. `o` switches a schedule, `n` runs it now; `e` changes a spend cap or a Source's model; `c` checks an MCP server, `D` removes it; `o` switches compute sharing. |
+| `6` | More | Proposals, schedules, packages, repositories, local agents and settings, to look at. `/` searches the Store; `Enter` on a repository reads how it stands. Desk sessions too, where it holds the desk; `D` removes one. `o` switches a schedule, `n` runs it now; `e` changes a spend cap or a Source's model; `c` checks an MCP server, `D` removes it; `o` switches compute sharing. Each Source too: `o` switches it, `e` keeps a key for it (typed hidden), `D` forgets the key; `e` and `D` on the GitHub and GitLab token rows. |
 
 `j k`/arrows move, `[` `]` scroll what is under a list, `Esc` closes, `r` reads
 again, `q` quits. The screen is read
@@ -88,6 +88,15 @@ scripts) show as `?`.
 
 A swarm started here is treated as started by a program: steps that change
 things wait for your approval.
+
+**Keys and Sources.** No key in the environment is needed: on the More screen a
+key typed in `aive-cli` is kept in this computer's protected store (macOS
+Keychain, the Secret Service, Windows DPAPI), the one the app uses, so a key
+saved in either is used by both; one in the environment wins. The engine takes up
+the change by starting again, at once if no swarm is unfinished, otherwise the
+next time. Where the computer has no protected store (a server without a Secret
+Service), keys come from the environment. Like approving, this needs the engine
+`aive-cli` started and your passphrase.
 
 **Approving** works on an engine `aive-cli` started, after your passphrase: it
 goes down that engine's input, never over the API, and covers creatures waiting

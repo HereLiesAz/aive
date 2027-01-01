@@ -13,6 +13,10 @@ use serde_json::{json, Value};
 
 /// What the keeper alone reads: caps, models, MCP servers and compute.
 const DEVICE: &str = "/keeper/device";
+/// Every Source there is, on or off.
+const SOURCES: &str = "/sources";
+/// The repository services a token is kept for.
+const TOKENS: [(&str, &str); 2] = [("github", "GitHub"), ("gitlab", "GitLab")];
 /// The Store's section.
 const STORE: &str = "/packages";
 /// The longest model name the app takes.
@@ -20,12 +24,13 @@ const MODEL_MAX: usize = 200;
 
 /// What is read for the screen: path, the key its list is under, and the word
 /// for one of them.
-const SECTIONS: [(&str, &str, &str); 6] = [
+const SECTIONS: [(&str, &str, &str); 7] = [
     ("/proposals", "requests", "Proposal"),
     ("/schedules", "schedules", "Schedule"),
     ("/packages", "packages", "Package"),
     ("/repositories", "repositories", "Repository"),
     ("/agents", "agents", "Agent"),
+    (SOURCES, "sources", "Source"),
     ("/settings", "", "Setting"),
 ];
 
@@ -153,6 +158,14 @@ impl Live {
                 if let Some(on) = item["on"].as_bool() {
                     name = format!("{name}  {}", if on { "on" } else { "off" });
                 }
+                if path == SOURCES {
+                    let on = if item["enabled"] == false {
+                        "off"
+                    } else {
+                        "on"
+                    };
+                    name = format!("{name}  {on}");
+                }
                 if let Some(installed) = item["installed"].as_bool() {
                     let state = match (installed, item["enabled"] == true) {
                         (false, _) => "not installed",
@@ -166,6 +179,13 @@ impl Live {
                     name = format!("{name}  {status}");
                 }
                 out.push((row(id, word, &name), item.clone()));
+            }
+        }
+        // Kept down the keeper's line, so offered only where there is one.
+        if self.approver {
+            for (id, name) in TOKENS {
+                let row = row(format!("token:{id}"), "Token", name);
+                out.push((row, json!({ "id": id, "name": name })));
             }
         }
         match self.listings.get(DEVICE) {
@@ -237,6 +257,9 @@ impl Live {
         let Some(chosen) = self.chosen_in_list() else {
             return Vec::new();
         };
+        if chosen.starts_with("/sources:") || chosen.starts_with("token:") {
+            return self.source_key(k, &chosen);
+        }
         if !self.keeper || chosen.starts_with("session:") {
             if k == Key::Char('D') {
                 self.remove_session();
@@ -339,6 +362,50 @@ impl Live {
             } else {
                 return vec![ask];
             }
+        }
+        Vec::new()
+    }
+
+    /// `o` switches a Source, `e` keeps a key for it and `D` forgets it.
+    fn source_key(&mut self, k: Key, chosen: &str) -> Vec<Ask> {
+        if !matches!(k, Key::Char('o' | 'e' | 'D')) {
+            return Vec::new();
+        }
+        if !self.approver {
+            self.note = if self.owned {
+                "That needs your terminal passphrase: start aive-cli again and type it."
+            } else {
+                "Not changed from here: use `aive sources` where the engine runs, or the app."
+            }
+            .into();
+            return Vec::new();
+        }
+        let Some((_, item)) = self.items().into_iter().find(|(row, _)| row.id == chosen) else {
+            return Vec::new();
+        };
+        let id = first(&item, &["id"]).to_owned();
+        let name = first(&item, &["name", "id"]).to_owned();
+        let token = chosen.starts_with("token:");
+        match k {
+            Key::Char('o') if !token => {
+                let on = item["enabled"] == false;
+                let message = json!({ "source": { "id": id, "on": on } });
+                return vec![Ask::line(Tag::Source, message)];
+            }
+            Key::Char('e') => {
+                self.note.clear();
+                self.mode = super::app::Mode::Secret {
+                    source: id,
+                    name,
+                    text: String::new(),
+                };
+            }
+            Key::Char('D') => {
+                let message = json!({ "source": { "id": id, "forget": true } });
+                let ask = Ask::line(Tag::Source, message);
+                self.ask_first(format!("Forget the key kept for {name}?"), ask);
+            }
+            _ => {}
         }
         Vec::new()
     }
@@ -474,6 +541,29 @@ mod tests {
             0,
         );
         assert!(app.more_detail().contains(&"branch: main".to_owned()));
+    }
+
+    #[test]
+    fn a_source_is_switched_and_given_a_key_down_the_keepers_line() {
+        let listed = json!({ "sources": [{ "id": "openai", "name": "OpenAI", "enabled": true }] });
+        let mut app = more("/sources", listed);
+        assert!(press(&mut app, &[Key::Char('o')]).is_empty());
+        assert!(app.note.contains("aive sources"), "{}", app.note);
+
+        app.approver = true;
+        let asks = press(&mut app, &[Key::Char('o')]);
+        assert_eq!(asks[0].method, super::super::link::LINE);
+        assert_eq!(
+            serde_json::from_str::<Value>(asks[0].body.as_deref().unwrap()).unwrap(),
+            json!({ "source": { "id": "openai", "on": false } })
+        );
+        let typed = [Key::Char('e'), Key::Char('s'), Key::Char('k'), Key::Enter];
+        let asks = press(&mut app, &typed);
+        assert_eq!(
+            serde_json::from_str::<Value>(asks[0].body.as_deref().unwrap()).unwrap(),
+            json!({ "source": { "id": "openai", "secret": "sk" } })
+        );
+        assert_eq!(app.mode, Mode::Browse);
     }
 
     #[test]

@@ -399,6 +399,7 @@ fn footer(fb: &mut FrameBuffer, app: &Live) {
             "up/down field   left/right choose   Space tick   Enter send   Esc leave".into()
         }
         (Mode::Confirm { .. }, _) => "y yes   any other key leaves it".into(),
+        (Mode::Secret { .. }, _) => "Enter keep it   Esc cancel".into(),
         (Mode::ConfirmQuit { .. }, _) => "y quit   any other key stays".into(),
         (Mode::Browse, Screen::World) => "h j k l orbit   + - zoom   Tab creature   q quit".into(),
         (Mode::Browse, Screen::Hives) if app.inside_hive().is_some() && app.keeper => {
@@ -551,6 +552,13 @@ pub fn draw(fb: &mut FrameBuffer, app: &Live, renderer: &mut Renderer, cell_aspe
                 }
             }
             Mode::Form(form) => draw_form(fb, form, w, body),
+            Mode::Secret { name, text, .. } => {
+                put(fb, 0, 2, &format!("Key for {name}"), INK, FLAG_BOLD);
+                let hint = "Kept in this computer's protected store, as the app keeps it.";
+                put(fb, 0, 3, hint, FAINT, 0);
+                let typed = "*".repeat(text.chars().count().min(w.saturating_sub(1)));
+                put(fb, 0, 5, &format!("{typed}_"), INK, 0);
+            }
             Mode::ConfirmQuit { .. } => {
                 let ask = format!(
                     "Quit? The engine stops with this screen, and {} unfinished swarm(s) with it. They go on at the next start. To keep them going without this screen, run `aive serve` first.",

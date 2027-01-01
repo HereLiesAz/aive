@@ -35,6 +35,8 @@ pub enum Tag {
     Approvals,
     /// Everything one waiting approval is about, by its row.
     Waiting(String),
+    /// A Source switched, or its key kept or forgotten.
+    Source,
     /// The keeper desk (`aive serve` only).
     Desk,
     /// Letting go of the desk on leaving.

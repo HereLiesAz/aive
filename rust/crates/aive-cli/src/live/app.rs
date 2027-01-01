@@ -86,6 +86,15 @@ pub enum Mode {
     },
     /// Filling in a hive or a creature.
     Form(Box<Form>),
+    /// Typing a key to keep for a Source; it is never drawn.
+    Secret {
+        /// The Source.
+        source: String,
+        /// Its name.
+        name: String,
+        /// What is typed so far.
+        text: String,
+    },
     /// Asking before leaving stops the engine with swarms still going.
     ConfirmQuit {
         /// The question has been on screen.
@@ -110,6 +119,9 @@ pub struct Row {
     /// The line.
     pub text: String,
 }
+
+/// The longest key taken for a Source.
+const SECRET_MAX: usize = 4_096;
 
 /// What one waiting approval is about, as the engine told it down the keeper's
 /// line.
@@ -137,6 +149,8 @@ pub struct Live {
     pub approver: bool,
     /// The approval being read.
     pub approval: Option<Approval>,
+    /// The engine is to be started again, to take up what was changed.
+    pub restart: bool,
     /// The screen shown.
     pub screen: Screen,
     /// What the keys are doing.
@@ -463,6 +477,46 @@ impl Live {
         self.dirty = true;
     }
 
+    /// Providers are read when the engine starts: it is started again at once
+    /// when that stops nothing.
+    fn source_changed(&mut self) {
+        self.forget_read();
+        if self.going() == 0 {
+            self.restart = true;
+            self.note = "Saved. Starting the engine again...".into();
+        } else {
+            self.note = "Saved. It takes effect when aive-cli starts again.".into();
+        }
+    }
+
+    fn type_secret(&mut self, k: Key, source: String, name: String, mut text: String) -> Vec<Ask> {
+        match k {
+            Key::Esc => return Vec::new(),
+            Key::Enter if !text.trim().is_empty() => {
+                let message = json!({ "source": { "id": source, "secret": text.trim() } });
+                return vec![Ask::line(Tag::Source, message)];
+            }
+            Key::Backspace => {
+                text.pop();
+            }
+            Key::Char(c) if text.len() < SECRET_MAX => text.push(c),
+            _ => {}
+        }
+        self.mode = Mode::Secret { source, name, text };
+        Vec::new()
+    }
+
+    /// The engine has been started again: what was read from the last one is
+    /// read anew.
+    pub fn restarted(&mut self) {
+        self.restart = false;
+        self.sources_read = false;
+        self.approval = None;
+        self.forget_read();
+        self.note = "The engine has started again.".into();
+        self.dirty = true;
+    }
+
     /// The rows of the screen shown.
     pub fn rows(&self) -> Vec<Row> {
         let row = |id: &str, text: String| Row {
@@ -740,6 +794,11 @@ impl Live {
                 self.dirty = true;
                 return Vec::new();
             }
+            (Err(why), Tag::Source) => {
+                self.note = why;
+                self.dirty = true;
+                return Vec::new();
+            }
             (Err(why), Tag::Role(id)) => {
                 self.role_details.insert(id.clone(), Value::Null);
                 self.note = why;
@@ -803,6 +862,7 @@ impl Live {
             }
             Tag::Approvals => set(&mut self.approvals, value, &mut self.dirty),
             Tag::Waiting(row) => self.took_approval(&row, &value),
+            Tag::Source => self.source_changed(),
             Tag::Desk => {
                 self.dirty |= !self.desk_trouble.is_empty();
                 self.desk_trouble.clear();
@@ -927,6 +987,7 @@ impl Live {
                     Mode::Browse => self.browse(k, now_ms),
                     Mode::Objective { hive, text } => self.typing(k, hive, text),
                     Mode::Request { id, scroll, read } => self.read_request(k, id, scroll, read),
+                    Mode::Secret { source, name, text } => self.type_secret(k, source, name, text),
                     // A yes to a question not yet drawn is not a yes.
                     mode @ (Mode::Confirm { shown: false, .. }
                     | Mode::ConfirmStop { shown: false, .. }
