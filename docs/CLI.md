@@ -14,7 +14,7 @@ sh scripts/install-cli.sh                # Linux, macOS
 powershell -File scripts/install-cli.ps1 # Windows
 ~~~
 
-Each fetches the newest release's `aive-cli-<version>-<platform>.tar.gz`. **No release carries it yet, and the npm package is not published.** Build one for this computer (JDK 21 and Rust) and give it to the installer:
+Each fetches the newest release's `aive-cli-<version>-<platform>.tar.gz`. Releases carry it for Linux x86-64, Windows x86-64 and macOS on Apple silicon; **the npm package is not published yet.** For another computer, or to try a change, build one (JDK 21 and Rust) and give it to the installer:
 
 ~~~sh
 ./gradlew :cliApp:standaloneCli          # cliApp/build/standalone/

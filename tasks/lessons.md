@@ -183,4 +183,4 @@ Az agreed to "replace the file with a passphrase ... the app keeps only a scramb
 
 ## Look at main before merging on top of it (2027-01-01)
 
-#2094 put an `import` above `@file:Suppress` in `shared/build.gradle.kts`; nothing built, and #2095 and #2096 were merged on top without looking. Rule: after editing a build script by program, read its first lines (a `@file:` annotation comes before every import); and read main's check runs before the next merge.
+#2094 put an `import` above `@file:Suppress` in `shared/build.gradle.kts`; nothing built, and #2095 and #2096 were merged on top without looking. Rule: after editing a build script by program, read its first lines (a `@file:` annotation comes before every import); and read main's results after each merge, without holding the next merge for them.

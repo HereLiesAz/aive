@@ -620,6 +620,31 @@ jobs:
           path: ${{ matrix.path }}
           if-no-files-found: error
 
+      # `aive` and `aive-cli` with their own Java runtime (docs/CLI.md). A failure here leaves the installers and the release alone:
+      # the release then carries no archive for this platform.
+      - name: Package and try the terminal programs
+        id: cli
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew -Papp.versionName="$AIVE_VERSION" -Paive.native=require :cliApp:standaloneCli
+          # Unpack what was packed and run both programs from it.
+          mkdir "$RUNNER_TEMP/cli-check"
+          cd cliApp/build/standalone
+          tar -xzf aive-cli-*.tar.gz -C "$RUNNER_TEMP/cli-check"
+          "$RUNNER_TEMP/cli-check/aive-cli/bin/aive-cli" --help
+          cd "$RUNNER_TEMP/cli-check/aive-cli"
+          runtime/bin/java -cp "lib/*" com.hereliesaz.geministrator.cli.MainKt --help
+
+      - name: Upload the terminal programs
+        if: steps.cli.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aive-cli-${{ matrix.platform }}
+          path: cliApp/build/standalone/aive-cli-*.tar.gz
+          if-no-files-found: error
+
 
   release:
     name: Publish patch-grouped release
@@ -661,6 +686,13 @@ jobs:
         with:
           name: aive-desktop-macos
           path: release-input/macos
+
+      - name: Download the terminal programs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: aive-cli-*
+          merge-multiple: true
+          path: release-input/cli
 
       - name: Download release notes
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -709,6 +741,16 @@ jobs:
           cp "$DEB_SOURCE" "release-files/TheAive-${VERSION_NAME}.deb"
           cp "$MSI_SOURCE" "release-files/TheAive-${VERSION_NAME}.msi"
           cp "$DMG_SOURCE" "release-files/TheAive-${VERSION_NAME}.dmg"
+
+          # Named for the release, so the installers find the newest by version (scripts/install-cli.*, cliApp/npm).
+          for platform in linux-x86_64 windows-x86_64 macos-aarch64; do
+            CLI_SOURCE=$(find release-input -type f -name "aive-cli-*-${platform}.tar.gz" -print -quit)
+            if [ -z "$CLI_SOURCE" ]; then
+              echo "::warning::No terminal programs for ${platform} in this release"
+              continue
+            fi
+            cp "$CLI_SOURCE" "release-files/aive-cli-${VERSION_NAME}-${platform}.tar.gz"
+          done
 
           NOTES_SOURCE=$(find release-input/notes -type f -name 'default.txt' -print -quit)
           {

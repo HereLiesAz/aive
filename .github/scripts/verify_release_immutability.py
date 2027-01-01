@@ -4,7 +4,7 @@
 Scope: the forbidden-command scan covers EVERY workflow under .github/workflows (a release could be
 edited or deleted from any of them), while the version/asset fragments are specific to
 multiplatform.yml, the only workflow that builds and publishes the four-part-versioned release
-assets (APK, DEB, MSI, DMG). The Play bundle is versioned by versionCode, not by file name, so it
+assets (APK, DEB, MSI, DMG and the terminal program archives). The Play bundle is versioned by versionCode, not by file name, so it
 has no name fragment to check. The signed GitHub APK is built and uploaded by multiplatform.yml. Also checks
 that every artifact a workflow downloads is uploaded by a step in that same workflow.
 """
@@ -93,6 +93,8 @@ def main():
             "MSI release asset does not contain the full four-part version",
         'release-files/TheAive-${VERSION_NAME}.dmg':
             "DMG release asset does not contain the full four-part version",
+        'release-files/aive-cli-${VERSION_NAME}-${platform}.tar.gz':
+            "terminal program archives do not carry the full four-part version the installers sort by",
     }
 
     for name, text in all_workflows.items():
