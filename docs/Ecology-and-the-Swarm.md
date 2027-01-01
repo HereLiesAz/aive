@@ -30,6 +30,9 @@ What a life event is read from today:
 | Roaming | The run moving on to the next task of the same role |
 | The Antagonist's attack and takeover | The run's record of its case and its grant |
 | Spores and the clerks | Memory nodes made from a finished task's episodes |
+| Capillary: a vein through the creatures a Source feeds | The provider each task was assigned to |
+| Blood moving along a vein | One of that provider's tasks is being worked on |
+| A dim, still vein | The run has finished, or all of that provider's tasks have |
 | Violet light from one creature to another | A delivered note, for twelve seconds after it |
 | Violet glow on the receiver | The note asked for a skill and the app chose this creature for it |
 | Red glow on the queen and two creatures | A dispute between them is being settled |
@@ -54,11 +57,7 @@ These are read by `TissueLife.kt`, and drawn as [marks and strands](#light-in-th
 
 No record is unknown, not healthy: a provider with too few times on record is never called slow, and a session that reports nothing left out may not have been able to say. None of this is told to an agent, and it changes no routing, spending or approval.
 
-Intended, and not built. It must not be drawn from anything else:
-
-| Life event | Would be read from | What is missing |
-|---|---|---|
-| Capillaries | The provider each task was assigned to (`TissueScene.capillaries` holds it) | A form for a vessel in the spatial world |
+The veins' look is in [the art spec](Creature-Art-Spec.md#the-veins-capillaries). Only the veins of Sources and their pulses say anything: the faint vessels behind them are scenery.
 
 Of the keeper's own acts, the world has approving, rejecting and talking, the spend caps (Evolve › Sources), connecting a Source, and holding and releasing a creature's output (its card, while the swarm runs). Detaching a creature from a running swarm has no control.
 

@@ -23,6 +23,7 @@ pub mod sphere;
 pub mod substrate;
 pub mod tardigrade;
 pub mod tube;
+pub mod veins;
 
 pub use builder::Builder;
 pub use tube::{tube_frames, tube_segments, Frame, Tube, SEGMENT_FLOATS};

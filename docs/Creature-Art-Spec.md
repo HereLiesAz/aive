@@ -41,6 +41,20 @@ A black, wet, glossy, tightly ribbed worm with a ring of long, thin, forward-ang
 
 Teal-green, with purple-blue haze in places and warm orange glows behind; heavy blur on whatever is near; large soft orange bokeh; orange sparks drifting.
 
+## The veins (capillaries)
+
+One vein tree for each Source, approved by the keeper from this study ("Build it like this"). In the keeper's words: "They're veins." "Think the veins visible on an eyeball." "They need to be more sparse and spread out. These look like they're leading to the creatures, rather than looking like the creatures are just in the tree at various locations."
+
+![the vein study](references/capillaries/study.png)
+
+- Sparse, wandering, thin and crooked. A trunk comes in from outside the world, forks a few times and ends in hairs. There is dark between the branches.
+- Red, with fainter vessels beneath that are out of focus.
+- The creatures sit at various places along the branches of the Source that feeds them, and the branches carry on past them. The vein is not a wire to each creature.
+- The Source's name sits beside its vein where it enters, never upside down.
+- Short bright pulses travel along it only while that Source feeds running work. A finished Source's vein stays, dim and still. A Source with more work has a thicker vein.
+
+Where it lands: `rust/crates/aive-core/src/mesh/veins.rs` grows and builds the trees; `SpatialVeins.kt` decides which Sources have one, their pulses and where their names go. The layout places the creatures and the trees grow through those places: a limb passes just behind each creature its Source feeds, and a tree keeps clear of the queen and of creatures its Source does not feed. The shape comes from the Source, the workflow and where its creatures are, so it is the same each time the hive is opened; a creature added to a running swarm adds to the tree. With reduced motion there are no pulses.
+
 ## Settled with the keeper
 
 - The eight-legged glowing body is ignored. Of the tardigrade images, the other one is the better, and it is the clerk's look.

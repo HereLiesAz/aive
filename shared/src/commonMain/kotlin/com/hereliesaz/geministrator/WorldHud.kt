@@ -54,6 +54,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -147,6 +149,16 @@ internal data class HudLabel(
     val blur: Float = 0f,
 )
 
+/** A Source's name beside its vein: where, as fractions of the world's box, turned by [degrees] to run along it. */
+internal data class HudVeinName(
+    val id: String, val x: Float, val y: Float, val degrees: Float, val text: String,
+    /** The name and the creatures the Source feeds, as read aloud. */
+    val description: String,
+    val finished: Boolean,
+    /** As [HudLabel.blur], at the point of the vein the name is beside. */
+    val blur: Float = 0f,
+)
+
 /** The widest a name is blurred, in dp: past this its words are gone and the blur only costs; a limit of the renderer, as the lens's own widest disc is. */
 internal const val HUD_LABEL_MAX_BLUR_DP = 20f
 
@@ -195,6 +207,8 @@ internal class HudModel(
     val waiting: List<HudWaiting> = emptyList(),
     /** The places there is something to do in right now, in navigation order; only these are drawn. */
     val places: List<HudPlace> = listOf(HudPlace.Swarm, HudPlace.Memory),
+    /** The Sources' names, along their veins. */
+    val veins: List<HudVeinName> = emptyList(),
 )
 
 internal class HudCommands(
@@ -330,6 +344,7 @@ internal fun hudCaps(size: Int = 10, color: Color = Dim): TextStyle = capsStyle(
 internal fun WorldHud(model: HudModel, commands: HudCommands, workspace: Boolean, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
+        HudVeinNames(model.veins, maxWidth, maxHeight)
         HudLabels(model.labels, maxWidth, maxHeight, hideSelectedLine = !workspace)
         // The names float over the world, where the creatures are; the controls keep clear of the system bars, the camera cutout and the keyboard.
         // The prompts stand in the middle of the bottom; on a window wide enough that the desktop's card at the right cannot meet them, the card
@@ -346,6 +361,39 @@ internal fun WorldHud(model: HudModel, commands: HudCommands, workspace: Boolean
 }
 
 // ---- Labels ------------------------------------------------------------------------------------------------------------------
+
+/** Each Source's name, written along its vein and just above it. A box centred on the vein is turned, and the words stand in its upper half. */
+@Composable
+private fun HudVeinNames(names: List<HudVeinName>, width: Dp, height: Dp) {
+    val placed = ArrayList<HudVeinName>()
+    for (n in names) {
+        if (placed.none { kotlin.math.abs(it.x - n.x) * width.value < 120f && kotlin.math.abs(it.y - n.y) * height.value < 28f }) placed += n
+    }
+    for (n in placed) {
+        val blurDp = hudLabelBlurDp(n.blur)
+        val soft = if (blurDp > 0f) Modifier.blur(blurDp.dp, BlurredEdgeTreatment.Unbounded) else Modifier
+        Box(
+            Modifier.offset {
+                IntOffset((n.x * width.toPx()).toInt() - VEIN_NAME_WIDTH.roundToPx() / 2, (n.y * height.toPx()).toInt() - VEIN_NAME_HEIGHT.roundToPx() / 2)
+            }.size(VEIN_NAME_WIDTH, VEIN_NAME_HEIGHT).graphicsLayer { rotationZ = n.degrees }.then(soft),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Text(
+                n.text, modifier = Modifier.semantics { contentDescription = n.description },
+                style = TextStyle(
+                    fontFamily = serif(), fontSize = 16.sp, color = if (n.finished) VeinNameFinished else VeinName,
+                    shadow = Shadow(Color.Black, blurRadius = 8f),
+                ),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private val VeinName = Color(0xF2FFD6DE)
+private val VeinNameFinished = Color(0x99BEAAB4)
+private val VEIN_NAME_WIDTH = 220.dp
+private val VEIN_NAME_HEIGHT = 44.dp
 
 @Composable
 private fun HudLabels(labels: List<HudLabel>, width: Dp, height: Dp, hideSelectedLine: Boolean) {

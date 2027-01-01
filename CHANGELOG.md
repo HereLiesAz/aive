@@ -12,6 +12,13 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 - The owner reports the on-screen checks done: Windows drawing, the world against the art references, large fonts and reduced motion.
 
+## Veins (2027-01-01)
+
+- **Added** each Source that feeds a creature now has a vein in the world: sparse, thin and red, coming in from outside, with the creatures it feeds at places along its branches and fainter vessels behind. The Source's name runs beside it.
+- **Added** short bright pulses travel a vein while its Source feeds running work. A finished Source's vein stays, dim and still. Reduced motion shows no pulses.
+- **Changed** the core's interface is version 82. Tests not run, Kotlin not compiled.
+
+
 ## The Store's keys come with the app (2027-01-01)
 
 - **Changed** the keys of azphalt.store are built in, so a first visit cannot substitute others. Keys a device kept or accepted for it before are no longer read. A new key of the store arrives in an update of the app, and the Store screen says so.

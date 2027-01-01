@@ -36,6 +36,7 @@ The signatures are in the source files; this is what each is for.
 | `build_mycelium`, `build_mycelium_between` | The memory network's strands as instances of small templates, not vertices. |
 | `build_agent_mesh`, `build_antagonist_mesh`, `build_queen_mesh`, `build_tardigrade_mesh`, `build_marker_mesh`, `build_spore_bead_mesh`, `build_tissue_cords_mesh` | The bodies, the selection marker and the tissue between bodies. |
 | `build_substrate_layout`, `build_substrate_deep_layout`, `build_substrate_bokeh` | The near biosphere (at most 68 cells), the far water (180) and the bokeh (110). |
+| `grow_veins`, `build_veins_mesh` | The Sources' vein trees, grown from where the creatures are, and their vertices. Kotlin keeps the paths: names and pulses follow them. |
 
 ### Memory (`memory.rs`, `bank.rs`, `consolidate.rs`, `lexical.rs`, `assoc_web.rs`)
 

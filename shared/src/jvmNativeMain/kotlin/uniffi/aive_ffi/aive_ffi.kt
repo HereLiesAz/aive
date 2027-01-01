@@ -980,6 +980,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_read_run_signals(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_build_veins_mesh(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_grow_veins(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_cancelled_task_flags(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_check_fork(
@@ -1600,6 +1604,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_read_run_signals(`facts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_build_veins_mesh(`points`: RustBuffer.ByValue,`radii`: RustBuffer.ByValue,`pointCounts`: RustBuffer.ByValue,`tones`: RustBuffer.ByValue,`keepEvery`: Int,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_func_grow_veins(`bodies`: RustBuffer.ByValue,`sources`: RustBuffer.ByValue,`seed`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_cancelled_task_flags(`run`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_check_fork(`journalLen`: Long,`tick`: Long,`roleBudgets`: RustBuffer.ByValue,`stepAllowance`: RustBuffer.ByValue,`objective`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -2074,6 +2082,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_read_run_signals() and 0xFFFF) != 3760) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_build_veins_mesh() and 0xFFFF) != 16015) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_grow_veins() and 0xFFFF) != 42104) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_cancelled_task_flags() and 0xFFFF) != 15759) {
@@ -18063,6 +18077,195 @@ public object FfiConverterTypeUiRecordView: FfiConverterRustBuffer<UiRecordView>
 
 
 /**
+ * A creature, or the queen, as the trees see it.
+ */
+data class VeinBodyRecord (
+    /**
+     * Its place.
+     */
+    var `position`: PointRecord
+    , 
+    /**
+     * Its radius.
+     */
+    var `radius`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVeinBodyRecord: FfiConverterRustBuffer<VeinBodyRecord> {
+    override fun read(buf: ByteBuffer): VeinBodyRecord {
+        return VeinBodyRecord(
+            FfiConverterTypePointRecord.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: VeinBodyRecord) = (
+            FfiConverterTypePointRecord.allocationSize(value.`position`) +
+            FfiConverterFloat.allocationSize(value.`radius`)
+    )
+
+    override fun write(value: VeinBodyRecord, buf: ByteBuffer) {
+            FfiConverterTypePointRecord.write(value.`position`, buf)
+            FfiConverterFloat.write(value.`radius`, buf)
+    }
+}
+
+
+
+/**
+ * One Source and the creatures it feeds.
+ */
+data class VeinSourceRecord (
+    /**
+     * Seeds the tree's shape.
+     */
+    var `seed`: kotlin.Int
+    , 
+    /**
+     * Which way the trunk comes in.
+     */
+    var `slot`: kotlin.UInt
+    , 
+    /**
+     * How much work it has.
+     */
+    var `work`: kotlin.UInt
+    , 
+    /**
+     * Indices into the bodies sent.
+     */
+    var `fed`: List<kotlin.UInt>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVeinSourceRecord: FfiConverterRustBuffer<VeinSourceRecord> {
+    override fun read(buf: ByteBuffer): VeinSourceRecord {
+        return VeinSourceRecord(
+            FfiConverterInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: VeinSourceRecord) = (
+            FfiConverterInt.allocationSize(value.`seed`) +
+            FfiConverterUInt.allocationSize(value.`slot`) +
+            FfiConverterUInt.allocationSize(value.`work`) +
+            FfiConverterSequenceUInt.allocationSize(value.`fed`)
+    )
+
+    override fun write(value: VeinSourceRecord, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`seed`, buf)
+            FfiConverterUInt.write(value.`slot`, buf)
+            FfiConverterUInt.write(value.`work`, buf)
+            FfiConverterSequenceUInt.write(value.`fed`, buf)
+    }
+}
+
+
+
+/**
+ * One grown vessel.
+ */
+data class VesselRecord (
+    /**
+     * Index into the sources sent; none for a deep vessel.
+     */
+    var `source`: kotlin.UInt?
+    , 
+    /**
+     * What it is.
+     */
+    var `part`: VesselPart
+    , 
+    /**
+     * The vessel a limb grows from, by index into the returned list.
+     */
+    var `parent`: kotlin.UInt?
+    , 
+    /**
+     * The point of the parent it grows from.
+     */
+    var `parentAt`: kotlin.UInt
+    , 
+    /**
+     * x, y, z for every point, root to tip.
+     */
+    var `points`: List<kotlin.Float>
+    , 
+    /**
+     * The radius at each point.
+     */
+    var `radii`: List<kotlin.Float>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVesselRecord: FfiConverterRustBuffer<VesselRecord> {
+    override fun read(buf: ByteBuffer): VesselRecord {
+        return VesselRecord(
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterTypeVesselPart.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceFloat.read(buf),
+            FfiConverterSequenceFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: VesselRecord) = (
+            FfiConverterOptionalUInt.allocationSize(value.`source`) +
+            FfiConverterTypeVesselPart.allocationSize(value.`part`) +
+            FfiConverterOptionalUInt.allocationSize(value.`parent`) +
+            FfiConverterUInt.allocationSize(value.`parentAt`) +
+            FfiConverterSequenceFloat.allocationSize(value.`points`) +
+            FfiConverterSequenceFloat.allocationSize(value.`radii`)
+    )
+
+    override fun write(value: VesselRecord, buf: ByteBuffer) {
+            FfiConverterOptionalUInt.write(value.`source`, buf)
+            FfiConverterTypeVesselPart.write(value.`part`, buf)
+            FfiConverterOptionalUInt.write(value.`parent`, buf)
+            FfiConverterUInt.write(value.`parentAt`, buf)
+            FfiConverterSequenceFloat.write(value.`points`, buf)
+            FfiConverterSequenceFloat.write(value.`radii`, buf)
+    }
+}
+
+
+
+/**
  * One link of the Memory Web (Kotlin `WebEdge`).
  */
 data class WebEdgeRecord (
@@ -24950,6 +25153,104 @@ public object FfiConverterTypeVerdictKind: FfiConverterRustBuffer<VerdictKind> {
 
 
 /**
+ * What a vessel is in its tree.
+ */
+
+enum class VesselPart {
+    
+    /**
+     * From outside the world to the first fork.
+     */
+    TRUNK,
+    /**
+     * A main branch.
+     */
+    LIMB,
+    /**
+     * A fork down to a hair.
+     */
+    TWIG,
+    /**
+     * Behind everything, of no Source.
+     */
+    DEEP;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVesselPart: FfiConverterRustBuffer<VesselPart> {
+    override fun read(buf: ByteBuffer) = try {
+        VesselPart.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: VesselPart) = 4UL
+
+    override fun write(value: VesselPart, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * How a vessel is coloured (`veins::Tone`).
+ */
+
+enum class VesselTone {
+    
+    /**
+     * Of a Source with work.
+     */
+    LIVE,
+    /**
+     * Of a Source that has finished.
+     */
+    FINISHED,
+    /**
+     * Behind everything.
+     */
+    DEEP;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVesselTone: FfiConverterRustBuffer<VesselTone> {
+    override fun read(buf: ByteBuffer) = try {
+        VesselTone.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: VesselTone) = 4UL
+
+    override fun write(value: VesselTone, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Kotlin `WorkflowRunStatus`.
  */
 
@@ -28488,6 +28789,90 @@ public object FfiConverterSequenceTypeUiRecordView: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeVeinBodyRecord: FfiConverterRustBuffer<List<VeinBodyRecord>> {
+    override fun read(buf: ByteBuffer): List<VeinBodyRecord> {
+        val len = buf.getInt()
+        return List<VeinBodyRecord>(len) {
+            FfiConverterTypeVeinBodyRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<VeinBodyRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeVeinBodyRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<VeinBodyRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeVeinBodyRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeVeinSourceRecord: FfiConverterRustBuffer<List<VeinSourceRecord>> {
+    override fun read(buf: ByteBuffer): List<VeinSourceRecord> {
+        val len = buf.getInt()
+        return List<VeinSourceRecord>(len) {
+            FfiConverterTypeVeinSourceRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<VeinSourceRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeVeinSourceRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<VeinSourceRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeVeinSourceRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeVesselRecord: FfiConverterRustBuffer<List<VesselRecord>> {
+    override fun read(buf: ByteBuffer): List<VesselRecord> {
+        val len = buf.getInt()
+        return List<VesselRecord>(len) {
+            FfiConverterTypeVesselRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<VesselRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeVesselRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<VesselRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeVesselRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeWebEdgeRecord: FfiConverterRustBuffer<List<WebEdgeRecord>> {
     override fun read(buf: ByteBuffer): List<WebEdgeRecord> {
         val len = buf.getInt()
@@ -28926,6 +29311,34 @@ public object FfiConverterSequenceTypeTaskRunStatusKind: FfiConverterRustBuffer<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeTaskRunStatusKind.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeVesselTone: FfiConverterRustBuffer<List<VesselTone>> {
+    override fun read(buf: ByteBuffer): List<VesselTone> {
+        val len = buf.getInt()
+        return List<VesselTone>(len) {
+            FfiConverterTypeVesselTone.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<VesselTone>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeVesselTone.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<VesselTone>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeVesselTone.write(it, buf)
         }
     }
 }
@@ -30885,6 +31298,42 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterTypeRunFactsRecord.lower(`facts`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Builds the vessels into opaque vertices, in the order given: every vessel's points flat (x, y, z), a radius for each point, how many
+         * points each has and its tone, and the builder's detail (`keep_every`, 1, 2 or 3).
+         */
+    @Throws(FfiException::class) fun `buildVeinsMesh`(`points`: List<kotlin.Float>, `radii`: List<kotlin.Float>, `pointCounts`: List<kotlin.UInt>, `tones`: List<VesselTone>, `keepEvery`: kotlin.UInt): MeshChunks {
+            return FfiConverterTypeMeshChunks.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_build_veins_mesh(
+    
+        
+        FfiConverterSequenceFloat.lower(`points`),
+        FfiConverterSequenceFloat.lower(`radii`),
+        FfiConverterSequenceUInt.lower(`pointCounts`),
+        FfiConverterSequenceTypeVesselTone.lower(`tones`),
+        FfiConverterUInt.lower(`keepEvery`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Grows every Source's tree through `bodies`, and the faint vessels behind them.
+         */ fun `growVeins`(`bodies`: List<VeinBodyRecord>, `sources`: List<VeinSourceRecord>, `seed`: kotlin.Int): List<VesselRecord> {
+            return FfiConverterSequenceTypeVesselRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_grow_veins(
+    
+        
+        FfiConverterSequenceTypeVeinBodyRecord.lower(`bodies`),
+        FfiConverterSequenceTypeVeinSourceRecord.lower(`sources`),
+        FfiConverterInt.lower(`seed`),_status)
 }
     )
     }

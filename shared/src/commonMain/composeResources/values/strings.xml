@@ -473,6 +473,8 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="spatial_memory_view">Memory</string>
     <string name="spatial_quality_balanced">Balanced</string>
     <string name="spatial_quality_cinematic">Cinematic</string>
+    <string name="spatial_source_finished">%1$s · finished</string>
+    <string name="spatial_source_feeds">%1$s, feeds %2$s</string>
     <string name="hud_wordmark">The Aive</string>
     <string name="hud_crumb_hive">Hive</string>
     <string name="hud_place_swarm">Swarm</string>

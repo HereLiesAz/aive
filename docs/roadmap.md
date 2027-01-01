@@ -21,9 +21,7 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 - **Partly.** [Sync across devices](Private-Repository.md#sync-memory-across-devices) through that repository, sealed on the device: swarm memory, on a button, off until switched on. Left: try it between two devices. Not synced: procedures and habits, and the links between swarms.
 
 ## 3. World and controls
-New controls need the keeper's agreement first.
-
-- **Owner.** One event in the ecology ledger is not drawn: capillaries need a design from you ([ecology](Ecology-and-the-Swarm.md), "The ledger").
+Nothing open. New controls need the keeper's agreement first.
 
 ## 4. Providers, agents and integrations
 - **Owner.** Finish the Claude connector. It is deployed with its secrets and nobody has signed in to it yet: check the Google consent screen is **In production**, sign in once, then submit it to the directory ([steps](../connector/README.md)).
