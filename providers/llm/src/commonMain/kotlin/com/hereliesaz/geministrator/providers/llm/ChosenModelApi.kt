@@ -68,6 +68,17 @@ class ChosenModelApi internal constructor(
 
     override suspend fun converse(prompt: String, tools: List<McpToolOffer>, rounds: List<ToolRound>, allowTools: Boolean): ToolTurn =
         pinned().converse(prompt, tools, rounds, allowTools)
+
+    override val streamsToolTurns: Boolean get() = pinned().streamsToolTurns
+
+    override suspend fun streamConverse(
+        prompt: String,
+        tools: List<McpToolOffer>,
+        rounds: List<ToolRound>,
+        allowTools: Boolean,
+        cached: CacheablePrompt?,
+        onChunk: suspend (TextGenerationChunk) -> Unit,
+    ): ToolTurn = pinned().streamConverse(prompt, tools, rounds, allowTools, cached, onChunk)
 }
 
 /** What a request says when a model refuses the amount of thinking chosen for [sourceId]. */
