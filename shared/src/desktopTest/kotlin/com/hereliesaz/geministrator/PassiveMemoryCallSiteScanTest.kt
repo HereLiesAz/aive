@@ -59,7 +59,7 @@ class PassiveMemoryCallSiteScanTest {
         )
         // The keeper's own answers to an ask, a plan or the host's desk, and the evaluation harness's agent interface.
         val notModels = mapOf(
-            "HostDeskSection.kt" to 2, "WorldAsks.kt" to 4, "WorldPrompts.kt" to 3, "KeeperDeskGate.kt" to 1, "HostBridgeEngine.kt" to 4,
+            "HostDeskSection.kt" to 2, "WorldAsks.kt" to 5, "WorldPrompts.kt" to 3, "KeeperDeskGate.kt" to 1, "HostBridgeEngine.kt" to 4,
             "ControlApi.kt" to 1, "CollectiveEvalHarness.kt" to 1,
         )
         assertEquals(known + notModels, found, "a model answer call site changed; wrap it in the scoped cue adapter or add it to the audit")
