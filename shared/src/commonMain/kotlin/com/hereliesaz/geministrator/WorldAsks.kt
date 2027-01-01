@@ -44,6 +44,7 @@ import com.hereliesaz.geministrator.mcp.McpFieldProblem
 import com.hereliesaz.geministrator.mcp.PromptingMcpConsentGate
 import com.hereliesaz.geministrator.mcp.PromptingMcpElicitationGate
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.command_consent_hive
 import com.hereliesaz.geministrator.resources.command_consent_note
 import com.hereliesaz.geministrator.resources.command_consent_once
 import com.hereliesaz.geministrator.resources.command_consent_role

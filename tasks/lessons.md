@@ -231,3 +231,8 @@ happened windowed too. Say what was seen, change one thing (here the renderer), 
 
 - `main` failed on one missing resource import (`store_keys_need_update`) after a review that ran before the last commits.
 - Rule: Kotlin cannot be built here, so the read-through comes after the last commit, and every `Res.string.x` is checked against the file's imports.
+- Again the same day (#2127, `command_consent_hive`): the rule was here and was not followed. After adding any string, run this from the repository root and get nothing but `LocalizationLiteralsTest.kt` (its literals, not real keys) before committing:
+
+~~~sh
+git ls-files '*.kt' | while read -r f; do for n in $(grep -ohE 'Res\.(string|plurals|drawable|font|array)\.\w+' "$f" | sed 's/.*\.//' | sort -u); do grep -qE "^import .*resources\.($n|\*)\b|^import .*resources\.\*" "$f" || echo "$f: $n"; done; done
+~~~
