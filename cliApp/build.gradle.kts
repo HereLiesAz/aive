@@ -1,5 +1,3 @@
-import java.lang.module.ModuleFinder
-
 plugins {
     alias(libs.plugins.kotlinJvm)
     application
@@ -69,8 +67,10 @@ val jlinkRuntime by tasks.registering(Exec::class) {
             "jdk.compiler", "jdk.editpad", "jdk.hotspot.agent", "jdk.javadoc", "jdk.jconsole", "jdk.jdeps",
             "jdk.jdi", "jdk.jlink", "jdk.jpackage", "jdk.jshell", "jdk.jstatd",
         )
-        val modules = ModuleFinder.of(home.resolve("jmods").toPath()).findAll().map { it.descriptor().name() }
+        // Each file is named for its module. ModuleFinder does not read .jmod files, so it would find none.
+        val modules = home.resolve("jmods").list().orEmpty().filter { it.endsWith(".jmod") }.map { it.removeSuffix(".jmod") }
             .filter { it !in developerTools }.sorted()
+        check(modules.isNotEmpty()) { "No jmods in $home: a full JDK is needed." }
         commandLine(
             home.resolve(if (hostWindows) "bin/jlink.exe" else "bin/jlink").path,
             "--add-modules", modules.joinToString(","),
