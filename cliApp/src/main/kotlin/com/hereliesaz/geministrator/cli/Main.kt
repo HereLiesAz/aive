@@ -193,8 +193,13 @@ private suspend fun resume(): Int {
     }
 }
 
-private suspend fun serve(owner: OwnedEngine?): Int = HeadlessEngine.open(
+private suspend fun serve(
+    owner: OwnedEngine?,
+    // What an MCP server's call asks is answered down aive-cli's line; anywhere else it is refused.
+    questions: OwnedConsent? = owner?.takeUnless { it.lookOnly }?.let { OwnedConsent() },
+): Int = HeadlessEngine.open(
     poolSettings = if (owner?.lookOnly == true) null else HeadlessPoolSettings.fromEnvironment(System.getenv()),
+    consent = questions ?: McpConsentGate.DenyUnasked,
     appStart = true,
     lookOnly = owner?.lookOnly == true,
 ).use { engine ->
@@ -232,7 +237,7 @@ private suspend fun serve(owner: OwnedEngine?): Int = HeadlessEngine.open(
                         owner.ready(server.address)
                         // What only the keeper may do comes over this same pipe, never over the API (docs/THREAT_MODEL.md).
                         val passphrase = TerminalPassphrase(File(File(HeadlessEngine.defaultDirectory(), "control"), DesktopControlApi.DESK_CHECK_FILE))
-                        owner.follow(OwnedKeeper(engine, passphrase)::answer)
+                        owner.follow(OwnedKeeper(engine, passphrase, questions)::answer)
                     } else if (terminal == null) {
                         // Service/CI/SSH deployments may have no controlling TTY. The server stays alive,
                         // while owner decisions remain inaccessible to every HTTP or agent interface.

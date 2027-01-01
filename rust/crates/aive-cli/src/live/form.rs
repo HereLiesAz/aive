@@ -98,6 +98,8 @@ pub struct Field {
     pub input: Input,
     /// Said under it.
     pub about: String,
+    /// Typed text is drawn as stars: a token.
+    pub hidden: bool,
 }
 
 impl Field {
@@ -107,6 +109,7 @@ impl Field {
             label: label.into(),
             input,
             about: String::new(),
+            hidden: false,
         }
     }
 
@@ -120,6 +123,14 @@ impl Field {
     /// keys are on.
     pub fn shown(&self, here: bool) -> String {
         match &self.input {
+            Input::Text { text, .. } if self.hidden => {
+                let stars = "*".repeat(text.chars().count());
+                if here {
+                    format!("{stars}_")
+                } else {
+                    stars
+                }
+            }
             Input::Text { text, .. } if here => format!("{text}_"),
             Input::Text { text, .. } | Input::Fixed(text) => text.clone(),
             Input::One { of, at } => {
@@ -246,6 +257,8 @@ pub enum Purpose {
         /// The fields as they were.
         was: Vec<Field>,
     },
+    /// An MCP server's name, its address or command, and its token.
+    McpServer,
     /// The same fields; only what changed from `was` is sent.
     EditCreature {
         /// The hive.
@@ -411,6 +424,14 @@ impl Form {
                 let mut ask = Ask::act("POST", path, body, "Training started.");
                 ask.desk = true;
                 ask
+            }
+            Purpose::McpServer => {
+                let at = Some(field(1)?.typed())
+                    .filter(|t| !t.is_empty())
+                    .ok_or("It needs an address or a command.")?;
+                let add = json!({ "name": named(0)?, "at": at, "token": field(2)?.typed() });
+                let message = json!({ "mcp": { "add": add } });
+                Ask::line(super::link::Tag::Done("Added.".into()), message)
             }
             Purpose::Caps { was } => {
                 let mut body = Map::new();

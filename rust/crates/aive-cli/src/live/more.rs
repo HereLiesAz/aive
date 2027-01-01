@@ -21,6 +21,9 @@ const TOKENS: [(&str, &str); 2] = [("github", "GitHub"), ("gitlab", "GitLab")];
 const STORE: &str = "/packages";
 /// The longest model name the app takes.
 const MODEL_MAX: usize = 200;
+/// The longest address or command of an MCP server, and the longest token.
+const COMMAND_MAX: usize = 2_000;
+const TOKEN_MAX: usize = 4_000;
 
 /// What is read for the screen: path, the key its list is under, and the word
 /// for one of them.
@@ -218,6 +221,10 @@ impl Live {
                     let id = format!("model:{}", first(model, &["id"]));
                     out.push((row(id, "Model", &line), model.clone()));
                 }
+                if self.approver && device.get("mcp").is_some() {
+                    let add = row("mcp:+".into(), "MCP", "add a server");
+                    out.push((add, Value::Null));
+                }
                 for server in device["mcp"].as_array().into_iter().flatten() {
                     let unasked = if server["runsUnasked"] == true {
                         "  (runs unasked)"
@@ -333,9 +340,23 @@ impl Live {
                 self.note.clear();
                 self.mode = super::app::Mode::Form(Box::new(form));
             }
+        } else if chosen == "mcp:+" {
+            if k == Key::Char('e') {
+                self.add_server();
+            }
         } else if let Some(id) = chosen.strip_prefix("mcp:") {
             let path = format!("/keeper/mcp/{}", segment(id));
             match k {
+                // Down the keeper's line only: it lets a tool run with no question.
+                Key::Char('o') if self.approver => {
+                    let unasked = item["runsUnasked"] != true;
+                    let message = json!({ "mcp": { "id": id, "unasked": unasked } });
+                    let ask = Ask::line(Tag::Done("Done.".into()), message);
+                    if !unasked {
+                        return vec![ask];
+                    }
+                    self.ask_first(format!("Let {name} run its tools without asking?"), ask);
+                }
                 Key::Char('c') => {
                     self.note = "Checking.".into();
                     return vec![keeper("POST", format!("{path}/check"), None, "Checked.")];
@@ -364,6 +385,24 @@ impl Live {
             }
         }
         Vec::new()
+    }
+
+    /// The form that adds an MCP server.
+    fn add_server(&mut self) {
+        let mut token = Field::text("Token", "", TOKEN_MAX);
+        token.hidden = true;
+        let fields = vec![
+            Field::text("Name", "", NAME_MAX),
+            Field::text("Address or command", "", COMMAND_MAX),
+            token,
+        ];
+        let mut form = Form::new("Add an MCP server", Purpose::McpServer, fields);
+        form.notes = vec![
+            "An https:// address, or the command that starts a server on this computer.".into(),
+            "A token is for an address only.".into(),
+        ];
+        self.note.clear();
+        self.mode = super::app::Mode::Form(Box::new(form));
     }
 
     /// `o` switches a Source, `e` keeps a key for it and `D` forgets it.
@@ -564,6 +603,21 @@ mod tests {
             json!({ "source": { "id": "openai", "secret": "sk" } })
         );
         assert_eq!(app.mode, Mode::Browse);
+    }
+
+    #[test]
+    fn a_server_is_added_only_down_the_keepers_line() {
+        let mut app = more(DEVICE, json!({ "mcp": [] }));
+        app.approver = true;
+        app.cursor[super::super::app::Screen::More as usize] = Some("mcp:+".into());
+        press(&mut app, &[Key::Char('e'), Key::Char('n'), Key::Down]);
+        press(&mut app, &[Key::Char('x'), Key::Down, Key::Char('t')]);
+        let asks = press(&mut app, &[Key::Enter]);
+        assert_eq!(asks[0].method, super::super::link::LINE);
+        assert_eq!(
+            serde_json::from_str::<Value>(asks[0].body.as_deref().unwrap()).unwrap(),
+            json!({ "mcp": { "add": { "name": "n", "at": "x", "token": "t" } } })
+        );
     }
 
     #[test]

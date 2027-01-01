@@ -37,6 +37,8 @@ pub enum Tag {
     Waiting(String),
     /// A Source switched, or its key kept or forgotten.
     Source,
+    /// What an MCP server's call is asking the keeper now.
+    Consent,
     /// The keeper desk (`aive serve` only).
     Desk,
     /// Letting go of the desk on leaving.

@@ -12,11 +12,18 @@ import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.mcp.McpCommandLine
+import com.hereliesaz.geministrator.mcp.McpConsentDecision
+import com.hereliesaz.geministrator.mcp.McpConsentGate
+import com.hereliesaz.geministrator.mcp.McpConsentRequest
+import com.hereliesaz.geministrator.mcp.McpProtocolException
+import com.hereliesaz.geministrator.mcp.PromptingMcpConsentGate
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -27,9 +34,14 @@ import kotlinx.serialization.json.longOrNull
  * What only the keeper may do from `aive-cli`, over the input of the engine it started (docs/THREAT_MODEL.md). Nothing here is a route:
  * only the holder of that pipe can ask, and only with the desk key the terminal passphrase makes. `show` answers with everything an
  * approval is about and a stamp of it; `approve` must carry that stamp, so what is approved is what was shown. `source` switches a Source
- * on or off and keeps or forgets its key, which providers take up when the engine next starts.
+ * on or off and keeps or forgets its key, which providers take up when the engine next starts. `consent` reads, and with an answer and
+ * its stamp answers, what an MCP server's call (or a kept secret) asks. `mcp` adds a server or lets one run unasked.
  */
-internal class OwnedKeeper(private val engine: HeadlessEngine, private val passphrase: TerminalPassphrase) {
+internal class OwnedKeeper(
+    private val engine: HeadlessEngine,
+    private val passphrase: TerminalPassphrase,
+    private val questions: OwnedConsent? = null,
+) {
     private class Refused(message: String) : Exception(message)
 
     /** One line from the owner, answered; null for a line that is not a request. */
@@ -41,13 +53,19 @@ internal class OwnedKeeper(private val engine: HeadlessEngine, private val passp
             val show = message["show"] as? JsonObject
             val approve = message["approve"] as? JsonObject
             val source = message["source"] as? JsonObject
+            val consent = message["consent"] as? JsonObject
+            val server = message["mcp"] as? JsonObject
             when {
                 show != null -> shown(show)
                 approve != null -> approved(approve, message.text("stamp"))
                 source != null -> changed(source)
+                consent != null -> asked(consent, message.text("stamp"))
+                server != null -> served(server)
                 else -> throw Refused("Nothing was asked for.")
             }
         } catch (refused: Refused) {
+            no(refused.message)
+        } catch (refused: McpProtocolException) {
             no(refused.message)
         } catch (refused: IllegalArgumentException) {
             no(refused.message)
@@ -80,6 +98,64 @@ internal class OwnedKeeper(private val engine: HeadlessEngine, private val passp
             }
         }
         return mapOf("ok" to JsonPrimitive(true), "said" to JsonPrimitive("Saved."))
+    }
+
+    private fun asked(named: JsonObject, stamp: String): Map<String, JsonElement> {
+        val gate = questions ?: throw Refused("This engine asks nothing here.")
+        gate.attended = true
+        val pending = gate.pending
+        val answer = named.text("answer")
+        if (answer.isEmpty()) return mapOf("ok" to JsonPrimitive(true), "waiting" to (pending?.let(::question) ?: JsonNull))
+        val decision = when (answer) {
+            "run" -> McpConsentDecision.AllowForRun
+            "always" -> McpConsentDecision.AllowAlways
+            "deny" -> McpConsentDecision.Deny
+            else -> throw Refused("Nothing was asked for.")
+        }
+        val shown = pending?.takeIf { (question(it)["stamp"] as? JsonPrimitive)?.contentOrNull == stamp }
+        if (shown == null || !gate.answer(shown, decision)) throw Refused("That is no longer what is asked.")
+        return mapOf("ok" to JsonPrimitive(true), "said" to JsonPrimitive("Answered."))
+    }
+
+    /** One question as the terminal shows it, with the stamp an answer to it must carry. */
+    private fun question(request: McpConsentRequest): JsonObject {
+        val lines = listOf(
+            "${request.serverName} (${request.serverLocation})",
+            request.secret?.let { "Asks to give ${request.toolName} the secret $it." } ?: "Asks to run ${request.toolName}.",
+            "For swarm ${request.runKey}.",
+            "",
+            "With:",
+            request.argumentsPreview,
+        )
+        return JsonObject(
+            mapOf(
+                "title" to JsonPrimitive("${request.serverName}: ${request.toolName}"),
+                "lines" to JsonArray(lines.map { JsonPrimitive(it) }),
+                "stamp" to JsonPrimitive(stamp(lines)),
+            ),
+        )
+    }
+
+    private suspend fun served(named: JsonObject): Map<String, JsonElement> {
+        val host = engine.mcp ?: throw Refused("This engine has no MCP servers.")
+        val add = named["add"] as? JsonObject
+        if (add != null) {
+            val name = add.text("name").trim()
+            val at = add.text("at").trim()
+            val token = add.text("token").trim()
+            if (at.startsWith("https://") || at.startsWith("http://")) {
+                host.addHttpServer(name, at, token.ifEmpty { null })
+            } else {
+                if (token.isNotEmpty()) throw Refused("A token goes only with a web address.")
+                host.addStdioServer(name, McpCommandLine.split(at))
+            }
+            return mapOf("ok" to JsonPrimitive(true), "said" to JsonPrimitive("Added."))
+        }
+        val id = named.text("id")
+        if (host.servers.value.none { it.id == id }) throw Refused("There is no such MCP server.")
+        val unasked = (named["unasked"] as? JsonPrimitive)?.booleanOrNull ?: throw Refused("Nothing was asked for.")
+        host.setAlwaysAllowed(id, unasked)
+        return mapOf("ok" to JsonPrimitive(true), "said" to JsonPrimitive(if (unasked) "It runs unasked now." else "It asks now."))
     }
 
     private fun no(why: String?): Map<String, JsonElement> =
@@ -160,4 +236,20 @@ internal class OwnedKeeper(private val engine: HeadlessEngine, private val passp
 
     private fun stamp(lines: List<String>): String =
         MessageDigest.getInstance("SHA-256").digest(lines.joinToString("\n").encodeToByteArray()).joinToString("") { "%02x".format(it) }
+}
+
+/**
+ * The MCP and secret questions of an engine `aive-cli` started, answered down the keeper's line. Nothing is held until the terminal has
+ * looked once with the passphrase's key: a question with no one to see it is refused, not left waiting.
+ */
+internal class OwnedConsent(private val gate: PromptingMcpConsentGate = PromptingMcpConsentGate()) : McpConsentGate {
+    @Volatile
+    var attended = false
+
+    val pending: McpConsentRequest? get() = gate.pending.value
+
+    fun answer(request: McpConsentRequest, decision: McpConsentDecision): Boolean = gate.answer(request, decision)
+
+    override suspend fun decide(request: McpConsentRequest): McpConsentDecision =
+        if (attended) gate.decide(request) else McpConsentDecision.Deny
 }

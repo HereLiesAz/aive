@@ -18,12 +18,19 @@ import com.hereliesaz.geministrator.control.ControlDraftOutcome
 import com.hereliesaz.geministrator.control.RuntimeControlHost
 import com.hereliesaz.geministrator.control.draftForControl
 import com.hereliesaz.geministrator.domain.AgentProviderId
+import com.hereliesaz.geministrator.DesktopMcpCredentialStore
 import com.hereliesaz.geministrator.mcp.AgentSecrets
+import com.hereliesaz.geministrator.mcp.DefaultMcpTransportFactory
+import com.hereliesaz.geministrator.mcp.DesktopMcpStdioLauncher
+import com.hereliesaz.geministrator.mcp.McpHost
+import com.hereliesaz.geministrator.mcp.McpServerStore
+import com.hereliesaz.geministrator.mcp.McpToolSource
 import com.hereliesaz.geministrator.mcp.McpConsentGate
 import com.hereliesaz.geministrator.memory.MemoryEngineProvider
 import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.memory.MemoryLayerSettingsStore
 import com.hereliesaz.geministrator.memory.MemoryLineage
+import com.hereliesaz.geministrator.memory.MemoryRuntimeBridge
 import com.hereliesaz.geministrator.memory.desktopSqlMemoryBanks
 import com.hereliesaz.geministrator.memory.procedural.desktopSqlProcedureCatalog
 import com.hereliesaz.geministrator.persistence.desktopSqlWorkflowPersistence
@@ -49,6 +56,8 @@ import com.hereliesaz.geministrator.workflow.GitHubRestOpenCodeRunnerClient
 import com.hereliesaz.geministrator.workflow.GitHubRestRepositoryOperationClient
 import com.hereliesaz.geministrator.workflow.GitHubTokenProvider
 import com.hereliesaz.geministrator.workflow.GitLabRestRepositoryOperationClient
+import com.hereliesaz.geministrator.workflow.McpActionAttemptJournal
+import com.hereliesaz.geministrator.workflow.McpActionExecutorIntegration
 import com.hereliesaz.geministrator.workflow.OpenCodeActionsAgentProvider
 import com.hereliesaz.geministrator.workflow.RepositoryOperationClient
 import com.hereliesaz.geministrator.workflow.RepositoryOperationExecutorIntegration
@@ -107,6 +116,8 @@ class HeadlessEngine private constructor(
     internal val textApi: (providerId: String?, model: String?) -> TextGenerationApi? = { _, _ -> null },
     /** What the swarms remember, kept under this engine's own directory; null for an engine that only looks. */
     private val memory: MemoryLayerController? = null,
+    /** The MCP servers, the app's own list; null for an engine that only looks. */
+    internal val mcp: McpHost? = null,
 ) : AutoCloseable {
     /** Says on the terminal what the pool connection is doing: joined, lost, refused by the relay, or removed from the pool. */
     fun reportPool(say: (String) -> Unit) {
@@ -176,6 +187,8 @@ class HeadlessEngine private constructor(
         runCatching { kotlinx.coroutines.runBlocking { hostBridge.shutDown() } }
         runtime.close()
         memory?.detach()
+        // A local server is a process of its own: it is ended with the engine.
+        mcp?.let { host -> runCatching { kotlinx.coroutines.runBlocking { host.close() } } }
         pool?.close()
         scope.cancel()
         httpClient.close()
@@ -219,6 +232,7 @@ class HeadlessEngine private constructor(
             val httpClient = HttpClient(CIO)
             var pool: HeadlessPoolMember? = null
             var memory: MemoryLayerController? = null
+            var mcp: McpHost? = null
             try {
                 // The two-way tie-in: hosts read and file requests; only a keeper desk (`aive desk`) answers them. The runtime and the desk
                 // gate are not built yet, so both are reached through references the engine fills in below.
@@ -244,11 +258,19 @@ class HeadlessEngine private constructor(
                     HeadlessSecrets.resolve(HeadlessCredentials.providers(env), agentSecrets) + HeadlessSecrets.remoteAgents(kept)
                 val repositoryCredentials = (if (saved) DesktopRepositoryCredentialStore().readAll() else emptyMap()) +
                     HeadlessSecrets.resolve(HeadlessCredentials.repositories(env), agentSecrets)
-                val providers = headlessProviders(providerCredentials, repositoryCredentials, httpClient, agentSecrets) +
+                // The app's own servers, tokens and secrets. A call to a server not always allowed asks [consent].
+                mcp = if (lookOnly) null else McpHost(
+                    store = McpServerStore(),
+                    vault = DesktopMcpCredentialStore(),
+                    transports = DefaultMcpTransportFactory(httpClient, DesktopMcpStdioLauncher),
+                    consent = consent,
+                    stdioSupported = true,
+                )
+                val providers = headlessProviders(providerCredentials, repositoryCredentials, httpClient, agentSecrets, mcp) +
                     // A role may prefer this one by id: its steps go to a session of another program that was allowed to work in that role.
                     com.hereliesaz.geministrator.hostbridge.ExternalSessionAgentProvider(bridge.board, bridge.workspaces)
                 val chatPoster = java.util.concurrent.atomic.AtomicReference<com.hereliesaz.geministrator.chat.ChatBotManager?>(null)
-                val integrations = headlessExecutors(repositoryCredentials, httpClient, chatPoster)
+                val integrations = headlessExecutors(repositoryCredentials, httpClient, chatPoster, mcp)
                 val persistence = desktopSqlWorkflowPersistence(File(directory, "workflows.db"))
                 // Role kits for CLI runs are built from this engine's own stored roles, not the desktop app's.
                 com.hereliesaz.geministrator.RoleKitSource.installed = { persistence.roles.all() }
@@ -346,6 +368,7 @@ class HeadlessEngine private constructor(
                         runtime = { runtime },
                         memory = memory,
                         schedules = scheduleStore,
+                        mcp = mcp,
                         appSettings = true,
                         hives = ::headlessHives,
                     ),
@@ -356,6 +379,7 @@ class HeadlessEngine private constructor(
                     runtime, host, planner, reviewer, bridge, gate, planDesk, scheduleStore, scope, httpClient, channel, lock, chatPoster, pool,
                     textApi = { providerId, model -> memoryTextApi(providerCredentials, providerId, model) },
                     memory = memory,
+                    mcp = mcp,
                 )
             } catch (failure: Throwable) {
                 memory?.detach()
@@ -465,13 +489,14 @@ internal fun headlessProviders(
     repositories: Map<String, String>,
     client: HttpClient,
     secrets: AgentSecrets? = null,
+    tools: McpToolSource? = null,
     enabled: (String) -> Boolean = ProviderEnablement::isEnabled,
 ): List<AgentProvider> = buildList {
-    addAll(HostedLlmProviders.configured(credentials, secrets = secrets))
-    credentials[ProviderCatalog.OPENAI_ID]?.let { key -> add(OpenAiProvider(LlmApiKeyProvider { key })) }
-    credentials[ProviderCatalog.ANTHROPIC_ID]?.let { key -> add(AnthropicProvider(LlmApiKeyProvider { key })) }
-    credentials[ProviderCatalog.GEMINI_ID]?.let { key -> add(GeminiProvider(LlmApiKeyProvider { key })) }
-    credentials[ProviderCatalog.XAI_ID]?.let { key -> add(XaiProvider(LlmApiKeyProvider { key })) }
+    addAll(HostedLlmProviders.configured(credentials, tools, secrets))
+    credentials[ProviderCatalog.OPENAI_ID]?.let { key -> add(OpenAiProvider(LlmApiKeyProvider { key }, tools = tools)) }
+    credentials[ProviderCatalog.ANTHROPIC_ID]?.let { key -> add(AnthropicProvider(LlmApiKeyProvider { key }, tools = tools)) }
+    credentials[ProviderCatalog.GEMINI_ID]?.let { key -> add(GeminiProvider(LlmApiKeyProvider { key }, tools = tools)) }
+    credentials[ProviderCatalog.XAI_ID]?.let { key -> add(XaiProvider(LlmApiKeyProvider { key }, tools = tools)) }
     // The vendor CLIs the owner turned on with `aive agents enable`; they run only after a person-approved plan (docs/Local-CLI-Agents.md).
     addAll(com.hereliesaz.geministrator.configuredCliProviders(secrets = secrets))
     repositories[RepositoryServiceCatalog.GITHUB_ID]?.let { token ->
@@ -483,8 +508,17 @@ private fun headlessExecutors(
     repositories: Map<String, String>,
     client: HttpClient,
     chatPoster: java.util.concurrent.atomic.AtomicReference<com.hereliesaz.geministrator.chat.ChatBotManager?>,
+    mcp: McpHost?,
 ): TaskExecutorIntegrationRegistry {
     val integrations = mutableListOf<TaskExecutorIntegration>()
+    // Replays a habit made of an agent's own MCP call, with no model call, through the same consent.
+    if (mcp != null) {
+        integrations += McpActionExecutorIntegration(
+            source = { mcp },
+            body = { workflowId, address -> MemoryRuntimeBridge.actionBodyReader?.invoke(workflowId, address) },
+            attempts = McpActionAttemptJournal.durable(),
+        )
+    }
     // Fails the step with a plain reason until `aive serve` has started a paired chat bot.
     integrations += com.hereliesaz.geministrator.chat.ChatPostExecutorIntegration { text -> chatPoster.get()?.postToKeeper(text) ?: 0 }
     val repositoryClients = mutableListOf<RepositoryOperationClient>()

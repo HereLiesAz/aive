@@ -69,11 +69,16 @@ as it starts, and `aive-cli --set-passphrase` changes it (with `--app`, it is se
 in the app under This device, Control API). `aive-cli` asks for it when it
 starts; Enter on nothing only looks. The key it makes from it is never given to
 connected agents and is kept nowhere. `aive serve` keeps its own scores and
-memory; the spend caps and each Source's model are the app's too. It has no MCP
-host, and says it cannot where asked. A question the app draws as a form is
-answered in the app. So are adding an MCP server, letting one run unasked and
-pairing devices. What training produced is adopted by approving its offer step. A
-cap raised or cleared does not lift a stop already made.
+memory; the spend caps, each Source's model and the MCP servers are the app's
+too. A question the app draws as a form is answered in the app, and so is pairing
+devices. What training produced is adopted by approving its offer step. A cap
+raised or cleared does not lift a stop already made.
+
+**MCP.** On the More screen, with the engine started here: `e` on "add a server"
+adds one (an address, with a token typed hidden, or a command), `o` lets one run
+unasked or stops it, `c` checks it and `D` removes it. A call to a server you have
+not allowed shows on Waiting as "Tool asks": `y` for that swarm, `a` from now on,
+`n` to refuse, once you have seen all of it.
 
 A draft can take minutes; the rest of the screen carries on meanwhile. It waits
 for `d` and survives `Esc`. It lists every creature with its role, what it does,

@@ -157,7 +157,7 @@ Pause and resume are not offered as tools: they are the keeper's.
 
 Also the keeper's: `GET /keeper/runs/{id}/memories` (`q`, `offset`), `GET .../memories/{mid}`, `POST .../memories` `{text}`; `POST /keeper/runs/{id}/train` `{roleId, domain}` (the result is adopted by approving the run's offer step); `POST /keeper/schedules/{id}/on` `{on}` and `/run`; `GET /keeper/device` (spend caps, models, MCP servers, compute sharing), `POST /keeper/caps` `{runUsd?, hourlyUsd?}` (null clears; a stop already made stays), `POST /keeper/models/{source}` `{model?, thinking?}`, `POST /keeper/mcp/{id}/check`, `DELETE /keeper/mcp/{id}`, `POST /keeper/compute` `{share}`. None adds an MCP server or lets one run unasked.
 
-`aive serve` keeps its own scores and memory and reads the app's spend caps and model choices; it has no MCP host and answers `unavailable` for that. The [threat model](THREAT_MODEL.md) says what this does not protect against.
+`aive serve` keeps its own scores and memory and reads the app's spend caps, model choices and MCP servers; it shares no compute by this route and answers `unavailable` for that. The [threat model](THREAT_MODEL.md) says what this does not protect against.
 
 ## Approvals
 
