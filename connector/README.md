@@ -15,15 +15,15 @@ Plain Node (20 or later), no dependencies. The tests run the Worker against in-m
 
 ## Deploy
 
-1. Create a Google OAuth client (below) and put its id in `wrangler.toml` as `GOOGLE_CLIENT_ID`. Set `PUBLIC_BASE_URL` to the address the Worker is served at, with no trailing slash. `RELAY_URL` defaults to the standard relay; a pairing code that names a different relay is refused unless you list it in a comma-separated `EXTRA_RELAYS` variable.
-2. Add the two Worker secrets to the central `HereLiesAz/workflows` repository (Settings > Secrets and variables > Actions): `CONNECTOR_KEK` and `GOOGLE_CLIENT_SECRET`. The central deploy sets them on the Worker after each deploy (the connector's `worker_secrets` profile). Make the key with:
+1. Create a Google OAuth client (below) and keep its id and secret for step 2. Set `PUBLIC_BASE_URL` to the address the Worker is served at, with no trailing slash. `RELAY_URL` defaults to the standard relay; a pairing code that names a different relay is refused unless you list it in a comma-separated `EXTRA_RELAYS` variable.
+2. Add the three Worker secrets to the central `HereLiesAz/workflows` repository (Settings > Secrets and variables > Actions): `CONNECTOR_KEK`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The central deploy sets them on the Worker after each deploy (the connector's `worker_secrets` profile). Make the key with:
 
    ~~~sh
    openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
    ~~~
 
    `CONNECTOR_KEK` is 32 random bytes, base64url; it encrypts every stored pairing. Losing or changing it makes stored pairings unreadable, and people have to connect again. Do not put either value in the repository.
-3. A change under `connector/` that reaches main deploys it: `.github/workflows/connector-deploy.yml` is bound to the central Cloudflare Worker Deploy workflow, which runs the tests, then `wrangler deploy` (not `versions upload`, so the Durable Object migration is applied), then sets the two secrets. By hand, from `connector/`: `npx wrangler@4 deploy`, then `npx wrangler@4 secret put CONNECTOR_KEK` and `npx wrangler@4 secret put GOOGLE_CLIENT_SECRET`.
+3. A change under `connector/` that reaches main deploys it: `.github/workflows/connector-deploy.yml` is bound to the central Cloudflare Worker Deploy workflow, which runs the tests, then `wrangler deploy` (not `versions upload`, so the Durable Object migration is applied), then sets the three secrets. By hand, from `connector/`: `npx wrangler@4 deploy`, then `npx wrangler@4 secret put` for each of `CONNECTOR_KEK`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 
 ## Google Cloud Console
 
@@ -32,7 +32,7 @@ Google only proves who the person is; this Worker issues its own tokens to Claud
 1. In Google Cloud Console, create or choose a project. Under **Google Auth Platform** (APIs & Services > OAuth consent screen), set the app name (The Aive connector), a support email, the **privacy policy link** `https://hereliesaz.github.io/aive/privacy`, and your home page link (the Worker's address).
 2. Under **Data access** (scopes), add only `openid` and `.../auth/userinfo.email`. These are non-sensitive scopes, so no Google verification review is needed for them; publish the app (set it **In production**) so any Google account can sign in.
 3. Under **Clients**, create an OAuth client of type **Web application**. Add the **Authorized redirect URI** `${PUBLIC_BASE_URL}/google/callback` (for example `https://aive-connector.hereliesaz.workers.dev/google/callback`). No JavaScript origins are needed.
-4. Copy the client id into `GOOGLE_CLIENT_ID` and the client secret into the `GOOGLE_CLIENT_SECRET` Worker secret.
+4. Keep the client id and client secret as the `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` secrets (step 2).
 
 ## Submission checklist (claude.ai/directory/manage)
 

@@ -174,8 +174,9 @@ class MaintainerShare(
     }
 
     companion object {
-        const val ENDPOINT = "https://aive-relay.hereliesaz.workers.dev/v1/reports"
-        const val KEY = "aive.maintainer-share.v1"
+        const val ENDPOINT = "https://workflows.hereliesaz.workers.dev/share-report/aive"
+        /** v2: a report became a public issue, so a switch turned on while it was private reads as off. */
+        const val KEY = "aive.maintainer-share.v2"
         const val DAY_MILLIS = 24L * 60 * 60 * 1000
 
         private val json = Json { ignoreUnknownKeys = true }

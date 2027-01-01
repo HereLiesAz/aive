@@ -36,6 +36,15 @@ class MaintainerShareTest {
     )
 
     @Test
+    fun aSwitchTurnedOnWhileReportsWerePrivateReadsAsOff() {
+        settings.putString("aive.maintainer-share.v1", """{"enabled":true,"daily":true,"notes":["old"]}""")
+        val share = share()
+        assertFalse(share.enabled)
+        assertFalse(share.daily)
+        assertTrue(share.notes.isEmpty())
+    }
+
+    @Test
     fun nothingIsKeptOrSentUntilTurnedOn() = runTest {
         val share = share()
         assertFalse(share.enabled)
