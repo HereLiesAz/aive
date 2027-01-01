@@ -2,7 +2,7 @@
 
 How agents inherit, vary and fade in the app: what a child config takes from its parents, what is measured from runs, and what the Antagonist is exempt from. The rule over all of it is in [The ecology is the swarm](Ecology-and-the-Swarm.md#the-binding-rule): nothing happens to a creature unless something happened in a run.
 
-A child is always a disabled role until the keeper adopts it (Evolve › Decisions). No event here gives a role an authority, a wider tool ceiling or a provider permission its parents lacked. Unknown evidence is never read as zero: it leaves a value unreported or refuses the birth.
+A child is always a disabled role until the keeper adopts it (Evolve › Decisions). Who descends from whom is shown there too, under **Family lines**. No event here gives a role an authority, a wider tool ceiling or a provider permission its parents lacked. Unknown evidence is never read as zero: it leaves a value unreported or refuses the birth.
 
 ## The body
 

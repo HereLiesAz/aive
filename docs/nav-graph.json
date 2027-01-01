@@ -354,6 +354,11 @@
      "what": "Decisions: adopt, dismiss, use or revert a proposal, adopt a hatched child, take back a standing approval of a creature's plans, read the Queen's score, switch off roles that starve"
     },
     {
+     "id": "evolve.family",
+     "symbol": "FamilyLines",
+     "what": "Family lines, a row of Decisions: each creature that was born, its parents, their likeness, how a child of one parent stands against it now, and its line followed back"
+    },
+    {
      "id": "evolve.sources",
      "symbol": "SourcesList",
      "what": "Sources: providers, and the spend caps per run and per hour"

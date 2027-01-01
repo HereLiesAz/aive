@@ -151,6 +151,8 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.resources.affordance_on
 import com.hereliesaz.geministrator.resources.affordance_off
+import com.hereliesaz.geministrator.resources.places_family
+import com.hereliesaz.geministrator.resources.places_family_summary
 import com.hereliesaz.geministrator.resources.places_silent_roles
 import com.hereliesaz.geministrator.resources.places_silent_roles_switch
 import com.hereliesaz.geministrator.resources.places_silent_roles_note
@@ -215,6 +217,8 @@ internal class WorldPlaceActions(
     val queenScoreSummary: suspend () -> String? = { null },
     /** The plans that are approved without asking; null where none can be. */
     val standing: com.hereliesaz.geministrator.workflow.ProgressiveDelegationStore? = null,
+    /** Who descends from whom (FamilyLines.kt); empty where nothing has been born. */
+    val family: suspend () -> FamilyBook = { FamilyBook() },
 )
 
 /**
@@ -850,6 +854,15 @@ private fun EvolvePanel(
             LoopObligation.Standing.NeverRan
         }
     }
+    val family by produceState(FamilyBook(), reload) {
+        value = try {
+            actions.family()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            FamilyBook()
+        }
+    }
     val couldNotDecide = stringResource(Res.string.places_not_decided)
     val couldNotAdopt = stringResource(Res.string.places_not_adopted)
     val scope = rememberLoggedScope()
@@ -971,7 +984,12 @@ private fun EvolvePanel(
                     StandingApprovals(store) { sourceNameOf(it) }
                 }
             }
-            SubScreens(listOfNotNull(queue, standing, score, silent), openTag = openScreen)
+            val lines = family.takeIf { it.members.isNotEmpty() }?.let { book ->
+                MenuScreen(stringResource(Res.string.places_family), stringResource(Res.string.places_family_summary, book.members.size), "evolve-open-family") {
+                    FamilyLines(book)
+                }
+            }
+            SubScreens(listOfNotNull(queue, standing, score, lines, silent), openTag = openScreen)
         })
     }
 }

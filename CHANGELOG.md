@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Family lines (2027-01-01)
+
+- **Added** Evolve › Decisions › Family lines: each creature that was born, its parents, how much they had in common at its birth, and its line followed back. For a child of one parent it says what now differs from that parent and from the start of its line, so a near-copy can be seen to drift.
+- **Changed** the core's interface is version 78.
+
 ## You set the Antagonist's numbers (2027-01-01)
 
 - **Added** Swarm › Antagonist: creatures to each Antagonist (1 to 50, normally 5), takeovers each (1 to 3, normally 1) and attempts each (1 to 3, normally 2). A change applies to swarms already under way. The Antagonist's instructions still say one takeover and two attempts. An agent queen cannot change these numbers.

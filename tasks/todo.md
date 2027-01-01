@@ -251,7 +251,8 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 ## The rest of the roadmap's buildable lines (2027-01-01)
 - [x] Phone command-line agents get a copy of the documentation and are told where.
 - [x] Runs record what an agent says changed its mind (`MindChanged`); the Nanny's role text is no longer a character.
-- [x] Descent ledger: parents and shared genes, once at birth. Nothing shows it (a view needs agreement).
+- [x] Descent ledger: parents and shared genes, once at birth.
+- [x] The owner agreed to a view: Evolve › Decisions › Family lines (`FamilyLines.kt`, `evolution.family`). Rust lints clean; tests written, not run; Kotlin not compiled.
 - [x] `--wild` reads the headless engine's record too.
 - [x] The queen's remaining values (`docs/architecture/REWARD_LEARNING.md`). Concurrency and timeout escalation left out.
 
