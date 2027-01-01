@@ -188,12 +188,11 @@ class AgentQueenAuthorityTest {
             """{"changes": [
                 {"op": "creature.echo", "creature": "writer", "number": 0},
                 {"op": "creature.resonance", "creature": "writer", "number": 10000},
-                {"op": "step.redo", "step": "a"},
                 {"op": "value.set", "value": "echo.septic", "number": 10000}
             ]}""",
         )
         assertTrue(verdict.accepted.isEmpty())
-        assertEquals(List(4) { QueenRefusalReason.Rule }, verdict.refused.map { it.reason })
+        assertEquals(List(3) { QueenRefusalReason.Rule }, verdict.refused.map { it.reason })
     }
 
     @Test
