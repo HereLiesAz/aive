@@ -46,7 +46,6 @@ class SettingsWorkflowScheduleStore(
     // Desktop's Preferences reject a value over 8,192 characters, which a long schedule list passes: chunk it. A value
     // short enough to stay plain is read as it is.
     private val settings: Settings = ChunkedStringSettings(settings, setOf(storageKey, "$storageKey.corrupt"), onlyWhenLarge = true)
-    private val mutex = Mutex()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val serializer = ListSerializer(WorkflowSchedule.serializer())
 
@@ -111,6 +110,9 @@ class SettingsWorkflowScheduleStore(
 
     companion object {
         const val DEFAULT_KEY = "aive.workflow-schedules.v1"
+
+        /** One for every instance: the screen's, the ticker's and the terminal's write the same list. */
+        private val mutex = Mutex()
     }
 }
 

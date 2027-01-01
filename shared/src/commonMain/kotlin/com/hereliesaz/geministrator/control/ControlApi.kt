@@ -109,6 +109,18 @@ class ControlApi(
             ControlRoute(ControlMethod.POST, "/keeper/runs/{id}/pause", "keeper_pause", mutating = true),
             ControlRoute(ControlMethod.POST, "/keeper/runs/{id}/verdict", "keeper_judge", mutating = true),
             ControlRoute(ControlMethod.POST, "/keeper/runs/{id}/creatures/{cid}/reply", "keeper_reply", mutating = true),
+            ControlRoute(ControlMethod.GET, "/keeper/runs/{id}/memories", "keeper_memories"),
+            ControlRoute(ControlMethod.GET, "/keeper/runs/{id}/memories/{mid}", "keeper_note"),
+            ControlRoute(ControlMethod.POST, "/keeper/runs/{id}/memories", "keeper_remember", mutating = true),
+            ControlRoute(ControlMethod.POST, "/keeper/runs/{id}/train", "keeper_train", mutating = true),
+            ControlRoute(ControlMethod.POST, "/keeper/schedules/{id}/on", "keeper_schedule", mutating = true),
+            ControlRoute(ControlMethod.POST, "/keeper/schedules/{id}/run", "keeper_schedule_run", mutating = true),
+            ControlRoute(ControlMethod.GET, "/keeper/device", "keeper_device"),
+            ControlRoute(ControlMethod.POST, "/keeper/caps", "keeper_caps", mutating = true),
+            ControlRoute(ControlMethod.POST, "/keeper/models/{id}", "keeper_model", mutating = true),
+            ControlRoute(ControlMethod.POST, "/keeper/mcp/{id}/check", "keeper_mcp_check", mutating = true),
+            ControlRoute(ControlMethod.DELETE, "/keeper/mcp/{id}", "keeper_mcp_forget", mutating = true),
+            ControlRoute(ControlMethod.POST, "/keeper/compute", "keeper_compute", mutating = true),
         )
 
         private val json = Json { ignoreUnknownKeys = true }
@@ -297,6 +309,25 @@ class ControlApi(
                     o.string("text") ?: invalid("text is required"),
                 )
             }
+            "keeper_memories" -> host.keeperBridge.memories(p.getValue("id"), query["q"].orEmpty(), query["offset"]?.toIntOrNull() ?: 0)
+            "keeper_note" -> host.keeperBridge.note(p.getValue("id"), p.getValue("mid"))
+            "keeper_remember" -> host.keeperBridge.remember(p.getValue("id"), obj().string("text") ?: invalid("text is required"))
+            "keeper_train" -> {
+                val o = obj()
+                host.keeperBridge.train(
+                    p.getValue("id"),
+                    o.string("roleId") ?: invalid("roleId is required"),
+                    o.string("domain") ?: invalid("domain is required"),
+                )
+            }
+            "keeper_schedule" -> host.keeperBridge.setSchedule(p.getValue("id"), obj().flag("on"))
+            "keeper_schedule_run" -> host.keeperBridge.runSchedule(p.getValue("id"))
+            "keeper_device" -> host.keeperBridge.device()
+            "keeper_caps" -> host.keeperBridge.setCaps(obj())
+            "keeper_model" -> host.keeperBridge.setModel(p.getValue("id"), obj())
+            "keeper_mcp_check" -> host.keeperBridge.checkMcpServer(p.getValue("id"))
+            "keeper_mcp_forget" -> host.keeperBridge.forgetMcpServer(p.getValue("id"))
+            "keeper_compute" -> host.keeperBridge.shareCompute(obj().flag("share"))
             "list_providers" -> host.listProviders()
             "get_settings" -> host.settings()
             "list_sources" -> host.listSources()

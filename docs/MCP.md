@@ -153,7 +153,11 @@ Pause and resume are not offered as tools: they are the keeper's.
 
 ## The keeper's routes
 
-`aive-cli` does a few things no tool may: `GET /keeper/runs/{id}` (paused, your verdict, open questions), `POST /keeper/runs/{id}/pause` `{paused}`, `/verdict` `{good}`, `/creatures/{cid}/reply` `{questionKey, text}`, and `POST /keeper/runs` `{hiveId, objective, projectName?, files: [{name, text}], repository: {source, at, branch?}?}` (`ControlApi.keeperRoutes`); a `local` repository's `at` is a full path. They need the second credential (`desk-token`, beside the token; header `X-Aive-Desk`), which the bridge is never given. A question drawn as a form is answered in the app. `aive serve` keeps no scores, so it takes no verdict. The [threat model](THREAT_MODEL.md) says what this does not protect against.
+`aive-cli` does a few things no tool may: `GET /keeper/runs/{id}` (paused, your verdict, open questions), `POST /keeper/runs/{id}/pause` `{paused}`, `/verdict` `{good}`, `/creatures/{cid}/reply` `{questionKey, text}`, and `POST /keeper/runs` `{hiveId, objective, projectName?, files: [{name, text}], repository: {source, at, branch?}?}` (`ControlApi.keeperRoutes`); a `local` repository's `at` is a full path. They need the second credential (`desk-token`, beside the token; header `X-Aive-Desk`), which the bridge is never given. A question drawn as a form is answered in the app.
+
+Also the keeper's: `GET /keeper/runs/{id}/memories` (`q`, `offset`), `GET .../memories/{mid}`, `POST .../memories` `{text}`; `POST /keeper/runs/{id}/train` `{roleId, domain}` (adopting the result is done in the app); `POST /keeper/schedules/{id}/on` `{on}` and `/run`; `GET /keeper/device` (spend caps, models, MCP servers, compute sharing), `POST /keeper/caps` `{runUsd?, hourlyUsd?}` (null clears; a stop already made stays), `POST /keeper/models/{source}` `{model?, thinking?}`, `POST /keeper/mcp/{id}/check`, `DELETE /keeper/mcp/{id}`, `POST /keeper/compute` `{share}`. None adds an MCP server or lets one run unasked.
+
+`aive serve` keeps no scores, caps, memory or MCP host: it takes no verdict and answers `unavailable` for those; its schedules can be switched and run. The [threat model](THREAT_MODEL.md) says what this does not protect against.
 
 ## Approvals
 

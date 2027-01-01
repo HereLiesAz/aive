@@ -64,6 +64,7 @@ import javax.swing.JFileChooser
 import javax.swing.UIManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import com.hereliesaz.geministrator.orchestration.OrchestrationQuestion
@@ -147,6 +148,8 @@ fun main() {
         )
         computeConfigurationStore.write(initialComputeConfiguration)
     }
+    // Held here, not in the window: the keeper's terminal changes sharing too.
+    val computeSetting = kotlinx.coroutines.flow.MutableStateFlow(initialComputeConfiguration)
     val initialComputeToken = computeCredentialStore.readToken()
     val relayOwnerStore = DesktopDistributedComputeCredentialStore.forRelayOwner()
     fun readRelayOwnerToken(): String? = DesktopDistributedComputeCredentialStore.preferredOwnerToken(
@@ -303,7 +306,14 @@ fun main() {
             authoredStore = com.hereliesaz.geministrator.azphalt.SettingsAuthoredWorkflowStore(),
             drafter = controlDrafter::get,
             bridge = hostBridge,
-            keeper = com.hereliesaz.geministrator.control.RuntimeKeeperBridge(controlRuntime::get),
+            keeper = com.hereliesaz.geministrator.control.RuntimeKeeperBridge(
+                controlRuntime::get,
+                memory = memoryLayer,
+                schedules = com.hereliesaz.geministrator.workflow.schedule.SettingsWorkflowScheduleStore(),
+                mcp = mcpHost,
+                appSettings = true,
+                compute = DesktopKeeperCompute(computeSetting, computeConfigurationStore::write),
+            ),
             appVersion = System.getProperty("jpackage.app-version")?.takeIf(String::isNotBlank) ?: "dev",
             sourcesView = { ControlViews.sources() },
             agentsView = { ControlViews.agents() },
@@ -479,7 +489,7 @@ fun main() {
                 var repositoryCredentials by remember { mutableStateOf(initialRepositoryCredentials) }
                 var suppressedEnvironmentRepositoryServiceIds by remember { mutableStateOf(emptySet<String>()) }
                 var configuringProviderId by remember { mutableStateOf<String?>(null) }
-                var computeConfiguration by remember { mutableStateOf(initialComputeConfiguration) }
+                val computeConfiguration by computeSetting.collectAsState()
                 var computeToken by remember { mutableStateOf(initialComputeToken) }
                 var relayOwnerToken by remember { mutableStateOf(readRelayOwnerToken()) }
                 var onDeviceSmallTasksEnabled by remember { mutableStateOf(onDeviceSmallTaskPreference.enabled) }
@@ -529,6 +539,7 @@ fun main() {
                                 com.hereliesaz.geministrator.persistence.WorkflowPersistenceFactory.durable.projects.all().mapNotNull { it.repository }
                             },
                             ownerToken = relayOwnerToken,
+                            sharing = computeSetting.map { it.sharingEnabled },
                         )
                     } else {
                         null
@@ -944,7 +955,7 @@ fun main() {
                         },
                         onSaveDistributedCompute = { configuration, token ->
                             computeConfigurationStore.write(configuration)
-                            computeConfiguration = configuration
+                            computeSetting.value = configuration
                             if (token != null) {
                                 computeCredentialStore.writeToken(token)
                                 computeToken = computeCredentialStore.readToken()
@@ -1049,7 +1060,7 @@ fun main() {
                                     repositoryCredentialStore,
                                     suppressedEnvironmentRepositoryServiceIds,
                                 )
-                                computeConfiguration = computeConfigurationStore.read()
+                                computeSetting.value = computeConfigurationStore.read()
                                 computeToken = computeCredentialStore.readToken()
                             }
                         },

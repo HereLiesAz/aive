@@ -213,8 +213,8 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [x] Pause, resume and judge a swarm.
 - [x] Start a swarm with files or a repository.
 - [x] Answer an agent's question.
-- [ ] Memory: read, search, add (nothing is ever forgotten, so no forget). Training.
-- [ ] Schedules on, off, run now.
-- [ ] Spend caps, models, MCP servers (see, check, remove), the compute pool.
+- [x] Memory: read, search, add (nothing is ever forgotten, so no forget). Training.
+- [x] Schedules on, off, run now.
+- [x] Spend caps, models, MCP servers (see, check, remove), the compute pool.
 - [ ] Out: approving, gate decisions, lifting a spend stop, installing (so adding an MCP server or letting one run unasked stays in the app), secrets.
-- [ ] `aive serve` has no scores, caps, memory or MCP host to act on: say so there rather than add them.
+- [x] `aive serve` has no scores, caps, memory or MCP host to act on: say so there rather than add them.

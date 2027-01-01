@@ -1,10 +1,18 @@
 //! The More screen: desk sessions, proposals, schedules, packages,
-//! repositories and settings, as the app tells them. All are only looked at,
-//! but for a session, which the keeper may remove.
+//! repositories and settings, as the app tells them. A session may be removed.
+//! With the second credential, schedules are switched and run, and the spend
+//! caps, models, MCP servers and compute sharing are the keeper's to change.
 
 use super::app::{Live, Row};
-use super::link::{Ask, Tag};
-use serde_json::Value;
+use super::form::{Field, Form, Purpose, NAME_MAX};
+use super::link::{segment, Ask, Tag};
+use crate::input::Key;
+use serde_json::{json, Value};
+
+/// What the keeper alone reads: caps, models, MCP servers and compute.
+const DEVICE: &str = "/keeper/device";
+/// The longest model name the app takes.
+const MODEL_MAX: usize = 200;
 
 /// What is read for the screen: path, the key its list is under, and the word
 /// for one of them.
@@ -32,11 +40,17 @@ fn first<'a>(item: &'a Value, keys: &[&str]) -> &'a str {
 impl Live {
     /// The sections not yet read since the screen was opened.
     pub(super) fn listing_reads(&self) -> Vec<Ask> {
-        SECTIONS
+        let mut asks: Vec<Ask> = SECTIONS
             .iter()
             .filter(|(path, ..)| !self.listed.contains(path))
             .map(|(path, ..)| Ask::get(Tag::Listing(path), *path))
-            .collect()
+            .collect();
+        if self.keeper && !self.listed.contains(&DEVICE) {
+            let mut ask = Ask::get(Tag::Listing(DEVICE), DEVICE);
+            ask.desk = true;
+            asks.push(ask);
+        }
+        asks
     }
 
     /// Every item on the screen with the row that stands for it.
@@ -80,6 +94,9 @@ impl Live {
                     format!("{path}:{id}")
                 };
                 let mut name = first(item, &["name", "title", "label", "id"]).to_owned();
+                if let Some(on) = item["on"].as_bool() {
+                    name = format!("{name}  {}", if on { "on" } else { "off" });
+                }
                 let status = first(item, &["status"]);
                 if !status.is_empty() {
                     name = format!("{name}  {status}");
@@ -87,7 +104,172 @@ impl Live {
                 out.push((row(id, word, &name), item.clone()));
             }
         }
+        match self.listings.get(DEVICE) {
+            None => {}
+            Some(Err(why)) => {
+                let id = format!("error:{DEVICE}");
+                out.push((row(id, "Device", why), Value::String(why.clone())));
+            }
+            Some(Ok(device)) => {
+                if let Some(caps) = device.get("caps") {
+                    for (id, key, over) in [
+                        ("cap:run", "runUsd", "per swarm"),
+                        ("cap:hour", "hourlyUsd", "per hour"),
+                    ] {
+                        let line = match caps[key].as_f64() {
+                            Some(usd) => format!("{over}: ${usd}"),
+                            None => format!("{over}: none"),
+                        };
+                        out.push((row(id.into(), "Cap", &line), caps.clone()));
+                    }
+                }
+                for model in device["models"].as_array().into_iter().flatten() {
+                    let chosen = first(model, &["model"]);
+                    let chosen = if chosen.is_empty() {
+                        "the app's choice"
+                    } else {
+                        chosen
+                    };
+                    let line = format!("{}: {chosen}", first(model, &["name", "id"]));
+                    let id = format!("model:{}", first(model, &["id"]));
+                    out.push((row(id, "Model", &line), model.clone()));
+                }
+                for server in device["mcp"].as_array().into_iter().flatten() {
+                    let unasked = if server["runsUnasked"] == true {
+                        "  (runs unasked)"
+                    } else {
+                        ""
+                    };
+                    let line = format!(
+                        "{}  {}{unasked}",
+                        first(server, &["name", "id"]),
+                        first(server, &["at"])
+                    );
+                    let id = format!("mcp:{}", first(server, &["id"]));
+                    out.push((row(id, "MCP", &line), server.clone()));
+                }
+                if let Some(compute) = device.get("compute") {
+                    let line = if compute["sharing"] == true {
+                        "sharing on"
+                    } else {
+                        "sharing off"
+                    };
+                    out.push((row("compute".into(), "Compute", line), compute.clone()));
+                }
+            }
+        }
         out
+    }
+
+    /// `e`, `o`, `n`, `c` and `D` on the More screen.
+    pub(super) fn more_key(&mut self, k: Key) -> Vec<Ask> {
+        let Some(chosen) = self.chosen_in_list() else {
+            return Vec::new();
+        };
+        if !self.keeper || chosen.starts_with("session:") {
+            if k == Key::Char('D') {
+                self.remove_session();
+            }
+            return Vec::new();
+        }
+        let Some((_, item)) = self.items().into_iter().find(|(row, _)| row.id == chosen) else {
+            return Vec::new();
+        };
+        let keeper = |method: &'static str, path: String, body: Option<Value>, done: &str| {
+            let mut ask = match body {
+                Some(body) => Ask::act(method, path, body, done),
+                None => Ask::bare(method, path, done),
+            };
+            ask.desk = true;
+            ask
+        };
+        let name = first(&item, &["name", "id"]).to_owned();
+        if let Some(id) = chosen.strip_prefix("/schedules:") {
+            let path = format!("/keeper/schedules/{}", segment(id));
+            match k {
+                Key::Char('o') => {
+                    let on = item["on"] != true;
+                    return vec![keeper(
+                        "POST",
+                        format!("{path}/on"),
+                        Some(json!({ "on": on })),
+                        "Done.",
+                    )];
+                }
+                Key::Char('n') => {
+                    let ask = keeper("POST", format!("{path}/run"), None, "Asked.");
+                    self.ask_first(format!("Run {name} now?"), ask);
+                }
+                _ => {}
+            }
+        } else if chosen.starts_with("cap:") && k == Key::Char('e') {
+            let fields: Vec<Field> = [("Per swarm, $", "runUsd"), ("Per hour, $", "hourlyUsd")]
+                .into_iter()
+                .map(|(label, key)| {
+                    let now = item[key]
+                        .as_f64()
+                        .map_or_else(String::new, |v| v.to_string());
+                    Field::text(label, &now, NAME_MAX)
+                })
+                .collect();
+            let was = fields.clone();
+            let mut form = Form::new("Spend caps", Purpose::Caps { was }, fields);
+            form.notes = vec![
+                "Empty is no cap.".into(),
+                "A swarm already stopped for spend stays stopped until lifted in the app.".into(),
+            ];
+            self.note.clear();
+            self.mode = super::app::Mode::Form(Box::new(form));
+        } else if let Some(source) = chosen.strip_prefix("model:") {
+            if k == Key::Char('e') {
+                let fields = vec![
+                    Field::text("Model", first(&item, &["model"]), MODEL_MAX),
+                    Field::text("Thinking", first(&item, &["thinking"]), NAME_MAX),
+                ];
+                let was = fields.clone();
+                let mut form = Form::new(
+                    format!("Model of {name}"),
+                    Purpose::Model {
+                        source: source.into(),
+                        was,
+                    },
+                    fields,
+                );
+                form.notes = vec!["Empty leaves it to the app.".into()];
+                self.note.clear();
+                self.mode = super::app::Mode::Form(Box::new(form));
+            }
+        } else if let Some(id) = chosen.strip_prefix("mcp:") {
+            let path = format!("/keeper/mcp/{}", segment(id));
+            match k {
+                Key::Char('c') => {
+                    self.note = "Checking.".into();
+                    return vec![keeper("POST", format!("{path}/check"), None, "Checked.")];
+                }
+                Key::Char('D') => {
+                    let ask = keeper("DELETE", path, None, "Removed.");
+                    self.ask_first(format!("Remove the MCP server {name}?"), ask);
+                }
+                _ => {}
+            }
+        } else if chosen == "compute" && k == Key::Char('o') {
+            let share = item["sharing"] != true;
+            let ask = keeper(
+                "POST",
+                "/keeper/compute".into(),
+                Some(json!({ "share": share })),
+                "Done.",
+            );
+            if share {
+                self.ask_first(
+                    "Let paired devices use this computer's compute?".into(),
+                    ask,
+                );
+            } else {
+                return vec![ask];
+            }
+        }
+        Vec::new()
     }
 
     /// The More screen's rows.
@@ -112,5 +294,85 @@ impl Live {
                 .collect(),
             None => vec![text(&item)],
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::app::Mode;
+    use super::super::link::Answer;
+    use super::*;
+    use crate::input::Input as In;
+
+    fn press(app: &mut Live, keys: &[Key]) -> Vec<Ask> {
+        keys.iter()
+            .flat_map(|k| app.handle(In::Key(*k), 0))
+            .collect()
+    }
+
+    fn more(path: &'static str, value: Value) -> Live {
+        let mut app = Live::new(false, (80, 24), 2.0);
+        app.keeper = true;
+        press(&mut app, &[Key::Char('6')]);
+        app.answered(
+            Answer {
+                tag: Tag::Listing(path),
+                result: Ok(value),
+            },
+            0,
+        );
+        press(&mut app, &[Key::Down]);
+        app
+    }
+
+    #[test]
+    fn a_schedule_is_switched_at_once_and_run_only_after_a_yes() {
+        let listed = json!({ "schedules": [{ "id": "s", "name": "Nightly", "on": false }] });
+        let mut app = more("/schedules", listed);
+        let asks = press(&mut app, &[Key::Char('o')]);
+        assert_eq!(asks[0].path, "/keeper/schedules/s/on");
+        assert_eq!(asks[0].body.as_deref(), Some(r#"{"on":true}"#));
+        assert!(asks[0].desk);
+        assert!(press(&mut app, &[Key::Char('n')]).is_empty());
+        assert!(matches!(app.mode, Mode::Confirm { .. }));
+        app.drawn();
+        let asks = press(&mut app, &[Key::Char('y')]);
+        assert_eq!(asks[0].path, "/keeper/schedules/s/run");
+    }
+
+    #[test]
+    fn only_the_cap_changed_is_sent_and_none_is_null() {
+        let mut app = more(
+            DEVICE,
+            json!({ "caps": { "runUsd": 2.0, "hourlyUsd": null } }),
+        );
+        press(&mut app, &[Key::Char('e'), Key::Backspace]);
+        let asks = press(&mut app, &[Key::Enter]);
+        assert_eq!(asks[0].path, "/keeper/caps");
+        assert_eq!(asks[0].body.as_deref(), Some(r#"{"runUsd":null}"#));
+    }
+
+    #[test]
+    fn an_mcp_server_is_removed_only_after_a_yes() {
+        let device = json!({ "mcp": [{ "id": "m", "name": "Files", "at": "npx" }] });
+        let mut app = more(DEVICE, device);
+        assert!(press(&mut app, &[Key::Char('D')]).is_empty());
+        app.drawn();
+        let asks = press(&mut app, &[Key::Char('y')]);
+        assert_eq!(
+            (asks[0].method, &asks[0].path[..]),
+            ("DELETE", "/keeper/mcp/m")
+        );
+        assert!(asks[0].desk);
+    }
+
+    #[test]
+    fn without_the_second_credential_nothing_is_offered() {
+        let listed = json!({ "schedules": [{ "id": "s", "name": "Nightly", "on": false }] });
+        let mut app = more("/schedules", listed);
+        app.keeper = false;
+        assert!(press(&mut app, &[Key::Char('o'), Key::Char('n')]).is_empty());
+        assert_eq!(app.mode, Mode::Browse);
+        assert!(app.listing_reads().iter().all(|a| a.path != DEVICE));
     }
 }

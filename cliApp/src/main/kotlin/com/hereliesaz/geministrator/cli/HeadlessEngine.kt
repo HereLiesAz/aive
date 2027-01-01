@@ -143,11 +143,7 @@ class HeadlessEngine private constructor(
     }
 
     /** The hives a schedule may start here: those that come with the app, then the saved ones (the creative suite needs the desktop's frames and ffmpeg steps). */
-    private suspend fun startableHives(): List<com.hereliesaz.geministrator.domain.WorkflowDefinition> {
-        val builtIn = com.hereliesaz.geministrator.workflow.CodingWorkflowSuite.definitions()
-        val saved = runtime.persistence.definitions.all().filter { s -> builtIn.none { it.id == s.id } }
-        return builtIn + saved.sortedBy { it.name.lowercase() }
-    }
+    private suspend fun startableHives(): List<com.hereliesaz.geministrator.domain.WorkflowDefinition> = headlessHives(runtime)
 
     private val closed = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -286,7 +282,7 @@ class HeadlessEngine private constructor(
                     allowRemoteApproval = { env["AIVE_ALLOW_REMOTE_APPROVAL"] == "1" },
                     bridge = bridge,
                     desk = gate,
-                    keeper = com.hereliesaz.geministrator.control.RuntimeKeeperBridge { runtime },
+                    keeper = com.hereliesaz.geministrator.control.RuntimeKeeperBridge({ runtime }, schedules = scheduleStore, hives = ::headlessHives),
                 )
                 hostRef.set(host)
                 pool?.session?.start()
@@ -417,4 +413,11 @@ private fun headlessExecutors(
         integrations += RepositoryOperationExecutorIntegration(RoutingRepositoryOperationClient(repositoryClients))
     }
     return TaskExecutorIntegrationRegistry(integrations)
+}
+
+/** The hives this engine's schedules may start: the coding suite, then the saved ones. */
+private suspend fun headlessHives(runtime: ApplicationRuntime): List<com.hereliesaz.geministrator.domain.WorkflowDefinition> {
+    val builtIn = com.hereliesaz.geministrator.workflow.CodingWorkflowSuite.definitions()
+    val saved = runtime.persistence.definitions.all().filter { s -> builtIn.none { it.id == s.id } }
+    return builtIn + saved.sortedBy { it.name.lowercase() }
 }

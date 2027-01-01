@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Memory, schedules and settings in a terminal (2027-01-01)
+
+- **Added** `aive-cli` reads, searches and adds to a swarm's memories, starts training from it, switches and runs schedules, and sets spend caps and models, checks and removes MCP servers and switches compute sharing, through keeper routes. `aive serve` has only the schedules. Not yet run against a real app.
+- **Changed** A program running under your account that reads the second key can now do these too (docs/THREAT_MODEL.md).
+
 ## The keeper's keys in a terminal (2027-01-01)
 
 - **Added** `aive-cli` pauses, resumes and judges a swarm, answers what a creature asks, and starts a hive with text files or a repository, through new control API routes (`/keeper/...`) that need a second key. Connected agents never get it; other programs running under your account can read it. Not yet run against a real app.
