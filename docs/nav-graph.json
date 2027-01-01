@@ -296,6 +296,11 @@
      "id": "work.antagonist",
      "symbol": "AntagonistSection",
      "what": "Antagonist: creatures to each one, and the takeovers and attempts each has"
+    },
+    {
+     "id": "work.guest-scorer",
+     "symbol": "GuestScorerSection",
+     "what": "Guest scorer: whether an agent also scores each ended swarm (off until turned on)"
     }
    ]
   },

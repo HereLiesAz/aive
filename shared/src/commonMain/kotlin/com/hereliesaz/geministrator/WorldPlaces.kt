@@ -154,6 +154,14 @@ import com.hereliesaz.geministrator.resources.affordance_off
 import com.hereliesaz.geministrator.resources.places_silent_roles
 import com.hereliesaz.geministrator.resources.places_silent_roles_switch
 import com.hereliesaz.geministrator.resources.places_silent_roles_note
+import com.hereliesaz.geministrator.resources.guest_judge_good
+import com.hereliesaz.geministrator.resources.guest_judge_poor
+import com.hereliesaz.geministrator.resources.guest_judge_title
+import com.hereliesaz.geministrator.resources.guest_judged_good
+import com.hereliesaz.geministrator.resources.guest_judged_poor
+import com.hereliesaz.geministrator.resources.guest_scored_good
+import com.hereliesaz.geministrator.resources.guest_scored_line
+import com.hereliesaz.geministrator.resources.guest_scored_poor
 import com.hereliesaz.geministrator.resources.run_confidence
 import com.hereliesaz.geministrator.resources.confidence_checked
 import com.hereliesaz.geministrator.resources.run_doubted
@@ -550,6 +558,7 @@ private fun PastHives(
     val doubted by produceState(emptyMap<String, String>(), actions, ended, given) { value = actions.verdict?.doubted?.invoke().orEmpty() }
     val checked by produceState<ConfidenceChecked?>(null, actions, ended, given, scored) { value = actions.verdict?.checked?.invoke() }
     var judging by remember { mutableStateOf<WorkflowRunId?>(null) }
+    var judgingGuest by remember { mutableStateOf<WorkflowRunId?>(null) }
     val scope = rememberLoggedScope()
     // A hive is archived whole, so the control stands once, under the first swarm of it that is listed.
     val archiveAt = shown.distinctBy { it.first.id }.map { it.second.id }.toSet()
@@ -579,6 +588,12 @@ private fun PastHives(
                 if (judging != run.id) HudAction(stringResource(ask), { judging = run.id }, tag = "work-judge-${run.id.value}")
                 else RunVerdictWords("work-verdict-${run.id.value}") { approved -> scope.launch { verdict.give(run.id, approved); judging = null; given++ } }
             }
+            val guest = standing?.guest
+            if (verdict != null && guest != null) {
+                GuestScoringRows(guest, run.id.value, judging = judgingGuest == run.id, onJudge = { judgingGuest = run.id }) { approved ->
+                    scope.launch { verdict.giveGuest(run.id, approved); judgingGuest = null; given++ }
+                }
+            }
             val archive = actions.archive
             if (archive != null && run.id in archiveAt) {
                 HudAction(stringResource(Res.string.places_archive_hive), {
@@ -588,6 +603,30 @@ private fun PastHives(
                 }, tag = "work-archive-${project.id.value}")
                 if (refused == project.id) Text(stringResource(Res.string.places_archive_refused), style = hudCaps(9))
             }
+        }
+    }
+}
+
+/** What a guest scorer made of one ended swarm, and the keeper's verdict on that scoring, which is the only score it has. */
+@Composable
+private fun GuestScoringRows(
+    guest: GuestStanding, runTag: String, judging: Boolean, onJudge: () -> Unit, give: (approved: Boolean) -> Unit,
+) {
+    Text(stringResource(if (guest.poor) Res.string.guest_scored_poor else Res.string.guest_scored_good), style = hudCaps(9))
+    for (line in guest.lines) {
+        Text(stringResource(Res.string.guest_scored_line, line.creature, signedMark(line.points), line.why), style = deviceDim)
+    }
+    val ask = when (guest.approved) {
+        null -> Res.string.guest_judge_title
+        true -> Res.string.guest_judged_good
+        false -> Res.string.guest_judged_poor
+    }
+    if (!judging) {
+        HudAction(stringResource(ask), onJudge, tag = "work-judge-guest-$runTag")
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(ChatMargins.CONTROL_GAP)) {
+            HudAction(stringResource(Res.string.guest_judge_good), { give(true) }, tag = "work-guest-verdict-$runTag-good")
+            HudAction(stringResource(Res.string.guest_judge_poor), { give(false) }, tag = "work-guest-verdict-$runTag-poor")
         }
     }
 }

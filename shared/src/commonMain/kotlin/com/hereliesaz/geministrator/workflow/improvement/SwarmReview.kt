@@ -17,6 +17,10 @@ import kotlinx.serialization.Serializable
  * was there to ask her for, is taken up at the next opening with nothing marked until then. The penalty is written only once
  * she was asked and could not complete it. A swarm that is taken up again and ends differently owes a new review.
  *
+ * A guest scorer, off until the person turns it on, is an agent asked to score the ended swarm in the same shape: good or poor
+ * and an order. Its marks are kept apart and added to nothing; its only score is the verdict the keeper may give its scoring,
+ * and one that cannot be asked costs nobody anything.
+ *
  * The marks, the order's rules, what she is asked and how her answer is read are in Rust (`rust/crates/aive-queen`, `review`).
  * The app keeps the record, scrubs keys out of the swarm's words and out of hers, and asks her.
  */
@@ -45,6 +49,13 @@ data class SwarmReview(
 /** A creature's mark for one swarm; [why] is null while the swarm is unreviewed. */
 data class CreatureMark(val points: Int, val why: String?)
 
+/** A guest scorer's scoring of one swarm; [marks] are best first, and [approved] is the keeper's verdict on it, if any. */
+data class GuestScoring(val poor: Boolean, val marks: Map<RoleDefinitionId, CreatureMark>, val approved: Boolean?)
+
+/** The keeper's verdict on a guest scorer's scoring of one ending of a swarm. */
+@Serializable
+data class GuestVerdict(val runId: String, val ended: String, val approved: Boolean, val atEpochMillis: Long)
+
 /** What every swarm's verdict and review come to now, the two kept apart. */
 data class SwarmMarks(
     /** The swarms the keeper's latest verdict calls poor. */
@@ -55,6 +66,8 @@ data class SwarmMarks(
     val marks: Map<String, Map<RoleDefinitionId, CreatureMark>> = emptyMap(),
     /** What each creature's steps have scored as they happened; nobody's judgment, and added to none of the marks. */
     val automatic: Map<RoleDefinitionId, Int> = emptyMap(),
+    /** The guest scorer's scorings, by run id, oldest first; added to none of the above. */
+    val guest: Map<String, GuestScoring> = emptyMap(),
 ) {
     fun pointsOf(runId: String): Map<RoleDefinitionId, Int> = marks[runId].orEmpty().mapValues { it.value.points }
 }
@@ -153,6 +166,8 @@ private data class ReviewLedger(
     val verdicts: List<ReviewVerdictLine>,
     val doubted: List<Doubt> = emptyList(),
     val places: List<SwarmPlaces> = emptyList(),
+    val guestReviews: List<SwarmReview> = emptyList(),
+    val guestVerdicts: List<GuestVerdict> = emptyList(),
 )
 
 /** The places of one swarm, for saying which to look at first when it fell short. */
@@ -164,7 +179,9 @@ private fun QueenScoreState.verdictLines(): List<ReviewVerdictLine> =
 
 private fun QueenScoreState.reviewLedger(
     doubted: Map<String, String> = emptyMap(), places: List<SwarmPlaces> = emptyList(),
-): ReviewLedger = ReviewLedger(reviews, verdictLines(), doubted.map { Doubt(it.key, it.value) }, places)
+): ReviewLedger = ReviewLedger(
+    reviews, verdictLines(), doubted.map { Doubt(it.key, it.value) }, places, guestReviews, guestVerdicts,
+)
 
 /** A swarm in doubt, and why: "check" (a swarm continuing it failed one) or "reverted" (what it committed was taken back). */
 @Serializable
@@ -210,17 +227,27 @@ private data class ReviewMark(val roleId: String, val points: Int, val why: Stri
 private data class ReviewSwarmMarked(val runId: String, val marks: List<ReviewMark>)
 
 @Serializable
-private data class ReviewMarks(val keeperPoor: List<String>, val queenPoor: List<String>, val swarms: List<ReviewSwarmMarked>)
+private data class ReviewGuestMarked(val runId: String, val poor: Boolean, val marks: List<ReviewMark>, val approved: Boolean?)
+
+@Serializable
+private data class ReviewMarks(
+    val keeperPoor: List<String>,
+    val queenPoor: List<String>,
+    val swarms: List<ReviewSwarmMarked>,
+    val guest: List<ReviewGuestMarked>,
+)
+
+private fun List<ReviewMark>.byRole(): Map<RoleDefinitionId, CreatureMark> =
+    associate { RoleDefinitionId(it.roleId) to CreatureMark(it.points, it.why) }
 
 internal fun QueenScoreState.swarmMarks(): SwarmMarks {
     val read = askQueenRules<ReviewLedger, ReviewMarks>("review.marks", reviewLedger())
     return SwarmMarks(
         keeperPoor = read.keeperPoor.toSet(),
         queenPoor = read.queenPoor.toSet(),
-        marks = read.swarms.associate { swarm ->
-            swarm.runId to swarm.marks.associate { RoleDefinitionId(it.roleId) to CreatureMark(it.points, it.why) }
-        },
+        marks = read.swarms.associate { swarm -> swarm.runId to swarm.marks.byRole() },
         automatic = automaticScores(),
+        guest = read.guest.associate { it.runId to GuestScoring(it.poor, it.marks.byRole(), it.approved) },
     )
 }
 
@@ -256,8 +283,30 @@ private data class ReviewAsked(
 internal data class SwarmReviewAsks(val prompts: List<String>, val timeoutMillis: Long)
 
 /** What she is asked about [run]. The swarm's own words in it are data, with keys scrubbed out here. */
-internal fun swarmReviewAsks(run: WorkflowRun, roles: List<RoleDefinition>, creatures: List<String>): SwarmReviewAsks = askQueenRules(
-    "review.asks",
+internal fun swarmReviewAsks(run: WorkflowRun, roles: List<RoleDefinition>, creatures: List<String>): SwarmReviewAsks =
+    askQueenRules("review.asks", reviewAsked(run, roles, creatures))
+
+/** What a guest scorer is asked about [run]: the swarm as she is shown it, and neither her review nor the keeper's verdict. */
+internal fun guestScoringAsks(run: WorkflowRun, roles: List<RoleDefinition>, creatures: List<String>): SwarmReviewAsks =
+    askQueenRules("review.guestAsks", reviewAsked(run, roles, creatures))
+
+@Serializable
+private data class ReviewGuestJudge(
+    val reviews: List<SwarmReview>,
+    val verdicts: List<GuestVerdict>,
+    val runId: String,
+    val approved: Boolean,
+    val atEpochMillis: Long,
+)
+
+/** The keeper's verdict on the guest's latest scoring of [runId], to keep; null where there is none or it already stands. */
+internal fun guestVerdictFor(state: QueenScoreState, runId: String, approved: Boolean, atEpochMillis: Long): GuestVerdict? =
+    askQueenRules<ReviewGuestJudge, GuestVerdict?>(
+        "review.guestVerdict",
+        ReviewGuestJudge(state.guestReviews, state.guestVerdicts, runId, approved, atEpochMillis),
+    )
+
+private fun reviewAsked(run: WorkflowRun, roles: List<RoleDefinition>, creatures: List<String>): ReviewAsked =
     ReviewAsked(
         objective = scrubbed(run.objective),
         status = run.status.name,
@@ -274,8 +323,7 @@ internal fun swarmReviewAsks(run: WorkflowRun, roles: List<RoleDefinition>, crea
         },
         roles = roles.filter { it.id.value in creatures }.map { ReviewRole(it.id.value, scrubbed(it.name)) },
         creatures = creatures,
-    ),
-)
+    )
 
 /** The first question of [swarmReviewAsks]. */
 internal fun swarmReviewPrompt(run: WorkflowRun, roles: List<RoleDefinition>, creatures: List<String>): String =

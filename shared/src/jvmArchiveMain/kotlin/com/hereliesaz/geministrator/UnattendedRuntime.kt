@@ -66,6 +66,8 @@ suspend fun createUnattendedRuntime(
     )
     runtime.attachRoleLessonBank(memoryLayer)
     runtime.collectiveModelFor = queenModelFor
+    val guestScorerStore = GuestScorerStore(Settings())
+    runtime.guestScorerOn = { guestScorerStore.enabled }
     runtime.disputeModelSource = DisputeModelSource { roles ->
         // A queen that runs as code is no teacher (keeper ruling), here as in the app.
         val base = if (queenRunsOnModel(roles)) queenModelFor(orchestratorPin(roles)) else null

@@ -90,6 +90,24 @@ class SwarmReviewTest {
     }
 
     @Test
+    fun aGuestScorersMarksSitBesideHersAndItsOnlyScoreIsTheVerdictOnIt() {
+        val hers = reviewed(poor = true)
+        assertNull(guestVerdictFor(hers, "r1", approved = true, atEpochMillis = 4))
+        val scored = hers.copy(guestReviews = reviewed(poor = false).reviews)
+        val marks = scored.swarmMarks()
+        assertEquals(mapOf("builder" to -5, "checker" to -10, "planner" to -15), points(marks))
+        assertEquals(mapOf("builder" to 3, "checker" to 2, "planner" to 1), marks.guest.getValue("r1").marks.entries.associate { it.key.value to it.value.points })
+        assertNull(marks.guest.getValue("r1").approved)
+        val verdict = guestVerdictFor(scored, "r1", approved = false, atEpochMillis = 4)!!
+        val judged = scored.copy(guestVerdicts = listOf(verdict))
+        assertEquals(false, judged.swarmMarks().guest.getValue("r1").approved)
+        assertNull(guestVerdictFor(judged, "r1", approved = false, atEpochMillis = 5))
+        assertTrue(judged.swarmMarks().keeperPoor.isEmpty())
+        val line = reviewsForPlanning(judged).single()
+        assertTrue("A guest scorer, apart from you, judged it good" in line && "judged that scoring poor" in line, "Shown: $line")
+    }
+
+    @Test
     fun theAntagonistIsReadButGivenNoPlace() {
         val took = TaskDefinitionId("fix")
         val base = run()
