@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Releases are built in one place (2027-01-02)
+
+- **Changed** the APK, the installers and the terminal programs are built and published by `HereLiesAz/workflows`, no longer by this repository. Each merge to `main` gets its own `MAJOR.MINOR.PATCH` release. Not yet run.
+- **Changed** the build number starts again at 4950, above every released one, so installers keep counting upward.
+
 ## The terminal programs in Termux (2027-01-02)
 
 - **Added** releases carry `aive` and `aive-cli` for Termux on a 64-bit ARM phone (`aive-cli-…-termux-aarch64.tar.gz`); `scripts/install-cli.sh` and the npm package install it. It runs on Termux's Java. The Rust programs build for Android; release 0.140.8.4906 carries the package; nobody has run it.

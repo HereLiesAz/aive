@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """Release immutability and version policy check.
 
-Scope: the forbidden-command scan covers EVERY workflow under .github/workflows (a release could be
-edited or deleted from any of them), while the version/asset fragments are specific to
-multiplatform.yml, the only workflow that builds and publishes the four-part-versioned release
-assets (APK, DEB, MSI, DMG and the terminal program archives). The Play bundle is versioned by versionCode, not by file name, so it
-has no name fragment to check. The signed GitHub APK is built and uploaded by multiplatform.yml. Also checks
-that every artifact a workflow downloads is uploaded by a step in that same workflow.
+No workflow in this repository publishes a release: HereLiesAz/workflows does (the APK, the installers, the terminal programs
+and the Play bundle). This checks what is still this repository's to get wrong: that no workflow here edits or deletes a
+published release or moves a version tag, that the checked-in `app.versionName` is a four-part version with BUILD 0, and that
+every artifact a workflow downloads is uploaded by a step in that same workflow.
 """
 from pathlib import Path
 import re
@@ -46,7 +44,6 @@ def artifact_contract_violations(name, text):
 
 
 def main():
-    workflow = Path(".github/workflows/multiplatform.yml").read_text(encoding="utf-8")
     all_workflows = {
         path.name: path.read_text(encoding="utf-8")
         for path in sorted(Path(".github/workflows").glob("*.yml"))
@@ -78,31 +75,8 @@ def main():
     elif match.group(4) != "0":
         violations.append("checked-in app.versionName BUILD must be 0; CI supplies the release build number")
 
-    required_fragments = {
-        'AIVE_VERSION: ${{ needs.version.outputs.version }}':
-            "desktop-packages job does not use the central four-part version from the version job",
-        'build-number: ${{ github.run_number }}':
-            "build job does not pass github.run_number to four-part-version action",
-        'build-version: ${{ steps.version.outputs.version }}':
-            "release job does not pass the four-part version to the release action",
-        'release-files/TheAive-${VERSION_NAME}-android.apk':
-            "APK release asset does not contain the full four-part version",
-        'release-files/TheAive-${VERSION_NAME}.deb':
-            "DEB release asset does not contain the full four-part version",
-        'release-files/TheAive-${VERSION_NAME}.msi':
-            "MSI release asset does not contain the full four-part version",
-        'release-files/TheAive-${VERSION_NAME}.dmg':
-            "DMG release asset does not contain the full four-part version",
-        'release-files/aive-cli-${VERSION_NAME}-${platform}.tar.gz':
-            "terminal program archives do not carry the full four-part version the installers sort by",
-    }
-
     for name, text in all_workflows.items():
         violations.extend(artifact_contract_violations(name, text))
-
-    for fragment, label in required_fragments.items():
-        if fragment not in workflow:
-            violations.append(label)
 
     if violations:
         raise SystemExit(

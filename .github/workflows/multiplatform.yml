@@ -1,12 +1,9 @@
 name: Build and Deploy
 
-# Build and Deploy is the release pipeline, not CI: it is not registered with HereLiesAz/workflows as CI
-# (no ci-report step). CI is android-ci.yml and rust.yml.
-# Version and tag/grouping policy come from the central actions (four-part-version,
-# minor-grouped-release); this file keeps only aive-specific build, verification and
-# packaging steps. The sideloaded GitHub APK is built and signed here (android-keystore action);
-# Google Play track publication runs centrally in HereLiesAz/workflows
-# (android-play-release.yml; tracker: .github/workflows/android-play-release.yml).
+# Build and Deploy is not CI: it is not registered with HereLiesAz/workflows as CI (no ci-report step). CI is android-ci.yml
+# and rust.yml. It runs aive's own checks and deploys the Pages site. It publishes no release: the APK, the installers and the
+# terminal programs are built by HereLiesAz/workflows (android-github-release.yml, desktop-release.yml) and Google Play by
+# its android-play-release run. The name is what termux-proot-watch.yml follows.
 
 on:
   push:
@@ -16,8 +13,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
-# Least privilege: each job below declares what it needs. id-token is only for Pages deploy;
-# pages: write is only for deploy-pages.
+# Least privilege: each job below declares what it needs. pages: write and id-token are only for deploy-pages.
 permissions:
   contents: read
 
@@ -32,60 +28,22 @@ env:
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
-  version:
-    name: Resolve four-part version
-    # Fork and Dependabot pull requests are checked by Android CI; this release pipeline waits for a trusted push.
-    if: (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      id-token: write
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Resolve four-part build version
-        id: version
-        # HereLiesAz/workflows is owner-controlled and referenced at @main on purpose (docs/THREAT_MODEL.md, Accepted risks).
-        uses: HereLiesAz/workflows/.github/actions/four-part-version@main
-        with:
-          source-version-file: version.properties
-          source-version-key: versionName
-          build-number: ${{ github.run_number }}
-          prerelease-major-max: "0"
-
   build:
     # Fork and Dependabot pull requests are checked by Android CI; this release pipeline waits for a trusted push.
     if: (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    # Where the keeper keeps Google's client ids.
-    environment: aive
     env:
       # The toolchain the shipped native libraries are built with; it overrides rust/rust-toolchain.toml's "stable".
       RUSTUP_TOOLCHAIN: "1.101.0"
     permissions:
       contents: read
-      id-token: write
 
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Resolve four-part build version
-        # HereLiesAz/workflows is owner-controlled and referenced at @main on purpose (docs/THREAT_MODEL.md, Accepted risks).
-        uses: HereLiesAz/workflows/.github/actions/four-part-version@main
-        with:
-          source-version-file: version.properties
-          source-version-key: versionName
-          build-number: ${{ github.run_number }}
-          prerelease-major-max: "0"
-          environment-variable: AIVE_VERSION
-
-
       - name: Set up JDK 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -131,41 +89,6 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-
-      - name: Reconstruct and verify Android signing keystore
-        if: github.event_name != 'pull_request'
-        id: signing
-        uses: ./.github/actions/android-keystore
-        with:
-          keystore-private: ${{ secrets.KEYSTORE_PRIVATE }}
-          keystore-rsa: ${{ secrets.KEYSTORE_RSA }}
-          keystore-public: ${{ secrets.KEYSTORE_PUBLIC }}
-          keystore-chain: ${{ secrets.KEYSTORE_CHAIN }}
-          keystore-password: ${{ secrets.KEYSTORE_PASSWORD }}
-          key-alias: ${{ secrets.KEY_ALIAS }}
-          key-password: ${{ secrets.KEY_PASSWORD }}
-          expected-sha256: ${{ secrets.KEYSTORE_SHA256 }}
-          expected-sha1: ${{ secrets.KEYSTORE_SHA1 }}
-          expected-owner: ${{ secrets.KEYSTORE_OWNER }}
-
-      - name: Export Android signing path
-        if: github.event_name != 'pull_request'
-        run: |
-          echo "AIVE_KEYSTORE_PATH=${{ steps.signing.outputs.keystore-path }}" >> "$GITHUB_ENV"
-          echo "AIVE_KEYSTORE_TYPE=${{ steps.signing.outputs.store-type }}" >> "$GITHUB_ENV"
-
-      - name: Select Android release versionCode
-        shell: bash
-        run: |
-          set -euo pipefail
-          # One scheme for one application id: the Play counter kept in version.properties (docs/VERSIONING.md).
-          VERSION_CODE=$(sed -n 's/^versionCode=\([0-9][0-9]*\)$/\1/p' version.properties)
-          if [ -z "$VERSION_CODE" ] || [ "$VERSION_CODE" -le 0 ] || [ "$VERSION_CODE" -gt 2100000000 ]; then
-            echo "::error::version.properties versionCode '$VERSION_CODE' is missing or outside the Play-supported range"
-            exit 1
-          fi
-          echo "AIVE_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
-          echo "Android release versionCode: $VERSION_CODE"
 
       - name: Verify release immutability policy
         run: python3 .github/scripts/verify_release_immutability.py
@@ -256,28 +179,14 @@ jobs:
         if: github.event_name == 'pull_request'
         run: ./gradlew :androidApp:assembleGithubDebug :androidApp:assemblePlayDebug
 
-      - name: Build Android distributions
-        if: github.event_name != 'pull_request'
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          # Switches Google sign-in on; the app does not send it (docs/Google-Drive.md). Unset, the build offers none.
-          GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.GOOGLE_ANDROID_CLIENT_ID }}
-        run: |
-          ./gradlew -Papp.versionCode="$AIVE_VERSION_CODE" \
-            -Papp.versionName="$AIVE_VERSION" \
-            -Paive.googleOAuthAndroidClientId="$GOOGLE_ANDROID_CLIENT_ID" \
-            :androidApp:bundlePlayRelease \
-            :androidApp:assembleGithubRelease
-
       - name: Verify Android native runtime packaging
+        # Reads what the debug APKs above were built from; the released builds are checked by their own central runs.
+        if: github.event_name == 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
           # Existence, plus Google Play's 16 KB page-size rule: every LOAD segment of the 64-bit
-          # libraries must be aligned to at least 0x4000. This checks the built native libraries on
-          # every event; "Verify 16 KB native library alignment" below re-checks the signed bundle.
+          # libraries must be aligned to at least 0x4000.
           bad=0
           for abi in arm64-v8a armeabi-v7a x86_64; do
             for lib in \
@@ -320,142 +229,6 @@ jobs:
           done
           test "$bad" -eq 0
 
-      - name: Verify 16 KB native library alignment
-        if: github.event_name != 'pull_request'
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Google Play requires every 64-bit native library to use >= 16 KB LOAD alignment.
-          AAB=$(find androidApp/build/outputs/bundle/playRelease -name '*.aab' -print -quit)
-          test -n "$AAB"
-          WORK=$(mktemp -d)
-          unzip -q "$AAB" 'base/lib/*' -d "$WORK"
-          bad=0
-          # LiteRT-LM's native library (from the litertlm-android AAR) must be in the bundle for both 64-bit ABIs;
-          # the loop below then checks its alignment with every other library.
-          for abi in arm64-v8a x86_64; do
-            if [ ! -f "$WORK/base/lib/$abi/liblitertlm_jni.so" ]; then
-              echo "::error::liblitertlm_jni.so is missing from the bundle for $abi"
-              bad=1
-            fi
-          done
-          for so in $(find "$WORK/base/lib/arm64-v8a" "$WORK/base/lib/x86_64" -name '*.so' 2>/dev/null); do
-            align=$(readelf -lW "$so" | awk '/LOAD/ {print $NF}' | sort -u | head -1)
-            name=$(basename "$so")
-            if [ $((align)) -lt 16384 ]; then
-              echo "::error::$name is ${align}-aligned; 16 KB required"
-              bad=1
-            fi
-          done
-          exit $bad
-
-      - name: Generate release notes
-        if: github.event_name != 'pull_request'
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p fastlane/metadata/android/en-US/changelogs
-          # Search from HEAD^ so a re-run of an already-tagged commit still diffs against
-          # the previous release instead of its own tag (which yields empty notes).
-          LAST_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
-          if [ -n "$LAST_TAG" ]; then
-            git log "${LAST_TAG}..HEAD" --pretty=format:"- %s" --no-merges -n 50 \
-              > fastlane/metadata/android/en-US/changelogs/default.txt
-          else
-            git log --pretty=format:"- %s" --no-merges -20 \
-              > fastlane/metadata/android/en-US/changelogs/default.txt
-          fi
-          # Google Play publishing requires non-empty notes.
-          if [ ! -s fastlane/metadata/android/en-US/changelogs/default.txt ]; then
-            git log -1 --pretty=format:"- %s" \
-              > fastlane/metadata/android/en-US/changelogs/default.txt
-          fi
-          echo "=== Release notes ==="
-          cat fastlane/metadata/android/en-US/changelogs/default.txt
-
-      - name: Verify Play build excludes accessibility bridge
-        if: github.event_name != 'pull_request'
-        shell: bash
-        run: |
-          set -euo pipefail
-          VARIANT_PATTERN='*playRelease*'
-          MATCHES=$(find androidApp/build/intermediates -type f -path "$VARIANT_PATTERN" -name 'AndroidManifest.xml' -print)
-          if [ -z "$MATCHES" ]; then
-            echo "::error::Could not find merged Play manifest for $VARIANT_PATTERN"
-            exit 1
-          fi
-          if printf '%s\n' "$MATCHES" | xargs grep -IlE 'InstalledGeminiAccessibilityService|BIND_ACCESSIBILITY_SERVICE' | grep -q .; then
-            echo "::error::Play manifest contains the installed-Gemini accessibility bridge"
-            exit 1
-          fi
-          if printf '%s\n' "$MATCHES" | xargs grep -IlE 'REQUEST_INSTALL_PACKAGES|androidx\.core\.content\.FileProvider|\.updates' | grep -q .; then
-            echo "::error::Play manifest contains install-permission or update FileProvider components"
-            exit 1
-          fi
-
-      - name: Verify GitHub build keeps accessibility bridge
-        if: github.event_name != 'pull_request'
-        shell: bash
-        run: |
-          set -euo pipefail
-          VARIANT_PATTERN='*githubRelease*'
-          MATCHES=$(find androidApp/build/intermediates -type f -path "$VARIANT_PATTERN" -name 'AndroidManifest.xml' -print)
-          if [ -z "$MATCHES" ]; then
-            echo "::error::Could not find merged GitHub manifest for $VARIANT_PATTERN"
-            exit 1
-          fi
-          if ! printf '%s\n' "$MATCHES" | xargs grep -Il 'InstalledGeminiAccessibilityService' | grep -q .; then
-            echo "::error::GitHub manifest is missing the installed-Gemini accessibility bridge"
-            exit 1
-          fi
-          # The app opens the release page in a browser; it never installs an APK itself.
-          if printf '%s\n' "$MATCHES" | xargs grep -IlE 'REQUEST_INSTALL_PACKAGES|androidx\.core\.content\.FileProvider' | grep -q .; then
-            echo "::error::GitHub manifest declares the package-install permission or an update FileProvider, which the update flow no longer uses"
-            exit 1
-          fi
-
-      - name: Upload GitHub Android release
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: aive-android-github-release
-          path: androidApp/build/outputs/apk/github/release/*.apk
-          if-no-files-found: error
-
-      - name: Upload GitHub Android R8 mapping
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: aive-android-github-mapping
-          path: androidApp/build/outputs/mapping/githubRelease/mapping.txt
-          if-no-files-found: error
-
-      - name: Upload Play Android R8 mapping
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: aive-android-play-mapping
-          path: androidApp/build/outputs/mapping/playRelease/mapping.txt
-          # The installed phone build is the Play one: its stack traces name classes this file decodes. Missing is a warning, not a failure.
-          if-no-files-found: warn
-
-      - name: Upload Play Android release
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: aive-android-play-release
-          path: androidApp/build/outputs/bundle/playRelease/*.aab
-          if-no-files-found: error
-
-      - name: Upload release notes
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: aive-release-notes
-          path: fastlane/metadata/android/en-US/changelogs/
-          if-no-files-found: error
-
-
   connector-tests:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Claude connector tests (Node)
@@ -472,343 +245,6 @@ jobs:
       - name: Test the connector Worker
         working-directory: connector
         run: npm test
-
-  desktop-packages:
-    name: Desktop installer (${{ matrix.platform }})
-    # The three-OS installer matrix builds on a merge to main only.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: version
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 75
-    # Where the keeper keeps Google's desktop secret.
-    environment: aive
-    env:
-      # The toolchain the shipped native libraries are built with; it overrides rust/rust-toolchain.toml's "stable".
-      RUSTUP_TOOLCHAIN: "1.101.0"
-    permissions:
-      contents: read
-      id-token: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux
-            runner: ubuntu-latest
-            task: packageDeb
-            artifact: aive-desktop-linux
-            path: desktopApp/build/compose/binaries/main/deb/*.deb
-          - platform: windows
-            runner: windows-latest
-            task: packageMsi
-            artifact: aive-desktop-windows
-            path: desktopApp/build/compose/binaries/main/msi/*.msi
-          - platform: macos
-            runner: macos-latest
-            task: packageDmg
-            artifact: aive-desktop-macos
-            path: desktopApp/build/compose/binaries/main/dmg/*.dmg
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Use central four-part build version
-        shell: bash
-        env:
-          AIVE_VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          test -n "$AIVE_VERSION"
-          echo "AIVE_VERSION=$AIVE_VERSION" >> "$GITHUB_ENV"
-          echo "Aive build version: $AIVE_VERSION"
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          # Temurin's version lookup has answered HTTP 403 on every macOS runner since 2026-12-24.
-          distribution: ${{ runner.os == 'macOS' && 'zulu' || 'temurin' }}
-          java-version: "21"
-
-      - name: Set up Rust native toolchain
-        id: retry3
-        continue-on-error: true
-        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: "1.101.0"
-
-      - name: Set up Rust native toolchain (retry after a failed download)
-        if: steps.retry3.outcome == 'failure'
-        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: "1.101.0"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-
-      - name: Generate and verify desktop icons
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Installer runners have independent Gradle caches. Refresh a stale or
-          # transient plugin lookup before failing the build, as the main job does.
-          for attempt in 1 2 3; do
-            if ./gradlew --refresh-dependencies help; then
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then exit 1; fi
-            echo "::warning::Desktop dependency refresh attempt $attempt failed"
-            sleep $((attempt * 20))
-          done
-          ./gradlew :desktopApp:generateDesktopBrandAssets
-          for icon in \
-            desktopApp/build/generated/brand/desktop/aive-icon-color.png \
-            desktopApp/build/generated/brand/desktop/aive-icon.ico \
-            desktopApp/build/generated/brand/desktop/aive-icon.icns; do
-            if [ ! -f "$icon" ]; then
-              echo "::error::Expected generated desktop brand asset was not found: $icon"
-              exit 1
-            fi
-          done
-
-      - name: Install ffmpeg (FfmpegFilmPlanTest runs the real binary)
-        if: matrix.platform != 'linux'
-        shell: bash
-        run: |
-          for attempt in 1 2 3; do
-            if [ "${{ matrix.platform }}" = "macos" ]; then brew install ffmpeg && break; else choco install ffmpeg -y --no-progress && break; fi
-            [ "$attempt" -lt 3 ] || exit 1
-            sleep $((attempt * 10))
-          done
-
-      - name: Test desktop on this operating system
-        # The Linux leg is already covered by the main job's desktop tests; this
-        # runs the same shared and desktop-app suites on Windows and macOS before
-        # packaging, so an OS-specific path or file-system regression fails here.
-        # No credentials are needed.
-        if: matrix.platform != 'linux'
-        shell: bash
-        # The Windows leg has taken over 20 minutes without hanging (the dataset generator tests are slow there).
-        timeout-minutes: 50
-        run: ./gradlew :shared:desktopTest :desktopApp:test
-
-      - name: Package native installer
-        shell: bash
-        env:
-          # Google issues both with the "Desktop app" client, and the installed app carries them (docs/Google-Drive.md). Unset, none is taken.
-          GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
-          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
-        run: |
-          set +e
-          ./gradlew -Papp.versionName="$AIVE_VERSION" -Paive.googleOAuthDesktopClientId="$GOOGLE_DESKTOP_CLIENT_ID" -Paive.googleOAuthDesktopClientSecret="$GOOGLE_DESKTOP_CLIENT_SECRET" ":desktopApp:${{ matrix.task }}"
-          EXIT_CODE=$?
-          if [ "$EXIT_CODE" -ne 0 ]; then
-            echo "=== Native packaging diagnostics ==="
-            if [ -d desktopApp/build/compose/logs ]; then
-              find desktopApp/build/compose/logs -type f -print | while IFS= read -r log_file; do
-                echo "--- $log_file ---"
-                cat "$log_file"
-              done
-            else
-              echo "No Compose packaging logs directory found."
-            fi
-          fi
-          exit "$EXIT_CODE"
-
-      - name: Verify desktop native runtime packaging
-        shell: bash
-        run: |
-          set -euo pipefail
-          find desktopApp/build/generated/bitcos/desktop/bitcos -type f -maxdepth 1 -print
-          test "$(find desktopApp/build/generated/bitcos/desktop/bitcos -type f -maxdepth 1 | wc -l | tr -d ' ')" -ge 1
-          # LiteRT-LM's JVM jar carries its natives (windows-x86_64, darwin-aarch64, linux-x86_64, linux-aarch64)
-          # and extracts the one for the machine at first use; it must be on the packaged runtime classpath.
-          ./gradlew -q :desktopApp:dependencies --configuration runtimeClasspath > "$RUNNER_TEMP/desktop-deps.txt"
-          grep -q 'com.google.ai.edge.litertlm:litertlm-jvm' "$RUNNER_TEMP/desktop-deps.txt"
-
-      - name: Upload native installer
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.path }}
-          if-no-files-found: error
-
-      # `aive` and `aive-cli` with their own Java runtime (docs/CLI.md). A failure here leaves the installers and the release alone:
-      # the release then carries no archive for this platform.
-      - name: Package and try the terminal programs
-        id: cli
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          ./gradlew -Papp.versionName="$AIVE_VERSION" -Paive.native=require :cliApp:standaloneCli
-          # Unpack what was packed and run both programs from it. The folder comes from mktemp because Windows'
-          # RUNNER_TEMP is a backslashed path that tar cannot open.
-          check="$(mktemp -d)"
-          cd cliApp/build/standalone
-          tar -xzf aive-cli-*.tar.gz -C "$check"
-          "$check/aive-cli/bin/aive-cli" --help
-          cd "$check/aive-cli"
-          runtime/bin/java -cp "lib/*" com.hereliesaz.geministrator.cli.MainKt --help
-
-      - name: Upload the terminal programs
-        if: steps.cli.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: aive-cli-${{ matrix.platform }}
-          path: cliApp/build/standalone/aive-cli-*.tar.gz
-          if-no-files-found: error
-
-      # The same programs for Termux on an ARM64 phone (docs/CLI.md). The runner's NDK builds the native code.
-      - name: Package the terminal programs for Termux
-        id: termux
-        if: matrix.platform == 'linux'
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          rustup target add aarch64-linux-android
-          ./gradlew -Papp.versionName="$AIVE_VERSION" -Paive.native=require :cliApp:termuxCli
-
-      - name: Upload the Termux programs
-        if: steps.termux.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: aive-cli-termux
-          path: cliApp/build/termux/aive-cli-*.tar.gz
-          if-no-files-found: error
-
-
-  release:
-    name: Publish patch-grouped release
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs:
-      - build
-      - desktop-packages
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: write
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Download GitHub Android release
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: aive-android-github-release
-          path: release-input/android
-
-      - name: Download Linux installer
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: aive-desktop-linux
-          path: release-input/linux
-
-      - name: Download Windows installer
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: aive-desktop-windows
-          path: release-input/windows
-
-      - name: Download macOS installer
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: aive-desktop-macos
-          path: release-input/macos
-
-      - name: Download the terminal programs
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: aive-cli-*
-          merge-multiple: true
-          path: release-input/cli
-
-      - name: Download release notes
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: aive-release-notes
-          path: release-input/notes
-
-      - name: Derive four-part release version
-        id: version
-        # HereLiesAz/workflows is owner-controlled and referenced at @main on purpose (docs/THREAT_MODEL.md, Accepted risks).
-        uses: HereLiesAz/workflows/.github/actions/four-part-version@main
-        with:
-          source-version-file: version.properties
-          source-version-key: versionName
-          build-number: ${{ github.run_number }}
-          prerelease-major-max: "0"
-
-      - name: Prepare release assets
-        env:
-          VERSION_NAME: ${{ steps.version.outputs.version }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p release-files
-
-          APK_SOURCE=$(find release-input/android -type f -name '*.apk' -print -quit)
-          DEB_SOURCE=$(find release-input/linux -type f -name '*.deb' -print -quit)
-          MSI_SOURCE=$(find release-input/windows -type f -name '*.msi' -print -quit)
-          DMG_SOURCE=$(find release-input/macos -type f -name '*.dmg' -print -quit)
-
-          for entry in \
-            "APK_SOURCE:$APK_SOURCE" \
-            "DEB_SOURCE:$DEB_SOURCE" \
-            "MSI_SOURCE:$MSI_SOURCE" \
-            "DMG_SOURCE:$DMG_SOURCE"; do
-            label=${entry%%:*}
-            value=${entry#*:}
-            if [ -z "$value" ]; then
-              echo "::error::Missing release asset: $label"
-              find release-input -type f -print
-              exit 1
-            fi
-          done
-
-          cp "$APK_SOURCE" "release-files/TheAive-${VERSION_NAME}-android.apk"
-          cp "$DEB_SOURCE" "release-files/TheAive-${VERSION_NAME}.deb"
-          cp "$MSI_SOURCE" "release-files/TheAive-${VERSION_NAME}.msi"
-          cp "$DMG_SOURCE" "release-files/TheAive-${VERSION_NAME}.dmg"
-
-          # Named for the release, so the installers find the newest by version (scripts/install-cli.*, cliApp/npm).
-          for platform in linux-x86_64 windows-x86_64 macos-aarch64 termux-aarch64; do
-            CLI_SOURCE=$(find release-input -type f -name "aive-cli-*-${platform}.tar.gz" -print -quit)
-            if [ -z "$CLI_SOURCE" ]; then
-              echo "::warning::No terminal programs for ${platform} in this release"
-              continue
-            fi
-            cp "$CLI_SOURCE" "release-files/aive-cli-${VERSION_NAME}-${platform}.tar.gz"
-          done
-
-          NOTES_SOURCE=$(find release-input/notes -type f -name 'default.txt' -print -quit)
-          {
-            echo "# The Aive ${VERSION_NAME}"
-            echo
-            echo "Versioned build from commit \`${GITHUB_SHA}\`."
-            if [ -n "$NOTES_SOURCE" ] && [ -s "$NOTES_SOURCE" ]; then
-              echo
-              echo "## Changes"
-              cat "$NOTES_SOURCE"
-            fi
-          } > release-notes.md
-
-      - name: Publish grouped patch release
-        # HereLiesAz/workflows is owner-controlled and referenced at @main on purpose (docs/THREAT_MODEL.md, Accepted risks).
-        uses: HereLiesAz/workflows/.github/actions/minor-grouped-release@main
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          target-repository: ${{ github.repository }}
-          target-sha: ${{ github.sha }}
-          build-version: ${{ steps.version.outputs.version }}
-          assets: release-files/*
-          title-prefix: The Aive
-          notes-file: release-notes.md
-          prerelease: ${{ steps.version.outputs.prerelease }}
-          make-latest: "true"
-          migrate-legacy-build-releases: "true"
 
   # The Pages site: the intro page at the root, the apps page under /apps/, and the privacy and terms pages the
   # Android manifest names. It is all static and staged by site/stage.sh.

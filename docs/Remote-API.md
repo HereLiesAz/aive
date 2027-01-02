@@ -8,7 +8,7 @@ Other apps can run prompts on The Aive's providers and launch workflows through 
 - The service requires `com.hereliesaz.aive.permission.REMOTE`, which has `signature` protection. Only apps signed with The Aive's release key can bind.
   - Clients only request it with `<uses-permission>`. They must not declare it: a second definition under a different signing key makes installation fail.
   - On Android 11 and later, clients also need a `<queries>` entry for `com.hereliesaz.aive`.
-- The Play and GitHub builds are one application id, so a device holds only one of them. A client signed with another key than the installed build cannot bind, so both builds must be signed with the client's key. The GitHub APK is signed by `multiplatform.yml` and the Play bundle by the central `HereLiesAz/workflows` release run, so neither side alone can check it: confirm it when either key changes. Play App Signing with a key of Google's own would break binding for the Play build.
+- The Play and GitHub builds are one application id, so a device holds only one of them. A client signed with another key than the installed build cannot bind, so both builds must be signed with the client's key. The GitHub APK and the Play bundle are signed by separate central `HereLiesAz/workflows` runs, so neither side alone can check it: confirm it when either key changes. Play App Signing with a key of Google's own would break binding for the Play build.
 
 ## Transport
 

@@ -9,7 +9,7 @@ name: Termux proot watch
 # This is target-local CI under that policy (docs/WORKFLOW_POLICY.md, "Exception: CI"): its job ends with the central ci-report action, which registers
 # the file `local`, `ci: true`, so it runs here, from this file, and the central sync restores this source instead of replacing it with a hand-off.
 #
-# Releases made with the workflow token do not start other workflows, so it also follows the release build ("Build and Deploy") to its end.
+# It also follows "Build and Deploy" to its end, so every merge to main is checked even when the release itself is slow or fails.
 on:
   schedule:
     - cron: '23 5 * * *'
@@ -36,7 +36,7 @@ permissions:
 
 jobs:
   watch:
-    # A release build that did not finish is not a release: nothing to check after it.
+    # A build that failed says nothing about the pins: leave it to its own report.
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -256,11 +256,10 @@ android {
     // The JVM unit tests run the Rust native core on the host: :shared:buildAiveFfiHost stages libaive_ffi under JNA's platform
     // folder and JNA extracts it from the test classpath (docs/NATIVE-LIBRARIES.md). The jniLibs above are for the device.
 
-    // Release signing (GitHub APK in multiplatform.yml, Play bundle in the central android-play-release
-    // run). multiplatform.yml's android-keystore action exports AIVE_KEYSTORE_PATH and
-    // AIVE_KEYSTORE_TYPE; the central run writes app/keystore.jks and exports KEYSTORE_FILE. Both
-    // supply KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD. Without a keystore (local builds, PRs) the
-    // release build stays unsigned instead of failing.
+    // Release signing, for the GitHub APK and the Play bundle alike in the central HereLiesAz/workflows runs. The GitHub APK run
+    // rebuilds the keystore with .github/actions/android-keystore, exports KEYSTORE_FILE and AIVE_KEYSTORE_TYPE; the Play run
+    // writes app/keystore.jks and exports KEYSTORE_FILE. Both supply KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD. Without a
+    // keystore (local builds, PRs) the release build stays unsigned instead of failing.
     signingConfigs {
         create("release") {
             val keyStorePath = releaseKeystorePath()

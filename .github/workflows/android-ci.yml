@@ -1,6 +1,6 @@
 name: Android CI
-# Signed Android releases (Play and GitHub) are built and published only by the central
-# HereLiesAz/workflows runs; Build and Deploy publishes the desktop installers. This workflow publishes nothing.
+# Every release (Play, the GitHub APK, the installers and the terminal programs) is built and published by the central
+# HereLiesAz/workflows runs. This workflow publishes nothing.
 # Dependency-graph submission lives only in dependency-submission.yml (path-filtered, single-flight).
 
 on:

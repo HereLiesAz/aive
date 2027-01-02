@@ -298,5 +298,13 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [x] `:cliApp:termuxCli`, its launcher, the release step, the install script, the npm launcher, `PREFIX`/`LD_PRELOAD` for child programs, docs.
 - [x] Release 0.140.8.4906 carries `aive-cli-0.140.8.4906-termux-aarch64.tar.gz`.
 - [x] CLI agents get `PREFIX`/`LD_PRELOAD` too; the installer and launcher insist on Java 21. Tests written, not run.
-- [ ] Move the packaging and release step to `HereLiesAz/workflows`.
+- [x] The owner: "go through the workflows repo". Chosen: move the whole release, not only Termux.
+
+## The whole release in `HereLiesAz/workflows` (2027-01-02)
+- [x] Central profiles cover the terminal programs, Termux, the Google client ids, Rust 1.101.0, Zulu on macOS, the proot check and the signing pin (workflows#449).
+- [x] Here: the two reviewed trigger files; the release jobs and signed steps are out of `multiplatform.yml`.
+- [x] Build counter lifted to 4950: central numbers were below the released 4906.
+- [ ] Merge workflows#449, then this.
+- [ ] Read the first central Android and Desktop runs. Check a release carries all eight files.
+- [ ] Reply on the #2131 thread.
 - [ ] Run it on a phone. Nothing has.
