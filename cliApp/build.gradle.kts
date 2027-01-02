@@ -105,3 +105,67 @@ val standaloneCli by tasks.registering(Tar::class) {
         }
     }
 }
+
+// The same programs for Termux on an ARM64 Android phone. Termux runs on Android's C library, so no runtime made on a computer
+// starts there: the jars run on Termux's own Java (termux/bin/aive), and the native code is built for Android, the Rust with the
+// NDK (ANDROID_NDK_HOME) and JNA's own half out of its Android archive. scripts/install-cli.sh and cliApp/npm unpack it.
+val termuxTriple = "aarch64-linux-android"
+
+val buildTermuxNative by tasks.registering(Exec::class) {
+    description = "aive-cli and aive-ffi for Android on ARM64, built on Linux with the NDK."
+    workingDir = rootProject.layout.projectDirectory.dir("rust").asFile
+    environment("CARGO_TARGET_DIR", rustTarget.asFile.path)
+    val ndk = providers.environmentVariable("ANDROID_NDK_HOME")
+    doFirst {
+        val tools = File(ndk.orNull ?: error("ANDROID_NDK_HOME is not set."), "toolchains/llvm/prebuilt/linux-x86_64/bin")
+        // 24 is the oldest Android Termux runs on. 16 KB pages: as the app's own libraries are linked.
+        val clang = tools.resolve("aarch64-linux-android24-clang")
+        check(clang.isFile) { "No NDK compiler at $clang." }
+        environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", clang.path)
+        environment("CC_aarch64_linux_android", clang.path)
+        environment("AR_aarch64_linux_android", tools.resolve("llvm-ar").path)
+        environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS", "-C link-arg=-Wl,-z,max-page-size=16384")
+    }
+    commandLine("cargo", "build", "--release", "--locked", "--target", termuxTriple, "-p", "aive-cli", "-p", "aive-ffi")
+}
+
+// ONNX Runtime's jar carries every computer's native library and none that Android loads; only its classes are kept.
+val termuxOrtJar by tasks.registering(Jar::class) {
+    from(configurations.runtimeClasspath.map { files -> files.filter { it.name.startsWith("onnxruntime") }.map { zipTree(it) } }) {
+        exclude("ai/onnxruntime/native/**")
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    archiveFileName.set("onnxruntime-classes.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("termux/lib"))
+}
+
+val jnaForAndroid = configurations.detachedConfiguration(dependencies.create("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar"))
+
+val termuxCli by tasks.registering(Tar::class) {
+    group = "distribution"
+    description = "aive and aive-cli for Termux on an ARM64 Android phone."
+    dependsOn("installDist", buildTermuxNative)
+    compression = Compression.GZIP
+    archiveFileName.set("aive-cli-${providers.gradleProperty("app.versionName").get()}-termux-aarch64.tar.gz")
+    destinationDirectory.set(layout.buildDirectory.dir("termux"))
+    useFileSystemPermissions()
+    into("aive-cli") {
+        from(layout.buildDirectory.dir("install/aive")) {
+            // Left out besides: the jars that are nothing but a computer's native code.
+            exclude("bin/**", "lib/onnxruntime*", "lib/*natives-*", "lib/skiko-awt-runtime*")
+        }
+        from(termuxOrtJar) { into("lib") }
+        into("bin") {
+            from(layout.projectDirectory.dir("termux/bin"))
+            from(rustTarget.file("$termuxTriple/release/aive-cli"))
+        }
+        into("native") {
+            from(rustTarget.file("$termuxTriple/release/libaive_ffi.so"))
+            from(provider { zipTree(jnaForAndroid.singleFile) }) {
+                include("jni/arm64-v8a/libjnidispatch.so")
+                eachFile { path = "aive-cli/native/$name" }
+                includeEmptyDirs = false
+            }
+        }
+    }
+}

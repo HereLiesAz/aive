@@ -14,7 +14,7 @@
     "aive-update": "bin/aive-update.js"
   },
   "files": ["bin", "lib"],
-  "os": ["linux", "darwin", "win32"],
+  "os": ["linux", "darwin", "win32", "android"],
   "engines": { "node": ">=18" },
   "scripts": { "test": "node --test" },
   "publishConfig": { "access": "public" }

@@ -28,6 +28,20 @@ From source, with JDK 21:
 # cliApp/build/install/aive/bin/aive
 ~~~
 
+### Termux (Android)
+
+On a 64-bit ARM phone or tablet:
+
+~~~sh
+curl -fLO https://raw.githubusercontent.com/HereLiesAz/aive/main/scripts/install-cli.sh
+sh install-cli.sh        # installs openjdk-21 with pkg where there is no Java
+aive-cli
+~~~
+
+The package (`aive-cli-<version>-termux-aarch64.tar.gz`) carries no Java: Termux's runs the jars. `aive-cli`, the native core and JNA's loader are built for Android. To build one, on Linux with the NDK: `rustup target add aarch64-linux-android`, then `ANDROID_NDK_HOME=<ndk> ./gradlew :cliApp:termuxCli` (`cliApp/build/termux/`).
+
+In Termux there is no system secret store: keys come from the environment ([Secrets](#secrets)), and `aive secrets keep` fails. Android may stop Termux in the background; `termux-wake-lock` holds it awake while swarms work. Not yet run on a phone.
+
 ## Foreground execution
 
 ~~~sh

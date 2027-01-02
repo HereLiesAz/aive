@@ -1,7 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { command, newest, platform } = require('../lib/aive');
+const { command, installed, newest, platform } = require('../lib/aive');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 test('the highest version for this platform is taken', () => {
   const asset = (name) => ({ name, browser_download_url: name });
@@ -21,4 +24,22 @@ test('platforms are named as the archives are', () => {
 test('aive runs on the bundled java, aive-cli on its own', () => {
   assert.match(command('/r', 'aive', ['run'], 'linux')[0], /runtime.bin.java$/);
   assert.match(command('/r', 'aive-cli', [], 'win32')[0], /aive-cli\.exe$/);
+});
+
+test('Termux takes its own package and runs aive by the script in it', () => {
+  assert.strictEqual(platform('android', 'arm64'), 'termux-aarch64');
+  assert.throws(() => platform('android', 'x64'));
+  assert.match(command('/r', 'aive', [], 'android')[0], /bin.aive$/);
+  assert.match(command('/r', 'aive-cli', [], 'android')[0], /bin.aive-cli$/);
+});
+
+test('a package with no runtime of its own still counts as installed', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aive-'));
+  try {
+    assert.strictEqual(installed(root), false);
+    fs.mkdirSync(path.join(root, 'native'));
+    assert.strictEqual(installed(root), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

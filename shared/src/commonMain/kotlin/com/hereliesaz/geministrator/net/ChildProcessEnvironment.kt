@@ -15,9 +15,16 @@ object ChildProcessEnvironment {
         "DO_NOT_TRACK", "DISABLE_TELEMETRY", "DISABLE_ERROR_REPORTING", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
     )
 
-    /** The entries of [inherited] whose names are in [BASE] or [extra]. */
+    /**
+     * What a program also needs in Termux: where Termux is, and the library it preloads so that a script naming
+     * `/usr/bin/env` or `/bin/sh`, paths Android does not have, still starts.
+     */
+    private val TERMUX: List<String> = listOf("PREFIX", "LD_PRELOAD")
+
+    /** The entries of [inherited] whose names are in [BASE] or [extra], and in Termux also [TERMUX]. */
     fun allowed(inherited: Map<String, String>, extra: List<String> = emptyList()): Map<String, String> {
-        val names = BASE + extra
+        val termux = inherited["PREFIX"]?.contains("com.termux") == true
+        val names = BASE + extra + if (termux) TERMUX else emptyList()
         return inherited.filterKeys { key -> names.any { it.equals(key, ignoreCase = true) } }
     }
 }
