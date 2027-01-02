@@ -1,7 +1,7 @@
-# The Aive: the sideloaded Android APK (githubRelease flavor) is built, signed and published by
-# HereLiesAz/workflows (.github/workflows/android-github-release.yml) to the patch GitHub Release it
-# shares with the desktop installers. Google Play is a separate central workflow (android-play-release.yml).
-# This file is the trigger contract; the central sync replaces it with a tracker.
+# central-source-path: .github/workflows/android-github-release.yml
+# central-source-sha256: 23c92d8b90061e14ffb79ea26ff42ae25eab3b1dca997eb3ebfef697ba8c0b7c
+# This file intentionally contains no repository secrets.
+# central-run-tracker: HereLiesAz/workflows
 name: Android GitHub Release
 on:
   push:
@@ -12,4 +12,4 @@ jobs:
   hand-off:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "The Aive Android GitHub Release runs centrally in HereLiesAz/workflows."
+      - run: echo "This workflow runs centrally in HereLiesAz/workflows."
