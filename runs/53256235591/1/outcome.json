@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/desktop-release.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "53256235591",
+  "attempt": "1",
+  "created_at": "2027-01-02T05:48:44Z",
+  "conclusion": "success",
+  "target_sha": "d09efffddfea63d1a53061aea39ed546754afaae",
+  "target_ref": "main",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 1268847,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 1268847,
+        "sha": "f85a07468e5b9b7737eb45f91ee91ecd6a16af1f"
+      }
+    ]
+  }
+}
