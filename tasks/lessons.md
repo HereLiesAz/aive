@@ -236,3 +236,9 @@ happened windowed too. Say what was seen, change one thing (here the renderer), 
 ~~~sh
 git ls-files '*.kt' | while read -r f; do for n in $(grep -ohE 'Res\.(string|plurals|drawable|font|array)\.\w+' "$f" | sed 's/.*\.//' | sort -u); do grep -qE "^import .*resources\.($n|\*)\b|^import .*resources\.\*" "$f" || echo "$f: $n"; done; done
 ~~~
+
+## Release and workflow changes go through `HereLiesAz/workflows` (2027-01-02)
+
+- The Termux packaging step went straight into `multiplatform.yml` because the controller lists that file as `local`. A reviewer said so, I argued, and Az answered: "Yeah, no. You need to go through the workflows repo".
+- Rule: read the controller's `README.md`, `docs/WORKFLOW_POLICY.md` and `docs/reviewed-sources/` before adding or changing anything a workflow does. `local` records a blocker; it is not leave to add capability here.
+

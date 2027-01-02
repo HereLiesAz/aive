@@ -2,7 +2,10 @@
 # The engine in Termux: Termux's own Java (`pkg install openjdk-21`) runs the bundled jars, and JNA loads the Android
 # builds of the native libraries from native/. No Java travels with this package.
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-exec java \
+# Java 21 where Termux puts it: the `java` on PATH may be an older one.
+java="${PREFIX:-/data/data/com.termux/files/usr}/lib/jvm/java-21-openjdk/bin/java"
+[ -x "$java" ] || java=java
+exec "$java" \
     -Djna.boot.library.path="$root/native" -Djna.library.path="$root/native" -Djna.nounpack=true \
     -Duser.home="$HOME" -Djava.io.tmpdir="${TMPDIR:-$PREFIX/tmp}" \
     -cp "$root/lib/*" com.hereliesaz.geministrator.cli.MainKt "$@"

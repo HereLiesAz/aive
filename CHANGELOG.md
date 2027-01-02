@@ -6,8 +6,9 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## The terminal programs in Termux (2027-01-02)
 
-- **Added** releases carry `aive` and `aive-cli` for Termux on a 64-bit ARM phone (`aive-cli-…-termux-aarch64.tar.gz`); `scripts/install-cli.sh` and the npm package install it. It runs on Termux's Java. The Rust programs build for Android; the package has not been assembled or run.
-- **Changed** in Termux, programs the engine starts are also given `PREFIX` and `LD_PRELOAD`, without which scripts do not start there. Test written, not run.
+- **Added** releases carry `aive` and `aive-cli` for Termux on a 64-bit ARM phone (`aive-cli-…-termux-aarch64.tar.gz`); `scripts/install-cli.sh` and the npm package install it. It runs on Termux's Java. The Rust programs build for Android; release 0.140.8.4906 carries the package; nobody has run it.
+- **Changed** in Termux, programs the engine starts are also given `PREFIX` and `LD_PRELOAD`, without which scripts do not start there, CLI agents included. Test written, not run.
+- **Fixed** an older Java already in Termux no longer stands in for Java 21: the installer fetches 21 and the program uses it. Test written, not run.
 
 ## Google sign-in in release builds (2027-01-01)
 

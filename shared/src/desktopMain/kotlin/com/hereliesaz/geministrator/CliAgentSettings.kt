@@ -33,8 +33,8 @@ class CliAgentSettings(private val node: () -> Preferences = { Preferences.userR
 
 /** The environment a CLI gets: the basics, how it finds its own login, a proxy and certificates if set; no vendor key unless the keeper chose. */
 fun cliEnvironmentFor(spec: CliAgentSpec, settings: CliAgentSettings, inherited: Map<String, String>): Map<String, String> {
-    val allowed = ChildProcessEnvironment.BASE + spec.authEnvironment + if (settings.passKeys(spec.id)) spec.optionalKeyEnvironment else emptyList()
-    val kept = inherited.filterKeys { key -> allowed.any { it.equals(key, ignoreCase = true) } }.toMutableMap()
+    val extra = spec.authEnvironment + if (settings.passKeys(spec.id)) spec.optionalKeyEnvironment else emptyList()
+    val kept = ChildProcessEnvironment.allowed(inherited, extra).toMutableMap()
     sanitizeGitEnvironment(kept)
     kept["NO_COLOR"] = "1"
     kept["TERM"] = "dumb"
