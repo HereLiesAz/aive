@@ -47,7 +47,14 @@ Documentation links are checked with `python3 scripts/check_doc_links.py` (every
 
 ## Release signing
 
-The sideloaded GitHub-flavor APK is built and signed by `multiplatform.yml` on every non-PR run: the `./.github/actions/android-keystore` action rebuilds and verifies the keystore from the repository's signing settings, exports `AIVE_KEYSTORE_PATH` and `AIVE_KEYSTORE_TYPE`, and the `release` job publishes the APK as `TheAive-<version>-android.apk` in the grouped GitHub release (the in-app update feed looks for that name). It also builds the signed Play bundle and uploads it, with the R8 mapping, as workflow artifacts. Publishing to Google Play tracks is done only by the central `HereLiesAz/workflows` `android-play-release` run (the repo's `android-play-release.yml` is a hand-off stub), which writes its key to `app/keystore.jks` and exports `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. `androidApp/build.gradle.kts` signs the release build with whichever keystore it finds (`AIVE_KEYSTORE_PATH`, `KEYSTORE_FILE` or `app/keystore.jks`) and leaves it unsigned when none exists (local builds, pull requests).
+Every release is built centrally in `HereLiesAz/workflows`, from this repository at the merged commit. Its
+`android-github-release.yml` run rebuilds and verifies the keystore with `./.github/actions/android-keystore`, builds the
+GitHub-flavor APK, checks its native libraries and merged manifest, and publishes it as `TheAive-<version>-android.apk` (the
+in-app update feed looks for that name). `multi-platform-app-release.yml` publishes the installers and the terminal program
+archives to the same GitHub release. Publishing to Google Play tracks is done by the central `android-play-release` run, which
+writes its key to `app/keystore.jks`. The files of the same names under `.github/workflows/` only hand off.
+`androidApp/build.gradle.kts` signs the release build with whichever keystore it finds (`AIVE_KEYSTORE_PATH`, `KEYSTORE_FILE`
+or `app/keystore.jks`) and leaves it unsigned when none exists (local builds, pull requests).
 
 ## Updating H2G2
 

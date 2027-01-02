@@ -187,7 +187,8 @@ Workflow state is in SQLite on Android and desktop, memory in one database per r
 
 A pull request is checked by Android CI, Build and Deploy and, when their code changes, the Rust workspace and the BITCOS engine. A push to `main` also builds and publishes:
 
-- `multiplatform.yml` (Build and Deploy) takes the four-part version from the central action, tests, builds the signed GitHub APK, the Play bundle and the Linux, Windows and macOS installers, and publishes the APK and installers as a release. Native libraries are checked for 16 KB alignment. It also deploys the Pages site, including the privacy and terms pages generated from `docs/`.
+- `HereLiesAz/workflows` builds the signed GitHub APK (`android-github-release.yml`) and the Linux, Windows and macOS installers and terminal programs (`desktop-release.yml`), and publishes them as one release per merge. Native libraries are checked for 16 KB alignment.
+- `multiplatform.yml` (Build and Deploy) runs aive's own checks and deploys the Pages site, including the privacy and terms pages generated from `docs/`. It publishes no release.
 - Google Play is published by the central `android-play-release.yml` run in `HereLiesAz/workflows`, not from this repository.
 
 The build runs on JDK 21 and every module targets JVM 21 bytecode. H2G2 and Conveyance come from public JitPack releases.

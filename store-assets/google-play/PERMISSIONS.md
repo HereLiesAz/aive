@@ -15,4 +15,4 @@ Nothing requests location, contacts, camera, microphone, storage, SMS, phone, ac
 
 The app's manifest removes ONNX Runtime's `TelemetryInitializer` provider, which sets up reporting to Microsoft. `MergedManifestTest` fails if it, or the Google Play Billing permission, is in the merged manifest.
 
-To confirm the merged list: Play Console → App bundle explorer, or `base/manifest/AndroidManifest.xml` in the `aive-android-play-release` artifact of a Build and Deploy run.
+To confirm the merged list: Play Console → App bundle explorer, or `base/manifest/AndroidManifest.xml` in the `aive-release-aab` artifact of the central Android Play Release run.

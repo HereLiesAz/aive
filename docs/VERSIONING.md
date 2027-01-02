@@ -30,10 +30,11 @@ advanced on every merge to `main` by the central version contract in `HereLiesAz
 is a counter). The contract counts a merge as a feature only when a line of its commit message starts `feat:`, or it
 carries `[minor]` or `version-impact: minor`; without one the merge is a patch. Both release channels read it:
 
-- Google Play builds: the central `android-play-release` workflow passes it as `app.versionName`.
-- GitHub, desktop and CI builds: `multiplatform.yml` resolves the four-part version from
-  `version.properties` (`source-version-key: versionName`) and CI substitutes the BUILD component with
-  `github.run_number`.
+- Every published build (Google Play, the GitHub APK, the installers, the terminal programs) is built centrally in
+  `HereLiesAz/workflows`, which passes the contract's version as `app.versionName`. Runs started by one merge share one version.
+
+BUILD never goes down. It was lifted to 4950 when publishing moved to the central runs, above the `github.run_number` that
+the releases up to `0.140.8.4906` carry: the installers and the desktop update check order builds by BUILD, not by PATCH.
 
 `app.versionName` in `gradle.properties` is only the default for a local build that was given no
 version (it carries build `0`), and `app.versionCode` (Android-only) is a local default too: published
@@ -46,58 +47,36 @@ version input.
 `.github/scripts/verify_release_immutability.py` enforces the `gradle.properties` format (four parts,
 BUILD `0`) in CI.
 
-## Immutable build identity and minor-grouped GitHub Releases
+## Immutable build identity and patch-grouped GitHub Releases
 
 Every published build keeps its own permanent four-part Git tag:
 
 - exact build tag: `<major>.<minor>.<patch>.<build>`
-- grouped release tag: `<major>.<minor>`
-- grouped release title: `The Aive <major>.<minor>`
+- grouped release tag: `<major>.<minor>.<patch>`
+- grouped release title: `The Aive <major>.<minor>.<patch>`
 
-For example, `0.92.44.3364` and `0.92.46.3366` remain immutable exact-build tags, but their APK, DEB,
-MSI, and DMG files are collected under the single GitHub Release `0.92`.
+Each merge to `main` advances PATCH, so it gets its own Release holding that build's APK, DEB, MSI, DMG and terminal program
+archives. Releases up to `0.140` were grouped by `<major>.<minor>` and stay as they are.
 
-Asset filenames always include the full four-part version so several builds can coexist in one
-release without clobbering each other. A grouped release may gain new build assets and refreshed
-release notes, but an existing asset name may never be replaced with different bytes.
-
-Older per-build GitHub Release objects are migrated into their minor release when the centralized
-publisher encounters them. Migration moves their assets into the minor release and deletes only the
-old Release object; the exact four-part Git tags remain intact.
-
-The grouped tag is created when that minor line is first published and is not moved afterward. Exact
-build tags are also never moved.
+Asset filenames always include the full four-part version. A grouped release may gain new assets and refreshed release notes,
+but an existing asset name may never be replaced with different bytes. Exact build tags are never moved.
 
 ## Centralized release policy
 
-Version derivation and GitHub Release policy are owned by `HereLiesAz/workflows`, not by Aive-local
-shell logic. The shared `four-part-version` action replaces only BUILD with the GitHub Actions run
-number and exports the resulting version to build steps. The shared `minor-grouped-release` action
-owns exact-build tags (best effort: GitHub refuses an Actions token creating a tag when workflow files changed since the last tag, which warns and does not block publishing), minor grouping (one GitHub Release per `MAJOR.MINOR`, e.g. `0.60`, holding every build's uniquely named assets without overwriting), legacy release migration, collision checks, prerelease state,
-and idempotent asset publication.
-
-Aive's workflow is responsible for producing and naming Aive-specific artifacts; it delegates
-version/release semantics to the centralized workflow repository.
+Version allocation and GitHub Release policy are owned by `HereLiesAz/workflows`, not by aive. Its version contract allocates
+the four-part version and records it in `version.properties`; `android-github-release.yml` and `multi-platform-app-release.yml`
+build with aive's profiles and publish through the shared `patch-grouped-release` action. The two files here
+(`.github/workflows/android-github-release.yml` and `desktop-release.yml`) only start them.
 
 ## Platform package metadata
 
 Android `versionName` uses the full four-part version. Android `versionCode` is a separate
 monotonic integer required by Google Play. There is one scheme for both flavors (one application id): the counter
-in `version.properties` (`versionCode=`), which the central Play release increments by one per release. The GitHub
-build in `multiplatform.yml` reads that same value.
+in `version.properties` (`versionCode=`), which the central release runs advance and record. The GitHub APK and the Play
+bundle both take their code from it.
 
 Native desktop packaging tools impose stricter three-part numeric-version rules. Installer metadata
 therefore uses `1.(MAJOR×200+MINOR).BUILD`, preserving a monotonically increasing package version
 for every CI build while leaving the public Aive version untouched. For example, public
-`0.9.6.412` packages as native version `1.9.412`, and the `0.125` line as `1.125.<build>`. Downloadable filenames always use the full four-part public version. The GitHub Release container
-uses the two-part `MAJOR.MINOR` line while the exact build remains visible in the filename and immutable
-four-part Git tag.
-
-Known constraint: `desktopApp/build.gradle.kts` fails the build unless public MAJOR is `0..1`, MINOR is
-`0..199`, `MAJOR×200+MINOR` is at most 255 (so 0.199 or 1.55 at most), and BUILD is `0..65535` (package-manager limits on
-a version component). Because BUILD is
-`github.run_number`, desktop packaging will stop building once the run number exceeds 65535 unless the
-encoding is revised.
-
-The running app reads its own version back from the installer's (`DesktopUpdateOffer.LINE_FACTOR`) to tell whether a release is newer.
-`DesktopUpdateOfferEncodingTest` fails if the two factors ever differ.
+`0.9.6.412` packages as native version `1.9.412`, and the `0.125` line as `1.125.<build>`. Downloadable filenames always use the full four-part public version. The GitHub Release is named by
+`MAJOR.MINOR.PATCH`, while the exact build stays visible in the file names and the four-part Git tag.

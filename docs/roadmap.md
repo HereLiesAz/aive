@@ -44,6 +44,7 @@ Nothing open. New controls need the keeper's agreement first.
 - The character rig pipeline reads its Store package without checking its signature, digests or revocations ([gaps](THREAT_MODEL.md#updates-and-packages)).
 
 ## 6. Collective intelligence and learning
+- **Open.** The queen and memory (the owner, 2027-01-02, replacing "she does not touch it"): she sees how often memories were offered, where in the lineage they came from, how often relevant ones were found after the tags were sent, and how often they were used; she changes the hereditary distance between memories kept ready and memories found too late, role by role, so some roles remember far and others forget: both are needed, as in a human community. None of it is built: the app has no such distance today, and does not record which bank an offered memory came from.
 - **Partly.** An agent queen changes steps, the swarm's rest and stop, creatures and the ecology's values herself, with the deny list held in code and every change recorded ([as built](architecture/REWARD_LEARNING.md#her-authority-as-built)). Memory, planning and training numbers and how many steps run at once are hers too; nothing that wipes is (2027-01-01; tests not run, Kotlin not compiled). Left: what is [not yet hers](architecture/REWARD_LEARNING.md#her-authority-as-built) (the Antagonist among it), and a rule by which a programmatic queen chooses among her options (none given).
 
 The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). The engine parts are built; these are what is left.

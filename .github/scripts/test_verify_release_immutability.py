@@ -53,14 +53,12 @@ class ArtifactContractTest(unittest.TestCase):
                 [], artifact_contract_violations(path.name, path.read_text(encoding="utf-8"))
             )
 
-    def test_android_apk_upload_and_download_names_match(self):
-        text = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "multiplatform.yml").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("name: aive-android-github-release", text)
-        self.assertIn("TheAive-${VERSION_NAME}-android.apk", text)
-        self.assertIn("path: androidApp/build/outputs/apk/github/release/*.apk", text)
-        self.assertEqual([], artifact_contract_violations("multiplatform.yml", text))
+    def test_no_workflow_here_publishes_a_release(self):
+        root = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+        for path in root.glob("*.yml"):
+            text = path.read_text(encoding="utf-8")
+            for publisher in ("grouped-release@", "gh release create", "action-gh-release"):
+                self.assertNotIn(publisher, text, path.name)
 
 
 if __name__ == "__main__":

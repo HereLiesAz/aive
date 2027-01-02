@@ -139,4 +139,4 @@ A skipped build is not a silent one: the library is absent and the call sites fa
 
 ## Checks in CI
 
-`rust.yml`, which runs centrally: fmt, clippy `-D warnings`, tests and the bindings check (job `rust`); `cargo check --target aarch64-linux-android` including `aive-ffi` (`android-check`); a real `cargo ndk` link of `aive-ffi` for arm64-v8a and x86_64 with a 16 KB alignment check (`android-ffi`). `multiplatform.yml` re-checks the built libraries inside the APK build.
+`rust.yml`, which runs centrally: fmt, clippy `-D warnings`, tests and the bindings check (job `rust`); `cargo check --target aarch64-linux-android` including `aive-ffi` (`android-check`); a real `cargo ndk` link of `aive-ffi` for arm64-v8a and x86_64 with a 16 KB alignment check (`android-ffi`). `multiplatform.yml` re-checks the built libraries on pull requests, and the central release runs check them inside what they publish.
