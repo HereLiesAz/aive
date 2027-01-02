@@ -296,5 +296,7 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [x] The owner: "I actually want you to create a termux version of it".
 - [x] `aive-cli` and `aive-ffi` compile and link for `aarch64-linux-android`.
 - [x] `:cliApp:termuxCli`, its launcher, the release step, the install script, the npm launcher, `PREFIX`/`LD_PRELOAD` for child programs, docs.
-- [ ] Read the release build: the Termux step succeeds and the release carries the archive.
+- [x] Release 0.140.8.4906 carries `aive-cli-0.140.8.4906-termux-aarch64.tar.gz`.
+- [x] CLI agents get `PREFIX`/`LD_PRELOAD` too; the installer and launcher insist on Java 21. Tests written, not run.
+- [ ] Move the packaging and release step to `HereLiesAz/workflows`.
 - [ ] Run it on a phone. Nothing has.

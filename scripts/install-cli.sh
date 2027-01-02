@@ -22,7 +22,10 @@ esac
 
 if [ "$os" = termux ]; then
     [ "$arch" = aarch64 ] || { echo "The Termux package is for 64-bit ARM only." >&2; exit 1; }
-    command -v java >/dev/null || pkg install -y openjdk-21
+    # The jars need Java 21: an older one already on PATH is not enough.
+    [ -x "$PREFIX/lib/jvm/java-21-openjdk/bin/java" ] \
+        || [ "$(java -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -n 1)" -ge 21 ] 2>/dev/null \
+        || pkg install -y openjdk-21
 fi
 
 home="${AIVE_CLI_HOME:-$HOME/.local/share/aive-cli}"

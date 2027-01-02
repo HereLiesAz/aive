@@ -34,7 +34,7 @@ On a 64-bit ARM phone or tablet:
 
 ~~~sh
 curl -fLO https://raw.githubusercontent.com/HereLiesAz/aive/main/scripts/install-cli.sh
-sh install-cli.sh        # installs openjdk-21 with pkg where there is no Java
+sh install-cli.sh        # installs openjdk-21 with pkg where there is no Java 21 or newer
 aive-cli
 ~~~
 

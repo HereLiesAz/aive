@@ -144,6 +144,18 @@ class CliAgentProviderTest {
         nodes.clear()
     }
 
+    @Test
+    fun `in Termux a CLI is given what Termux needs to start it`() {
+        val inherited = mapOf("PREFIX" to "/data/data/com.termux/files/usr", "LD_PRELOAD" to "libtermux-exec.so", "GITHUB_TOKEN" to "b")
+
+        val given = cliEnvironmentFor(spec, settings(), inherited)
+
+        assertEquals("libtermux-exec.so", given["LD_PRELOAD"])
+        assertEquals("/data/data/com.termux/files/usr", given["PREFIX"])
+        assertFalse("GITHUB_TOKEN" in given)
+        assertFalse("LD_PRELOAD" in cliEnvironmentFor(spec, settings(), mapOf("LD_PRELOAD" to "x")))
+    }
+
     private fun settings(enabled: Boolean = true, passKeys: Boolean = false, allowProjectConfig: Boolean = false, forSpec: com.hereliesaz.geministrator.providers.cli.CliAgentSpec = spec): CliAgentSettings {
         val node = Preferences.userRoot().node("com/hereliesaz/geministrator/test-cli-${UUID.randomUUID()}").also { nodes += it }
         return CliAgentSettings { node }.also {
