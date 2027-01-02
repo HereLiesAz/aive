@@ -347,7 +347,10 @@ class MemoryLayerController(
     )
 
     /** A recall the provider could not take, waiting for the next prompt. */
-    private class HeldRecall(val text: String, val memories: List<SuppliedMemory>)
+    private class HeldRecall(val text: String, val memories: List<SuppliedMemory>) {
+        /** The text as a prompt block carries it. */
+        fun body(): String = text.removePrefix(MEMORY_MESSAGE_MARKER).trim()
+    }
 
     private class HeldCloud(val cloud: String, val recalled: List<String>, val memories: List<SuppliedMemory>)
 
@@ -2126,7 +2129,7 @@ class MemoryLayerController(
             cueMutex.withLock {
                 if (cueSessions[agentId] === session) {
                     session.eventClouds += HeldCloud(cloud, recalled.toList(), memories)
-                    while (session.eventClouds.size > MAX_PENDING_RECALLS) session.eventClouds.removeAt(0)
+                    while (session.eventClouds.size > MAX_EVENT_CLOUDS) session.eventClouds.removeAt(0)
                 }
             }
         }
@@ -2955,7 +2958,10 @@ class MemoryLayerController(
         val (pending, firstPrompt) = cueMutex.withLock {
             val first = !session.protocolGiven
             session.protocolGiven = true
-            session.pending.toList().also { session.pending.clear() } to first
+            // Held recalls go whole, oldest first, as far as one block holds them; the rest wait for the next prompt.
+            val due = session.pending.take(session.pending.map { it.body() }.countThatFit(MAX_RECALL_CHARS))
+            repeat(due.size) { session.pending.removeAt(0) }
+            due to first
         }
         // Hits a chronological query found read in time order, apart from the rest.
         val (timeline, relevant) = hits.partition { it.node.id.value in chronological }
@@ -2990,16 +2996,11 @@ class MemoryLayerController(
                 put(PromptContextBlock("Memory", it))
             }
             if (pending.isNotEmpty()) {
-                val texts = pending.map { it.text.removePrefix(MEMORY_MESSAGE_MARKER).trim() }
+                val texts = pending.map { it.body() }
+                // Only a single recall longer than the block is cut: the rest were chosen to fit.
                 val content = texts.joinInShares(MAX_RECALL_CHARS)
                 cutToFit += texts.count { it !in content }
-                // A held recall that the length cut left out entirely was not delivered.
-                var start = 0
-                carriedByBlock += content to pending.zip(texts).flatMap { (held, text) ->
-                    val from = start
-                    start += text.length + 2
-                    if (from < MAX_RECALL_CHARS) held.memories else emptyList()
-                }
+                carriedByBlock += content to pending.flatMap { it.memories }
                 put(PromptContextBlock(RECALLED_ON_REQUEST_LABEL, content))
             }
             // Habits already formed from earlier runs that this task names: counts and facts, offer only.
@@ -3462,7 +3463,10 @@ class MemoryLayerController(
         const val CLOUD_PHRASE_CHARS = 100
         /** Finer summaries and sources: how many more may come back once the agent has lingered. */
         const val DEEPER_EXTRA_SUMMARIES = 2
-        const val MAX_PENDING_RECALLS = 8
+        /** Recalls held for an agent's later prompts, newest kept. */
+        const val MAX_PENDING_RECALLS = 64
+        /** Event-drawn cue clouds held for a session's next event, where each is sent on its own. */
+        const val MAX_EVENT_CLOUDS = 8
         const val MAX_QUEUED_EVENT_CUES = 32
 
         /** Calls events filled that are held until one is proposed. */
@@ -3533,6 +3537,16 @@ internal fun List<MemoryQueueEntry>.workable(policy: MemoryConsolidationPolicy):
 /** Parked entries: failed [MemoryConsolidationPolicy.maxAttempts] times and skipped until retried. */
 fun MemorySnapshot.parked(policy: MemoryConsolidationPolicy): List<MemoryQueueEntry> =
     queue.filter { it.status == MemoryQueueStatus.Failed && it.attempt >= policy.maxAttempts }
+
+/** How many of these, from the first, fit whole in [maxChars]; at least one when there is one, so none waits for ever. */
+internal fun List<String>.countThatFit(maxChars: Int, separator: String = "\n\n"): Int {
+    var used = 0
+    forEachIndexed { i, unit ->
+        used += unit.length + if (i == 0) 0 else separator.length
+        if (used > maxChars) return maxOf(i, 1)
+    }
+    return size
+}
 
 /**
  * Joins recall units (a hit with what diverges from it) in order, within [maxChars]. When they do not all fit whole, each is given an equal

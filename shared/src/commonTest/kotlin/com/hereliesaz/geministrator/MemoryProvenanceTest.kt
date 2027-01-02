@@ -13,6 +13,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.memory.MemoryPromptRecall
+import com.hereliesaz.geministrator.memory.countThatFit
 import com.hereliesaz.geministrator.memory.joinInShares
 import com.hereliesaz.geministrator.providers.AgentEvent
 import com.hereliesaz.geministrator.providers.PromptContextBlock
@@ -62,6 +63,15 @@ class MemoryProvenanceTest {
         val text = units.joinInShares(200)
         assertTrue(text.length <= 200)
         assertTrue("first memory" in text && "short" in text && "third memory" in text, text)
+    }
+
+    @Test
+    fun heldRecallsThatDoNotFitWaitRatherThanBeingTrimmed() {
+        val held = List(3) { "x".repeat(100) }
+        assertEquals(3, held.countThatFit(304), "all three and their two separators")
+        assertEquals(2, held.countThatFit(303), "the third waits")
+        assertEquals(1, held.countThatFit(10), "one longer than the block still goes")
+        assertEquals(0, emptyList<String>().countThatFit(10))
     }
 
     @Test
