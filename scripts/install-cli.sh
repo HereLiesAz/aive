@@ -1,6 +1,6 @@
 #!/bin/sh
-# Installs aive and aive-cli for this user, with their own Java runtime (docs/CLI.md).
-# With a file named, installs that archive; otherwise the newest release's. Linux and macOS.
+# Installs aive and aive-cli for this user (docs/CLI.md): with their own Java runtime on Linux and macOS, on Termux's Java
+# in Termux. With a file named, installs that archive; otherwise the newest release's.
 set -eu
 
 repo=HereLiesAz/aive
@@ -9,8 +9,10 @@ case "$(uname -s)" in
     Darwin) os=macos ;;
     *) echo "This script is for Linux and macOS; on Windows use install-cli.ps1." >&2; exit 1 ;;
 esac
+shell=/bin/sh
 case "${PREFIX:-}" in
-    *com.termux*) echo "The bundled Java does not run in Termux. Build aive-cli there: cargo build --release -p aive-cli" >&2; exit 1 ;;
+    # Android calls itself Linux, and has no /bin/sh to name in a script.
+    *com.termux*) os=termux; shell="$PREFIX/bin/sh" ;;
 esac
 case "$(uname -m)" in
     x86_64 | amd64) arch=x86_64 ;;
@@ -18,10 +20,19 @@ case "$(uname -m)" in
     *) echo "There is no package for $(uname -m)." >&2; exit 1 ;;
 esac
 
+if [ "$os" = termux ]; then
+    [ "$arch" = aarch64 ] || { echo "The Termux package is for 64-bit ARM only." >&2; exit 1; }
+    command -v java >/dev/null || pkg install -y openjdk-21
+fi
+
 home="${AIVE_CLI_HOME:-$HOME/.local/share/aive-cli}"
-bin="${AIVE_CLI_BIN:-$HOME/.local/bin}"
+if [ "$os" = termux ]; then
+    bin="${AIVE_CLI_BIN:-$PREFIX/bin}"
+else
+    bin="${AIVE_CLI_BIN:-$HOME/.local/bin}"
+fi
 # Only an earlier install is ever replaced.
-if [ -e "$home" ] && [ ! -d "$home/runtime" ] && [ -n "$(ls -A "$home")" ]; then
+if [ -e "$home" ] && [ ! -d "$home/runtime" ] && [ ! -d "$home/native" ] && [ -n "$(ls -A "$home")" ]; then
     echo "$home is not empty and is not an aive install." >&2
     exit 1
 fi
@@ -42,7 +53,7 @@ rm -rf "$home"
 mkdir -p "$(dirname "$home")" "$bin"
 mv "$tmp/aive-cli" "$home"
 for name in aive aive-cli; do
-    printf '#!/bin/sh\nexec "%s/bin/%s" "$@"\n' "$home" "$name" > "$bin/$name"
+    printf '#!%s\nexec "%s/bin/%s" "$@"\n' "$shell" "$home" "$name" > "$bin/$name"
     chmod +x "$bin/$name"
 done
 echo "Installed aive and aive-cli in $bin."

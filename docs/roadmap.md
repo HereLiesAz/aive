@@ -32,7 +32,7 @@ Nothing open. New controls need the keeper's agreement first.
 - **Owner.** Google Play's version has neither Remote access nor the agent server until the `specialUse` foreground service is declared in the Console, with a video.
 
 ### The terminal
-- **Partly.** Standalone install ([CLI](CLI.md)): the scripts and the npm package are written, and releases are to attach the archives; none carries them yet. Left: publish `@hereliesaz/aive` once one carries all three.
+- **Partly.** Standalone install ([CLI](CLI.md)): release 0.139 carries the Linux, Windows and macOS archives; the Termux one is built and not yet released; only `--help` has been run. Left: publish `@hereliesaz/aive`, and run it.
 - **Partly.** `aive-cli` still lacks parts of the app. None needs a new route: they go down the line to the engine it started.
   1. Swarms: forking from a step with a new budget or objective; approvals inside a nested workflow.
   2. Queen and evolution: her notices, setting aside a freeze, hatchlings, improvements other than her suggestions, undoing one.

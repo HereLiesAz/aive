@@ -11,9 +11,10 @@ const { pipeline } = require('node:stream/promises');
 const RELEASES = 'https://api.github.com/repos/HereLiesAz/aive/releases?per_page=100';
 
 function platform(system = process.platform, machine = process.arch) {
-  const name = { linux: 'linux', darwin: 'macos', win32: 'windows' }[system];
+  // Node in Termux calls itself android. The package for it is ARM only.
+  const name = { linux: 'linux', darwin: 'macos', win32: 'windows', android: 'termux' }[system];
   const arch = { x64: 'x86_64', arm64: 'aarch64' }[machine];
-  if (!name || !arch) throw new Error(`There is no aive package for ${system} ${machine}.`);
+  if (!name || !arch || (name === 'termux' && arch !== 'aarch64')) throw new Error(`There is no aive package for ${system} ${machine}.`);
   return `${name}-${arch}`;
 }
 
@@ -21,6 +22,11 @@ function home() {
   if (process.env.AIVE_CLI_NPM_HOME) return process.env.AIVE_CLI_NPM_HOME;
   const base = process.platform === 'win32' ? process.env.LOCALAPPDATA : process.env.XDG_DATA_HOME;
   return path.join(base || path.join(os.homedir(), '.local', 'share'), 'aive-cli-npm');
+}
+
+/** Whether [root] holds an install: its own Java runtime, or the Android libraries the Termux package has in its place. */
+function installed(root) {
+  return fs.existsSync(path.join(root, 'runtime')) || fs.existsSync(path.join(root, 'native'));
 }
 
 /** The address of the highest version's archive for [target] among [releases], or null. */
@@ -43,7 +49,7 @@ async function get(url) {
 async function install(root) {
   const target = platform();
   // Only an earlier install is ever replaced.
-  if (fs.existsSync(root) && !fs.existsSync(path.join(root, 'runtime')) && fs.readdirSync(root).length) {
+  if (fs.existsSync(root) && !installed(root) && fs.readdirSync(root).length) {
     throw new Error(`${root} is not empty and is not an aive install.`);
   }
   fs.mkdirSync(path.dirname(root), { recursive: true });
@@ -73,6 +79,8 @@ async function install(root) {
 function command(root, program, args, system = process.platform) {
   const windows = system === 'win32';
   if (program === 'aive-cli') return [path.join(root, 'bin', windows ? 'aive-cli.exe' : 'aive-cli'), args];
+  // In Termux the package's own script runs Termux's Java.
+  if (system === 'android') return [path.join(root, 'bin', 'aive'), args];
   return [
     path.join(root, 'runtime', 'bin', windows ? 'java.exe' : 'java'),
     ['-cp', path.join(root, 'lib', '*'), 'com.hereliesaz.geministrator.cli.MainKt', ...args],
@@ -87,7 +95,7 @@ function fail(error) {
 async function main(program) {
   try {
     const root = home();
-    if (!fs.existsSync(path.join(root, 'runtime'))) await install(root);
+    if (!installed(root)) await install(root);
     const [file, args] = command(root, program, process.argv.slice(2));
     const child = spawn(file, args, { stdio: 'inherit' });
     // Ctrl-C reaches the child by itself; wait for it to finish rather than leave first.
@@ -108,4 +116,4 @@ async function update() {
   }
 }
 
-module.exports = { command, main, newest, platform, update };
+module.exports = { command, installed, main, newest, platform, update };

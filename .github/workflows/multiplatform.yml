@@ -657,6 +657,25 @@ jobs:
           path: cliApp/build/standalone/aive-cli-*.tar.gz
           if-no-files-found: error
 
+      # The same programs for Termux on an ARM64 phone (docs/CLI.md). The runner's NDK builds the native code.
+      - name: Package the terminal programs for Termux
+        id: termux
+        if: matrix.platform == 'linux'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-linux-android
+          ./gradlew -Papp.versionName="$AIVE_VERSION" -Paive.native=require :cliApp:termuxCli
+
+      - name: Upload the Termux programs
+        if: steps.termux.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aive-cli-termux
+          path: cliApp/build/termux/aive-cli-*.tar.gz
+          if-no-files-found: error
+
 
   release:
     name: Publish patch-grouped release
@@ -755,7 +774,7 @@ jobs:
           cp "$DMG_SOURCE" "release-files/TheAive-${VERSION_NAME}.dmg"
 
           # Named for the release, so the installers find the newest by version (scripts/install-cli.*, cliApp/npm).
-          for platform in linux-x86_64 windows-x86_64 macos-aarch64; do
+          for platform in linux-x86_64 windows-x86_64 macos-aarch64 termux-aarch64; do
             CLI_SOURCE=$(find release-input -type f -name "aive-cli-*-${platform}.tar.gz" -print -quit)
             if [ -z "$CLI_SOURCE" ]; then
               echo "::warning::No terminal programs for ${platform} in this release"

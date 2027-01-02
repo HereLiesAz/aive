@@ -290,4 +290,11 @@ New routes the app has to open (Kotlin), under a second key that connected agent
 - [ ] Test written, not run. The owner to pair again once the connector has deployed.
 - [x] The owner approved the build line for Google's desktop secret; dropped Gemini sign-in.
 - [x] The two Google client ids: secrets of the `aive` environment, passed to the release build.
-- [ ] Read a release build log: each should show as `***`, not blank.
+- [x] Read a release build log: each shows as `***`.
+
+## aive-cli for Termux (2027-01-02)
+- [x] The owner: "I actually want you to create a termux version of it".
+- [x] `aive-cli` and `aive-ffi` compile and link for `aarch64-linux-android`.
+- [x] `:cliApp:termuxCli`, its launcher, the release step, the install script, the npm launcher, `PREFIX`/`LD_PRELOAD` for child programs, docs.
+- [ ] Read the release build: the Termux step succeeds and the release carries the archive.
+- [ ] Run it on a phone. Nothing has.
