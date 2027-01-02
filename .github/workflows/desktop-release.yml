@@ -1,7 +1,7 @@
-# The Aive: the Linux (.deb), Windows (.msi) and macOS (.dmg) installers are built and published by
-# HereLiesAz/workflows (.github/workflows/multi-platform-app-release.yml) to the same patch GitHub
-# Release as the Android APK from Android GitHub Release.
-# This file is the trigger contract; the central sync replaces it with a tracker.
+# central-source-path: .github/workflows/desktop-release.yml
+# central-source-sha256: e12acc093e330dd37d73652612659c0ad69ca1606a4714d0497c17d09e3d1c56
+# This file intentionally contains no repository secrets.
+# central-run-tracker: HereLiesAz/workflows
 name: Desktop Release
 on:
   push:
@@ -12,4 +12,4 @@ jobs:
   hand-off:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "The Aive Desktop Release runs centrally in HereLiesAz/workflows."
+      - run: echo "This workflow runs centrally in HereLiesAz/workflows."
