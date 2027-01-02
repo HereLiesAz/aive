@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Late memories wait rather than vanish (2027-01-02)
+
+- **Changed** an agent holds up to 64 recalled messages it could not be sent, not 8. They arrive with later prompts, oldest first, as many as one prompt holds, and the rest wait. Test written, not run.
+
 ## Releases are built in one place (2027-01-02)
 
 - **Changed** the APK, the installers and the terminal programs are built and published by `HereLiesAz/workflows`, no longer by this repository. Each merge to `main` gets its own `MAJOR.MINOR.PATCH` release. Not yet run.
